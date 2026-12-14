@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 13 open-issue repairs (#3739–#3754)
+
+The latest PR branch repairs approved-read search composition, progress-only answer completion, microphone permission loss during input silencing, allocation pressure in privacy callbacks and diagnostic redaction, and stale Gateway capability observations after an explicit recheck. The issue owner requested closure after concrete action; closure is not device or release qualification. See `docs/repairs/open-issues-3739-3754-2026-12-13.md` for the per-issue map, observed host checks and limits.
+
+The scope inventory also includes the exact thirty-two startup-screen source/test/evidence paths introduced by commit `39a5dfdaa65fe62572723a5ecf5ea5d938aa4304`. Existing Room, ViewModel, Compose, benchmark and full Android qualification boundaries remain unchanged.
+
+
 ## December 13 open-issue repairs on draft PR #2651
 
 - Preserve the original answer until a private rewrite completes and satisfies its output contract. Retain typed answer failures, original causal evidence, and per-call authorization-denial receipts without inventing dispatch or retry authority.

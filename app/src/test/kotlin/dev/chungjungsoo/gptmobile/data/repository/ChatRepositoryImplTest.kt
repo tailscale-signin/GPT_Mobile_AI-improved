@@ -456,6 +456,49 @@ class ChatRepositoryImplTest {
         }
     }
 
+    @Test fun nonterminalRoundBoundaryKeepsTheNextAnswerOutOfUnclosedProgress() = runBlocking {
+        val repository = createRepository()
+        val trace = mockk<ToolTraceSession>(relaxed = true)
+        for (githubChat in listOf(false, true)) {
+            val states = repository.streamAgentEvents(
+                flowOf(
+                    AgentRunEvent.Provider(ProviderEvent.TextDelta("<progress_update>Checking the saved result.")),
+                    AgentRunEvent.RoundOutputBoundary,
+                    AgentRunEvent.Provider(ProviderEvent.TextDelta("Here is the verified answer.")),
+                    AgentRunEvent.Provider(ProviderEvent.Completed)
+                ),
+                customPlatform(),
+                "progress-boundary-$githubChat",
+                0,
+                trace,
+                dispatchAuthority = RequestAuthorizationGuard("selected", null) {},
+                githubChat = githubChat
+            ).toList()
+            assertEquals("Here is the verified answer.", states.filterIsInstance<ApiState.Success>().joinToString("") { it.textChunk })
+            assertFalse(states.any { it is ApiState.Error })
+        }
+    }
+
+    @Test fun nonterminalBoundaryCannotCompleteAnEmptyAnswerOnItsOwn() = runBlocking {
+        val repository = createRepository()
+        val trace = mockk<ToolTraceSession>(relaxed = true)
+        for (githubChat in listOf(false, true)) {
+            val states = repository.streamAgentEvents(
+                flowOf(
+                    AgentRunEvent.Provider(ProviderEvent.TextDelta("<progress_update>Still checking.")),
+                    AgentRunEvent.RoundOutputBoundary
+                ),
+                customPlatform(),
+                "nonterminal-progress-$githubChat",
+                0,
+                trace,
+                dispatchAuthority = RequestAuthorizationGuard("selected", null) {},
+                githubChat = githubChat
+            ).toList()
+            assertFalse(states.any { it is ApiState.Error || it is ApiState.Success || it is ApiState.CombinedAnswer })
+        }
+    }
+
     @Test fun aVisibleAnswerOrPriorFailureDoesNotCreateAnEmptyAnswerError() = runBlocking {
         val repository = createRepository()
         val trace = mockk<ToolTraceSession>(relaxed = true)

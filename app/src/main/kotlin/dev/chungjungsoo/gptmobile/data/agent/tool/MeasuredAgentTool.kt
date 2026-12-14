@@ -17,7 +17,7 @@ class MeasuredAgentTool(
     private val delegate: AgentTool,
     private val nanoTime: () -> Long = System::nanoTime,
     private val onMeasured: (AgentToolResult) -> Unit = {},
-    override val approvedReadOnly: Boolean = false
+    override val approvedReadOnly: Boolean = (delegate as? ApprovedReadOnlyAgentTool)?.approvedReadOnly == true
 ) : AgentTool,
     OwnedAgentTool,
     ApprovedReadOnlyAgentTool {

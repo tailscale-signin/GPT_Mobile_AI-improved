@@ -27,7 +27,21 @@ private val privateDataClass = Regex("""\b(ChatRoomV2|MessageV2|PlatformV2)\("""
 /** Redact values in complete JSON trees so safe execution receipts keep their structure. */
 internal fun redactDiagnosticPayload(message: String): String = redactDiagnosticSegments(message, credentials = false)
 
-private fun redactDiagnosticSegments(message: String, credentials: Boolean): String =
+private fun redactDiagnosticSegments(message: String, credentials: Boolean): String {
+    // Exports and diagnostic mirrors call this without the storage wrapper.
+    // Never run matchers, substring copies or JSON parsing on unbounded input.
+    // Omitting the whole value keeps tokens crossing the limit private.
+    if (message.length > 16 * 1024) return "[oversized diagnostic message omitted]"
+    return try {
+        redactBoundedDiagnosticSegments(message, credentials)
+    } catch (_: OutOfMemoryError) {
+        // Diagnostic processing must not replace the caller's useful work with
+        // a second crash. No partial or original value survives this boundary.
+        "[diagnostic message omitted due to memory pressure]"
+    }
+}
+
+private fun redactBoundedDiagnosticSegments(message: String, credentials: Boolean): String =
     buildString {
         var offset = 0
         // Redact a complete payload before splitting it into persisted physical lines.
@@ -40,7 +54,13 @@ private fun redactDiagnosticSegments(message: String, credentials: Boolean): Str
             // An unstructured payload has no trustworthy end boundary.
             if (start < 0 || sensitivePayload.containsMatchIn(prefix) || credentials && (chatCollection.containsMatchIn(prefix) || privateDataClass.containsMatchIn(prefix))) break
             val end = diagnosticJsonEnd(message, start)
-            val value = end?.let { runCatching { Json.parseToJsonElement(message.substring(start, it)) }.getOrNull() }
+            val value = end?.let {
+                try {
+                    Json.parseToJsonElement(message.substring(start, it))
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
             if (value == null) {
                 append(redactDiagnosticText(message.substring(start), credentials))
                 break

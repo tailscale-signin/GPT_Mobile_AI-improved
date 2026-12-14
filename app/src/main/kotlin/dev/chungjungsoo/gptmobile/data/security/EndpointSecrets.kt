@@ -73,5 +73,10 @@ object DiagnosticRedactor {
         }
         return clean(value).toString().take(8000)
     }
-    fun redact(text: String): String = userInfo.replace(queryValue.replace(text, "$1=[redacted]"), "$1[redacted]@")
+    fun redact(text: String): String {
+        // This is also used outside AppLogRecorder. Omit an oversized value
+        // before regex replacement instead of truncating through a credential.
+        if (text.length > 16 * 1024) return "[oversized diagnostic message omitted]"
+        return userInfo.replace(queryValue.replace(text, "$1=[redacted]"), "$1[redacted]@")
+    }
 }

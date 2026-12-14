@@ -18,6 +18,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerEmptyAnswerTest {
+    @Test fun progressOnlyRoundUsesOneToolsDisabledFinalizationWithoutRepeatingWork() = runBlocking {
+        var rounds = 0
+        var executions = 0
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                rounds++
+                if (rounds == 1) {
+                    "<progress_update>I inspected the supplied material.</progress_update>".chunked(3).forEach {
+                        emit(ProviderEvent.TextDelta(it))
+                    }
+                } else {
+                    assertTrue(tools.isEmpty())
+                    emit(ProviderEvent.TextDelta("Here is the final answer."))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val events = AgentRunner().run(session, listOf(unusedRepositoryRead { executions++ })).toList()
+        assertEquals(2, rounds)
+        assertEquals(0, executions)
+        val provider = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertTrue(provider.filterIsInstance<ProviderEvent.TextDelta>().any { it.text == "Here is the final answer." })
+        assertEquals(1, provider.count { it is ProviderEvent.Completed })
+        assertFalse(provider.any { it is ProviderEvent.Failed })
+    }
+
+    @Test fun repeatedProgressOnlyRoundsEndAsIncompleteInsteadOfSuccessfulCompletion() = runBlocking {
+        var rounds = 0
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                rounds++
+                emit(ProviderEvent.TextDelta("<progress_update>Still checking.</progress_update>"))
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val provider = AgentRunner().run(session, emptyList()).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertEquals(2, rounds)
+        assertTrue(provider.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "FINAL_RESPONSE_REQUIRED" })
+        assertFalse(provider.any { it is ProviderEvent.Completed })
+    }
+
     @Test
     fun ownedTextCannotBecomeAnEvidenceDraftAfterMorePlainText() = runBlocking {
         for (origin in listOf(OutputOrigin.APPLICATION_REPORT, OutputOrigin.RETAINED_CONTENT, OutputOrigin.SYSTEM_ERROR, OutputOrigin.PROGRESS_NOTICE)) {

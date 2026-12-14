@@ -16,7 +16,10 @@ internal class ConversationPrivacyContext(
     override fun updateThreadContext(context: CoroutineContext): ConversationPrivacyContext? = current.get().also { current.set(this) }
 
     override fun restoreThreadContext(context: CoroutineContext, oldState: ConversationPrivacyContext?) {
-        if (oldState == null) current.remove() else current.set(oldState)
+        // Keep the thread's slot while releasing the conversation. Removing it
+        // allocates a new ThreadLocalMap entry on the next coroutine dispatch,
+        // including during heap pressure when a failed update is fatal.
+        current.set(oldState)
     }
 
     companion object Key : CoroutineContext.Key<ConversationPrivacyContext> {
@@ -29,11 +32,11 @@ internal class ConversationPrivacyContext(
         /** Callback/executor bridge; never mutates app settings or another conversation. */
         fun <T> withCaptured(captured: ConversationPrivacyContext?, block: () -> T): T {
             val previous = current.get()
-            if (captured == null) current.remove() else current.set(captured)
+            current.set(captured)
             return try {
                 block()
             } finally {
-                if (previous == null) current.remove() else current.set(previous)
+                current.set(previous)
             }
         }
     }

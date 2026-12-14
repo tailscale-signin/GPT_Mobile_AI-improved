@@ -48,7 +48,7 @@ class GatewayAPIImpl internal constructor(
     private val jobPolls: GatewayJobPollCoordinator
 ) : GatewayAPI {
     @Inject constructor(networkClient: NetworkClient) : this(networkClient, GatewayJobPollCoordinator.forNetwork(networkClient))
-    private data class CapabilityAttempt(val runtimeIdentity: String, val value: GatewayCapabilities? = null, val failure: GatewayCapabilityDiscoveryException? = null)
+    private data class CapabilityAttempt(val runtimeIdentity: String, val readRevision: Long, val value: GatewayCapabilities? = null, val failure: GatewayCapabilityDiscoveryException? = null)
     private val capabilities = dev.chungjungsoo.gptmobile.data.context.RouteCapabilityCache<CapabilityAttempt>(
         { System.nanoTime() / 1_000_000 },
         valueTtl = { if (it.failure == null) 4_000L else 2_000L }
@@ -62,13 +62,15 @@ class GatewayAPIImpl internal constructor(
     /** Null means a definite unsupported endpoint; transport/auth failures must not remove isolation controls. */
     override suspend fun getCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean): GatewayCapabilities? {
         val owned = kotlinx.coroutines.currentCoroutineContext()[GatewayCapabilityReadContext]?.requireOwnedFreshRead == true
-        val key = "${GatewayClientDiagnostics.routeIdentity(config)}|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
+        val route = GatewayClientDiagnostics.routeIdentity(config)
+        val key = "$route|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
         val attempt = capabilities.getOrLoad(
             key,
             forceRefresh = forceRefresh || owned,
             isCurrent = {
                 it != null &&
                     it.runtimeIdentity == GatewayClientDiagnostics.runtimeEpoch(config) &&
+                    it.readRevision == GatewayCapabilityReadRevisions.current(route) &&
                     (it.value != null || it.failure != null || GatewaySurfacePolicy.shared.rememberedStatus(GatewaySurfacePolicy.identity(config), GatewaySurfacePolicy.Surface.CAPABILITIES) != null)
             },
             shareConcurrentRefresh = !owned
@@ -77,11 +79,11 @@ class GatewayAPIImpl internal constructor(
             if (forceRefresh) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.checkAgain(config.apiUrl)
             try {
                 val value = readCapabilities(config, forceRefresh || owned)
-                CapabilityAttempt(value?.instanceId ?: GatewayClientDiagnostics.runtimeEpoch(config), value)
+                CapabilityAttempt(value?.instanceId ?: GatewayClientDiagnostics.runtimeEpoch(config), GatewayCapabilityReadRevisions.observed(route), value)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: GatewayCapabilityDiscoveryException) {
-                CapabilityAttempt(runtime, failure = failure)
+                CapabilityAttempt(runtime, GatewayCapabilityReadRevisions.observed(route), failure = failure)
             }
         } ?: return null
         attempt.failure?.let { throw it }

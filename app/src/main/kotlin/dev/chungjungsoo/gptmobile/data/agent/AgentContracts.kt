@@ -306,6 +306,9 @@ interface AgentProviderSession {
 sealed interface AgentRunEvent {
     data class BatchProgress(val progress: ToolBatchProgress) : AgentRunEvent
     data class Provider(val event: ProviderEvent) : AgentRunEvent
+
+    /** Flush only the completed provider round's public-progress parser; the task remains active. */
+    data object RoundOutputBoundary : AgentRunEvent
     data class ToolStarted(val call: ProviderEvent.ToolCall) : AgentRunEvent
     data class ToolFinished(val call: ProviderEvent.ToolCall, val result: AgentToolResult) : AgentRunEvent
 

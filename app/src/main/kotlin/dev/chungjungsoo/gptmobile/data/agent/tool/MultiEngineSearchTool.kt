@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.PreparableAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
@@ -48,8 +49,10 @@ class MultiEngineSearchTool(
     private val ownerRoute: String = "client",
     private val configurationRevision: suspend () -> String = { "" },
     private val nanoTime: () -> Long = System::nanoTime,
-    private val budgetSnapshot: (() -> ToolExecutionBudget.Snapshot)? = null
-) : AgentTool {
+    private val budgetSnapshot: (() -> ToolExecutionBudget.Snapshot)? = null,
+    private val afterSearchReadOnly: Boolean = false
+) : AgentTool,
+    ApprovedReadOnlyAgentTool {
     private data class EnginePerformance(val latencyMillis: Long, val observedAt: Long, val pausedUntil: Long)
 
     private companion object {
@@ -58,6 +61,13 @@ class MultiEngineSearchTool(
 
     private val enginePermits = Semaphore(3)
     private val selected = engines.distinctBy { it.selectionId() }.toList()
+
+    // The aggregate retains local approval only when every possible child is a
+    // verified read. A search name/capability or arbitrary enrichment callback
+    // cannot establish that an uncertain operation is safe to repeat.
+    override val approvedReadOnly: Boolean = selected.isNotEmpty() &&
+        selected.all { it.shareableReadOnly || (it.tool as? ApprovedReadOnlyAgentTool)?.approvedReadOnly == true } &&
+        (afterSearch == null || afterSearchReadOnly)
     init {
         require(engineTimeoutMillis > 0L && searchTimeoutMillis > 0L)
         require(selected.map { it.tool.executionOwner() }.distinct().size <= 1) { "Search engines must have one execution owner." }
@@ -747,11 +757,12 @@ internal fun aggregateWebSearch(
     policy: SearchMergePolicy = SearchMergePolicy(dedupeUrls = deduplicate),
     ownerRoute: String = "client",
     configurationRevision: suspend () -> String = { "" },
-    budgetSnapshot: (() -> ToolExecutionBudget.Snapshot)? = null
+    budgetSnapshot: (() -> ToolExecutionBudget.Snapshot)? = null,
+    afterSearchReadOnly: Boolean = false
 ): List<ResolvedAgentTool> {
     val available = aggregateAmazonTools(tools)
     val engines = available.filter { it.isWebSearchEngine() && it.tool.executionOwner() == AgentToolExecutionOwner.CLIENT }
     if (engines.isEmpty()) return available
-    val aggregate = MeasuredAgentTool(MultiEngineSearchTool(engines, parallel = parallel, afterSearch = afterSearch, canExecute = canExecute, remainingBytes = remainingBytes, policy = policy, ownerRoute = ownerRoute, configurationRevision = configurationRevision, budgetSnapshot = budgetSnapshot))
+    val aggregate = MeasuredAgentTool(MultiEngineSearchTool(engines, parallel = parallel, afterSearch = afterSearch, canExecute = canExecute, remainingBytes = remainingBytes, policy = policy, ownerRoute = ownerRoute, configurationRevision = configurationRevision, budgetSnapshot = budgetSnapshot, afterSearchReadOnly = afterSearchReadOnly))
     return available.filterNot { it in engines } + ResolvedAgentTool(aggregate, null, "Multi-engine search", "web_search", "web_search")
 }

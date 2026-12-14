@@ -34,6 +34,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun aggregateRetainsReadApprovalOnlyForEveryApprovedChildAndEnrichment() {
+        fun reader(name: String, approved: Boolean) = engine(name) { id, _ ->
+            AgentToolResult(id, ToolResultContent.Text("unused"), false)
+        }.copy(shareableReadOnly = approved)
+        val approved = listOf(reader("approved-a", true), reader("approved-b", true))
+        fun replayable(tool: AgentTool): Boolean = dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(
+            tool.definition.name,
+            buildJsonObject { put("query", "sample") },
+            tool
+        )
+        val firstAggregation = aggregateWebSearch(approved)
+        assertTrue(replayable(firstAggregation.single().tool))
+        assertFalse(firstAggregation.single().shareableReadOnly)
+        val repeatedAggregation = aggregateWebSearch(firstAggregation)
+        assertTrue(replayable(repeatedAggregation.single().tool))
+        assertFalse(repeatedAggregation.single().shareableReadOnly)
+        assertFalse(replayable(aggregateWebSearch(firstAggregation + reader("unapproved", false)).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved + reader("unapproved", false)).single().tool))
+        val enrichment: suspend (String, List<JsonObject>) -> JsonObject = { _, _ -> JsonObject(emptyMap()) }
+        assertFalse(replayable(aggregateWebSearch(approved, afterSearch = enrichment).single().tool))
+        assertTrue(replayable(aggregateWebSearch(approved, afterSearch = enrichment, afterSearchReadOnly = true).single().tool))
+        assertFalse(replayable(MultiEngineSearchTool(emptyList())))
+    }
+
     @Test fun instantStopsOnAdequateEvidenceWithoutDispatchingMoreEnginesOrCrawlers() = runBlocking {
         val calls = mutableListOf<String>()
         val engines = listOf("official", "secondary", "third").map { name ->

@@ -162,7 +162,11 @@ internal object ToolFailureMetadata {
             if (observedGitHubPrecheck(classified)) put("failed_stage", "tool_precheck")
         }
         // Domain receipts carry stronger remote-state evidence and must keep every existing field.
-        return normalized.copy(executionReceipt = JsonObject(fields + classified.executionReceipt.orEmpty()))
+        val merged = fields + classified.executionReceipt.orEmpty()
+        // An outer local approval can be withdrawn. Historical/domain retry
+        // hints cannot restore it; dispatch and outcome evidence stay intact.
+        val currentReplay = if (replaySafe == false) merged + ("retryable" to JsonPrimitive(false)) else merged
+        return normalized.copy(executionReceipt = JsonObject(currentReplay))
     }
 
     /** Translate the observed GitHub phase without inferring a stage from non-dispatch alone. */

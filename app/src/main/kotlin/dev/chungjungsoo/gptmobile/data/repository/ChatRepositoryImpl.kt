@@ -2100,6 +2100,7 @@ class ChatRepositoryImpl(
                 }
                 is AgentRunEvent.BatchProgress -> onProgress(DelegateProgress(DelegateProgressKind.TOOL_ACTIVITY))
                 is AgentRunEvent.ToolResultsRestored -> Unit
+                AgentRunEvent.RoundOutputBoundary -> Unit
                 is AgentRunEvent.Notice -> Unit
             }
         }
@@ -4029,6 +4030,7 @@ class ChatRepositoryImpl(
             true,
             true,
             afterSearch = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+            afterSearchReadOnly = selectedCrawlers.all { it.shareableReadOnly },
             canExecute = acquisitionBudget::canExecute,
             remainingBytes = acquisitionBudget::remainingOutputBytes,
             budgetSnapshot = acquisitionBudget::snapshot,
@@ -8851,6 +8853,27 @@ class ChatRepositoryImpl(
         var hasTotalTokenUsage = false
         val providerRoute = platform.compatibleType.name.lowercase()
 
+        suspend fun flushPublicProgress() {
+            if (!sourceTranslation && gitHubPublicProgress != null) {
+                val answer = gitHubPublicProgress.finish()
+                if (answer.isNotBlank()) {
+                    visibleAnswerEmitted = true
+                    emit(ApiState.Success(answer, progressLineage.lineage))
+                }
+            } else if (!sourceTranslation) {
+                progressParser.accept("", flush = true).forEach { (progress, text) ->
+                    if (progress) {
+                        emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
+                    } else if (text.isNotBlank()) {
+                        visibleAnswerEmitted = true
+                        emit(ApiState.Success(text, progressLineage.lineage))
+                    }
+                }
+            }
+            progressParser.reset()
+            progressLineage.reset()
+        }
+
         fun providerProgress(
             event: String,
             stage: String,
@@ -9070,22 +9093,7 @@ class ChatRepositoryImpl(
 
                     is ProviderEvent.ToolResult -> Unit
                     ProviderEvent.Completed -> {
-                        if (!sourceTranslation && gitHubPublicProgress != null) {
-                            val answer = gitHubPublicProgress.finish()
-                            if (answer.isNotBlank()) {
-                                visibleAnswerEmitted = true
-                                emit(ApiState.Success(answer, progressLineage.lineage))
-                            }
-                        } else if (!sourceTranslation) {
-                            progressParser.accept("", flush = true).forEach { (progress, text) ->
-                                if (progress) {
-                                    emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
-                                } else if (text.isNotBlank()) {
-                                    visibleAnswerEmitted = true
-                                    emit(ApiState.Success(text, progressLineage.lineage))
-                                }
-                            }
-                        }
+                        flushPublicProgress()
                         if (!visibleAnswerEmitted && !terminalFailureEmitted) {
                             // A provider can end a turn after thinking and tool
                             // progress without ever delivering an answer. Report
@@ -9106,6 +9114,8 @@ class ChatRepositoryImpl(
                         }
                     }
                 }
+
+                AgentRunEvent.RoundOutputBoundary -> flushPublicProgress()
 
                 is AgentRunEvent.ToolStarted -> {
                     dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_ADMITTED)

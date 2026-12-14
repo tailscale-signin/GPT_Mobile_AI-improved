@@ -34,7 +34,10 @@ internal class GatewayControlNegotiation(
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA")
         // A gateway remains a gateway when diagnostics and optional request controls are disabled.
         if (requested.isEmpty() && !knownGateway && !discoverLocalHistory) return permitted
-        val identity = researchHash("${GatewayClientDiagnostics.routeIdentity(config)}|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.capabilityEpoch(config)}")
+        val route = GatewayClientDiagnostics.routeIdentity(config)
+        // Rechecking the same running Gateway must supersede a cached timeout or
+        // withdrawn control set, even when another API instance owns that check.
+        val identity = researchHash("$route|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
         val capability = try {
             val attempt = cache.getOrLoad(identity) {
                 try {

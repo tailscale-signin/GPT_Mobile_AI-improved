@@ -287,7 +287,7 @@ object AppLogRecorder {
         if (mutableEnabled.value) {
             recordCaptured(epoch, tag, message)
         } else {
-            mirror?.invoke(redactLogMessage(message))
+            recordWithinBudget("I") { mirror?.invoke(redactLogMessage(message)) }
         }
     }
 
@@ -303,8 +303,10 @@ object AppLogRecorder {
         val epoch = captureEpoch.get()
         recordCaptured(epoch, tag, message, level)
         if (!privateSessionActive) {
-            captureIssueReport {
-                IssueReportIncidents.log(tag, level, mutableEnabled.value, reportCode, reportError, reportFields, reportSource)
+            recordWithinBudget(level) {
+                captureIssueReport {
+                    IssueReportIncidents.log(tag, level, mutableEnabled.value, reportCode, reportError, reportFields, reportSource)
+                }
             }
         }
     }
@@ -312,13 +314,22 @@ object AppLogRecorder {
     /** A long-running producer cannot publish old capture data after clear or a privacy transition. */
     internal fun recordCaptured(epoch: Long, tag: String, message: String, level: String = "I") {
         if (!operationCaptureCurrent(epoch)) return
-        enqueueCaptured(epoch, coalescer.accept(tag.take(64), diagnosticMessageForStorage(message, tag), level))
+        recordWithinBudget(level) {
+            enqueueCaptured(epoch, coalescer.accept(tag.take(64), diagnosticMessageForStorage(message, tag), level))
+        }
     }
 
     /** Parsing and coalescing cannot import metadata from an earlier or private capture. */
     @Synchronized internal fun recordParsedMetadata(epoch: Long, observation: ParsedMetadataObservation) {
         if (!operationCaptureCurrent(epoch)) return
-        enqueueCaptured(epoch, coalescer.acceptMetadata(epoch, observation))
+        recordWithinBudget("I") { enqueueCaptured(epoch, coalescer.acceptMetadata(epoch, observation)) }
+    }
+
+    private inline fun recordWithinBudget(level: String, action: () -> Unit) {
+        if (!DiagnosticRecordingBudget.attempt(action = action)) {
+            droppedRecords.incrementAndGet()
+            if (level == "E" || level == "F") droppedCriticalRecords.incrementAndGet()
+        }
     }
 
     private fun enqueueCaptured(epoch: Long, records: List<Triple<String, String, String>>) {
@@ -334,30 +345,34 @@ object AppLogRecorder {
     fun recordEvent(tag: String, eventName: String, fields: Map<String, Any?>, level: String = "I") {
         val epoch = captureEpoch.get()
         if (privateSessionActive) return
-        if (operationCaptureCurrent(epoch)) recordCaptured(epoch, tag, structuredDiagnosticEventMessage(eventName, fields), level)
-        captureIssueReport {
-            IssueReportIncidents.log(tag, level, mutableEnabled.value, IssueReportCodes.fromFields(fields), fields = fields)
+        recordWithinBudget(level) {
+            if (operationCaptureCurrent(epoch)) recordCaptured(epoch, tag, structuredDiagnosticEventMessage(eventName, fields), level)
+            captureIssueReport {
+                IssueReportIncidents.log(tag, level, mutableEnabled.value, IssueReportCodes.fromFields(fields), fields = fields)
+            }
         }
     }
 
     /** IO-thread startup markers survive an abort before the async log queue drains. */
     internal fun checkpoint(tag: String, message: String, level: String = "I") {
         if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
-        val epoch = captureEpoch.get()
-        val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
-        synchronized(fileLock) {
-            if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return
-            synchronized(recentLock) {
-                retainRecent(entry)
-                mutableEntries.value = recent.toList()
+        recordWithinBudget(level) {
+            val epoch = captureEpoch.get()
+            val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
+            synchronized(fileLock) {
+                if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return
+                synchronized(recentLock) {
+                    retainRecent(entry)
+                    mutableEntries.value = recent.toList()
+                }
+                dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.appEvent(entry)
+                runCatching {
+                    val line = entry.line()
+                    appendCritical(line)
+                    append(line, durable = true)
+                }
+                    .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
             }
-            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.appEvent(entry)
-            runCatching {
-                val line = entry.line()
-                appendCritical(line)
-                append(line, durable = true)
-            }
-                .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
         }
     }
 

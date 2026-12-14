@@ -16,6 +16,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MeasuredAgentToolTest {
+    @Test fun nestedMeasurementPreservesExplicitReadApprovalAndCanBeDowngraded() = runBlocking {
+        val approved = MeasuredAgentTool(tool { throw java.net.SocketTimeoutException("response timed out") }, approvedReadOnly = true)
+        val inherited = MeasuredAgentTool(approved)
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(inherited.definition.name, JsonObject(emptyMap()), inherited))
+        val failure = inherited.execute("read", JsonObject(emptyMap()))
+        assertEquals("NETWORK_TIMEOUT", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.executionReceipt?.get("requires_reconciliation"))
+        val downgraded = MeasuredAgentTool(approved, approvedReadOnly = false)
+        assertFalse(dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(downgraded.definition.name, JsonObject(emptyMap()), downgraded))
+        val downgradedFailure = downgraded.execute("downgraded", JsonObject(emptyMap()))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), downgradedFailure.executionReceipt?.get("replay_safe"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), downgradedFailure.executionReceipt?.get("retryable"))
+    }
+
+    @Test fun explicitDowngradeKeepsDomainUncertaintyWhileRejectingInheritedRetryPermission() = runBlocking {
+        val domain = buildJsonObject {
+            put("schema", "retained-operation.v1")
+            put("phase", "UNKNOWN_OUTCOME")
+            put("dispatched", true)
+            put("requires_reconciliation", true)
+            put("remote_receipt", "retained-1")
+            put("retryable", true)
+        }
+        val measured = MeasuredAgentTool(
+            tool { AgentToolResult("unknown", ToolResultContent.Text("Uncertain result"), true, errorCode = "DISPATCH_OUTCOME_UNKNOWN", executionReceipt = domain) },
+            approvedReadOnly = false
+        )
+        val result = measured.execute("unknown", JsonObject(emptyMap()))
+        assertEquals("DISPATCH_OUTCOME_UNKNOWN", result.errorCode)
+        assertTrue(result.dispatched)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+        for ((field, value) in domain.filterKeys { it != "retryable" }) assertEquals(field, value, result.executionReceipt?.get(field))
+    }
+
     @Test
     fun `resource payload measurement includes link names and mime types`() {
         val content = ToolResultContent.ResourceLinks(listOf(dev.chungjungsoo.gptmobile.data.agent.AgentResourceLink("https://example.com", "Report", "text/plain")))

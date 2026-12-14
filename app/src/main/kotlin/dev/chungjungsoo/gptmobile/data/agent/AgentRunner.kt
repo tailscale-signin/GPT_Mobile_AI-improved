@@ -3156,7 +3156,7 @@ class AgentRunner(
         var applicationReportEmitted = false
         var evidenceCorrectionEligible = true
         var providerPayloadObserved = false
-        val answerCandidate = StringBuilder()
+        val answerPresence = RoundAnswerPresence(session.isSourceTranslation)
         val intelligenceAnswer = if (captureIntelligenceAnswer) StringBuilder() else null
         var intelligenceAnswerOverflow = false
         var toolDefinitionsRejected = false
@@ -3718,7 +3718,12 @@ class AgentRunner(
                     roundTotal.accept(event.totalTokens, event.cumulative, totalSource, event.phase)
                 }
 
-                ProviderEvent.Completed -> completed = true
+                ProviderEvent.Completed -> {
+                    completed = true
+                    val needsOutputBoundary = answerPresence.finish()
+                    textEmitted = answerPresence.hasAnswer
+                    if (needsOutputBoundary) emit(AgentRunEvent.RoundOutputBoundary)
+                }
 
                 else -> {
                     if (event is ProviderEvent.TextDelta && intelligenceAnswer != null && !intelligenceAnswerOverflow) {
@@ -3733,11 +3738,11 @@ class AgentRunner(
                         // This is the whole delivered body, including finalization
                         // paths that emitted no provisional deltas. Treating it as
                         // empty would dispatch a second writer after publication.
-                        answerCandidate.clear()
-                        textEmitted = dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(event.text)
-                    } else if (event is ProviderEvent.TextDelta && !textEmitted) {
-                        answerCandidate.append(event.text)
-                        textEmitted = if (session.isSourceTranslation) answerCandidate.isNotBlank() else dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(answerCandidate.toString())
+                        answerPresence.replace(event.text)
+                        textEmitted = answerPresence.hasAnswer
+                    } else if (event is ProviderEvent.TextDelta) {
+                        answerPresence.accept(event.text)
+                        textEmitted = answerPresence.hasAnswer
                     }
                     if (event is ProviderEvent.TextDelta && event.text.isNotBlank() && event.lineage.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT) {
                         applicationReportEmitted = true

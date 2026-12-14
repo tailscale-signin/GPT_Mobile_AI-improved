@@ -1280,6 +1280,7 @@ internal class AndroidVoiceCapture(
         if (!stopped && silenced != null) diagnosticProbe?.inputSilenced(silenced)
         if (stopped) return false
         if (silenced != true) return true
+        requirePermissionWhileSilenced()
         // Android can briefly silence a newly opened input while it transfers the normal
         // recording route. Share the grace period across fluctuations before the first accepted PCM.
         if (beforeRead &&
@@ -1291,9 +1292,13 @@ internal class AndroidVoiceCapture(
                 remainingInputRoutePolls--
                 Thread.sleep(25)
                 if (stopped) return false
+                requirePermissionWhileSilenced()
                 // Do not wait through a newly activated call or system mute.
                 if (!maySettleInputRoute()) break
-                if (record.activeRecordingConfiguration?.isClientSilenced == false) {
+                val stillSilenced = record.activeRecordingConfiguration?.isClientSilenced
+                if (stopped) return false
+                requirePermissionWhileSilenced()
+                if (stillSilenced == false) {
                     diagnosticProbe?.inputSilenced(false)
                     return false
                 }
@@ -1315,6 +1320,18 @@ internal class AndroidVoiceCapture(
         )
         stop()
         throw failure
+    }
+
+    private fun requirePermissionWhileSilenced() {
+        // Permission can change after startRecording or while Android settles the
+        // input. Preserve the permission-repair path instead of retaining the
+        // earlier granted observation and reporting another microphone as busy.
+        val permitted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        diagnosticProbe?.permission(permitted)
+        if (!permitted) {
+            stop()
+            throw SecurityException("Microphone permission was revoked while capture was silenced.")
+        }
     }
 
     private fun maySettleInputRoute(): Boolean {

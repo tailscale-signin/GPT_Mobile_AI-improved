@@ -309,6 +309,76 @@ class AndroidVoiceCaptureTest {
         }
     }
 
+    @Test fun silencedInputReportsPermissionRevocationInsteadOfBusyBeforeReading() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})
+        fixture.capture.bindDiagnostics(trace.advance(1, reset = true))
+        try {
+            fixture.capture.start()
+            fixture.silenced = true
+            shadowOf(fixture.context).denyPermissions(Manifest.permission.RECORD_AUDIO)
+            assertThrows(SecurityException::class.java) { fixture.capture.read() }
+            assertEquals(false, trace.incidentFields()["voice_permission_granted"])
+            assertTrue(fixture.capture.read().isEmpty())
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())
+            verify(fixture.record).stop()
+        } finally {
+            fixture.capture.close()
+            trace.close()
+        }
+    }
+
+    @Test fun permissionRevokedDuringRouteSettlingCannotAdmitTheRecoveredInput() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})
+        fixture.capture.bindDiagnostics(trace.advance(1, reset = true))
+        try {
+            fixture.capture.start()
+            var observations = 0
+            fixture.observeSilence = {
+                if (++observations == 1) {
+                    true
+                } else {
+                    shadowOf(fixture.context).denyPermissions(Manifest.permission.RECORD_AUDIO)
+                    false
+                }
+            }
+            assertThrows(SecurityException::class.java) { fixture.capture.read() }
+            assertEquals(false, trace.incidentFields()["voice_permission_granted"])
+            assertTrue(fixture.capture.read().isEmpty())
+            assertEquals(1, fixture.recorderCreations)
+            verify(fixture.record, never()).read(any(ShortArray::class.java), anyInt(), anyInt(), anyInt())
+            verify(fixture.record).stop()
+        } finally {
+            fixture.capture.close()
+            trace.close()
+        }
+    }
+
+    @Test fun permissionRevokedDuringASilencedReadDiscardsItsPcm() {
+        val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        val trace = VoiceDiagnosticTrace({ 10 }, { 1000 }, { true }, {})
+        fixture.capture.bindDiagnostics(trace.advance(1, reset = true))
+        fixture.beforeRead = {
+            fixture.silenced = true
+            shadowOf(fixture.context).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        }
+        try {
+            fixture.capture.start()
+            assertThrows(SecurityException::class.java) { fixture.capture.read() }
+            assertEquals(false, trace.incidentFields()["voice_permission_granted"])
+            assertEquals(1L, trace.incidentFields()["voice_read_calls"])
+            assertEquals(0L, trace.incidentFields()["voice_captured_samples"])
+            assertTrue(fixture.capture.drainPending().isEmpty())
+            assertTrue(fixture.capture.read().isEmpty())
+            verify(fixture.record).stop()
+        } finally {
+            fixture.capture.close()
+            trace.close()
+        }
+    }
+
     @Test fun stoppingWhileTheInputRouteIsSettlingDoesNotReadAudio() {
         val fixture = Fixture(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         try {

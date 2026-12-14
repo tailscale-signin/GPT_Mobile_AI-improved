@@ -246,7 +246,17 @@ internal class IntelligenceWorkflowSession(
                 completedChecks += reviewKey
                 reviewStatus = verdict.text("verdict")
                 if (reviewStatus == "CONSISTENT") {
-                    stopReason = "SELECTED_MODEL_CHECK_COMPLETED"
+                    // A model check cannot overrule an explicit, locally checked output
+                    // contract. Preserve the candidate and let the final owner decide.
+                    val explicitFormatFailure = finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
+                        finalOutputContract.failure(candidate) != null
+                    if (explicitFormatFailure) {
+                        reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
+                        reviewStatus = "NOT_COMPLETED"
+                        stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
+                    } else {
+                        stopReason = "SELECTED_MODEL_CHECK_COMPLETED"
+                    }
                     break
                 }
                 reasons += if (reviewStatus == "INSUFFICIENT_EVIDENCE") "EVIDENCE_GAPS_REMAIN" else "ANSWER_CORRECTION_REQUESTED"

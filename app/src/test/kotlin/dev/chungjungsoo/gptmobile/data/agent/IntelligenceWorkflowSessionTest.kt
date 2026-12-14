@@ -489,6 +489,33 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun consistentReviewCannotOverruleExplicitOutputContractAcrossRestore() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (valid in listOf(false, true)) {
+                val fixture = Fixture(effort, "Inspect the supplied record. Return only JSON.")
+                val candidate = if (valid) "{\"answer\":19}" else "The answer is 19."
+                fixture.primary = { answer(candidate, "primary-call") }
+                repeat(2) {
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    val receipt = session.receipt()
+                    assertEquals(candidate, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+                    assertEquals("primary-call", events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.invocationId)
+                    assertEquals(if (valid) "CONSISTENT" else "NOT_COMPLETED", receipt.reviewStatus)
+                    assertEquals(if (valid) "SELECTED_MODEL_CHECK_COMPLETED" else "CHECK_OUTPUT_CONTRACT_CONFLICT", receipt.stopReason)
+                    assertEquals(!valid, "CHECK_OUTPUT_CONTRACT_CONFLICT" in receipt.unresolvedReasons)
+                    assertEquals(!valid, events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
+                    assertEquals(1, receipt.completedChecks)
+                    assertEquals(0, receipt.correctionsApplied)
+                    assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+                    assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
+                    assertEquals(ProviderEvent.Completed, events.last())
+                }
+            }
+        }
+    }
+
+    @Test
     fun aCorrectionThatRestoresTheRequestedJsonContractIsAcceptedWithoutClaimingVerification() = runBlocking {
         val fixture = Fixture(IntelligenceEffort.DEEP, "Inspect the supplied record. Return only JSON.")
         fixture.primary = { answer("The answer is 19.", "primary-call") }

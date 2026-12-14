@@ -538,6 +538,38 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun primaryUsageIdentityConflictCannotAuthorizeOptionalReview() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (usageFirst in listOf(false, true)) {
+                for (case in 0..4) {
+                    val fixture = Fixture(effort)
+                    val original = ProviderEvent.TextDelta("draft answer", OutputLineage(OutputOrigin.MODEL_TEXT, "primary-call"))
+                    val usage = when (case) {
+                        0 -> listOf("other-call")
+                        1 -> listOf("other-call", "primary-call")
+                        2 -> listOf("primary-call", "other-call")
+                        3 -> listOf("primary-call", "primary-call")
+                        else -> listOf(null, "primary-call")
+                    }.map { ProviderEvent.Usage(inputTokens = 10, outputTokens = 10, finishReason = "stop", invocationId = it) }
+                    fixture.primary = {
+                        val events = if (usageFirst) usage + listOf(original) else listOf(original) + usage
+                        flowOf(*(events + ProviderEvent.Completed).toTypedArray())
+                    }
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    val conflict = case < 3
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(ProviderEvent.Completed, events.last())
+                    assertEquals(if (conflict) 0 else 1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+                    assertEquals(conflict, "MIXED_OUTPUT_LINEAGE" in session.receipt().unresolvedReasons)
+                    assertEquals(if (conflict) "NOT_PERFORMED" else "CONSISTENT", session.receipt().reviewStatus)
+                    if (conflict) assertEquals(listOf(original), events.filterIsInstance<ProviderEvent.TextDelta>())
+                }
+            }
+        }
+    }
+
+    @Test
     fun mixedLineageAndOversizedCandidatesPreserveOriginalEvents() = runBlocking {
         for (overflow in listOf(false, true)) {
             val fixture = Fixture(effort = IntelligenceEffort.BALANCED)

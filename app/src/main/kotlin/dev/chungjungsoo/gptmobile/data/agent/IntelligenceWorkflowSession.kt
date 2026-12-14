@@ -133,6 +133,8 @@ internal class IntelligenceWorkflowSession(
             var completed = false
             var failed: ProviderEvent.Failed? = null
             var outputLimited = false
+            var primaryUsageInvocationId: String? = null
+            var primaryUsageConflict = false
             suspend fun flush() {
                 chunks.forEach { emit(it) }
                 chunks.clear()
@@ -171,13 +173,27 @@ internal class IntelligenceWorkflowSession(
                     ProviderEvent.Completed -> completed = true
                     is ProviderEvent.Failed -> failed = event
                     is ProviderEvent.Usage -> {
-                        if (event.advisoryRole == null && event.finishReason?.lowercase() in LIMITED_FINISHES) outputLimited = true
+                        if (event.advisoryRole == null) {
+                            if (event.finishReason?.lowercase() in LIMITED_FINISHES) outputLimited = true
+                            event.invocationId?.let { observedId ->
+                                if (primaryUsageInvocationId != null && primaryUsageInvocationId != observedId) {
+                                    primaryUsageConflict = true
+                                }
+                                primaryUsageInvocationId = observedId
+                            }
+                        }
                         emit(event)
                     }
                     else -> emit(event)
                 }
             }
-            if (toolRound || passthrough || !completed || failed != null || chunks.isEmpty() || outputLimited) {
+            val textInvocationId = chunks.firstOrNull()?.lineage?.invocationId
+            val conflictingPrimaryIdentity = primaryUsageConflict ||
+                (textInvocationId != null && primaryUsageInvocationId != null && textInvocationId != primaryUsageInvocationId)
+            if (conflictingPrimaryIdentity && !toolRound && policy.reviewPasses > 0) {
+                reasons += "MIXED_OUTPUT_LINEAGE"
+            }
+            if (toolRound || passthrough || !completed || failed != null || chunks.isEmpty() || outputLimited || conflictingPrimaryIdentity) {
                 flush()
                 if (!toolRound) {
                     stopReason = if (failed != null || !completed || outputLimited) {

@@ -332,4 +332,33 @@ class ProgressWatchdogSessionTest {
         repeat(3) { history.record("slow", Long.MAX_VALUE) }
         assertEquals(900_000L, history.firstProgressMillis("slow", 180_000, ProgressDeadlineSettings()))
     }
+
+    @Test
+    fun adaptiveProgressSamplesExpireIndependentlyWithoutChangingExplicitLimits() {
+        var now = 0L
+        val history = AdaptiveProgressHistory { now }
+        val settings = ProgressDeadlineSettings()
+        fun allowance(key: String = "slow", config: ProgressDeadlineSettings = settings, fallback: Long = 180_000L): Long =
+            history.firstProgressMillis(key, fallback, config)
+
+        repeat(3) { history.record("slow", 450_000L) }
+        assertEquals(900_000L, allowance())
+        now = 1_799_999L
+        history.record("slow", 100_000L)
+        assertEquals(900_000L, allowance())
+        repeat(3) { history.record("other", 200_000L) }
+        now = 1_800_000L
+        assertEquals(180_000L, allowance())
+        assertEquals(400_000L, allowance("other"))
+        history.record("slow", 150_000L)
+        assertEquals(180_000L, allowance())
+        history.record("slow", 150_000L)
+        assertEquals(300_000L, allowance())
+        assertEquals(20_000L, allowance(config = ProgressDeadlineSettings(firstProgressMillis = 20_000L)))
+        assertEquals(180_000L, allowance(config = ProgressDeadlineSettings(adaptiveFirstProgress = false)))
+        assertEquals(400_000L, allowance(fallback = 400_000L))
+        now = 1_799_998L
+        assertEquals(180_000L, allowance())
+        assertEquals(180_000L, allowance("other"))
+    }
 }

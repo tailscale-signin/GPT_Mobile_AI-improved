@@ -33,14 +33,27 @@ data class ProgressDeadlineOutcome(
 )
 
 /** Bounded observations are keyed by the admitted runtime, role, policy and prompt-size bucket. */
-internal class AdaptiveProgressHistory {
-    private val observations = linkedMapOf<String, ArrayDeque<Long>>()
+internal class AdaptiveProgressHistory(private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L }) {
+    private data class Sample(val observedAtMillis: Long, val firstProgressMillis: Long)
+
+    private val observations = linkedMapOf<String, ArrayDeque<Sample>>()
+
+    private fun pruneExpired(now: Long) {
+        val cohorts = observations.values.iterator()
+        while (cohorts.hasNext()) {
+            val samples = cohorts.next()
+            samples.removeAll { now - it.observedAtMillis !in 0 until SAMPLE_LIFETIME_MILLIS }
+            if (samples.isEmpty()) cohorts.remove()
+        }
+    }
 
     @Synchronized
     fun record(key: String, firstProgressMillis: Long) {
         if (firstProgressMillis <= 0) return
-        val samples = observations.getOrPut(key) { ArrayDeque() }
-        samples.addLast(firstProgressMillis)
+        val now = nowMillis()
+        pruneExpired(now)
+        val samples: ArrayDeque<Sample> = observations.getOrPut(key) { ArrayDeque<Sample>() }
+        samples.add(Sample(now, firstProgressMillis))
         while (samples.size > 8) samples.removeFirst()
         while (observations.size > 128) observations.remove(observations.keys.first())
     }
@@ -49,14 +62,17 @@ internal class AdaptiveProgressHistory {
     fun firstProgressMillis(key: String?, fallback: Long, settings: ProgressDeadlineSettings): Long {
         settings.firstProgressMillis?.let { return it }
         if (!settings.adaptiveFirstProgress || key == null) return fallback
+        pruneExpired(nowMillis())
         val samples = observations[key] ?: return fallback
         if (samples.size < 3) return fallback
-        val observed = samples.max().coerceAtMost(450_000L) * 2
+        val observed = samples.maxOf { it.firstProgressMillis }.coerceAtMost(450_000L) * 2
         // Observations may extend the conservative default, never shorten it or create an infinite wait.
         return maxOf(fallback, observed.coerceAtMost(900_000L))
     }
 
     companion object {
+        // A stale runtime observation cannot keep extending the watchdog indefinitely.
+        private const val SAMPLE_LIFETIME_MILLIS = 30 * 60 * 1000L
         val shared = AdaptiveProgressHistory()
     }
 }

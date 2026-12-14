@@ -244,6 +244,7 @@ def qualified_speed_evidence(sample):
             and terminal_dispatch_evidence(sample) and strict_grade_consistent(sample)
             and output_cutoff_observation(sample) is False
             and sample.get("throughputExclusion") is None
+            and sample.get("timingExclusionReason") is None
             and all(type(value) is int for value in (first, last, chunks, units))
             and 0 <= first < last <= 2**63 - 1 and 1 < chunks <= 2**31 - 1 and 0 < units <= 2**31 - 1
             and (total is None or type(total) is int and units <= total <= 2**31 - 1)
@@ -1239,7 +1240,7 @@ def sample_qualification_projection(sample):
               "evidenceScope", "requestDispatched", "requestAdmitted", "terminalReceived",
               "dispositionOnly", "timingEligible", "failureCategory",
               "endToEndDurationMs", "admissionWaitMs", "firstTextMs", "lastTextMs", "chunks",
-              "referenceDecodeTokens", "referenceTokens", "throughputExclusion",
+              "referenceDecodeTokens", "referenceTokens", "throughputExclusion", "timingExclusionReason",
               "answerTruncated", "finishReason", "estimatedTokens", "outputCharacters", "toolCalls", "reconnectAttempts",
               "outputBudgetPolicy", "effectiveRequestOutputTokens", "requestedOutputTokens",
               "outputTokens", "outputTokenConfidence", "outputTokenSource", "reasoningTokens", "reasoningTokenConfidence",
@@ -1635,7 +1636,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     repeat_exclusions = []
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v3",
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v4",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v3",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",

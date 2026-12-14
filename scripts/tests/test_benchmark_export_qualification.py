@@ -216,7 +216,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])
-        self.assertEqual("retained-stream-measurement-v3", baseline["speedEvidencePolicy"])
+        self.assertEqual("retained-stream-measurement-v4", baseline["speedEvidencePolicy"])
         self.assertEqual("retained-output-cutoff-observation-v3", baseline["visibleBudgetEvidencePolicy"])
         for field, value in (
                 ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
@@ -235,6 +235,35 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         changed["runs"][0]["samples"][-1]["lastTextMs"] += 1
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [changed])
+
+    def test_android_timing_exclusion_blocks_speed_and_repeat_evidence(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.NATIVE, "r3"),
+        ]
+        for value in ("excluded", "", False, 0, [], {}):
+            with self.subTest(value=value):
+                candidate = copy.deepcopy(reports)
+                sample = candidate[-1]["runs"][0]["samples"][-1]
+                sample["timingExclusionReason"] = value
+                before = copy.deepcopy(candidate)
+                result = self.qualify(candidate)
+                self.assertIsNone(result["runs"]["r3"]["checks"]["qualifiedSpeed"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                cohort, = result["matchedRepeatReliability"]
+                for field in ("firstTextMs", "streamDecodeDurationMs"):
+                    self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                                     cohort["caseRepeatTimings"]["speed"][field])
+                self.assertEqual(before, candidate)
+        first = copy.deepcopy(self.three)
+        first[1]["runs"][0]["samples"][-1]["timingExclusionReason"] = "excluded-a"
+        second = copy.deepcopy(first[1])
+        second["runs"][0]["samples"][-1]["timingExclusionReason"] = "excluded-b"
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(first + [second])
+        positive = copy.deepcopy(self.three)
+        positive[1]["runs"][0]["samples"][-1]["timingExclusionReason"] = None
+        self.assertEqual("MET", self.qualify(positive)["benchmarkTargetStatus"])
 
     def test_native_cohort_rejects_assistance_and_contradictory_policy_receipts(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])

@@ -581,7 +581,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSearchControls.kt":"3731fa3e82836932149f60d4860e9225156d60d4",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt":"9b2c75ea7b4deaa4e6c70bd02f97f1befe53b750",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt":"e0616b4a10d6027cdbd80f9fdab0ff710e7e8dde",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatProfileScreen.kt":"40a5bece1b4c52b3bc5d47641c5f70cd9fae08de",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatProfileScreen.kt":"560b74db141fa1302b33d499f2f234dd6c58d123",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatViewModel.kt":"2176bb5657539779df619508c618760e08b63583",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/FeaturePreparationHost.kt":"5cc7227daf204641945740c31debf6f744e7581d",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt":"2ade8c950f60eef55804d7810b5127490fc46d4e",

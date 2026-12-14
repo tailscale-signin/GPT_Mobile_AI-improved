@@ -452,8 +452,9 @@ internal fun NewChatProfileScreen(
                                 Text("${proposedChoice?.label.orEmpty()} suggestion: ${proposal.name}", style = MaterialTheme.typography.titleSmall)
                                 Text("${proposal.model} · ${proposal.compatibleType.name}", style = MaterialTheme.typography.bodySmall)
                                 if (evidence != null) {
-                                    val score = java.lang.String.format(java.util.Locale.getDefault(), "%.1f", evidence.score)
-                                    val date = java.text.DateFormat.getDateInstance().format(java.util.Date(evidence.benchmarkAt))
+                                    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                                    val score = java.lang.String.format(locale, "%.1f", evidence.score)
+                                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.DEFAULT, locale).format(java.util.Date(evidence.benchmarkAt))
                                     Text("Recorded score $score/100 · ${evidence.plan} suite ${evidence.suiteVersion} · ${if (evidence.community) "Community" else "Your benchmark"} · $date. ${evidence.successfulTrials}/${evidence.observedTrials} trials passed.", style = MaterialTheme.typography.bodySmall)
                                 } else {
                                     Text("This suggestion uses the profile's available capability and timing information. No current comparable quality score is available.", style = MaterialTheme.typography.bodySmall)

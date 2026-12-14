@@ -309,6 +309,7 @@ internal class IntelligenceWorkflowSession(
             require(saved.text("policyId") == policy.id && (saved["schemaVersion"] as? JsonPrimitive)?.intOrNull == 1)
             val records = saved["stages"] as? JsonArray ?: error("Missing workflow stage records.")
             require(records.size <= policy.maxAdvisoryCalls)
+            val restoredStages = mutableListOf<JsonObject>()
             records.forEach { record ->
                 val item = record as? JsonObject ?: error("Invalid workflow stage record.")
                 val role = item.text("role")
@@ -327,12 +328,13 @@ internal class IntelligenceWorkflowSession(
                     val output = item.text("output")
                     val limit = if (role == REPAIR_ROLE) policy.candidateCharacterLimit else 8_000
                     require(output.isNotBlank() && output.length <= limit)
+                    require(validAdvisoryOutput(role, key, output))
                     require("invocationId" !in item || (item["invocationId"] as? JsonPrimitive)?.isString == true)
                 } else {
                     require("output" !in item && "invocationId" !in item)
                 }
-                require(stages.none { it.text("key") == item.text("key") })
-                stages += item
+                require(restoredStages.none { it.text("key") == item.text("key") })
+                restoredStages += item
             }
             fun restoreKeys(name: String, role: String, target: MutableSet<String>) {
                 if (name !in saved) return
@@ -340,12 +342,17 @@ internal class IntelligenceWorkflowSession(
                 require(keys.size <= policy.maxAdvisoryCalls)
                 keys.forEach { value ->
                     val key = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("Invalid applied stage.")
-                    require(stages.any { it.text("key") == key && it.text("role") == role && it.text("status") == "COMPLETED" })
+                    require(restoredStages.any { it.text("key") == key && it.text("role") == role && it.text("status") == "COMPLETED" })
                     require(target.add(key))
                 }
             }
-            restoreKeys("completedChecks", REVIEW_ROLE, completedChecks)
-            restoreKeys("correctionsApplied", REPAIR_ROLE, correctionsApplied)
+            val restoredChecks = linkedSetOf<String>()
+            val restoredCorrections = linkedSetOf<String>()
+            restoreKeys("completedChecks", REVIEW_ROLE, restoredChecks)
+            restoreKeys("correctionsApplied", REPAIR_ROLE, restoredCorrections)
+            stages.addAll(restoredStages)
+            completedChecks.addAll(restoredChecks)
+            correctionsApplied.addAll(restoredCorrections)
             loaded = true
         } catch (cancelled: CancellationException) {
             // A canceled read has not established that no durable reservations exist.
@@ -590,19 +597,7 @@ internal class IntelligenceWorkflowSession(
         }
         val resolvedInvocationId = lineage.invocationId ?: invocationId
         val transportComplete = completed && !failed && text.isNotBlank() && !outputLimited
-        val usable = if (transportComplete) {
-            when (role) {
-                PLAN_ROLE -> parsePlan(text.toString()) != null
-                REVIEW_ROLE -> {
-                    val (_, candidateDigest, evidenceDigest) = key.split(':')
-                    parseReview(text.toString(), candidateDigest, evidenceDigest) != null
-                }
-                REPAIR_ROLE -> true
-                else -> false
-            }
-        } else {
-            false
-        }
+        val usable = transportComplete && validAdvisoryOutput(role, key, text.toString())
         if (transportComplete && !usable) reasons += "ADVISORY_OUTPUT_INVALID"
         stages[index] = buildJsonObject {
             put("key", key)
@@ -624,6 +619,16 @@ internal class IntelligenceWorkflowSession(
             return null
         }
         return if (usable) PrivateResult(text.toString(), lineage.copy(invocationId = resolvedInvocationId)) else null
+    }
+
+    private fun validAdvisoryOutput(role: String, key: String, output: String): Boolean = when (role) {
+        PLAN_ROLE -> parsePlan(output) != null
+        REVIEW_ROLE -> {
+            val (_, candidateDigest, evidenceDigest) = key.split(':')
+            parseReview(output, candidateDigest, evidenceDigest) != null
+        }
+        REPAIR_ROLE -> true
+        else -> false
     }
 
     companion object {

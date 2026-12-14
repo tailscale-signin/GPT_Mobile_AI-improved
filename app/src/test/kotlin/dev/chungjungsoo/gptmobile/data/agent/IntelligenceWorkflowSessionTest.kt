@@ -318,20 +318,30 @@ class IntelligenceWorkflowSessionTest {
             val records = checkpoint.getValue("stages") as JsonArray
             val review = records.last().jsonObject
             val key = review.getValue("key")
+            val payload = Json.parseToJsonElement(review.text("output")).jsonObject
+            val wrongDigest = JsonObject(payload + ("candidateDigest" to JsonPrimitive("wrong")))
+            val blankReason = JsonObject(payload + ("reason" to JsonPrimitive(" ")))
             val mutations = listOf(
                 JsonObject(review + ("role" to JsonPrimitive(IntelligenceWorkflowSession.REPAIR_ROLE))),
                 JsonObject(review + ("key" to JsonPrimitive("review:invalid:invalid"))),
                 JsonObject(review - "output"),
                 JsonObject(review + ("output" to JsonPrimitive(42))),
                 JsonObject(review + ("output" to JsonPrimitive(" "))),
+                JsonObject(review + ("output" to JsonPrimitive("{}"))),
+                JsonObject(review + ("output" to JsonPrimitive(wrongDigest.toString()))),
+                JsonObject(review + ("output" to JsonPrimitive(blankReason.toString()))),
                 JsonObject(review + ("status" to JsonPrimitive("STARTED"))),
                 JsonObject(review + ("invocationId" to JsonPrimitive(42)))
             ).map { invalid ->
                 JsonObject(checkpoint + ("stages" to JsonArray(records.dropLast(1) + invalid)))
             } + listOf(
                 JsonObject(checkpoint + ("completedChecks" to JsonPrimitive("invalid"))),
-                JsonObject(checkpoint + ("completedChecks" to JsonArray(listOf(key, key))))
-            )
+                JsonObject(checkpoint + ("completedChecks" to JsonArray(listOf(key, key)))),
+                JsonObject(checkpoint + ("correctionsApplied" to JsonArray(listOf(key))))
+            ) + records.filter { it.jsonObject.text("role") == IntelligenceWorkflowSession.PLAN_ROLE }.map { plan ->
+                val invalid = JsonObject(plan.jsonObject + ("output" to JsonPrimitive("{\"steps\":[{\"goal\":\" \",\"check\":\"valid\"}]}")))
+                JsonObject(checkpoint + ("stages" to JsonArray(records.map { if (it == plan) invalid else it })))
+            }
             for (malformed in mutations) {
                 fixture.saved = malformed
                 val before = fixture.trace.toList()
@@ -341,6 +351,8 @@ class IntelligenceWorkflowSessionTest {
                     assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
                     assertEquals(ProviderEvent.Completed, events.last())
                     assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                    assertEquals(0, session.receipt().completedChecks)
+                    assertEquals(0, session.receipt().correctionsApplied)
                 }
                 assertEquals(before + listOf("primary", "primary"), fixture.trace)
                 assertEquals(malformed, fixture.saved)

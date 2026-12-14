@@ -44,8 +44,11 @@ fun assessResearchRequirement(question: ResearchQuestion, source: ResearchSource
     if (declaredType && Regex("observational|cohort|case control").containsMatchIn(type)) known += "OBSERVATIONAL"
     if (declaredType && "systematic review" in type) known += "SYSTEMATIC_REVIEW"
     if (declaredType && "meta analys" in type) known += "META_ANALYSIS"
-    if (source.isRetracted == true || need.peerReviewed && (source.isPreprint == true || source.reviewStatus.lowercase() in setOf("not_peer_reviewed", "preprint"))) return ResearchRequirementResult.UNSUITABLE
+    val publicationStatuses = source.applicablePublicationObservations().map { it.status }.toSet()
+    if (source.isRetracted == true || ResearchPublicationStatus.RETRACTED in publicationStatuses || need.peerReviewed && (source.isPreprint == true || source.reviewStatus.lowercase() in setOf("not_peer_reviewed", "preprint"))) return ResearchRequirementResult.UNSUITABLE
+    if (publicationStatuses.any { it in setOf(ResearchPublicationStatus.CORRECTION_REPORTED, ResearchPublicationStatus.EXPRESSION_OF_CONCERN) }) return ResearchRequirementResult.METADATA_REQUIRED
     if (need.peerReviewed && source.reviewStatus.lowercase() !in setOf("peer_reviewed", "confirmed_peer_reviewed")) return ResearchRequirementResult.METADATA_REQUIRED
+    if (need.peerReviewed && ResearchPublicationStatus.PEER_REVIEWED !in publicationStatuses) return ResearchRequirementResult.METADATA_REQUIRED
     val empirical = need.designs.isNotEmpty() || Regex("study|studies|trial|experiment|empirical|controlled|measured outcome").containsMatchIn(question.evidenceNeeded.lowercase())
     if (empirical && ((!declaredType || type.isBlank() || type == "unknown" || type == "journal article") && known.isEmpty())) return ResearchRequirementResult.METADATA_REQUIRED
     if (need.primaryOnly) {

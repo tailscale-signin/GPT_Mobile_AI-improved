@@ -235,6 +235,16 @@ jobs:
             --tests 'dev.chungjungsoo.gptmobile.data.delegation.DelegationPlanTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchPlanSteeringStoreTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskStoreTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntimeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScopeTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchReportPublicationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.ResearchTaskRecoverySnapshotTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPublicationTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.agent.SavedPageReadingCheckpointRecoveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.database.dao.CombinedEmptyResearchDeliveryTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawObserverTest' \
+            --tests 'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchArticleViewModelTest' \
+            --tests 'dev.chungjungsoo.gptmobile.data.research.feature.ResearchCohortOverlapIndexTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackProgressTest' \
             --tests 'dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceiptsTest' \

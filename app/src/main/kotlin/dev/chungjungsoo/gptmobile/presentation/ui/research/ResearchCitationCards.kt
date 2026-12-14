@@ -101,9 +101,9 @@ fun ResearchCitationCards(message: MessageV2, displayedSegment: String, profileU
     var selected by remember(message.id, message.activeRevisionIndex) { mutableStateOf<MessageEvidenceBinding?>(null) }
     var all by remember(message.id) { mutableStateOf(false) }
     LaunchedEffect(message.id, message.currentRunId, message.activeRevisionIndex, isStreaming, if (isStreaming) "" else message.effectiveContent()) { viewModel.bind(message, !isStreaming) }
-    val collection = bindings.distinctBy { it.workId }
-    fun selectedReview(binding: MessageEvidenceBinding) = memberships.firstOrNull { it.workId == binding.workId }?.acceptedReviewId?.let { id -> reviews.firstOrNull { it.reviewId == id } }
-        ?: reviews.firstOrNull { it.workId == binding.workId }
+    val collection = bindings.distinctBy { Triple(it.workId, it.versionId, it.authority) }
+    fun selectedReview(binding: MessageEvidenceBinding) = memberships.firstOrNull { it.workId == binding.workId }?.acceptedReviewId?.let { id -> reviews.firstOrNull { it.reviewId == id && it.versionId == binding.versionId } }
+        ?: reviews.firstOrNull { it.workId == binding.workId && it.versionId == binding.versionId }
     fun saveStatus(binding: MessageEvidenceBinding): String {
         val membership = memberships.firstOrNull { it.workId == binding.workId }
         if (membership?.protectionReason == "IDENTITY_REVIEW_REQUIRED") return "Identity review required · capture retained"
@@ -128,16 +128,16 @@ fun ResearchCitationCards(message: MessageV2, displayedSegment: String, profileU
                 selected = binding
             }) { selected = binding }
         }
-        if (collection.size > 3) OutlinedButton(onClick = { all = true }) { Text("View all ${collection.size} studies") }
+        if (collection.size > 3) OutlinedButton(onClick = { all = true }) { Text("View all ${collection.size} captures") }
     }
     if (all) {
         dev.chungjungsoo.gptmobile.presentation.common.FadingDialog(onDismissRequest = { all = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(16.dp)) {
                     OutlinedButton(onClick = { all = false }) { Text("Back to response") }
-                    Text("${collection.size} publications", style = MaterialTheme.typography.headlineSmall)
+                    Text("${collection.size} captured sources", style = MaterialTheme.typography.headlineSmall)
                     androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                        items(collection.size, key = { collection[it].workId }) { index ->
+                        items(collection.size, key = { listOf(collection[it].workId, collection[it].versionId, collection[it].authority).joinToString(":") }) { index ->
                             val binding = collection[index]
                             StudyCard(binding, works.firstOrNull { it.workId == binding.workId }, selectedReview(binding), jobs.filter { it.workId == binding.workId && it.authority == binding.authority && it.chatId == message.chatId }.maxByOrNull { it.updatedAt }, compact, saveStatus = saveStatus(binding), onExamine = {
                                 selected = binding
@@ -150,7 +150,7 @@ fun ResearchCitationCards(message: MessageV2, displayedSegment: String, profileU
     }
     selected?.let { binding ->
         val crawler = dev.chungjungsoo.gptmobile.data.research.feature.ResearchProfileResolver.examinerUid(features, message.chatId, currentTools()).ifBlank { profileUid }
-        val liveVersion = selectedReview(binding)?.versionId ?: binding.versionId
+        val liveVersion = reviews.firstOrNull { it.workId == binding.workId }?.versionId ?: binding.versionId
         ResearchArticleDialog(binding.workId, liveVersion, binding.authority, message.chatId, crawler, currentTools, { selected = null }, originalVersionId = binding.versionId)
     }
 }

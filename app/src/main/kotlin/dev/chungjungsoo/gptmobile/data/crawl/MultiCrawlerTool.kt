@@ -176,7 +176,7 @@ internal class MultiCrawlerTool(
         }
     )
     private suspend fun fresh(job: CrawlJob): Boolean {
-        if (!caching || intelligence?.settings?.caching == false || job.pageIds.isEmpty() || !allowed()) return false
+        if (!caching || !dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed() || intelligence?.settings?.caching == false || job.pageIds.isEmpty() || !allowed()) return false
         val now = System.currentTimeMillis()
         for (sourceId in job.pageIds) {
             val page = store.page(scope, sourceId) ?: return false
@@ -300,7 +300,7 @@ internal class MultiCrawlerTool(
     private suspend fun acquire(job: CrawlJob, target: CrawlTarget, callId: String, cancelled: AtomicBoolean) {
         var failure = "No selected crawler returned usable evidence"
         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-        val reuse = caching && intelligence?.settings?.caching != false
+        val reuse = caching && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed() && intelligence?.settings?.caching != false
         val reusableEngines = if (reuse) engines.filter { it.cacheEnabled && it.allowed() }.mapTo(mutableSetOf()) { it.id } else emptySet()
         var page: CrawlPage? = if (reuse) store.cached(scope, target.url, engineIds = reusableEngines) else null
         val cacheHit = page != null

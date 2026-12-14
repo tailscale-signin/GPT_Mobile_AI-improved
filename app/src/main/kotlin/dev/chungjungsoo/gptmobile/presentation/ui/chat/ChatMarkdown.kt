@@ -158,11 +158,14 @@ private data class PreparedChatMarkdown(
 @Composable
 private fun contentDrawCallback(
     owner: dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner?,
+    contentDigest: String?,
     onContentDrawn: (() -> Unit)?
 ): () -> Unit {
     val firstDrawn = remember(owner?.runId, owner?.fence, owner?.origin, owner?.invocationId) { java.util.concurrent.atomic.AtomicBoolean() }
+    val researchDrawObserver = LocalResearchReportDrawObserver.current
     return {
         onContentDrawn?.invoke()
+        if (owner != null && contentDigest != null) researchDrawObserver?.invoke(ResearchReportDrawObservation(owner, contentDigest))
         if (owner != null && firstDrawn.compareAndSet(false, true)) {
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.firstVisibleDraw(owner)
         }
@@ -334,10 +337,7 @@ private fun ChatMarkdownContent(
         }
     }
     val parsed = rendered.parsed
-    val contentDrawn = contentDrawCallback(rendered.outputTrace, onContentDrawn)
-    // All fallback modes draw current raw content, including parser failure or
-    // timeout while a previous prepared snapshot is still retained.
-    val fallbackContentDrawn = contentDrawCallback(outputTrace, onContentDrawn)
+    val contentDrawn = contentDrawCallback(rendered.outputTrace, rendered.contentDigest, onContentDrawn)
     val combinedMarkdown = rendered.markdown
     val renderedDigest = rendered.contentDigest
     val profileIndex = rendered.profileIndex
@@ -772,6 +772,10 @@ private fun ChatMarkdownContent(
                     Column(modifier) {
                         fallbackPages.take(visibleFallbackPages).forEachIndexed { index, range ->
                             val page = remember(fallbackSource, range) { fallbackSource.subSequence(range.first, range.last + 1) }
+                            // A fallback page only establishes drawing that exact page; it
+                            // cannot acknowledge the whole report or an older prepared tree.
+                            val pageDigest = remember(page.text) { dev.chungjungsoo.gptmobile.data.research.researchHash(page.text) }
+                            val fallbackContentDrawn = contentDrawCallback(outputTrace, pageDigest, onContentDrawn)
                             Text(
                                 page,
                                 onTextLayout = rememberGitHubTextLayout("fallback:$index", range.first, firstAppearanceAddsLines = index == 0),

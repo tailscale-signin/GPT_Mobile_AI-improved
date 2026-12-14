@@ -32,7 +32,7 @@ internal object ResearchSourceDiversity {
         val work = mutableMapOf<String, Int>()
         val text = mutableMapOf<String, Int>()
         captures.forEachIndexed { index, source ->
-            workKey(source)?.let { key -> work.putIfAbsent(key, index)?.let { join(index, it, "SAME_IDENTIFIED_WORK") } }
+            workAliases(source).forEach { key -> work.putIfAbsent(key, index)?.let { join(index, it, "SAME_IDENTIFIED_WORK") } }
             source.diversityTextIdentity?.let { key -> text.putIfAbsent(key, index)?.let { join(index, it, "SHARED_CAPTURED_TEXT") } }
         }
         val reasons = mutableMapOf<Int, MutableSet<String>>()
@@ -48,10 +48,10 @@ internal object ResearchSourceDiversity {
     /** Stable relevance order within novelty bands; no source or original capture is discarded. */
     fun prioritize(candidates: List<ResearchSource>, observed: Collection<ResearchSource>, preferPrimary: Boolean = false): List<ResearchSource> {
         val readable = observed.filter { it.readable }
-        val knownWorks = readable.mapNotNull(::workKey).toHashSet()
+        val knownWorks = readable.flatMap(::workAliases).toHashSet()
         val knownHosts = readable.map { it.host.lowercase(Locale.ROOT).removePrefix("www.") }.filter { it.isNotBlank() }.toHashSet()
         return candidates.sortedWith(
-            compareBy<ResearchSource> { workKey(it) in knownWorks }
+            compareBy<ResearchSource> { workAliases(it).any(knownWorks::contains) }
                 .thenBy {
                     if (!preferPrimary) {
                         0
@@ -67,10 +67,12 @@ internal object ResearchSourceDiversity {
         )
     }
 
-    private fun workKey(source: ResearchSource): String? = when {
-        SourceIdentity.normalizeDoi(source.doi).isNotBlank() -> "doi:${SourceIdentity.normalizeDoi(source.doi)}"
-        source.paperId.startsWith("arxiv:") -> source.paperId.replace(Regex("v[0-9]+$"), "")
-        else -> source.equivalenceGroup.ifBlank { source.canonicalUrl }.takeIf { it.isNotBlank() }
+    internal fun workAliases(source: ResearchSource): Set<String> = buildSet {
+        addAll(SourceIdentity.create(source.url, source.title, doi = source.doi, pmid = source.pmid, pmcid = source.pmcid, publicationYear = source.publicationYear).workAliases)
+        SourceIdentity.canonicalResearchUrl(source.canonicalUrl).takeIf(String::isNotBlank)?.let { add("url:$it") }
+        if (source.paperId.startsWith("arxiv:")) add(source.paperId.replace(Regex("v[0-9]+$"), ""))
+        // A historical equivalence key is an alias, not permission to rewrite a capture.
+        source.equivalenceGroup.takeIf { it.isNotBlank() }?.let(::add)
     }
 
     /** Exact normalized substantial captures only; shared short quotes and boilerplate are insufficient. */

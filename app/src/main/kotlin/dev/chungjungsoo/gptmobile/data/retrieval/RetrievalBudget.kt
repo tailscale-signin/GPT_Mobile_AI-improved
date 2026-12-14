@@ -125,8 +125,9 @@ internal class RetrievalBudget(
         true
     }
 
-    suspend fun reserve(attemptId: String, receipt: RequestAdmissionReceipt?, price: ModelPrice?, local: Boolean) = mutex.withLock {
+    suspend fun reserve(attemptId: String, receipt: RequestAdmissionReceipt?, price: ModelPrice?, local: Boolean, protectedCloudMicros: Long = 0L) = mutex.withLock {
         requireAvailable()
+        require(protectedCloudMicros in 0..current.cloudLimitMicros)
         require(attemptId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
         if (current.attempts.any { it.attemptId == attemptId }) throw RetrievalBudgetRejected("RETRIEVAL_DUPLICATE_ATTEMPT")
         if (current.attempts.size >= MAX_ATTEMPT_RECORDS || current.physicalAttempts >= current.inferenceLimit) throw RetrievalBudgetRejected("RETRIEVAL_INFERENCE_LIMIT")
@@ -163,6 +164,10 @@ internal class RetrievalBudget(
             }
         }
         if (!local && (current.chargedCloudMicros > current.cloudLimitMicros || cost > current.remainingCloudMicros)) throw RetrievalBudgetRejected("RETRIEVAL_CLOUD_BUDGET_EXHAUSTED")
+        // A protected completion allowance is an admission constraint, never a
+        // synthetic physical attempt or a reported charge. The check and real
+        // reservation share this lock so parallel contributors cannot spend it.
+        if (!local && cost > 0L && cost > (current.remainingCloudMicros - protectedCloudMicros).coerceAtLeast(0L)) throw RetrievalBudgetRejected("RESEARCH_COMPLETION_CLOUD_RESERVE_REACHED")
         val attempt = RetrievalAttemptReservation(attemptId, local, input, output, cost, price?.inputMicrosPerMillion.takeUnless { local }, price?.outputMicrosPerMillion.takeUnless { local })
         commit(current.copy(attempts = immutable(current.attempts + attempt)))
     }

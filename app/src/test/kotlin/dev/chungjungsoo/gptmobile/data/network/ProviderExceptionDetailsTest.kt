@@ -8,6 +8,27 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ProviderExceptionDetailsTest {
+    @Test fun genericWrapperPreservesTypedAuthenticationAndNeverCopiesItsPrivateMessage() {
+        val error = IllegalStateException("Bearer private-wrapper-token", ProviderHttpFailure(401, 0))
+        val detail = requireNotNull(providerExceptionDetails(error, partialOutput = false))
+        assertEquals("401", detail.code)
+        assertEquals(false, detail.retryable)
+        assertEquals(JsonPrimitive(401), detail.failureDetails?.get("http_status"))
+        assertEquals(JsonPrimitive(true), detail.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(1), detail.failureDetails?.get("exception_cause_depth"))
+        assertEquals(false, detail.failureDetails.toString().contains("private-wrapper-token"))
+        assertEquals(false, detail.message.contains("private-wrapper-token"))
+    }
+
+    @Test fun cancellationDoesNotBecomeAnAuthenticationFailureAndCyclicUnknownCausesStayUnknown() {
+        val cancelled = java.util.concurrent.CancellationException("cancelled").apply { initCause(ProviderHttpFailure(401, 0)) }
+        assertNull(providerExceptionDetails(cancelled, false))
+        val first = IllegalStateException("first")
+        val second = IllegalStateException("second", first)
+        first.initCause(second)
+        assertNull(providerExceptionDetails(first, false))
+    }
+
     @Test fun missingConversationIsTypedWithoutErasingEarlierDispatch() {
         val turn = dev.chungjungsoo.gptmobile.data.context.ConversationTurn(
             dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(content = "Analyze this conversation", platformType = null),

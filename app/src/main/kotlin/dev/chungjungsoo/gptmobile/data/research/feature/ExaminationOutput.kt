@@ -38,10 +38,11 @@ internal fun locateExaminationQuotes(reply: String, offset: Int, chunk: String):
     return JsonObject(root + ("passages" to JsonArray(located))).toString()
 }
 
-internal data class ExaminationFieldIssue(val path: String, val detail: String)
+internal enum class ExaminationFieldIssueCode { INVALID_FIELD, DUPLICATE_DOMAIN_CONFLICT }
+internal data class ExaminationFieldIssue(val path: String, val detail: String, val code: ExaminationFieldIssueCode = ExaminationFieldIssueCode.INVALID_FIELD)
 internal class ExaminationFieldValidationException(val issues: List<ExaminationFieldIssue>) :
     IllegalArgumentException(
-        issues.joinToString("; ") { "${it.path}: ${it.detail}" }
+        issues.joinToString("; ") { "${it.code.name}:${it.path}: ${it.detail}" }
     )
 internal inline fun <T> examinationField(path: String, validate: () -> T): T = try {
     validate()

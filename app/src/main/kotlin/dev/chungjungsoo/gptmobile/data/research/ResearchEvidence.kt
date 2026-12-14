@@ -67,7 +67,8 @@ data class ResearchSource(
     val outcomes: String = "",
     val metadataProvenance: List<String> = emptyList(),
     val discoveredByProfiles: Set<String> = emptySet(),
-    val readByProfiles: Set<String> = emptySet()
+    val readByProfiles: Set<String> = emptySet(),
+    val publicationStatusObservations: List<ResearchPublicationStatusObservation> = emptyList()
 ) {
     private val validatedContent by lazy { SourceContentValidator.validate(passage, abstractOnly = retrievalQuality == "ABSTRACT", url = url) }
 
@@ -86,6 +87,7 @@ data class ResearchSource(
         put("discoveredByProfiles", JsonArray(discoveredByProfiles.sorted().map(::JsonPrimitive)))
         put("readByProfiles", JsonArray(readByProfiles.sorted().map(::JsonPrimitive)))
         put("metadataProvenance", JsonArray(metadataProvenance.map(::JsonPrimitive)))
+        put("publicationStatusObservations", JsonArray(publicationStatusObservations.map { kotlinx.serialization.json.Json.encodeToJsonElement(ResearchPublicationStatusObservation.serializer(), it) }))
         put("publicCapture", publicCapture)
         put("retrievalReceipt", retrievalReceipt)
         put("bibliographyJson", bibliographyJson)
@@ -127,7 +129,7 @@ data class ResearchSource(
     }
 }
 
-data class ResearchClaim(val text: String, val sourceId: String, val quote: String, val verdict: String = "Unreviewed", val questionId: String = "", val relevance: String = "Unknown", val exactQuoteVerified: Boolean = false, val extractedBy: String = "", val extractionInvocationId: String = "", val reviewedBy: String = "", val reviewInvocationId: String = "", val independentReview: Boolean = false, val rationale: String = "", val counterEvidence: String = "", val reviewedSourceVersion: String = "", val reviewRubric: String = "", val facts: List<ResearchClaimFact> = emptyList(), val sourceVersion: String = "", val passageHash: String = "", val locator: String = "", val numericalFactBindingRequired: Boolean = false) {
+data class ResearchClaim(val text: String, val sourceId: String, val quote: String, val verdict: String = "Unreviewed", val questionId: String = "", val relevance: String = "Unknown", val exactQuoteVerified: Boolean = false, val extractedBy: String = "", val extractionInvocationId: String = "", val reviewedBy: String = "", val reviewInvocationId: String = "", val independentReview: Boolean = false, val rationale: String = "", val counterEvidence: String = "", val reviewedSourceVersion: String = "", val reviewRubric: String = "", val facts: List<ResearchClaimFact> = emptyList(), val sourceVersion: String = "", val passageHash: String = "", val locator: String = "", val numericalFactBindingRequired: Boolean = false, val extractionProfileUid: String = "", val reviewProfileUid: String = "") {
     fun json() = buildJsonObject {
         put("claimId", researchHash(sourceId + text + quote))
         put("text", text)
@@ -143,9 +145,16 @@ data class ResearchClaim(val text: String, val sourceId: String, val quote: Stri
         put("claimSupportAssessment", if (reviewInvocationId.isBlank() || verdict == "Unreviewed") "UNREVIEWED" else verdict.uppercase())
         put("extractedBy", extractedBy)
         put("extractionInvocationId", extractionInvocationId)
+        put("extractionProfileUid", extractionProfileUid)
         put("reviewedBy", reviewedBy)
         put("reviewInvocationId", reviewInvocationId)
+        put("reviewProfileUid", reviewProfileUid)
         put("independentReview", independentReview)
+        put("independentReviewStatus", researchIndependentReviewStatus(this@ResearchClaim).name)
+        put("producerIdentityStatus", if (researchCanonicalModelKnown(extractedBy) && extractionInvocationId.isNotBlank()) "KNOWN" else "UNKNOWN")
+        put("reviewerIdentityStatus", if (researchCanonicalModelKnown(reviewedBy) && reviewInvocationId.isNotBlank()) "KNOWN" else "UNKNOWN")
+        put("producerProfileStatus", if (extractionProfileUid.isNotBlank()) "KNOWN" else "UNKNOWN")
+        put("reviewerProfileStatus", if (reviewProfileUid.isNotBlank()) "KNOWN" else "UNKNOWN")
         put("rationale", rationale)
         put("counterEvidence", counterEvidence)
         put("reviewedSourceVersion", reviewedSourceVersion)
@@ -287,6 +296,7 @@ data class ResearchSnapshot(
                     studyDesigns = s.strings("studyDesigns").take(20).toSet(),
                     population = s.text("population").take(1000), intervention = s.text("intervention").take(1000), outcomes = s.text("outcomes").take(1000),
                     metadataProvenance = s.strings("metadataProvenance").take(30),
+                    publicationStatusObservations = researchPublicationObservations(s["publicationStatusObservations"]),
                     discoveredByProfiles = s.strings("discoveredByProfiles").take(64).toSet(),
                     readByProfiles = s.strings("readByProfiles").take(64).toSet(),
                     publicCapture = (s["publicCapture"] as? JsonPrimitive)?.booleanOrNull == true,
@@ -334,7 +344,7 @@ data class ResearchSnapshot(
             val claims = claimRows.mapNotNull { row ->
                 val claim = validatedResearchClaims(listOf(row), sources, bindNewCapture = false).singleOrNull() ?: return@mapNotNull null
                 val verdict = row.text("verdict").takeIf { it in setOf("Supported", "Contradicted", "Insufficient") } ?: "Unreviewed"
-                claim.copy(rationale = row.text("rationale").take(1200), counterEvidence = row.text("counterEvidence").take(1200), reviewedSourceVersion = row.text("reviewedSourceVersion").take(700), reviewRubric = row.text("reviewRubric").take(80), verdict = verdict, questionId = row.text("questionId"), relevance = row.text("relevance").takeIf { it in setOf("Relevant", "Background", "Irrelevant") } ?: "Unknown", exactQuoteVerified = (row["exactQuoteVerified"] as? JsonPrimitive)?.booleanOrNull == true, extractedBy = row.text("extractedBy").take(200), extractionInvocationId = row.text("extractionInvocationId").take(128), reviewedBy = row.text("reviewedBy").take(200), reviewInvocationId = row.text("reviewInvocationId").take(128), independentReview = (row["independentReview"] as? JsonPrimitive)?.booleanOrNull == true && row.text("extractedBy").isNotBlank() && row.text("reviewedBy").isNotBlank() && row.text("extractedBy") != row.text("reviewedBy"))
+                claim.copy(rationale = row.text("rationale").take(1200), counterEvidence = row.text("counterEvidence").take(1200), reviewedSourceVersion = row.text("reviewedSourceVersion").take(700), reviewRubric = row.text("reviewRubric").take(80), verdict = verdict, questionId = row.text("questionId"), relevance = row.text("relevance").takeIf { it in setOf("Relevant", "Background", "Irrelevant") } ?: "Unknown", exactQuoteVerified = (row["exactQuoteVerified"] as? JsonPrimitive)?.booleanOrNull == true, extractedBy = row.text("extractedBy").take(200), extractionInvocationId = row.text("extractionInvocationId").take(128), extractionProfileUid = row.text("extractionProfileUid").take(128), reviewedBy = row.text("reviewedBy").take(200), reviewInvocationId = row.text("reviewInvocationId").take(128), reviewProfileUid = row.text("reviewProfileUid").take(128), independentReview = (row["independentReview"] as? JsonPrimitive)?.booleanOrNull == true && row.text("extractedBy").isNotBlank() && row.text("reviewedBy").isNotBlank() && row.text("extractedBy") != row.text("reviewedBy"))
             }
             ResearchSnapshot(
                 deferredStage = value["deferredStage"]?.let { kotlinx.serialization.json.Json.decodeFromJsonElement(ResearchStageCursor.serializer(), it).also(ResearchStageCursor::validate) },

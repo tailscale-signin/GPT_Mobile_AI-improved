@@ -485,6 +485,18 @@ class WorkflowPolicyTest(unittest.TestCase):
         expected.add('dev.chungjungsoo.gptmobile.presentation.ui.chat.CombinedSynthesisPromptTest')
         expected.add('dev.chungjungsoo.gptmobile.data.agent.CombinedRecoverySnapshotTest')
         expected.update({
+            'dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntimeTest',
+            'dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScopeTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchReportPublicationTest',
+            'dev.chungjungsoo.gptmobile.data.research.ResearchTaskRecoverySnapshotTest',
+            'dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryPublicationTest',
+            'dev.chungjungsoo.gptmobile.data.agent.SavedPageReadingCheckpointRecoveryTest',
+            'dev.chungjungsoo.gptmobile.data.database.dao.CombinedEmptyResearchDeliveryTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawObserverTest',
+            'dev.chungjungsoo.gptmobile.presentation.ui.research.ResearchArticleViewModelTest',
+            'dev.chungjungsoo.gptmobile.data.research.feature.ResearchCohortOverlapIndexTest',
+        })
+        expected.update({
             'dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceElaborationTest',
             'dev.chungjungsoo.gptmobile.data.github.GitHubCriterionProgressCheckpointTest',
             'dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticJournalTest',

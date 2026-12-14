@@ -88,6 +88,17 @@ class ResearchArticleViewModelTest {
         assertNull(model.state.value.version)
     }
 
+    @Test fun missingExactCitedVersionNeverSubstitutesANewerCapture() = runTest(dispatcher) {
+        coEvery { dao.version("missing-cited-version") } returns null
+        coEvery { dao.latestVersion(work.workId) } returns version.copy(versionId = "newer-capture")
+        model.open(work.workId, "missing-cited-version", "owner")
+        runCurrent()
+        assertNull(model.state.value.version)
+        assertTrue(model.state.value.error.orEmpty().contains("cited saved version is unavailable"))
+        coVerify(exactly = 0) { dao.latestVersion(any()) }
+        coVerify(exactly = 0) { archive.text(any(), any()) }
+    }
+
     @Test fun delayedAdmissionCannotAttachItsJobToAnotherVersionAndDoubleTapsAreIgnored() = runTest(dispatcher) {
         val result = CompletableDeferred<ExaminationAdmissionResult>()
         coEvery { coordinator.submitUserAction(any(), any()) } coAnswers { result.await() }

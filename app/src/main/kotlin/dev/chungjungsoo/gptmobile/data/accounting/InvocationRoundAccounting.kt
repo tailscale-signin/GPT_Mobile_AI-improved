@@ -110,6 +110,7 @@ internal class InvocationRoundAccounting(
     fun estimatedUsage(): Boolean = input == null || output == null || !measuredUsageSource(inputSource) || !measuredUsageSource(outputSource) || recoveryUsage()?.let { !it.inputComplete || !it.outputComplete } == true
     fun usageEvidence(costConfirmed: Boolean, includeSourceDelivery: Boolean = true): String = kotlinx.serialization.json.buildJsonObject {
         dispatch.taskObjective?.let { put("task_objective", it.receipt()) }
+        dispatch.compiledResearchReceipt?.let { put("compiled_research_envelope", it) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))
         put("output_reservation", kotlinx.serialization.json.JsonPrimitive(record.outputTokens))
@@ -171,6 +172,7 @@ internal class InvocationRoundAccounting(
     private var diagnosticFailure: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord? = null
     var lastPublished = started
     init {
+        combinedAccounting?.bindLogicalClock(started)
         liveRequests.update { it + (record.id to record.copy(outputTokens = 0, usageEvidenceJson = usageEvidence(false, includeSourceDelivery = false))) }
     }
 
@@ -223,6 +225,7 @@ internal class InvocationRoundAccounting(
                 if (event.text.isNotEmpty()) visibleLineage.append(event.lineage)
                 if (first == null && event.text.isNotEmpty() && event.lineage.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT) {
                     first = (System.nanoTime() - started) / 1_000_000
+                    researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.FIRST_TEXT, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.COMPLETED, record.id, elapsedMillis = first, clock = dev.chungjungsoo.gptmobile.data.research.ResearchTraceClock.LOGICAL_INVOCATION_MONOTONIC)
                     dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.FIRST_TEXT, role = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, elapsedMillis = first, outputOrigin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
                 }
                 val size = event.text.toByteArray().size
@@ -398,6 +401,9 @@ internal class InvocationRoundAccounting(
     }
 
     suspend fun finish() {
+        // Finish observation precedes ledger IO; every exported logical duration uses this event.
+        val finishedNanos = System.nanoTime()
+        val durationMillis = (finishedNanos - started) / 1_000_000
         visibleFingerprint?.snapshot()?.let { fingerprint ->
             visibleBytes = fingerprint.utf8Bytes
             generatedBytes = visibleBytes + reasoningBytes
@@ -414,7 +420,20 @@ internal class InvocationRoundAccounting(
             status = "NOT_DISPATCHED"
         }
         updateTokenCalibration(entirelyUnsent)
-        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_FINISHED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, inputTokens = input?.toLong(), outputTokens = output?.toLong(), visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = (System.nanoTime() - started) / 1_000_000, successful = (status == "COMPLETED").takeUnless { status == "WAITING_REMOTE_JOB" }, measured = !estimatedUsage())
+        dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_FINISHED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id, inputTokens = input?.toLong(), outputTokens = output?.toLong(), visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = durationMillis, successful = (status == "COMPLETED").takeUnless { status == "WAITING_REMOTE_JOB" }, measured = !estimatedUsage())
+        researchTrace?.phase(
+            dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.COMPLETION,
+            if (status == "COMPLETED") {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.COMPLETED
+            } else if (status == "CANCELED") {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.CANCELLED
+            } else {
+                dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.UNKNOWN
+            },
+            record.id,
+            elapsedMillis = durationMillis,
+            clock = dev.chungjungsoo.gptmobile.data.research.ResearchTraceClock.LOGICAL_INVOCATION_MONOTONIC
+        )
         researchTrace?.usage(
             dev.chungjungsoo.gptmobile.data.research.ResearchUsageObservation(
                 invocationId = record.id,
@@ -425,7 +444,7 @@ internal class InvocationRoundAccounting(
                 visibleOutputEstimate = (visibleBytes + 2) / 3,
                 reasoningTokens = providerReasoningTokens?.toLong(),
                 firstTextMillis = first,
-                durationMillis = ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(0)
+                durationMillis = durationMillis
             )
         )
         val recordedOutput = if (entirelyUnsent) 0 else retainedOutput()
@@ -507,7 +526,7 @@ internal class InvocationRoundAccounting(
                 "failedStage" to diagnosticFailure?.phase,
                 "dispatched" to if (entirelyUnsent) false else diagnosticFailure?.dispatched,
                 "toolCallCount" to toolCallCount,
-                "durationMs" to (System.nanoTime() - started) / 1_000_000,
+                "durationMs" to durationMillis,
                 "output" to recordedOutput,
                 "estimated" to (!entirelyUnsent && estimatedUsage()),
                 "inputSource" to inputSource,
@@ -551,10 +570,10 @@ internal class InvocationRoundAccounting(
                     } else {
                         record.costMicros
                     },
-                    durationMs = (System.nanoTime() - started) / 1_000_000,
+                    durationMs = durationMillis,
                     firstTokenMs = first
                 )
-                if (combinedAccounting != null) combinedAccounting.finish(observation, providerReasoningTokens) else dao.save(observation)
+                if (combinedAccounting != null) combinedAccounting.finish(observation, providerReasoningTokens, finishedNanos) else dao.save(observation)
             }
         } finally {
             liveRequests.update { it - record.id }

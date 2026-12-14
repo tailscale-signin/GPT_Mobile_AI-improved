@@ -169,6 +169,7 @@ class WebSearchTool(
     }
 
     private suspend fun chargeResearchRequest() {
+        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = false)
         if (!admitSearchTransport()) throw SearchAllowanceReached()
         check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.budget?.tryChargeRequests(1, dev.chungjungsoo.gptmobile.data.agent.ResearchRunLedger.AcquisitionLane.SEARCH) != false) { "User research request limit reached" }
     }
@@ -290,10 +291,10 @@ class WebSearchTool(
         }
     }
 
-    private suspend fun <T> withSearchConnection(endpoint: String, request: suspend () -> T): T {
+    private suspend fun <T> withSearchConnection(endpoint: String, request: suspend () -> T): T = dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(endpoint) {
         val health = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth
         health.requireAvailable(endpoint)
-        return try {
+        try {
             request().also { health.recordHandshakeSuccess(endpoint) }
         } catch (cancelled: CancellationException) {
             throw cancelled

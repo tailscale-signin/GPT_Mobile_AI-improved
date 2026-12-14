@@ -86,8 +86,9 @@ class ResearchModelCoordinatorTest {
             )
         )
         repeat(12) { assertNotNull(coordinator.generate(ResearchModelStage.EXTRACT, "source-$it", 512)) }
-        assertEquals(2, attempts)
-        assertTrue(coordinator.events.any { it.profileUid == "broken" && it.reason == "MODEL_CIRCUIT_OPEN" })
+        assertEquals(1, attempts)
+        assertEquals(1, coordinator.events.count { it.profileUid == "broken" })
+        assertTrue(coordinator.events.filter { it.profileUid == "healthy" }.all { it.stageAccepted })
     }
 
     @Test fun outputLimitsDoNotOpenHealthCircuitsForTypedOrReturnedFailures() = runTest {
@@ -207,8 +208,9 @@ class ResearchModelCoordinatorTest {
             deadlineMillis = 10
         )
         repeat(3) { assertNotNull(worker.generate(ResearchModelStage.PLAN, "task", 128)) }
-        assertEquals(2, localAttempts)
-        assertTrue(worker.events.any { it.reason == "MODEL_CIRCUIT_OPEN" })
+        assertEquals(1, localAttempts)
+        assertEquals(1, worker.events.count { it.profileUid == "local" })
+        assertTrue(worker.events.drop(1).all { it.profileUid == "primary" && it.stageAccepted })
     }
 
     @Test fun unavailableAndMalformedResponsesAreNotSuccessfulReview() = runTest {
@@ -270,14 +272,16 @@ class ResearchModelCoordinatorTest {
                 retained += Triple(stage, profile, text)
                 "private-checkpoint"
             },
-            onEvent = { if (it.reason == "PERMISSION_REVOKED") assertEquals(plan, retained.single().third) }
+            onEvent = { if (it.reason == "PERMISSION_REVOKED") assertEquals(plan, retained.single { entry -> entry.first == "PLAN" }.third) }
         )
         assertNull(worker.generate(ResearchModelStage.PLAN, "task", 128))
         assertEquals(0, fallback)
-        assertEquals(Triple("PLAN", "local", plan), retained.single())
+        assertEquals(Triple("PLAN", "local", plan), retained.single { it.first == "PLAN" })
+        assertEquals(1, retained.count { it.first.startsWith("PLAN_REQUEST_") })
         val stopped = worker.events.last()
         assertEquals("PERMISSION_REVOKED", stopped.reason)
         assertEquals("private-checkpoint", stopped.checkpointId)
+        assertEquals("private-checkpoint", stopped.requestCheckpointId)
         assertTrue(stopped.partialRetained)
         assertTrue(stopped.transportComplete)
         assertFalse(stopped.stageAccepted)

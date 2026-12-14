@@ -60,7 +60,8 @@ data class ToolBatchRecoverySnapshot(
     val consumedCallIds: Set<String> = emptySet(),
     val pendingCompletedExchange: AgentToolExchange? = null,
     val deliveredResultDigests: Map<String, String> = emptyMap(),
-    val savedPageReading: JsonObject? = null
+    val savedPageReading: JsonObject? = null,
+    val savedPageReadingRecovery: SavedPageReadingRecoveryNotice? = null
 ) {
     val unknownCount: Int get() = unsettledCalls.size
 }
@@ -153,7 +154,9 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
     @Serializable private data class Entry(val call: Call, val started: Boolean = false, val result: Result? = null, val priorBudgetRejection: Result? = null, val retryOperation: RetryOperation? = null, val interruptedDispatchClaim: Boolean = false, val dispatchFence: Long = 0, val originalAttemptHash: String? = null)
 
-    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val journalSequence: Long = 0, val journalDigest: String = "", val loopOwner: String? = null, val loopRoundsUsed: Int = 0, val answerSynthesisOwners: Set<String> = emptySet())
+    @Serializable private data class QuarantinedReading(val original: JsonObject, val notice: SavedPageReadingRecoveryNotice)
+
+    @Serializable private data class State(val binding: String, val schemaVersion: Int = 2, val pending: List<String> = emptyList(), val entries: Map<String, Entry> = emptyMap(), val jobContext: ToolBatchJobContext? = null, val consumedCallIds: Set<String> = emptySet(), val batches: List<List<String>> = emptyList(), val deliveredResultDigests: Map<String, String> = emptyMap(), val savedPageReading: JsonObject? = null, val journalSequence: Long = 0, val journalDigest: String = "", val loopOwner: String? = null, val loopRoundsUsed: Int = 0, val answerSynthesisOwners: Set<String> = emptySet(), val quarantinedReading: QuarantinedReading? = null)
 
     @Serializable private data class Transition(
         val binding: String,
@@ -167,6 +170,8 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         val delivered: Map<String, String>? = null,
         val readingChanged: Boolean = false,
         val reading: JsonObject? = null,
+        val quarantineChanged: Boolean = false,
+        val quarantinedReading: QuarantinedReading? = null,
         val loopChanged: Boolean = false,
         val loopOwner: String? = null,
         val loopRoundsUsed: Int = 0,
@@ -182,6 +187,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 consumedCallIds = consumed ?: old.consumedCallIds,
                 deliveredResultDigests = delivered ?: old.deliveredResultDigests,
                 savedPageReading = if (readingChanged) reading else old.savedPageReading,
+                quarantinedReading = if (quarantineChanged) quarantinedReading else old.quarantinedReading,
                 loopOwner = if (loopChanged) loopOwner else old.loopOwner,
                 loopRoundsUsed = if (loopChanged) loopRoundsUsed else old.loopRoundsUsed,
                 answerSynthesisOwners = answerSynthesisOwners ?: old.answerSynthesisOwners
@@ -251,14 +257,17 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             } else {
                 require(journal?.bytes() in setOf(null, 0L)) { "A legacy tool checkpoint cannot discard retained transitions." }
             }
-            memory = validated(saved)
-            implicitJobContext = saved.jobContext != memory.jobContext
+            val checked = validated(saved)
+            implicitJobContext = saved.jobContext != checked.jobContext
+            memory = saved
+            if (checked.quarantinedReading != saved.quarantinedReading) write(checked) else memory = checked
             require(logicalBytes(memory) <= MAX_STATE_BYTES) { "Tool recovery journal exceeds capacity." }
             needsValidation = false
             readGeneration = coordination.generation
             readStamp = storageStamp()
         } else if (needsValidation) {
-            memory = validated(memory)
+            val checked = validated(memory)
+            if (checked.quarantinedReading != memory.quarantinedReading) write(checked) else memory = checked
             needsValidation = false
         }
         return memory
@@ -301,9 +310,6 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                         result.bodyDigest() == digest
                 }
         ) { "Tool recovery ledger has invalid delivered-result proof." }
-        saved.savedPageReading?.let {
-            SavedPageReading.validate(it, saved.entries.mapValues { (_, entry) -> ToolHandoffReceipt.fingerprint(entry.call.event()) }, saved.deliveredResultDigests)
-        }
         if (!providerRecoveryValidated && (expectedProviderEvidenceDigest != null || expectedProviderJournalDigest != null)) {
             val receipts = saved.journalReceipts()
             ProviderRecoveryFailure.require(
@@ -362,7 +368,19 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 "Saved engineering destination changed without a verified branch-selection receipt; reconcile the previous job before starting another."
             }
         }
-        return if (saved.jobContext == null && initialJob != null) saved.copy(jobContext = initialJob) else saved
+        val authorized = if (saved.jobContext == null && initialJob != null) saved.copy(jobContext = initialJob) else saved
+        val reading = authorized.savedPageReading ?: return authorized
+        val fingerprints = authorized.entries.mapValues { (_, entry) -> ToolHandoffReceipt.fingerprint(entry.call.event()) }
+        return try {
+            SavedPageReading.validate(reading, fingerprints, authorized.deliveredResultDigests)
+            authorized
+        } catch (_: SavedPageReadingIntegrityFailure) {
+            // All authority, raw result, delivery, provider-retry and job checks above
+            // remain mandatory. Only derived notes are removed from model context.
+            val recovery = SavedPageReading.recoverAuthorizedSources(reading, fingerprints, authorized.deliveredResultDigests)
+            val notice = SavedPageReadingRecoveryNotice(recovery.failures.map { it.reason.name }.distinct(), recovery.authorizedSourceIds, boundedReadingDigest(reading))
+            authorized.copy(savedPageReading = null, quarantinedReading = QuarantinedReading(reading, notice))
+        }
     }
 
     private fun providerRecoveryCorrelation(state: State, receipts: List<ToolHandoffReceipt>?, reason: String): JsonObject = buildJsonObject {
@@ -452,6 +470,8 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                     delivered = upgraded.deliveredResultDigests.takeIf { it != previous.deliveredResultDigests },
                     readingChanged = upgraded.savedPageReading != previous.savedPageReading,
                     reading = upgraded.savedPageReading.takeIf { it != previous.savedPageReading },
+                    quarantineChanged = upgraded.quarantinedReading != previous.quarantinedReading,
+                    quarantinedReading = upgraded.quarantinedReading.takeIf { it != previous.quarantinedReading },
                     loopChanged = upgraded.loopOwner != previous.loopOwner || upgraded.loopRoundsUsed != previous.loopRoundsUsed,
                     loopOwner = upgraded.loopOwner,
                     loopRoundsUsed = upgraded.loopRoundsUsed,
@@ -824,6 +844,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 consumedCallIds = state.consumedCallIds,
                 deliveredResultDigests = state.deliveredResultDigests,
                 savedPageReading = state.savedPageReading,
+                savedPageReadingRecovery = state.quarantinedReading?.notice.takeIf { state.savedPageReading == null },
                 // Observe these receipts once, but replay the assistant batch only
                 // after its unsettled members also have terminal results.
                 pendingCompletedExchange = pendingCompleted.takeIf { it.isNotEmpty() }?.let { settled ->
@@ -848,7 +869,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             // Both dispatcher handoffs must complete before releasing the guard.
             // A cancelled snapshot must leave the next restoration fenced.
             providerRecoveryValidated = true
-            return snapshot.copy(consumedCallIds = current.consumedCallIds, deliveredResultDigests = current.deliveredResultDigests, savedPageReading = current.savedPageReading, jobContext = current.jobContext)
+            return snapshot.copy(consumedCallIds = current.consumedCallIds, deliveredResultDigests = current.deliveredResultDigests, savedPageReading = current.savedPageReading, savedPageReadingRecovery = current.quarantinedReading?.notice.takeIf { current.savedPageReading == null }, jobContext = current.jobContext)
         }
         return snapshot
     }

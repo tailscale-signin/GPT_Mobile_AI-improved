@@ -2,7 +2,6 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -24,6 +23,7 @@ import dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord
 import dev.chungjungsoo.gptmobile.data.research.ResearchNextAction
 
 /** Renders the durable attempt before a source session or a provider request exists. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ResearchAttemptProgressCard(
     execution: ResearchExecutionRecord,
@@ -34,17 +34,40 @@ internal fun ResearchAttemptProgressCard(
     profileStatistics: List<dev.chungjungsoo.gptmobile.data.research.ResearchProfileStatistics> = emptyList(),
     profileNames: Map<String, String> = emptyMap(),
     onReviewScope: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPause: (() -> Unit)? = null,
+    onResume: (() -> Unit)? = null,
+    onFinishNow: (() -> Unit)? = null,
+    paused: Boolean = false,
+    sourceSessions: List<dev.chungjungsoo.gptmobile.data.research.ResearchSession> = emptyList()
 ) {
     val attempt = execution.attempt
     val presentation = remember(execution) { researchProgressPresentation(execution) }
     val history = remember(execution) { researchActivityHistory(execution) }
     var expanded by rememberSaveable(execution.accepted.taskId, attempt.attemptId) { mutableStateOf(false) }
+    var showSources by rememberSaveable(execution.accepted.taskId) { mutableStateOf(false) }
     val canRetry = (attempt.state.terminal && attempt.state != ResearchAttemptState.COMPLETED) || attempt.state == ResearchAttemptState.BLOCKED_CONFIGURATION
     val needsReconciliation = attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS
     Card(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TaskProgressHeading(presentation)
+            TaskProgressHeading(if (paused) presentation.copy(headline = "Research paused", working = false) else presentation)
+            if (paused) Text("Paused · captured evidence and prior charges are retained", style = MaterialTheme.typography.bodySmall)
+            val latestSnapshot = sourceSessions.maxByOrNull { it.snapshot.updatedAt }?.snapshot
+            latestSnapshot?.let { latest ->
+                val collected = latest.copy(sources = sourceSessions.flatMap { it.snapshot.sources }, claims = sourceSessions.flatMap { it.snapshot.claims })
+                Text(researchProgressCounts(collected).summary, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showSources = true }) { Text("View sources and evidence") }
+            }
+            val acceptedPolicy = remember(execution.accepted.researchIntelligencePolicyJson) {
+                execution.accepted.researchIntelligencePolicyJson?.let { runCatching { dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.decode(it) }.getOrNull() }
+            }
+            acceptedPolicy?.takeIf { it.enabled }?.let { policy ->
+                Text("Processing: ${policy.worker.profileUid?.let(profileNames::get) ?: "Selected profile unavailable"} · ${policy.pageAttemptLimit} page-attempt limit", style = MaterialTheme.typography.bodySmall)
+                if (policy.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT && !policy.independentReviewAvailable) {
+                    Text("Independent review remains an unmet criterion. Choose a distinct reviewer for a new authorized policy, or finish with this limitation disclosed.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            researchFailureAction(attempt.blockedReason)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (attempt.state == ResearchAttemptState.WAITING_RESOURCE) {
                 Text(
                     if (attempt.blockedReason?.contains("benchmark", ignoreCase = true) == true) "The saved attempt is waiting for the current benchmark trial to release its resource." else "The saved attempt is waiting for shared resources.",
@@ -75,7 +98,10 @@ internal fun ResearchAttemptProgressCard(
             if (canRetry && !needsReconciliation && onReviewScope != null) {
                 TextButton(onClick = onReviewScope, modifier = Modifier.testTag("research_review_scope")) { Text("Narrow research questions") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!attempt.state.terminal && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
+                if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
+                if (!attempt.state.terminal && !paused && onFinishNow != null) OutlinedButton(onClick = onFinishNow) { Text("Finish now") }
                 if (!attempt.state.terminal) OutlinedButton(onClick = onStop) { Text("Stop") }
                 if (canRetry) {
                     OutlinedButton(onClick = onRetry, enabled = !needsReconciliation) {
@@ -85,4 +111,5 @@ internal fun ResearchAttemptProgressCard(
             }
         }
     }
+    if (showSources) ResearchEvidenceDetails(sourceSessions, debugMode) { showSources = false }
 }

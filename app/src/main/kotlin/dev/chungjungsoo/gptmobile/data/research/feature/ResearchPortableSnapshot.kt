@@ -5,7 +5,9 @@ import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSection
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupSelection
 import dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2
 import dev.chungjungsoo.gptmobile.data.research.ResearchSessionStore
+import dev.chungjungsoo.gptmobile.data.research.ResearchTaskRecoverySnapshot
 import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.data.research.savedForImport
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,7 +17,7 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class ResearchPortableSnapshot(
-    val schemaVersion: Int = 5,
+    val schemaVersion: Int = 6,
     val exportedAt: Long,
     val works: List<ResearchWork>,
     val aliases: List<ResearchAlias>,
@@ -45,12 +47,36 @@ data class ResearchPortableSnapshot(
     val acceptedTasks: List<dev.chungjungsoo.gptmobile.data.research.AcceptedResearchTask> = emptyList(),
     val sourceValidations: List<ResearchSourceValidation> = emptyList(),
     val identityResolutions: List<ResearchIdentityResolution> = emptyList(),
-    val jobTransitions: List<ExaminationTransition> = emptyList()
+    val jobTransitions: List<ExaminationTransition> = emptyList(),
+    val taskRecovery: ResearchTaskRecoverySnapshot? = null
 )
 
 /** Portable metadata, not a live WAL copy. The enclosing backup requires encryption. */
 @Singleton
 class ResearchBackup @Inject constructor(private val archive: ResearchArchiveRepository, private val bodies: ResearchSessionStore, private val chats: ChatDatabaseV2) {
+    internal suspend fun validateConversationRecovery(value: dev.chungjungsoo.gptmobile.data.backup.ResearchConversationRecovery) = bodies.restoreTaskRecovery(value.tasks, value.recovery, validateOnly = true)
+
+    internal suspend fun restoreConversationRecovery(value: dev.chungjungsoo.gptmobile.data.backup.ResearchConversationRecovery) {
+        val tasks = value.tasks.filter { chats.chatRoomDao().getChatRoomsByIds(listOf(it.chatId)).singleOrNull()?.isTemporary == false }
+        val recovery = value.recovery.forTasks(tasks)
+        val publications = recovery.publications.map { publication ->
+            val local = bodies.reportPublication(publication.rootWorkId)
+            local?.messageId?.let { messageId ->
+                val message = requireNotNull(chats.messageDao().rawMessage(messageId)) { "RESEARCH_REPORT_ATTACHMENT_MISSING" }
+                require(message.chatId == local.chatId) { "RESEARCH_REPORT_ATTACHMENT_SCOPE_CHANGED" }
+                val currentReceipt = message.currentRunId == local.runId && message.timeline.any { it.researchDeliveryReceipt == local.receipt }
+                val historicalReceipt = message.revisions.any { revision -> revision.runId == local.runId && revision.timeline.any { it.researchDeliveryReceipt == local.receipt } }
+                require(currentReceipt || historicalReceipt) { "RESEARCH_REPORT_ATTACHMENT_RECEIPT_CHANGED" }
+            }
+            publication.savedForImport()
+        }
+        bodies.restoreTaskRecovery(tasks, recovery.copy(publications = publications))
+    }
+
+    internal suspend fun validateTaskRecovery(value: ResearchPortableSnapshot) {
+        value.taskRecovery?.let { bodies.restoreTaskRecovery(value.acceptedTasks, it, validateOnly = true) }
+    }
+
     suspend fun export(selection: CompleteBackupSelection, directory: File): Map<String, File> {
         require(selection.requiresEncryption)
         val includeArchive = selection.includes(CompleteBackupSection.RESEARCH_ARCHIVE)
@@ -93,19 +119,22 @@ class ResearchBackup @Inject constructor(private val archive: ResearchArchiveRep
                 acceptedTasks = if (includeChat) bodies.exportAcceptedTasks((chats.chatRoomDao().getChatRooms() + chats.chatRoomDao().getArchivedChatRooms()).filterNot { it.isTemporary }.map { it.id }.toSet()) else emptyList()
             )
         }
-        val refs = rows.versions.flatMap { Json.decodeFromString<List<String>>(it.bodyChunksJson) }.toSet()
+        val snapshot = rows.copy(taskRecovery = if (includeChat) bodies.exportTaskRecovery(rows.acceptedTasks) else null)
+        val refs = snapshot.versions.flatMap { Json.decodeFromString<List<String>>(it.bodyChunksJson) }.toSet()
         val files = bodies.snapshotFeatureFiles(refs, File(directory, "research-chunks"))
-        val metadata = File(directory, "research-feature.json").apply { writeText(Json.encodeToString(rows)) }
+        val metadata = File(directory, "research-feature.json").apply { writeText(Json.encodeToString(snapshot)) }
         require(metadata.length() <= 64L * 1024 * 1024) { "Research metadata exceeds the portable snapshot limit" }
         return files.mapKeys { "internal/research-history/${it.key}" } + ("research-feature.json" to metadata)
     }
     fun validate(file: File, staging: File): ResearchPortableSnapshot {
         require(file.length() in 1..64L * 1024 * 1024)
         val value = Json.decodeFromString<ResearchPortableSnapshot>(file.readText())
-        require(value.schemaVersion in 1..5 && value.exportedAt > 0 && value.works.size <= 50000 && value.versions.size <= 100000 && value.memberships.size <= 50000)
+        require(value.schemaVersion in 1..6 && value.exportedAt > 0 && value.works.size <= 50000 && value.versions.size <= 100000 && value.memberships.size <= 50000)
         require(value.works.map { it.workId }.distinct().size == value.works.size && value.versions.map { it.versionId }.distinct().size == value.versions.size)
         require(value.aliases.map { it.alias }.distinct().size == value.aliases.size)
         require(value.acceptedTasks.size <= 50000 && value.acceptedTasks.all { it.chatId > 0 && it.taskId == researchHash("task:${it.rootWorkId}") && it.taskText.isNotBlank() && it.participantUids.isNotEmpty() })
+        if (value.schemaVersion >= 6 && value.acceptedTasks.isNotEmpty()) requireNotNull(value.taskRecovery) { "RESEARCH_BACKUP_RECOVERY_MISSING" }
+        value.taskRecovery?.validated(value.acceptedTasks)
         val works = value.works.map { it.workId }.toSet()
         val versions = value.versions.associateBy { it.versionId }
         require(value.sourceValidations.all { it.versionId in versions && it.bodyHash == versions[it.versionId]?.contentHash && it.validatorRevision > 0 })
@@ -256,7 +285,10 @@ class ResearchBackup @Inject constructor(private val archive: ResearchArchiveRep
             dao.repairCursor(ResearchRepairCursor("source-classifier", "", dev.chungjungsoo.gptmobile.data.research.SourceContentValidator.VERSION, System.currentTimeMillis()))
             dao.outbox(ResearchOutbox("archive-gc", "reconcile", System.currentTimeMillis()))
         }
-        if (selection.includes(CompleteBackupSection.CHAT_RESEARCH)) bodies.restoreAcceptedTasks(value.acceptedTasks.filter { chats.chatRoomDao().getChatRoomsByIds(listOf(it.chatId)).singleOrNull()?.isTemporary == false })
+        if (selection.includes(CompleteBackupSection.CHAT_RESEARCH)) {
+            val tasks = value.acceptedTasks.filter { chats.chatRoomDao().getChatRoomsByIds(listOf(it.chatId)).singleOrNull()?.isTemporary == false }
+            if (value.taskRecovery == null) bodies.restoreAcceptedTasks(tasks) else restoreConversationRecovery(dev.chungjungsoo.gptmobile.data.backup.ResearchConversationRecovery(tasks, value.taskRecovery.forTasks(tasks)))
+        }
     }
     fun exportStatistics(file: File): File {
         file.bufferedWriter().use { archive.database.statistics().writeSnapshot(it) }

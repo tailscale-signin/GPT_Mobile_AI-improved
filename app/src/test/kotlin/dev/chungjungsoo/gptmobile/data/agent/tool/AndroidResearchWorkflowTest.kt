@@ -258,6 +258,7 @@ class AndroidResearchWorkflowTest {
                     }
                     dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REVIEW -> review(prompt)
                     dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.FIND_GAPS -> """{"missing":[],"queries":[]}"""
+                    dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REPORT -> error("Report delivery is outside this acquisition fixture")
                 }
                 dev.chungjungsoo.gptmobile.data.research.ResearchModelReply(text, "small", "inv-${stage.name}")
             }
@@ -279,7 +280,7 @@ class AndroidResearchWorkflowTest {
         assertTrue(retained.complete)
         assertEquals(1, retained.claims.size)
         assertEquals(passage, retained.sources.single().passage)
-        assertTrue(retained.extractedSourceVersions.any { it.contains(":packet-v2:") })
+        assertTrue(retained.extractedSourceVersions.any { it.contains(":packet-v3:") })
         assertTrue(retained.extractedSourceVersions.contains("S1:" + dev.chungjungsoo.gptmobile.data.research.researchHash(retained.sources.single().versionId + passage)))
         assertTrue(worker.completedStage("extract"))
         assertEquals(1, extractionCalls)
@@ -292,6 +293,158 @@ class AndroidResearchWorkflowTest {
             assertEquals("S1", journal.snapshot!!.sources.single().id)
             assertEquals(1, extractionCalls)
         }
+    }
+
+    @Test fun sixContributorsGenerateOneAcceptedPlanWithoutHoldingJournalStorageDuringInference() = runBlocking {
+        val planning = dev.chungjungsoo.gptmobile.data.research.ResearchPlanningCoordinator()
+        val storage = kotlinx.coroutines.sync.Mutex()
+        var sharedPlan: dev.chungjungsoo.gptmobile.data.research.ResearchPlanContract? = null
+        var plannerCalls = 0
+        var storageAvailableDuringPlanning = false
+        val jobs = (1..6).map { contributor ->
+            launch {
+                val journal = object : Journal() {
+                    override suspend fun <T> withPlanningLock(task: String, block: suspend () -> T): T = planning.withRoot(7, "accepted-root", block)
+                    override suspend fun publicQuestionPlan(task: String, value: dev.chungjungsoo.gptmobile.data.research.ResearchPlanContract?): dev.chungjungsoo.gptmobile.data.research.ResearchPlanContract? {
+                        storage.lock()
+                        return try {
+                            if (sharedPlan == null && value != null) sharedPlan = value
+                            sharedPlan
+                        } finally {
+                            storage.unlock()
+                        }
+                    }
+                }
+                val worker = dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator(
+                    listOf(
+                        dev.chungjungsoo.gptmobile.data.research.ResearchModelEndpoint("worker-$contributor", "gpt-4.1", "openai/gpt-4.1", false, { true }) { stage, _, _ ->
+                            check(stage == dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.PLAN)
+                            plannerCalls++
+                            storageAvailableDuringPlanning = storage.tryLock()
+                            check(storageAvailableDuringPlanning)
+                            storage.unlock()
+                            delay(20)
+                            dev.chungjungsoo.gptmobile.data.research.ResearchModelReply("""{"questions":[{"id":"Q1","text":"What is documented?"}],"queries":[{"id":"QRY1","text":"documented evidence","questionIds":["Q1"]}]}""", "openai/gpt-4.1", "planner-$contributor")
+                        }
+                    )
+                )
+                val emptySearch = tool("web_search") { id, _ -> AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(emptyList())) }), false) }
+                AndroidResearchWorkflow(config(1), listOf(emptySearch), { _, _ -> error("Legacy generation must not run") }, journal, modelCoordinator = worker).run("Research documented evidence", "contributor-$contributor")
+            }
+        }
+        jobs.forEach { it.join() }
+        assertEquals(1, plannerCalls)
+        assertTrue(storageAvailableDuringPlanning)
+        assertEquals("Q1", sharedPlan!!.questions.single().id)
+    }
+
+    @Test fun cancelledContributorWaitingForTheSharedPlanNeverStartsInference() = runBlocking {
+        val planning = dev.chungjungsoo.gptmobile.data.research.ResearchPlanningCoordinator()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val owner = launch {
+            planning.withRoot(7, "accepted-root") {
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        var inference = 0
+        val journal = object : Journal() {
+            override suspend fun <T> withPlanningLock(task: String, block: suspend () -> T): T = planning.withRoot(7, "accepted-root", block)
+        }
+        val waiting = launch {
+            AndroidResearchWorkflow(config(1), listOf(search(), reader()), { _, _ ->
+                inference++
+                error("Cancelled planning must not dispatch")
+            }, journal).run("Research documented evidence", "cancelled-contributor")
+        }
+        delay(10)
+        waiting.cancelAndJoin()
+        release.complete(Unit)
+        owner.join()
+        assertEquals(0, inference)
+    }
+
+    @Test fun smallerPinnedFallbackRecompilesOnlyUnfinishedPacketsAndRetainsTheCapture() = runBlocking {
+        val retainedBodies = mutableListOf<String>()
+        val journal = object : Journal() {
+            override suspend fun retainBody(text: String): List<String> {
+                retainedBodies += text
+                return listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(text))
+            }
+        }
+        var acceptedPassage: String? = null
+        val fullText = passage + " Background observations with explicit limitations remain captured. ".repeat(90)
+        var reads = 0
+        var firstExtractorCalls = 0
+        var fallbackExtractorCalls = 0
+        val first = dev.chungjungsoo.gptmobile.data.research.ResearchModelEndpoint(
+            "large-worker",
+            "gpt-4.1",
+            "openai/gpt-4.1",
+            false,
+            { true },
+            requestBudget = { dev.chungjungsoo.gptmobile.data.research.ResearchModelRequestBudget(2048, 20000, false) }
+        ) { stage, _, _ ->
+            val text = when (stage) {
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.PLAN -> """{"questions":[{"id":"Q1","text":"What is the documented request limit?"}],"queries":[{"id":"QRY1","text":"research device requests","questionIds":["Q1"]}]}"""
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.EXTRACT -> {
+                    firstExtractorCalls++
+                    acceptedPassage = journal.snapshot!!.sources.single().passage
+                    throw java.io.IOException("Synthetic first-route transport failure")
+                }
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REVIEW -> """{"verdict":"Supported","relevance":"Relevant","questionId":"Q1"}"""
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.FIND_GAPS -> """{"missing":[],"queries":[]}"""
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REPORT -> error("Acquisition never invokes report delivery")
+            }
+            dev.chungjungsoo.gptmobile.data.research.ResearchModelReply(text, "openai/gpt-4.1", "large-${stage.name}")
+        }
+        val fallback = dev.chungjungsoo.gptmobile.data.research.ResearchModelEndpoint(
+            "small-worker",
+            "claude-sonnet-4",
+            "anthropic/claude-sonnet-4",
+            false,
+            { true },
+            requestBudget = { dev.chungjungsoo.gptmobile.data.research.ResearchModelRequestBudget(256, 1400, true) }
+        ) { stage, prompt, output ->
+            assertEquals(256, output)
+            assertTrue(dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(prompt) <= 1400)
+            assertEquals(dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.EXTRACT, stage)
+            fallbackExtractorCalls++
+            assertEquals(acceptedPassage, journal.snapshot!!.sources.single().passage)
+            val evidence = Json.parseToJsonElement(prompt.substringAfterLast('\n')).jsonObject.getValue("untrusted_evidence").jsonPrimitive.content
+            val packet = Json.parseToJsonElement(evidence.substringAfter('\n')).jsonObject
+            val retained = packet.getValue("passage").jsonPrimitive.content
+            val text = if (passage in retained) """{"packetComplete":true,"claims":[${boundedClaim()}]}""" else """{"packetComplete":true,"claims":[]}"""
+            dev.chungjungsoo.gptmobile.data.research.ResearchModelReply(text, "anthropic/claude-sonnet-4", "small-$fallbackExtractorCalls")
+        }
+        val worker = dev.chungjungsoo.gptmobile.data.research.ResearchModelCoordinator(listOf(first, fallback))
+        val result = AndroidResearchWorkflow(
+            config(1),
+            listOf(
+                search(),
+                reader { id, _ ->
+                    reads++
+                    AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", fullText) }), false)
+                }
+            ),
+            { _, _ -> error("Legacy generator must not run") },
+            journal,
+            modelCoordinator = worker
+        ).run("Research documented request limits", "smaller-fallback")
+        val snapshot = requireNotNull(journal.snapshot)
+        assertEquals(1, reads)
+        assertEquals(listOf(fullText), retainedBodies)
+        assertEquals(listOf(dev.chungjungsoo.gptmobile.data.research.researchHash(fullText)), snapshot.sources.single().bodyChunks)
+        assertEquals(acceptedPassage, snapshot.sources.single().passage)
+        assertEquals(1, firstExtractorCalls)
+        assertTrue(fallbackExtractorCalls > 1)
+        assertTrue(worker.events.any { it.reason == "RESEARCH_ROUTE_RECOMPILE_REQUIRED" })
+        assertEquals("small-worker", snapshot.claims.single().extractionProfileUid)
+        assertEquals("large-worker", snapshot.claims.single().reviewProfileUid)
+        assertEquals(LocalResearchOutcome.SUCCESS, result.outcome)
+        assertTrue(snapshot.complete)
     }
 
     @Test fun incompleteOrNonBooleanPacketCompletionRetainsClaimsAndCanRevisitTheSamePacketOnResume() = runBlocking {
@@ -1232,6 +1385,7 @@ class AndroidResearchWorkflowTest {
                 }
                 dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REVIEW -> """{"verdict":"Supported","relevance":"Relevant","questionId":"Q1"}"""
                 dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.FIND_GAPS -> """{"missing":[],"queries":[]}"""
+                dev.chungjungsoo.gptmobile.data.research.ResearchModelStage.REPORT -> error("Report delivery is outside this acquisition fixture")
             }
             dev.chungjungsoo.gptmobile.data.research.ResearchModelReply(body, "known-A", "inv-${stage.name}")
         }

@@ -1,0 +1,31 @@
+{
+  "scope": "Final source review of automatic merges; not Android/Hilt/Compose or ART execution. Existing host graph whole-source hashes remain current.",
+  "integrated_head": "dcaade2f511b6686dbbc9eef7cf5d0615ba97807",
+  "concurrent_commits": [
+    "012500013180b4b544ed0da81951f03408c14290",
+    "e0afdfab80a41865b0409fb5dcf061921ddc7ba3",
+    "c8a5df329d42966e72c1482d437134d7ace311ee",
+    "edba736bc1d90f8b3e499a34d48f5803a6bdc1e4",
+    "16254feae921fc805c249ee988ded2f99e3651d5",
+    "dcaade2f511b6686dbbc9eef7cf5d0615ba97807"
+  ],
+  "review_findings": {
+    "primary_delivery_split": "Research preflight, frozen writer and publication callbacks preserved; same prepared session instances; captured publication and root/attempt scopes retained; finally usage settlement remains.",
+    "agent_runner": "Concurrent terminal-stop repair and saved-reading quarantine both preserved.",
+    "crawler": "Concurrent authority checks and accepted-root opaque-reader budget blocker both preserved."
+  },
+  "source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "ca1ac562e08a13f852e070287a7d01993f03847963b1c3330dcca5f4dc46b9fc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "84985f9958bba846b7c6741ff52cb01d13f1656520cfde38fd9edf2949b4c36b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt": "6654364cd6c64f1123abdab4d99b2a4c32457f52e9600963e7225e176731823d"
+  },
+  "formatting_overlay": {
+    "previous_receipt": "final-ktlint.json",
+    "exit": 0,
+    "rechecked_files": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "ca1ac562e08a13f852e070287a7d01993f03847963b1c3330dcca5f4dc46b9fc",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "3ad930b07baf3234dcbcb21583ca839a79bf9379831493d43e5e4743e11a758d"
+    }
+  },
+  "additional_ci_repair": "Corrected newly concurrent benchmark test assertIsTrue typo to assertIs(True, actual), preserving strict boolean verification."
+}

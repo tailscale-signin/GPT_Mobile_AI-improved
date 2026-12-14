@@ -48,6 +48,7 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
         val bounded = JsonObject(arguments + if (properties?.containsKey("includeLinks") == true) mapOf("includeLinks" to JsonPrimitive(true)) else emptyMap())
         val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(java.net.URI(url).host))))) else bounded
         if (id !in setOf("native", "jina")) {
+            check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root == null) { "RESEARCH_REMOTE_BUDGET_CONTRACT_UNAVAILABLE: This reader cannot enforce the accepted root request limit." }
             check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.reservePage() != false) { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
             check(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) { "BUDGET_EXHAUSTED:RETRIEVAL_PAGE_BUDGET_EXHAUSTED" }
         }

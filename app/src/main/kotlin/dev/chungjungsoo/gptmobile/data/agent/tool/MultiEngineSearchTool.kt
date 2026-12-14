@@ -135,7 +135,7 @@ class MultiEngineSearchTool(
         if (effort?.searchAllowed == false) {
             return AgentToolResult(callId, ToolResultContent.Text("This request requires an offline answer."), true, errorCode = "PERMISSION_DENIED", dispatched = false)
         }
-        if (!policy.reuseIdenticalRequests) return search(callId, arguments, effort = effort)
+        if (!policy.reuseIdenticalRequests || !dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()) return search(callId, arguments, effort = effort)
         val key = "$ownerRoute|${selected.joinToString { it.selectionId() }}|$policy|${effort?.effort}|${configurationRevision()}|${JsonObject(arguments.toSortedMap())}"
         return queryLocks[(key.hashCode() and Int.MAX_VALUE) % queryLocks.size].withLock {
             val now = clock.millis()

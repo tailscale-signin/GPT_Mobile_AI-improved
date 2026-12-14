@@ -40,6 +40,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.effectiveCombinedSources
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveContent
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveThoughts
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
+import dev.chungjungsoo.gptmobile.data.database.entity.hasHistoricalRevisionSelected
 import dev.chungjungsoo.gptmobile.data.database.entity.rebuildAssistantTimelineForEdit
 import dev.chungjungsoo.gptmobile.data.database.entity.resetActiveRevision
 import dev.chungjungsoo.gptmobile.data.database.entity.selectRevision
@@ -137,7 +138,8 @@ class ChatViewModel @Inject constructor(
     private val reasoningCapabilities: dev.chungjungsoo.gptmobile.data.context.ReasoningCapabilityRepository? = null,
     private val diagnosticWorkspace: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository? = null,
     private val modelPreparationRepository: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
-    private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null
+    private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null,
+    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private val transcriptController = ConversationTranscriptController(
@@ -438,6 +440,10 @@ class ChatViewModel @Inject constructor(
     val chatRoom = _chatRoom.asStateFlow()
     val researchSessions = researchSessionStore?.sessions ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchSession>>(emptyMap()).asStateFlow()
     val researchExecutionState = researchSessionStore?.executionState ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchExecutionRecord>>(emptyMap()).asStateFlow()
+    val researchRootControls = researchSessionStore?.rootControls ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl>>(emptyMap()).asStateFlow()
+    private val pendingResearchControls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pendingResearchDraws = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val acknowledgedResearchDraws = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     internal val researchStorageRecovery = researchSessionStore?.storageRecoveryState ?: MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.research.ResearchStorageProblem>>(emptyMap()).asStateFlow()
     private val _interruptedResearchReview = MutableStateFlow<ResearchInterruptedReview?>(null)
     internal val interruptedResearchReview = _interruptedResearchReview.asStateFlow()
@@ -2221,10 +2227,45 @@ class ChatViewModel @Inject constructor(
     }
 
     fun stopResearchAttempt(rootWorkId: String) {
+        controlResearch(rootWorkId, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.STOPPED)
+    }
+
+    fun pauseResearch(rootWorkId: String) = controlResearch(rootWorkId, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.PAUSED)
+
+    fun resumePausedResearch(rootWorkId: String) = controlResearch(rootWorkId, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.RUNNING)
+
+    fun finishResearchNow(rootWorkId: String) = controlResearch(rootWorkId, dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.FINISH_NOW)
+
+    private fun controlResearch(rootWorkId: String, next: dev.chungjungsoo.gptmobile.data.research.ResearchRootControl) {
+        val room = _chatRoom.value
         val record = researchExecutionState.value[rootWorkId]?.takeIf { it.accepted.chatId == _chatRoom.value.id && !it.attempt.state.terminal } ?: return
+        if (!pendingResearchControls.add(rootWorkId)) return
         viewModelScope.launch {
-            researchSessionStore?.updateExecution(rootWorkId, record.attempt, dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED, !_chatRoom.value.isTemporary, reason = "USER_STOP")
-            agentRunCoordinator.cancelChat(record.accepted.chatId)
+            try {
+                if (_chatRoom.value.id != room.id || _chatRoom.value.isTemporary != room.isTemporary) return@launch
+                val managed = record.accepted.researchIntelligencePolicyJson?.let { runCatching { dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.decode(it).enabled }.getOrDefault(false) } == true
+                val accepted = researchSessionStore?.controlResearch(rootWorkId, record.attempt, "user-research-control:${java.util.UUID.randomUUID()}", next, !room.isTemporary) == true
+                if (!accepted && managed) {
+                    _attachmentNotice.value = "This Research control is no longer available. Refresh the saved task before trying again."
+                    return@launch
+                }
+                when (next) {
+                    dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.FINISH_NOW -> researchSessions.value.values.filter { it.chatId == room.id && it.turnId == rootWorkId }.forEach { researchSessionStore?.stop(it.runId) }
+                    dev.chungjungsoo.gptmobile.data.research.ResearchRootControl.STOPPED -> {
+                        // Persist the root authorization fence before cancelling in-flight work.
+                        researchSessionStore?.updateExecution(rootWorkId, record.attempt, dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED, !room.isTemporary, reason = "USER_STOP")
+                        val owned = _agentRunsById.value.values.filter { it.chatId == room.id && it.userMessageId == record.accepted.originatingUserMessageId }.mapTo(mutableSetOf()) { it.runId }
+                        agentRunCoordinator.cancelRuns(owned)
+                    }
+                    else -> Unit
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _attachmentNotice.value = "The Research control could not be saved. Its previous state and retained evidence are unchanged."
+            } finally {
+                pendingResearchControls.remove(rootWorkId)
+            }
         }
     }
 
@@ -2528,6 +2569,39 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             captured.filter { it.chatId == chatRoom.value.id }.forEach { item ->
                 byId[item.assistantMessageId]?.let { generationCompletionStore.acknowledge(item, chatRepository.resolveCombinedMessage(it).content) }
+            }
+        }
+    }
+
+    /** Called only by the owned Markdown draw callback; composition and frame scheduling are not proof. */
+    fun acknowledgeResearchReportDrawn(messageId: Int, runId: String, fence: Long, reportDigest: String) {
+        val room = _chatRoom.value
+        val message = _groupedMessages.value.assistantMessages.flatten().singleOrNull {
+            it.id == messageId && it.chatId == room.id && it.currentRunId == runId && it.ownershipFence == fence && !it.hasHistoricalRevisionSelected()
+        } ?: return
+        val receipt = message.effectiveTimeline().lastOrNull { it.researchDeliveryReceipt != null }?.researchDeliveryReceipt ?: return
+        if (receipt.revisionId != reportDigest) return
+        val run = _agentRunsById.value[runId]?.takeIf { it.chatId == room.id && it.assistantMessageId == messageId && it.ownershipFence == fence } ?: return
+        val execution = researchExecutionState.value.values.singleOrNull { it.accepted.chatId == room.id && it.accepted.originatingUserMessageId == run.userMessageId } ?: return
+        val managed = execution.accepted.researchIntelligencePolicyJson?.let { runCatching { dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.decode(it).enabled }.getOrDefault(false) } == true
+        if (!managed) return
+        val key = "$runId:$fence:$messageId:$reportDigest"
+        if (key in acknowledgedResearchDraws || !pendingResearchDraws.add(key)) return
+        viewModelScope.launch {
+            try {
+                val resolved = withContext(Dispatchers.IO) { chatRepository.resolveCombinedMessage(message) }
+                if (!receipt.matchesRevision(resolved.content) || _chatRoom.value.id != room.id) return@launch
+                val accepted = researchSessionStore?.acknowledgeReport(execution.accepted.rootWorkId, runId, execution.attempt, messageId, reportDigest, drawn = true, persistent = !room.isTemporary) == true
+                if (accepted) {
+                    if (acknowledgedResearchDraws.size > 256) acknowledgedResearchDraws.clear()
+                    acknowledgedResearchDraws += key
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Saved output remains delivery-pending; drawing must not mutate execution into failure.
+            } finally {
+                pendingResearchDraws.remove(key)
             }
         }
     }
@@ -4687,20 +4761,35 @@ class ChatViewModel @Inject constructor(
                             val originalMessageId = recoveryTask?.sourceMessageId ?: persisted.userMessage.id
                             val taskText = recoveryTask?.originalRequest ?: persisted.userMessage.content
                             val acceptedResearch = dispatchTools.combined?.requested?.acceptedResearch
-                            val researchSettings = (dispatchTools.research ?: featureSettings.value.conversationResearch[persisted.chatRoom.id])?.normalized()
+                            val acceptedFeatures = featureSettings.value
+                            val researchSettings = (dispatchTools.research ?: acceptedFeatures.conversationResearch[persisted.chatRoom.id])?.normalized()
+                            val rootWorkId = "${persisted.chatRoom.id}:$originalMessageId"
+                            val persistentResearch = !persisted.chatRoom.isTemporary
+                            val sourceGoal = acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: if (researchSettings?.researchToggle == true && researchSettings.depth > 0) platforms.maxOfOrNull { dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(acceptedFeatures, it.value.uid, researchSettings).sourceGoal } ?: 0 else 0
+                            val registeredProfiles = settingRepository.fetchPlatformV2s()
+                            val sourceAuthority = dev.chungjungsoo.gptmobile.data.research.researchHash(registeredProfiles.joinToString { "${it.uid}:${it.compatibleType}:${it.apiUrl}:${it.model}:${it.secretRef}:${it.disableAllTools}:${it.disableRemoteTools}" })
+                            val ownerUid = dispatchTools.combined?.requested?.preferredOwnerUid ?: persisted.chatRoom.activePlatform.firstOrNull { uid -> platforms.any { it.value.uid == uid } }
+                            val policyOwner = platforms.singleOrNull { it.value.uid == ownerUid }?.value ?: platforms.first().value
+                            val previousResearch = researchSessionStore?.acceptedTask(rootWorkId, persistentResearch)
+                            val intelligencePolicy = previousResearch?.researchIntelligencePolicyJson ?: if (previousResearch == null && researchSessionStore != null) {
+                                researchRuntimeFactory?.freeze(policyOwner, acceptedFeatures, registeredProfiles, persisted.chatRoom.id, dispatchTools, sourceGoal, sourceAuthority)?.serializedJson()
+                            } else {
+                                null
+                            }
                             researchSessionStore?.acceptTask(
-                                persisted.chatRoom.id, "${persisted.chatRoom.id}:$originalMessageId", originalMessageId, taskText,
-                                platforms.map { it.value.uid }, dispatchTools.combined?.requested?.preferredOwnerUid,
-                                dev.chungjungsoo.gptmobile.data.research.researchHash(kotlinx.serialization.json.Json.encodeToString(featureSettings.value) + kotlinx.serialization.json.Json.encodeToString(dispatchTools)),
-                                dev.chungjungsoo.gptmobile.data.research.researchHash(platforms.joinToString { kotlinx.serialization.json.Json.encodeToString(it.value) }),
-                                !persisted.chatRoom.isTemporary,
+                                persisted.chatRoom.id, rootWorkId, originalMessageId, taskText,
+                                platforms.map { it.value.uid }, policyOwner.uid,
+                                dev.chungjungsoo.gptmobile.data.research.researchHash(kotlinx.serialization.json.Json.encodeToString(acceptedFeatures) + kotlinx.serialization.json.Json.encodeToString(dispatchTools)),
+                                sourceAuthority,
+                                persistentResearch,
                                 acceptedPolicyJson = kotlinx.serialization.json.buildJsonObject {
-                                    put("features", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), featureSettings.value))
+                                    put("features", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings.serializer(), acceptedFeatures))
                                     put("chat", kotlinx.serialization.json.Json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig.serializer(), dispatchTools))
                                 }.toString(),
                                 sourceScope = acceptedResearch?.contentScope ?: researchSettings?.scope?.name.orEmpty(),
-                                targetSources = acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: if (researchSettings?.researchToggle == true && researchSettings.depth > 0) platforms.maxOfOrNull { dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(featureSettings.value, it.value.uid, researchSettings).sourceGoal } ?: 0 else 0,
-                                requestedModels = platforms.associate { it.value.uid to it.value.model }
+                                targetSources = sourceGoal,
+                                requestedModels = platforms.associate { it.value.uid to it.value.model },
+                                researchIntelligencePolicyJson = intelligencePolicy
                             )
                         }
                         if (attempt.stopped) {

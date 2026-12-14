@@ -206,11 +206,12 @@ class InvocationLedger @Inject constructor(
     ): AgentProviderSession = object : AgentProviderSession by session {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
             val researchTrace = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace]
+            val researchRoot = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchRootContext]
             val objective = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]?.lineage ?: taskObjective
             val features = settings?.getFeatureSettings()
             val spend = features?.spendBudget ?: SpendBudgetSettings()
             val intelligenceRequest = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunRequestScope]?.takeIf { session.supportsIntelligenceRunControl }
-            val retainAccounting = intelligenceRequest != null || researchTrace != null || combined != null || forceAccounting || preparedAssistEvidence.isNotEmpty() || totalLimit != Int.MAX_VALUE || spend.enforced || LocalDiagnosticsPolicy.enabled
+            val retainAccounting = researchRoot != null || intelligenceRequest != null || researchTrace != null || combined != null || forceAccounting || preparedAssistEvidence.isNotEmpty() || totalLimit != Int.MAX_VALUE || spend.enforced || LocalDiagnosticsPolicy.enabled
             if (!retainAccounting && !LocalDiagnosticsPolicy.enabled) {
                 // Response details are product observations, independent of debug
                 // history and usage accounting. This context has no run journal owner.
@@ -273,7 +274,7 @@ class InvocationLedger @Inject constructor(
             } else {
                 null
             }
-            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective)
+            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope)
             val combinedAccounting = combined?.let {
                 CombinedInvocationAccounting(it, requireNotNull(combinedBudgets ?: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.installedOrNull()) { "Combined budget store is unavailable; no dispatch is allowed." }, price, dao, record, totalLimit, spend)
             }
@@ -282,9 +283,10 @@ class InvocationLedger @Inject constructor(
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(parentRunId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.INVOCATION_STARTED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(kind), invocationId = record.id)
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Model", "Request ${record.id} · profileType=$provider · model=$model · runtime=not_resolved_at_dispatch · $kind · input estimate=${record.inputTokens} · parentRunId=$parentRunId · turnKey=$turnKey · requestKind=$kind · profileUid=${profileUid.orEmpty()} · requestedOutputCap=$outputLimit")
             val round = InvocationRoundAccounting(record, price, dispatch, combinedAccounting, dao, retainAccounting, liveRequests, researchTrace, turnKey)
+            val researchDispatch = researchRoot?.invocation(profileUid, kind)
             try {
                 val observedStream = session.streamRound(tools, exchanges)
-                    .flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext))
+                    .flowOn(dispatch + (combinedAccounting ?: kotlin.coroutines.EmptyCoroutineContext) + (researchDispatch ?: kotlin.coroutines.EmptyCoroutineContext))
                     .withExecutionRequestObservations(record.id, provider, kind, { dispatch.receipts.toList() }, { listOfNotNull(dispatch.latestRejectedRequestReceipt) }, objective)
                 val benchmarkStream = if (kind in setOf("benchmark", "benchmark-readiness")) {
                     observedStream.withSerializedReasoningObservations(record.id) { dispatch.serializedReasoningControls }
@@ -304,7 +306,23 @@ class InvocationLedger @Inject constructor(
                 round.failed(error)
                 throw error
             } finally {
-                withContext(NonCancellable) { round.finish() }
+                withContext(NonCancellable) {
+                    try {
+                        round.finish()
+                        val observation = dao.byId(record.id)
+                        val source = observation?.takeIf { !it.estimated && it.inputTokenSource == it.outputTokenSource }?.inputTokenSource?.let {
+                            when (it) {
+                                "provider_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.PROVIDER_REPORTED
+                                "runtime_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.RUNTIME_REPORTED
+                                "gateway_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.GATEWAY_REPORTED
+                                else -> null
+                            }
+                        }
+                        researchDispatch?.finish(observation?.observedInputTokens, observation?.observedOutputTokens, source)
+                    } finally {
+                        researchDispatch?.finish()
+                    }
+                }
             }
         }
     }

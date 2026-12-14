@@ -46,10 +46,13 @@ internal fun ResearchProgressCard(
     profileStatistics: List<dev.chungjungsoo.gptmobile.data.research.ResearchProfileStatistics> = emptyList(),
     profileNames: Map<String, String> = emptyMap(),
     deliveryComplete: Boolean? = null,
-    debugMode: Boolean = false
+    debugMode: Boolean = false,
+    onPause: (() -> Unit)? = null,
+    onResume: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null,
+    paused: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("") }
     val activeSessions = sessions.filter { it.runId in activeRunIds && !it.snapshot.complete }
     val latest = (activeSessions.ifEmpty { sessions }).maxByOrNull { it.snapshot.updatedAt } ?: return
     val snapshot = latest.snapshot
@@ -58,14 +61,8 @@ internal fun ResearchProgressCard(
     val active = collecting || writing
     val displayedValidity = deliveryReceipt?.displayValidityFor(deliveryRevisionText)
     val readable = snapshot.sources.readableWorkCount()
-    val saved = snapshot.sources.distinctBy { it.equivalenceGroup.ifBlank { it.id } }.size
+    val counts = researchProgressCounts(snapshot)
     val complete = deliveryComplete ?: (displayedValidity == dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.ACCEPTED)
-    val progress = if (complete && !active) {
-        1f
-    } else {
-        val acquisition = (readable.toFloat() / snapshot.targetSources.coerceAtLeast(1)).coerceIn(0f, 1f)
-        (acquisition * 0.7f + if (writing) 0.15f else 0f).coerceAtMost(0.95f)
-    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
@@ -77,6 +74,7 @@ internal fun ResearchProgressCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         when {
+                            paused -> "Research paused"
                             collecting -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_reading_sources)
                             writing -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_writing_answer)
                             complete -> androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_research_complete)
@@ -87,9 +85,10 @@ internal fun ResearchProgressCard(
                     if (!complete || readable < snapshot.targetSources) Text("${if (sessions.size > 1) (profileNames[latest.runId] ?: "Latest profile") + ": " else ""}$readable of ${snapshot.targetSources} read", style = MaterialTheme.typography.bodySmall)
                     if (complete && readable < snapshot.targetSources) Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_limited_coverage), style = MaterialTheme.typography.bodySmall)
                 }
-                if (active) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                if (active && !paused) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
-            if (active) androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Text(counts.summary, style = MaterialTheme.typography.bodySmall)
+            if (active && !paused) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
                 val checked = snapshot.claims.count { claim ->
@@ -102,7 +101,7 @@ internal fun ResearchProgressCard(
                 }
                 val independent = snapshot.claims.count { claim ->
                     val source = snapshot.sources.firstOrNull { it.id == claim.sourceId }
-                    claim.independentReview &&
+                    dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus(claim) == dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState.VERIFIED &&
                         claim.exactQuoteVerified &&
                         source?.readable == true &&
                         claim.quote.isNotBlank() &&
@@ -131,19 +130,23 @@ internal fun ResearchProgressCard(
             }
             if (!active && !complete && (writerFailure != null || deliveryReceipt?.retryEligible == true)) {
                 Text("Evidence retained · writing needs attention", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                researchFailureAction(writerFailure)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilledTonalButton(onClick = { expanded = true }) {
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null)
                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
                 }
-                if (collecting) {
+                if (collecting && !paused) {
                     OutlinedButton(onClick = { activeSessions.forEach { stop(it.runId) } }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Stop, contentDescription = null)
-                        Text("Summarize", modifier = Modifier.padding(start = 6.dp))
+                        Text("Finish now", modifier = Modifier.padding(start = 6.dp))
                     }
                 }
-                if (writing && cancelWriting != null) OutlinedButton(onClick = cancelWriting) { Text("Cancel writing") }
+                if (active && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
+                if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
+                val cancel = onStop ?: cancelWriting
+                if ((active || paused) && cancel != null) OutlinedButton(onClick = cancel) { Text("Stop") }
                 if (!active && !complete && onRecovery != null) {
                     if (writerFailure != null || deliveryReceipt?.retryEligible == true) OutlinedButton(onClick = { onRecovery("Retry writing") }) { Text("Retry writing") }
                     if (!snapshot.complete || readable < snapshot.targetSources) OutlinedButton(onClick = { onRecovery("Continue research") }) { Text("Continue research") }
@@ -151,38 +154,82 @@ internal fun ResearchProgressCard(
             }
         }
     }
-    if (expanded) {
-        val uri = LocalUriHandler.current
-        ModalBottomSheet(onDismissRequest = { expanded = false }) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("Research history", style = MaterialTheme.typography.titleLarge) }
-                item { OutlinedTextField(filter, { filter = it.take(200) }, label = { Text("Search sources and captured evidence") }, modifier = Modifier.fillMaxWidth()) }
-                sessions.sortedByDescending { it.snapshot.updatedAt }.forEach { session ->
-                    item(key = session.runId) {
-                        Text(session.snapshot.task.take(200), style = MaterialTheme.typography.titleMedium)
-                        Text("${session.snapshot.phase} · ${session.snapshot.searches} searches · ${session.snapshot.attempts} page attempts", style = MaterialTheme.typography.bodySmall)
-                        session.snapshot.notes.filterNot { it.startsWith("Policy:") }.distinct().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+    if (expanded) ResearchEvidenceDetails(sessions, debugMode) { expanded = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode: Boolean, onDismiss: () -> Unit) {
+    var detailTab by remember { mutableIntStateOf(1) }
+    var filter by remember { mutableStateOf("") }
+    val uri = LocalUriHandler.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 600.dp), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text("Research", style = MaterialTheme.typography.titleLarge) }
+            item {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Plan", "Sources", "Evidence", "Activity").forEachIndexed { index, label ->
+                        androidx.compose.material3.FilterChip(selected = detailTab == index, onClick = { detailTab = index }, label = { Text(label) })
                     }
-                    items(session.snapshot.sources.filter { filter.isBlank() || (it.title + " " + it.passage + " " + it.url).contains(filter, ignoreCase = true) }, key = { session.runId + it.id }) { source ->
+                }
+            }
+            if (detailTab in 1..2) item { OutlinedTextField(filter, { filter = it.take(200) }, label = { Text("Search sources and captured evidence") }, modifier = Modifier.fillMaxWidth()) }
+            sessions.sortedByDescending { it.snapshot.updatedAt }.forEach { session ->
+                item(key = session.runId) {
+                    Text(if (detailTab == 0) session.snapshot.task else session.snapshot.task.take(200), style = MaterialTheme.typography.titleMedium)
+                    Text("${session.snapshot.phase} · ${session.snapshot.searches} searches · ${session.snapshot.attempts} page attempts", style = MaterialTheme.typography.bodySmall)
+                    if (detailTab == 0) {
+                        Text("Source goal: ${session.snapshot.targetSources}. Source discovery and evidence coverage are assessed separately.", style = MaterialTheme.typography.bodySmall)
+                        session.snapshot.questionPlan.forEach { question ->
+                            Text(question.text, style = MaterialTheme.typography.bodyMedium)
+                            if (question.evidenceNeeded.isNotBlank()) Text(question.evidenceNeeded, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (detailTab == 3) {
+                        session.snapshot.modelEvents.forEach { event ->
+                            val stage = when (event.stage) {
+                                "PLAN" -> "Planning questions"
+                                "FIND_GAPS" -> "Checking evidence gaps"
+                                "EXTRACT" -> "Extracting claims"
+                                "REVIEW" -> "Reviewing captured passages"
+                                else -> "Research stage"
+                            }
+                            Text("$stage · ${event.outcome.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (debugMode) session.snapshot.notes.filterNot { it.startsWith("Policy:") }.distinct().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                if (detailTab in 1..2) {
+                    items(
+                        session.snapshot.sources.filter { source ->
+                            (filter.isBlank() || (source.title + " " + source.passage + " " + source.url).contains(filter, ignoreCase = true)) &&
+                                (detailTab == 1 || session.snapshot.claims.any { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) })
+                        },
+                        key = { session.runId + it.id + dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(it) }
+                    ) { source ->
                         OutlinedCard {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(source.title, style = MaterialTheme.typography.titleSmall)
+                                Text(source.url, style = MaterialTheme.typography.bodySmall)
                                 Text(source.status + if (source.originId.isNotBlank()) " · Related content: ${source.originId}" else "", style = MaterialTheme.typography.labelSmall)
+                                Text("Captured version: ${dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source).take(16)} · ${source.retrievalQuality.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.labelSmall)
                                 if (source.paperId.isNotBlank()) {
                                     Text("${source.doi.ifBlank { source.paperId }} · ${source.reviewStatus} · ${source.engines.distinct().size} providers", style = MaterialTheme.typography.bodySmall)
                                     if (source.isRetracted == true) Text("Retraction reported · check the article notice", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
                                     if (source.isPreprint == true) Text("Preprint · peer review is not established", style = MaterialTheme.typography.bodySmall)
                                     Text("${source.publicationType} · ${source.contentLicense ?: "License not supplied"}", style = MaterialTheme.typography.bodySmall)
-                                    Text("Version: ${source.versionId.take(100)} · ${source.providerReceipts.size} receipts", style = MaterialTheme.typography.labelSmall)
+                                    if (debugMode) Text("Version: ${source.versionId.take(100)} · ${source.providerReceipts.size} receipts", style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (source.publishedAt.isNotBlank()) Text("Published: ${source.publishedAt}", style = MaterialTheme.typography.bodySmall)
-                                if (source.retrievedAt > 0) Text("Retrieved: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(source.retrievedAt))}", style = MaterialTheme.typography.bodySmall)
-                                session.snapshot.claims.filter { it.sourceId == source.id }.forEach { claim ->
-                                    Text("${claim.verdict}: ${claim.text}", style = MaterialTheme.typography.bodyMedium)
-                                    if (claim.counterEvidence.isNotBlank()) Text("Counterevidence · ${claim.counterEvidence}", style = MaterialTheme.typography.bodySmall)
-                                    if (claim.locator.isNotBlank()) Text(claim.locator, style = MaterialTheme.typography.labelSmall)
-                                    Text(claim.quote, style = MaterialTheme.typography.bodySmall)
-                                    Text("Exact quote: ${claim.exactQuoteVerified} · ${if (claim.independentReview) "Distinct model passage review" else "Self-review or unverified independence"}", style = MaterialTheme.typography.labelSmall)
+                                Text(if (source.retrievedAt > 0) "Retrieved: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(source.retrievedAt))}" else "Capture time unavailable", style = MaterialTheme.typography.bodySmall)
+                                if (detailTab == 2) {
+                                    session.snapshot.claims.filter { dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture(it, source) }.forEach { claim ->
+                                        Text("${claim.verdict}: ${claim.text}", style = MaterialTheme.typography.bodyMedium)
+                                        if (claim.counterEvidence.isNotBlank()) Text("Counterevidence · ${claim.counterEvidence}", style = MaterialTheme.typography.bodySmall)
+                                        if (claim.locator.isNotBlank()) Text(claim.locator, style = MaterialTheme.typography.labelSmall)
+                                        Text(claim.quote, style = MaterialTheme.typography.bodySmall)
+                                        Text("Exact quote: ${claim.exactQuoteVerified} · ${if (dev.chungjungsoo.gptmobile.data.research.researchIndependentReviewStatus(claim) == dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState.VERIFIED) "Distinct model passage review" else "Independent review not established"}", style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                                 if (source.passage.isNotBlank()) {
                                     var visibleChars by remember(source.id, source.contentFingerprint) { mutableIntStateOf(1800) }

@@ -22,6 +22,11 @@ internal fun examinationConfigurationBlocked(failure: Exception): Boolean = fail
         it.contains("disabled") ||
         it.contains("reviewer unavailable", true) ||
         it.contains("REQUIRED_REVIEWER_UNAVAILABLE") ||
+        it.contains("RESEARCH_PARENT_UNAVAILABLE") ||
+        it.contains("RESEARCH_PARENT_SCOPE_CHANGED") ||
+        it.contains("RESEARCH_PARENT_BUDGET_UNAVAILABLE") ||
+        it.contains("RESEARCH_POLICY_UNSUPPORTED") ||
+        it.contains("RESEARCH_INTELLIGENCE_DISABLED") ||
         it.contains("RESEARCH_TOOL_NOT_READY") ||
         it.contains("policy changed", true) ||
         it.contains("permission changed", true) ||

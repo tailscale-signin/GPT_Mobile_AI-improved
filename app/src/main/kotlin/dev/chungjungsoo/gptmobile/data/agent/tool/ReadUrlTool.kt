@@ -434,7 +434,8 @@ class ReadUrlTool(
         }
     }
 
-    private suspend fun <T> request(uri: URI, consume: suspend (HttpResponse) -> T): T {
+    private suspend fun <T> request(uri: URI, consume: suspend (HttpResponse) -> T): T = dev.chungjungsoo.gptmobile.data.agent.withResearchAcquisitionPermit(uri.toString()) {
+        kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root?.reserveAcquisition(page = true)
         val gate = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared
         val lease = gate.acquire(uri.host) ?: throw ReadUrlException("DNS_RECOVERY: waiting for network recovery")
         try {
@@ -463,7 +464,7 @@ class ReadUrlTool(
                     }
                 }
             }
-            return try {
+            try {
                 client.prepareGet(uri.toASCIIString()).execute { response ->
                     gate.success(uri.host)
                     consume(response)

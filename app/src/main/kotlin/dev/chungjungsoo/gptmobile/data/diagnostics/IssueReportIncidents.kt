@@ -580,9 +580,9 @@ internal object IssueReportIncidents {
     }
 
     /** Called by the existing uncaught exception handler before it delegates to Android. */
-    fun crash(error: Throwable) {
+    fun crash(error: Throwable, episodeId: String? = null) {
         if (fatalDiagnosticInput(error)) return
-        captureIssueReport { crashAdmitted(error) }
+        captureIssueReport { crashAdmitted(error, episodeId) }
     }
 
     private fun fatalDiagnosticInput(error: Throwable?): Boolean {
@@ -591,7 +591,7 @@ internal object IssueReportIncidents {
         return true
     }
 
-    private fun crashAdmitted(error: Throwable) {
+    private fun crashAdmitted(error: Throwable, episodeId: String?) {
         if (!LocalDiagnosticsPolicy.enabled || isPrivate) return
         val crashEvidence = buildMap<String, Any?> {
             putAll(appDiagnosticFields("JVM_CRASH"))
@@ -603,7 +603,8 @@ internal object IssueReportIncidents {
         }
         val evidence = IssueReportContext.fromFields("EXCEPTION", crashEvidence)
         evidence.diagnostics?.let(ReportDiagnosticSnapshots::retain)
-        persist(IssueReport.debug(ReportFeature.APP, "JVM_CRASH", recentEvents(), error, evidence))
+        val report = IssueReport.debug(ReportFeature.APP, "JVM_CRASH", recentEvents(), error, evidence)
+        persist(report.copy(reportId = episodeId?.takeIf { it.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) } ?: report.reportId))
     }
 
     private fun appDiagnosticFields(code: String): Map<String, Any?> = mapOf(
@@ -623,6 +624,7 @@ internal object IssueReportIncidents {
             processState = saved
         }
         if (!enabled) {
+            AppLogRecorder.clearCausalCrashEnvelopes()
             synchronized(lock) {
                 mutablePending.value = emptyList()
                 pendingPrechecks.clear()

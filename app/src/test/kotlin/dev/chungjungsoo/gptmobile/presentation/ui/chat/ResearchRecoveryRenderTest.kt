@@ -114,7 +114,7 @@ class ResearchRecoveryRenderTest {
         compose.onNodeWithText("Writing answer", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Retry writing").assertDoesNotExist()
         compose.onNodeWithText("Continue research").assertDoesNotExist()
-        compose.onNodeWithText("Cancel writing").performClick()
+        compose.onNodeWithText("Stop").performClick()
         compose.runOnIdle { assertEquals(1, canceled) }
     }
 

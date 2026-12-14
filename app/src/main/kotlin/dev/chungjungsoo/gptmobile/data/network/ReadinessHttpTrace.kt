@@ -19,12 +19,24 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
     private val callStarted = AtomicBoolean()
     private val connectionOrRequestStarted = AtomicBoolean()
     private val unsentDnsFailure = AtomicBoolean()
+    private val finished = AtomicBoolean()
+
+    @Volatile private var completionObserver: ((Boolean, Long) -> Unit)? = null
     private val transport = HttpAttemptEvidenceCollector()
     val provenUnsent: Boolean get() = callStarted.get() && !connectionOrRequestStarted.get() && unsentDnsFailure.get()
 
     fun evidence(): HttpAttemptEvidence = transport.snapshot()
     fun phase(phase: HttpAttemptPhase) = transport.phase(phase)
     fun connection(tlsVersion: String?, httpProtocol: String?) = transport.connection(tlsVersion, httpProtocol)
+
+    /** Register before handing the request to OkHttp; callback data never includes a body or URL. */
+    fun onCompletion(observer: (Boolean, Long) -> Unit) {
+        completionObserver = observer
+    }
+
+    fun completed(successful: Boolean) {
+        if (finished.compareAndSet(false, true)) runCatching { completionObserver?.invoke(successful, (System.nanoTime() - started) / 1_000_000) }
+    }
 
     fun connectionOrRequestStarted() {
         connectionOrRequestStarted.set(true)
@@ -37,10 +49,11 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
         while (current != null && count++ < 16 && seen.add(current)) {
             if (current is UnknownHostException) {
                 unsentDnsFailure.set(true)
-                return
+                break
             }
             current = current.cause
         }
+        completed(false)
     }
 
     fun mark(kind: RunDiagnosticKind) {
@@ -97,6 +110,9 @@ internal object ReadinessHttpTrace {
             }
             override fun callFailed(call: Call, ioe: IOException) {
                 trace?.failed(ioe)
+            }
+            override fun callEnd(call: Call) {
+                trace?.completed(true)
             }
             override fun requestBodyEnd(call: Call, byteCount: Long) {
                 trace?.mark(RunDiagnosticKind.REQUEST_BODY_END)

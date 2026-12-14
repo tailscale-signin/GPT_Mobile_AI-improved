@@ -133,7 +133,8 @@ class AgentRunCoordinator @Inject constructor(
     private val providerWaits: ProviderWaitStore? = null,
     private val collectionDecisions: CombinedCollectionDecisionStore? = null,
     private val gatewayChatSubmission: GatewayChatSubmission? = null,
-    private val gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.GatewayQueueStore? = null
+    private val gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.GatewayQueueStore? = null,
+    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -1054,6 +1055,8 @@ class AgentRunCoordinator @Inject constructor(
         val participants = existing?.accepted?.participantUids ?: combined?.requested?.participantUids ?: request.researchParticipantUids.ifEmpty { listOf(request.platform.uid) }
         val authority = dev.chungjungsoo.gptmobile.data.research.researchHash(profiles.joinToString { "${it.uid}:${it.compatibleType}:${it.apiUrl}:${it.model}:${it.secretRef}:${it.disableAllTools}:${it.disableRemoteTools}" })
         val research = selection?.applyTo(features.delegationFor(request.platform.uid))?.deepResearch ?: features.delegationFor(request.platform.uid).deepResearch
+        val sourceGoal = combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(selection?.depth ?: research.effort)
+        val intelligencePolicy = existing?.accepted?.researchIntelligencePolicyJson ?: if (existing == null) researchRuntimeFactory?.freeze(request.platform, features, profiles, request.chatId, request.chatToolConfig ?: ChatMcpToolConfig(), sourceGoal, authority)?.serializedJson() else null
         store.acceptTask(
             request.chatId, root, request.stage?.acceptedTask?.originatingUserMessageId ?: recovery?.sourceMessageId ?: original.id,
             recovery?.originalRequest ?: original.content, participants, combined?.requested?.preferredOwnerUid ?: request.platform.uid,
@@ -1061,7 +1064,8 @@ class AgentRunCoordinator @Inject constructor(
             acceptedPolicyJson = kotlinx.serialization.json.JsonObject(mapOf("features" to kotlinx.serialization.json.Json.parseToJsonElement(featurePolicy), "chat" to kotlinx.serialization.json.Json.parseToJsonElement(policy))).toString(),
             sourceScope = combined?.requested?.acceptedResearch?.contentScope ?: selection?.scope?.name ?: research.contentScope.name,
             targetSources = combined?.requested?.acceptedResearch?.sourceGoal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: research.customSourceTarget ?: dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings.targetForEffort(selection?.depth ?: research.effort),
-            requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model }
+            requestedModels = combined?.requested?.requestedModels ?: profiles.filter { it.uid in participants }.associate { it.uid to it.model },
+            researchIntelligencePolicyJson = intelligencePolicy
         )
         val accepted = store.execution(root, persistent) ?: error("RESEARCH_ACCEPTANCE_UNAVAILABLE")
         val authorityGuard = if (ineligibleReason == null) {
@@ -1120,11 +1124,24 @@ class AgentRunCoordinator @Inject constructor(
             val receipt = message.timeline.mapNotNull { it.researchDeliveryReceipt }.lastOrNull { it.matchesRevision(message.content) }
             val combined = message.timeline.mapNotNull { it.combinedQuality }.lastOrNull { it.answerDigest == dev.chungjungsoo.gptmobile.data.research.researchHash(message.content) }
             val checkpoint = receipt?.revisionId ?: combined?.answerDigest
+            val policy = accepted.researchIntelligencePolicyJson?.let(dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy::decode)
+                ?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
+            val projections = retained.map { store.deliveryProjection(request.chatId, lifecycle.rootWorkId, it.snapshot) }
+            val aggregate = projections.lastOrNull()?.let { dev.chungjungsoo.gptmobile.data.research.mergeResearchSnapshots(projections.dropLast(1), it) }
+            val reportAccepted = receipt?.accepted == true || combined?.let { it.complete && !it.correctionRequired && it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") } == true
+            val completion = dev.chungjungsoo.gptmobile.data.research.assessResearchCompletion(
+                aggregate,
+                accepted.targetSources,
+                policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
+                reportAccepted,
+                message.id > 0 && checkpoint != null && message.content.isNotBlank()
+            )
+            if (receipt != null && message.id > 0) store.acknowledgeReport(lifecycle.rootWorkId, request.runId, lifecycle.attempt, message.id, receipt.revisionId, drawn = false, persistent = lifecycle.persistent)
             val state = when {
                 status == AgentRunStatus.CANCELED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.CANCELLED
                 status == AgentRunStatus.INTERRUPTED -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.INTERRUPTED
-                !contributorsExhausted && readable > 0 && status == AgentRunStatus.COMPLETED && (receipt?.accepted == true || combined?.let { it.complete && !it.correctionRequired && it.deliveredScopeStatus in setOf("COMPLETED", "COMPLETED_WITH_LIMITS") } == true) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.COMPLETED
-                !contributorsExhausted && readable > 0 && checkpoint != null && message.content.isNotBlank() && (receipt?.partial == true || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
+                !contributorsExhausted && readable > 0 && status == AgentRunStatus.COMPLETED && reportAccepted && (policy == null || completion.complete) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.COMPLETED
+                !contributorsExhausted && checkpoint != null && message.content.isNotBlank() && (receipt != null || combined != null) -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.PARTIAL
                 allBlocked -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.BLOCKED_CONFIGURATION
                 readable > 0 -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_DELIVERY
                 else -> dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.FAILED_NO_EVIDENCE
@@ -1482,7 +1499,8 @@ class AgentRunCoordinator @Inject constructor(
             }
             val forecast = authorizedLatencyAdmission()?.let(IntelligenceLatencyHistory.shared::forecast)
             val writerHint = forecast?.let(::WriterLatencyHint) ?: kotlin.coroutines.EmptyCoroutineContext
-            return response.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint).collectApiStateUpdates(
+            val researchRoot = researchLifecycle?.let { researchRuntimeFactory?.context(it.rootWorkId, it.persistent) }
+            return response.flowOn((researchLifecycle ?: kotlin.coroutines.EmptyCoroutineContext) + writerHint + (researchRoot ?: kotlin.coroutines.EmptyCoroutineContext)).collectApiStateUpdates(
                 restoredTimeline = assistantMessage.timeline,
                 diagnosticRunId = request.runId,
                 diagnosticProvider = request.platform.compatibleType.name,

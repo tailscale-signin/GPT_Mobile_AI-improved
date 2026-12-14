@@ -547,6 +547,23 @@ internal suspend fun writeStagedChatDiagnostics(
             captured.records.forEach { sink.emit(it) }
             dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.snapshot(room.id).forEach { sink.emit(json.encodeToJsonElement(it)) }
         }
+        stages += DiagnosticCaptureStage("causal_crashes", "causal-crash-envelopes.jsonl", critical = true, lowMemorySafe = true, emptyReason = "NO_RETAINED_CAUSAL_CRASH_ENVELOPES") { sink ->
+            val envelopes = AppLogRecorder.causalCrashEnvelopes()
+            sink.emit(
+                buildJsonObject {
+                    put("schemaVersion", 1)
+                    put("scope", "Bounded redacted application crash envelopes from opted-in diagnostics. The last durable journal boundary supplies context, not causal attribution.")
+                    put("retainedEpisodes", envelopes.size)
+                    put("historyComplete", false)
+                    put("virtualMachineFailureStackCapture", "NOT_ATTEMPTED_TO_PRESERVE_FATAL_TERMINATION")
+                },
+                evidence = false
+            )
+            envelopes.forEach { envelope ->
+                sink.checkBudget()
+                sink.emit(json.encodeToJsonElement(envelope))
+            }
+        }
         stages += DiagnosticCaptureStage("feature_settings", "feature-settings.jsonl", content = dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticStageContent.CONFIGURATION) { sink ->
             sink.emit(
                 buildJsonObject {

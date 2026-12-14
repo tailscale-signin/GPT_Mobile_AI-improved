@@ -154,4 +154,31 @@ class ToolBudgetScopeTest {
         assertFalse(acquired)
         assertEquals(0, budget.usedCalls())
     }
+
+    @Test fun reported24573ByteExhaustionDoesNotResetTheFiveConsumedCalls() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 64, maxToolOutputBytes = 24_576))
+        var physicalReads = 0
+        val read = object : AgentTool {
+            override val definition = AgentToolDefinition("read_source", "Read an authorized source", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                physicalReads++
+                val bytes = if (physicalReads == 5) budget.remainingOutputBytes() - 3 else 4000
+                return AgentToolResult(callId, ToolResultContent.Text("x".repeat(bytes)), false)
+            }
+        }
+        val tool = budget.bind(read)
+        repeat(5) { assertFalse(tool.execute("capture-$it", buildJsonObject { put("page", it) }).isError) }
+        val before = budget.snapshot()
+        assertEquals(24_573, before.resultBytesUsed)
+        assertEquals(5, before.callsUsed)
+        val source = budget.bind(object : AgentTool {
+            override val definition = read.definition.copy(capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject) = read.execute(callId, arguments)
+        })
+        val blocked = source.execute("oversized-follow-up", buildJsonObject { put("page", 6) })
+        assertTrue(blocked.isError)
+        assertFalse(blocked.dispatched)
+        assertEquals(5, physicalReads)
+        assertEquals(before, budget.snapshot())
+    }
 }

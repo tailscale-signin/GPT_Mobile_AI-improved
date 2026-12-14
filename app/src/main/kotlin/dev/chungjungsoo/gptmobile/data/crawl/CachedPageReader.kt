@@ -24,7 +24,8 @@ internal class CachedPageReader(private val store: CrawlStore, private val scope
         }
         val url = runCatching { CrawlPolicy.url((arguments["url"] as? JsonPrimitive)?.content.orEmpty()) }.getOrNull()
             ?: return readAllowed(callId, arguments)
-        val cached = if (caching) store.cached(scope, url, engineIds = setOf("native")) else null
+        val reuse = caching && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed()
+        val cached = if (reuse) store.cached(scope, url, engineIds = setOf("native")) else null
         if (cached != null && !cached.truncated) {
             check(allowed()) { "Crawler evidence permission changed" }
             return AgentToolResult(

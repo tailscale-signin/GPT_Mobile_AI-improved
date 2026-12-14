@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.research.feature
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -8,6 +10,7 @@ enum class ScientificAppraisalMode { ADAPTIVE, EXPERT }
 @Serializable
 enum class AutoExamination { OFF, WHEN_NEEDED, ALL_ELIGIBLE }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ResearchFeatureSettings(
     val schemaVersion: Int = 1,
@@ -32,9 +35,14 @@ data class ResearchFeatureSettings(
     val researchMemory: Boolean = false,
     val shareResearchRecall: Boolean = false,
     val unexaminedStudyLimit: Int = 1000,
-    val consentReceipts: List<ResearchConsentReceipt> = emptyList()
+    val consentReceipts: List<ResearchConsentReceipt> = emptyList(),
+    /** Null identifies an existing installation whose prior routing has not been replaced. */
+    @EncodeDefault val intelligence: dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings? = dev.chungjungsoo.gptmobile.data.model.ResearchIntelligenceSettings()
 ) {
-    fun validated() = copy(archiveEnabled = true, consentReceipts = consentReceipts.takeLast(32)).apply { require(schemaVersion == 1 && comparisonLimit in 2..12 && rubricVersion == 1 && unexaminedStudyLimit in 1..50000) }
+    fun validated() = copy(archiveEnabled = true, consentReceipts = consentReceipts.takeLast(32)).apply {
+        require(schemaVersion == 1 && comparisonLimit in 2..12 && rubricVersion == 1 && unexaminedStudyLimit in 1..50000)
+        intelligence?.takeIf { it.supported }?.validated()
+    }
 }
 
 @Serializable

@@ -1,0 +1,19 @@
+{
+  "case_ids": [
+    "bytes-exhausted-before-calls",
+    "six-empty-contributors",
+    "structured-preview-leak",
+    "mixed-timing-clocks",
+    "context-4096-fallback",
+    "saved-reading-integrity",
+    "duplicate-appraisal-domains",
+    "required-independent-review",
+    "unknown-cloud-charge-restart",
+    "final-report-lost-ack",
+    "backup-drawn-receipt",
+    "cohort-overlap"
+  ],
+  "corpus_sha256": "0ffc805f9166b4832821f524598137c3178c9c8268e412135288dca55d02b7b4",
+  "runtime_reproductions": "NOT_RUN",
+  "matched_benchmark": "NOT_RUN"
+}

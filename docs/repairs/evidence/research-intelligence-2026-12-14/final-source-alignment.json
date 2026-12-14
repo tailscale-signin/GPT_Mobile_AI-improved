@@ -1,0 +1,56 @@
+{
+  "scope": "Whole production/test files represented by final scoped receipts; declaration slices, explicit platform ports and unrun Android integration retain their individual documented limitations. No new test result is asserted by this hash comparison.",
+  "integrated_remote_head": "dcaade2f511b6686dbbc9eef7cf5d0615ba97807",
+  "suites": [
+    {
+      "suite": "completion-runtime",
+      "whole_files_checked": 47,
+      "mismatches": []
+    },
+    {
+      "suite": "policy-factory",
+      "whole_files_checked": 57,
+      "mismatches": []
+    },
+    {
+      "suite": "evidence-delivery-155",
+      "whole_files_checked": 92,
+      "mismatches": []
+    },
+    {
+      "suite": "backup-host",
+      "whole_files_checked": 18,
+      "mismatches": []
+    },
+    {
+      "suite": "accounting-host",
+      "whole_files_checked": 21,
+      "mismatches": []
+    },
+    {
+      "suite": "diagnostic-host",
+      "whole_files_checked": 10,
+      "mismatches": []
+    },
+    {
+      "suite": "profile-statistics-host",
+      "whole_files_checked": 3,
+      "mismatches": []
+    },
+    {
+      "suite": "retrieval",
+      "whole_files_checked": 47,
+      "mismatches": []
+    },
+    {
+      "suite": "workflow-121",
+      "whole_files_checked": 76,
+      "mismatches": []
+    },
+    {
+      "suite": "draw-identity",
+      "whole_files_checked": 2,
+      "mismatches": []
+    }
+  ]
+}

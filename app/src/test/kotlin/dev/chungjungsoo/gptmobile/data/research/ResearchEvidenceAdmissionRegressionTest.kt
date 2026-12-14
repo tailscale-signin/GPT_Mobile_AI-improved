@@ -55,7 +55,9 @@ class ResearchEvidenceAdmissionRegressionTest {
 
     @Test fun anyOfDesignAlternativesAndUnknownPeerReviewAreDifferentOutcomes() {
         val quote = "Measured performance in 24 adults showed no difference."
-        val source = ResearchSource("S1", "https://example.org/article", "Trial", "Read", quote, publicationType = "randomized controlled trial", reviewStatus = "peer_reviewed")
+        val source = ResearchSource("S1", "https://example.org/article", "Trial", "Read", quote, publicationType = "randomized controlled trial", reviewStatus = "peer_reviewed").let { value ->
+            value.copy(publicationStatusObservations = listOf(ResearchPublicationStatusObservation(subjectId = "url:${value.canonicalUrl}", status = ResearchPublicationStatus.PEER_REVIEWED, provider = "crossref", providerRecordId = "fixture", recordUrl = value.url, recordDigest = researchHash("explicit fixture metadata"), assertion = "explicit_peer_review", observedAtMillis = 1, providerReceiptId = "fixture-receipt")))
+        }
         val alternatives = ResearchQuestion("Q1", "Does it change performance?", evidenceNeeded = "peer-reviewed controlled studies or observational studies or systematic reviews")
         assertEquals(RequirementCombination.ANY_OF, researchEvidenceRequirement(alternatives).combination)
         assertEquals(ResearchRequirementResult.SATISFIED, assessResearchRequirement(alternatives, source))

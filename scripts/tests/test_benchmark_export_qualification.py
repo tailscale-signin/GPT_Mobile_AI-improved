@@ -2092,7 +2092,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         for reason, expected in ((None, False), ("stop", False), (" response.completed ", False),
                                  ("length", True), (" MAX_TOKENS ", True)):
             self.assertIs(expected, qualification.output_cutoff_observation({"finishReason": reason}))
-        self.assertIsTrue(qualification.output_cutoff_observation({
+        self.assertIs(True, qualification.output_cutoff_observation({
             "finishReason": "", "rounds": [{"finishReason": "length"}]}))
 
     def test_retained_cutoff_reasons_disqualify_speed_and_repeat_timing_without_regrading(self):

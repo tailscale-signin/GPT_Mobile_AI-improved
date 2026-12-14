@@ -911,4 +911,37 @@ class AndroidRecognitionRecoveryTest {
             VoiceMicrophoneLease.release("recovered-local-test")
         }
     }
+
+    @Test fun failedSystemRecorderDestructionRetainsItsLeaseAndCannotStartAReplacement() {
+        val service = Service()
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var owner: String? = null
+        val audio = AndroidVoiceAudio(context, Executor { it.run() }, { _, _ -> mock(TextToSpeech::class.java) }, service, RecognitionStartGate { 1000L }) { _, message, _ ->
+            Regex("session=([A-Za-z0-9-]+)").find(message)?.groupValues?.get(1)?.let { owner = it }
+        }
+        try {
+            audio.listen(Listener())
+            assertEquals(1, service.creations)
+            val original = IllegalStateException("private platform release detail")
+            doThrow(original).`when`(service.engine).destroy()
+            audio.stop()
+            assertEquals(VoiceMicrophoneLease.ReleaseState.RELEASE_UNCONFIRMED, VoiceMicrophoneLease.observeOwned(requireNotNull(owner))?.releaseState)
+            assertFalse(VoiceMicrophoneLease.acquire("replacement-recorder"))
+            VoiceMicrophoneLease.release("replacement-recorder")
+            val retry = Listener()
+            audio.listen(retry)
+            assertEquals(listOf("VOICE_MICROPHONE_RELEASE_UNCONFIRMED"), retry.codes)
+            assertTrue(retry.causes.single()?.cause === original)
+            assertEquals(1, service.creations)
+            audio.close()
+            verify(service.engine, times(1)).destroy()
+            assertTrue(VoiceMicrophoneLease.isHeld())
+        } finally {
+            audio.close()
+            // Test-only cleanup; production deliberately keeps the process lease until restart.
+            owner?.let(VoiceMicrophoneLease::release)
+            VoiceMicrophoneLease.release("replacement-recorder")
+        }
+    }
 }

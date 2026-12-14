@@ -52,7 +52,7 @@ fun ResearchArticleDialog(workId: String, versionId: String? = null, authority: 
     LaunchedEffect(configuredCrawlerUid) {
         if (profileUid.isBlank()) profileUid = configuredCrawlerUid
     }
-    var showingOriginal by rememberSaveable(workId, versionId) { mutableStateOf(false) }
+    var showingOriginal by rememberSaveable(workId, versionId, originalVersionId) { mutableStateOf(originalVersionId != null) }
     val displayedVersionId = if (showingOriginal) originalVersionId ?: versionId else versionId
     val relevantJobs = (jobs + listOfNotNull(focusedJob)).distinctBy { it.jobId }.filter { it.workId == workId && it.authority == authority && it.chatId == chatId }
     val examinationActive = relevantJobs.any { it.stage in dev.chungjungsoo.gptmobile.data.research.feature.ExaminationLifecycle.active }

@@ -11,6 +11,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunDiagnosticJournalTest {
+    @Test fun crashContextAdvancesOnlyAfterPersistenceAndPrivacyRevocationClearsIt() = runTest {
+        val journal = RunDiagnosticJournal(MemoryVault(), backgroundScope, coalesceMillis = 0).apply {
+            enabled = true
+            setRunPrivacy("run", false)
+        }
+        val first = requireNotNull(journal.record("run", RunDiagnosticKind.INVOCATION_STARTED, invocationId = "invocation"))
+        assertEquals(null, journal.durableCrashBoundary())
+        runCurrent()
+        val durable = requireNotNull(journal.durableCrashBoundary())
+        assertEquals(crashIdentityHash("event", first.eventId), durable.eventIdHash)
+        assertEquals(crashIdentityHash("run", "run"), durable.runIdHash)
+        assertEquals(crashIdentityHash("invocation", "invocation"), durable.invocationIdHash)
+        assertEquals("INVOCATION_STARTED", durable.kind)
+        journal.record("run", RunDiagnosticKind.FIRST_TEXT, invocationId = "invocation")
+        assertEquals(durable, journal.durableCrashBoundary())
+        runCurrent()
+        assertEquals("FIRST_TEXT", journal.durableCrashBoundary()?.kind)
+        journal.revokeRun("run")
+        assertEquals(null, journal.durableCrashBoundary())
+        journal.setRunPrivacy("another", false)
+        journal.record("another", RunDiagnosticKind.INVOCATION_STARTED)
+        runCurrent()
+        assertTrue(journal.durableCrashBoundary() != null)
+        journal.privateSession = true
+        journal.privateSession = false
+        assertEquals(null, journal.durableCrashBoundary())
+    }
+
     @Test fun usefulAndCriterionMetadataRetainsItsOwnKindWithoutVerboseCaptureOrPrivatePayloads() = runTest {
         val vault = MemoryVault()
         val journal = RunDiagnosticJournal(vault, backgroundScope, coalesceMillis = 0).apply { setRunPrivacy("run", false) }

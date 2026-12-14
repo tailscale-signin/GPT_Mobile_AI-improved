@@ -14,7 +14,8 @@ data class MultiSearchResearchSelection(
     val gatewayConnectionUid: String? = null,
     val allowNativeFallback: Boolean = false,
     val crawlerProfileUid: String? = null,
-    val enabledProviders: Set<String> = emptySet()
+    val enabledProviders: Set<String> = emptySet(),
+    val intelligence: ResearchIntelligenceSettings? = null
 ) {
     val academicEligibleByUi: Boolean get() = researchToggle && depth > 0 && scope != ResearchContentScope.WEB_ONLY
     fun normalized() = copy(depth = depth.coerceIn(0, 100), enabledProviders = enabledProviders.filter { it.matches(Regex("[a-z0-9_-]{1,80}")) }.toSet())

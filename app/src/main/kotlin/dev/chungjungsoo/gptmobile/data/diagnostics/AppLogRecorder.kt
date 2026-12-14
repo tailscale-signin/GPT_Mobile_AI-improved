@@ -63,6 +63,11 @@ object AppLogRecorder {
     val error = mutableError.asStateFlow()
 
     @Volatile private var app: Context? = null
+
+    @Volatile private var crashEnvelopes: CausalCrashEnvelopeStore? = null
+
+    internal fun causalCrashEnvelopes(): List<CausalCrashEnvelope> = if (privateSessionActive) emptyList() else crashEnvelopes?.read().orEmpty()
+    internal fun clearCausalCrashEnvelopes() = crashEnvelopes?.clear()
     private var reader: Job? = null
 
     @Volatile private var process: java.lang.Process? = null
@@ -107,6 +112,7 @@ object AppLogRecorder {
     @Synchronized fun initialize(application: Application) {
         if (app != null) return
         app = application.applicationContext
+        crashEnvelopes = CausalCrashEnvelopeStore(File(application.noBackupFilesDir, "causal-crash-envelopes"))
         LocalRuntimeIncidentHistory.initialize(application)
         RunDiagnostics.journal = RunDiagnosticJournal(
             dev.chungjungsoo.gptmobile.data.security.AndroidSecretVault(application, "gptmobile-diagnostic-metadata-v1", "run_diagnostics_v1"),
@@ -115,10 +121,27 @@ object AppLogRecorder {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         if (previousHandler != null) {
             val emergency = DiagnosticFatalFailureHandler(previousHandler, report = { thread, failure ->
-                captureIssueReport { IssueReportIncidents.crash(failure) }
+                val episodeId = java.util.UUID.randomUUID().toString()
+                val epoch = captureEpoch.get()
+                val envelope = if (!privateSessionActive && (LocalDiagnosticsPolicy.enabled || mutableEnabled.value)) {
+                    CausalCrashEnvelope.capture(episodeId, diagnosticProcessSessionId, Process.myPid(), System.currentTimeMillis(), BuildConfig.APP_COMMIT, failure, thread.name, RunDiagnostics.journal?.durableCrashBoundary())
+                } else {
+                    null
+                }
+                if (envelope != null && epoch == captureEpoch.get() && !privateSessionActive && (LocalDiagnosticsPolicy.enabled || mutableEnabled.value)) {
+                    try {
+                        crashEnvelopes?.write(envelope)
+                    } catch (_: Exception) {
+                        // The bounded ring and issue report remain independent fallback sinks.
+                    }
+                }
+                captureIssueReport { IssueReportIncidents.crash(failure, episodeId) }
                 // Keep sanitized method frames, including framework-only failures, even
                 // when the async queue cannot drain. Only fixed safe message templates survive.
-                captureIssueReport { checkpoint("AppCrash", crashDiagnosticSummary(failure, thread.name), level = "F") }
+                captureIssueReport {
+                    val summary = envelope?.stackSummary ?: crashDiagnosticSummary(failure, if (thread.name == "main") "main" else "worker")
+                    checkpoint("AppCrash", summary.replaceFirst("\n", " · incidentId=$episodeId · causalEnvelopeFingerprint=${envelope?.fingerprint ?: "unavailable"}\n"), level = "F")
+                }
             }, emergency = { IntelligenceMemoryPressure.enterDiagnosticEmergency() })
             Thread.setDefaultUncaughtExceptionHandler(emergency)
         }
@@ -399,6 +422,7 @@ object AppLogRecorder {
     fun clear() {
         IssueReportIncidents.clearRecent()
         scope.launch {
+            clearCausalCrashEnvelopes()
             app?.let(DiagnosticCaptureStorage::clear)
             RunDiagnostics.journal?.clear()
             dev.chungjungsoo.gptmobile.data.free.FreeProviderDiagnostics.clear()

@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Bridges a physical serializer to its existing invocation owner without retaining prompt bytes. */
-internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null) : AbstractCoroutineContextElement(Key) {
+internal class RequestDispatchContext(private val candidates: Set<JsonObject>, private val runId: String? = null, private val invocationId: String? = null, private val preparedEvidence: Set<JsonObject> = emptySet(), private val researchTrace: dev.chungjungsoo.gptmobile.data.research.ResearchStageTrace? = null, private val sourceTrace: dev.chungjungsoo.gptmobile.data.network.GitHubSourceDispatchTrace? = null, val taskObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage? = null, researchEnvelope: dev.chungjungsoo.gptmobile.data.research.CompiledResearchEnvelope? = null) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
@@ -21,6 +21,9 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     val queueInvocationId: String? get() = invocationId
     val diagnosticRunId: String? get() = runId
     val diagnosticInvocationId: String? get() = invocationId
+
+    // The typed envelope owns redaction; never serialize its prompts into usage telemetry.
+    val compiledResearchReceipt: JsonObject? = researchEnvelope?.diagnosticReceipt()
     private val physicalOrdinal = java.util.concurrent.atomic.AtomicLong()
     val receipts = CopyOnWriteArrayList<RequestAdmissionReceipt>()
     private val rejectedCandidates = CopyOnWriteArrayList<RequestRejectionReceipt>()
@@ -75,6 +78,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     fun rejectedBeforeInference(reason: InferencePreflightReason) {
         val rejection = InferencePreflightRejection(reason)
         preflightRejection = rejection
+        researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.ADMISSION, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.BLOCKED, invocationId)
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
             "Admission",
             "INFERENCE_PRECHECK_REJECTED",
@@ -113,8 +117,9 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         val id = java.util.UUID.randomUUID().toString()
         observer?.prepared(id, invocationId, "QUEUE_POLL", jobId)
         val trace = dev.chungjungsoo.gptmobile.data.network.HttpAttemptTrace { kind, elapsed ->
-            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) observer?.transmitted(id, elapsed)
+            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.HTTP_CALL_START, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) observer?.transportPhase(id, kind.name, elapsed)
         }
+        trace.onCompletion { successful, elapsed -> observer?.transportFinished(id, successful, elapsed) }
         if (observer != null) pollTraces[id] = trace
         armCurrentHttpTrace(trace)
     }
@@ -143,7 +148,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
         val role = dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(receipt.role)
         val captureEpoch = dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.operationCaptureEpoch()
         val trace = dev.chungjungsoo.gptmobile.data.network.HttpAttemptTrace { kind, elapsed ->
-            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) researchTrace?.transmitted(attempt, elapsed)
+            if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.HTTP_CALL_START, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) researchTrace?.transportPhase(attempt, kind.name, elapsed)
             if (kind in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.HTTP_CALL_START, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_BODY_END, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.RESPONSE_HEADERS)) {
                 captureEpoch?.let { epoch ->
                     dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCaptured(epoch, "Agent", "PROVIDER_TRANSPORT_RECEIPT · runId=${owner ?: "unavailable"} · invocationId=${invocation ?: "unavailable"} · physicalAttemptId=$attempt · stage=${kind.name} · elapsedMs=$elapsed · inferenceSuccess=unverified")
@@ -151,6 +156,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
             }
             owner?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, kind, role, invocationId = invocation, physicalAttemptId = attempt, elapsedMillis = elapsed) }
         }
+        trace.onCompletion { successful, elapsed -> researchTrace?.transportFinished(attempt, successful, elapsed) }
         attemptTraces[attempt] = trace
         armCurrentHttpTrace(trace)
     }
@@ -163,6 +169,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     fun latestHttpAttemptEvidence(): dev.chungjungsoo.gptmobile.data.network.HttpAttemptEvidence? =
         currentHttpTrace?.evidence()
     fun transportWait(kind: dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind, elapsed: Long) {
+        researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.PROVIDER_WAIT, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.STARTED, invocationId, elapsedMillis = elapsed, clock = dev.chungjungsoo.gptmobile.data.research.ResearchTraceClock.DURATION)
         runId?.let { owner -> dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(owner, kind, invocationId = invocationId, elapsedMillis = elapsed.coerceAtLeast(0)) }
     }
 
@@ -188,6 +195,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     fun rejected(candidate: RequestRejectionReceipt, role: String) {
         require(candidate.valid())
         val receipt = candidate.frozen()
+        researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.ADMISSION, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.BLOCKED, invocationId)
         synchronized(rejectedCandidates) {
             latestRejectedRequestReceipt = receipt
             rejectedCandidateObservedEarlierDispatch = rejectedCandidateObservedEarlierDispatch || receipt.earlierRoundDispatched
@@ -272,6 +280,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
             }
         }
         receipt.physicalAttemptId?.let { researchTrace?.prepared(it, invocationId, outputTokens = receipt.outputTokens, contextTokens = receipt.contextTokens, capacityProvenance = receipt.capacityProvenance.name, inputMeasurement = receipt.measurement.name) }
+        researchTrace?.phase(dev.chungjungsoo.gptmobile.data.research.ResearchTracePhase.ADMISSION, dev.chungjungsoo.gptmobile.data.research.ResearchTraceOutcome.ACCEPTED, invocationId, receipt.physicalAttemptId)
         runId?.let { owner ->
             dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(owner, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.REQUEST_SERIALIZED, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticRole.from(receipt.role), invocationId = invocationId, physicalAttempt = ordinal, physicalAttemptId = receipt.physicalAttemptId, inputTokens = receipt.promptTokens, outputTokens = receipt.outputTokens, safetyTokens = receipt.safetyTokens, contextTokens = receipt.contextTokens, measured = receipt.measurement == TokenMeasurementKind.SERVING_TOKENIZER)
         }

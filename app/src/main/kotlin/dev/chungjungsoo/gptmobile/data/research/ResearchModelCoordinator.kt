@@ -9,9 +9,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
-internal enum class ResearchModelStage { PLAN, FIND_GAPS, EXTRACT, REVIEW }
+internal enum class ResearchModelStage { PLAN, FIND_GAPS, EXTRACT, REVIEW, REPORT }
 
 @Serializable
 data class ResearchModelEvent(
@@ -42,7 +44,10 @@ data class ResearchModelEvent(
     val providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null,
     val metrics: ResearchStageMetrics? = null,
     val providerOutcome: ProviderOutcome? = null,
-    val requestDigest: String = ""
+    val requestDigest: String = "",
+    val producedAtMillis: Long? = null,
+    val cacheHit: Boolean = false,
+    val requestCheckpointId: String? = null
 )
 
 internal enum class ResearchAdmission {
@@ -66,6 +71,15 @@ internal class ResearchAdmissionRejected(val admission: ResearchAdmission, val p
 
 internal data class ResearchModelRequestBudget(val outputTokens: Int, val inputTokens: Int = Int.MAX_VALUE, val bounded: Boolean = false)
 
+/** The caller must rebuild the unfinished packet from its retained capture for this pinned route. */
+internal class ResearchRouteRecompileRequired(
+    val stage: ResearchModelStage,
+    val profileUid: String,
+    val budget: ResearchModelRequestBudget
+) : IllegalStateException("RESEARCH_ROUTE_RECOMPILE_REQUIRED")
+
+internal class ResearchRequestCheckpointRejected(cause: Throwable? = null) : IllegalStateException("RESEARCH_REQUEST_CHECKPOINT_UNAVAILABLE", cause)
+
 internal data class ResearchModelReply(
     val text: String,
     val modelKey: String,
@@ -78,7 +92,10 @@ internal data class ResearchModelReply(
     val transportFailure: String? = null,
     val outputLimitReached: Boolean = false,
     val reasoningTokens: Long = 0,
-    val outputTokens: Long = 0
+    val outputTokens: Long = 0,
+    val producedAtMillis: Long? = null,
+    val cacheHit: Boolean = false,
+    val profileUid: String? = null
 )
 
 /** Only pinned, consent-checked endpoints supplied by the parent are ever considered. */
@@ -92,6 +109,7 @@ internal data class ResearchModelEndpoint(
     val admission: (suspend () -> ResearchAdmission)? = null,
     val providerHost: String = "",
     val requestBudget: (Int) -> ResearchModelRequestBudget = { ResearchModelRequestBudget(it) },
+    val compileRequest: ((ResearchModelStage, String, Int) -> CompiledResearchEnvelope)? = null,
     val providerLimit: (suspend () -> dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision?)? = null,
     val generate: suspend (ResearchModelStage, String, Int) -> ResearchModelReply
 )
@@ -106,7 +124,8 @@ internal class ResearchModelCoordinator(
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val healthScope: String? = null,
-    private val retainPartial: (suspend (String, String, String) -> String?)? = null
+    private val retainPartial: (suspend (String, String, String) -> String?)? = null,
+    private val requireIndependentReview: Boolean = false
 ) {
     private data class CircuitKey(val profileUid: String, val modelKey: String, val stage: ResearchModelStage)
     private data class FailureState(val count: Int, val retryAt: Long, val probe: Boolean = false)
@@ -127,6 +146,7 @@ internal class ResearchModelCoordinator(
     private val stageTraces = java.util.concurrent.ConcurrentHashMap<String, ResearchStageTrace>()
     private val successfulStages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val incompleteStages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val selectedRoutes = java.util.concurrent.ConcurrentHashMap<ResearchModelStage, String>()
     fun completedStage(stage: String): Boolean = stage.uppercase(java.util.Locale.ROOT).let { it in successfulStages && it !in incompleteStages }
     val events: List<ResearchModelEvent> get() = synchronized(history) { history.toList() }
 
@@ -138,8 +158,11 @@ internal class ResearchModelCoordinator(
 
     private suspend fun record(event: ResearchModelEvent) {
         val measured = stageTraces[event.id]?.snapshot() ?: event.metrics
+        val savedRequest = event.requestCheckpointId ?: synchronized(history) { history.lastOrNull { it.id == event.id }?.requestCheckpointId }
         val observed = event.copy(
             metrics = measured,
+            requestCheckpointId = savedRequest,
+            checkpointId = event.checkpointId ?: savedRequest,
             invocationId = event.invocationId ?: measured?.invocationIds?.lastOrNull(),
             providerOutcome = event.providerOutcome ?: when {
                 event.outcome == "SUCCESS" -> ProviderOutcome.SUCCESS_VISIBLE
@@ -187,34 +210,44 @@ internal class ResearchModelCoordinator(
 
     val hasCandidates: Boolean get() = workers.isNotEmpty() || reviewer != null
 
-    /** Prepare packets for the strictest pinned candidate without granting dispatch or changing routes. */
+    /** Compile for the selected route. An optional smaller helper cannot shrink another route's packet. */
     fun requestBudget(stage: ResearchModelStage, requested: Int): ResearchModelRequestBudget {
-        val candidates = (if (stage == ResearchModelStage.REVIEW) listOfNotNull(reviewer) + workers else workers).distinctBy { it.profileUid }
+        val candidates = candidates(stage)
         val budgets = candidates.mapNotNull { runCatching { it.requestBudget(requested) }.getOrNull() }
         return if (budgets.isEmpty()) {
             ResearchModelRequestBudget(0, 0, true)
         } else {
-            ResearchModelRequestBudget(budgets.minOf { it.outputTokens }, budgets.minOf { it.inputTokens }, budgets.any { it.bounded })
+            budgets.first()
         }
     }
+
+    private fun candidates(stage: ResearchModelStage): List<ResearchModelEndpoint> =
+        (if (stage == ResearchModelStage.REVIEW) listOfNotNull(reviewer) + workers.takeUnless { requireIndependentReview }.orEmpty() else workers)
+            .distinctBy { it.profileUid }.let { routes ->
+                val selected = selectedRoutes[stage]
+                val index = routes.indexOfFirst { it.profileUid == selected }
+                if (index > 0) routes.drop(index) else routes
+            }
 
     fun deferStage(stage: ResearchModelStage) {
         incompleteStages.add(stage.name)
     }
 
-    suspend fun generate(stage: ResearchModelStage, prompt: String, cap: Int, extractedBy: String = "", workItemId: String? = null): ResearchModelReply? = try {
-        attemptGenerate(stage, prompt, cap, extractedBy, workItemId).also { if (it == null) incompleteStages.add(stage.name) }
+    suspend fun generate(stage: ResearchModelStage, prompt: String, cap: Int, extractedBy: String = "", workItemId: String? = null, salvage: ((String) -> String?)? = null): ResearchModelReply? = try {
+        attemptGenerate(stage, prompt, cap, extractedBy, workItemId, salvage).also { if (it == null) incompleteStages.add(stage.name) }
     } catch (failure: Throwable) {
         incompleteStages.add(stage.name)
         throw failure
     }
 
-    private suspend fun attemptGenerate(stage: ResearchModelStage, prompt: String, cap: Int, extractedBy: String, workItemId: String?): ResearchModelReply? {
+    private suspend fun attemptGenerate(stage: ResearchModelStage, prompt: String, cap: Int, extractedBy: String, workItemId: String?, salvage: ((String) -> String?)?): ResearchModelReply? {
         if (authorizationStopped || !stillEnabled() || cap <= 0) return null
-        val candidates = (if (stage == ResearchModelStage.REVIEW) listOfNotNull(reviewer) + workers else workers).distinctBy { it.profileUid }
+        val candidates = candidates(stage).filter { stage != ResearchModelStage.REVIEW || !requireIndependentReview || extractedBy.isNotBlank() && it.modelKey.isNotBlank() && it.modelKey != extractedBy }
         val deferred = mutableListOf<dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision>()
         for (target in candidates) {
             if (!stillEnabled()) return null
+            val previousRoute = selectedRoutes.put(stage, target.profileUid)
+            val routeChanged = previousRoute != null && previousRoute != target.profileUid
             val event = ResearchModelEvent(UUID.randomUUID().toString(), stage.name, target.profileUid, target.model, target.local, "QUEUED", wallClock(), inputTokensEstimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(prompt), requestDigest = researchHash("${runCatching { target.requestBudget(cap) }.getOrNull()}:$cap:$prompt"))
             val requestKey = "${target.profileUid}:${target.modelKey}:${stage.name}:${event.requestDigest}"
             if (requestKey in rejectedRequests) {
@@ -222,13 +255,14 @@ internal class ResearchModelCoordinator(
                 continue
             }
             val trace = ResearchStageTrace(healthScope.orEmpty(), researchHash("${healthScope.orEmpty()}|${stage.name}|${workItemId ?: researchHash(prompt)}"), event.id)
+            trace.phase(ResearchTracePhase.QUEUE, ResearchTraceOutcome.STARTED)
             val circuit = CircuitKey(target.profileUid, target.modelKey, stage)
             val sharedKey = "${target.profileUid}:${target.modelKey}"
             if (sharedFailures[sharedKey]?.let { it.count >= 2 && monotonicClock() < it.retryAt } == true || !enterCircuit(circuit)) {
                 record(event.copy(outcome = "SKIPPED", reason = "MODEL_CIRCUIT_OPEN", metrics = trace.snapshot()))
                 continue
             }
-            val attempt = ModelAttempt(stage, prompt, cap, target, event, requestKey, trace, circuit, sharedKey, monotonicClock())
+            val attempt = ModelAttempt(stage, prompt, cap, target, event, requestKey, trace, circuit, sharedKey, monotonicClock(), routeChanged = routeChanged, salvage = salvage)
             val reply = attemptTarget(attempt, deferred, extractedBy)
             if (reply != null) return reply
             if (authorizationStopped) return null
@@ -250,8 +284,11 @@ internal class ResearchModelCoordinator(
         val circuit: CircuitKey,
         val sharedKey: String,
         val started: Long,
+        val routeChanged: Boolean = false,
+        val salvage: ((String) -> String?)? = null,
         var phase: String = "READINESS",
-        var networkLease: Long? = null
+        var networkLease: Long? = null,
+        var requestCheckpointId: String? = null
     )
 
     private fun recordTargetFailure(attempt: ModelAttempt, shared: Boolean = false) {
@@ -277,7 +314,22 @@ internal class ResearchModelCoordinator(
                 record(event.copy(outcome = "SKIPPED", durationMs = elapsed(started), reason = rejected.admission.name, failurePhase = phase, failureCategory = "ADMISSION"))
             }
             null
+        } catch (recompile: ResearchRouteRecompileRequired) {
+            record(event.copy(outcome = "SKIPPED", durationMs = elapsed(started), reason = "RESEARCH_ROUTE_RECOMPILE_REQUIRED", failurePhase = "READINESS", failureCategory = "CONTEXT_LIMIT"))
+            throw recompile
+        } catch (checkpoint: ResearchRequestCheckpointRejected) {
+            record(event.copy(outcome = "SKIPPED", durationMs = elapsed(started), reason = "RESEARCH_REQUEST_CHECKPOINT_UNAVAILABLE", failurePhase = "CHECKPOINT", failureCategory = "STORAGE"))
+            throw checkpoint
         } catch (error: Exception) {
+            val capped = error as? dev.chungjungsoo.gptmobile.data.agent.tool.DelegateGenerationException
+            if (capped?.transportComplete == true && capped.kind.name == "OUTPUT_LIMIT" && salvage != null && stillEnabled()) {
+                keepPartial(stage, target, capped.partialText)
+                val recovered = salvage.invoke(capped.partialText)
+                if (recovered != null) {
+                    incompleteStages.add(stage.name)
+                    return@with validateTargetReply(attempt, ResearchModelReply(recovered, target.modelKey, invocationId = trace.snapshot().invocationIds.singleOrNull(), outputLimitReached = true), extractedBy)
+                }
+            }
             handleTargetFailure(attempt, deferred, error)
             null
         } finally {
@@ -296,6 +348,7 @@ internal class ResearchModelCoordinator(
                 target.admission?.invoke() ?: if (target.available()) ResearchAdmission.ADMITTED else ResearchAdmission.MODEL_NOT_ADMITTED
             } ?: ResearchAdmission.READINESS_TIMEOUT
             if (admission != ResearchAdmission.ADMITTED) {
+                trace.phase(ResearchTracePhase.ADMISSION, ResearchTraceOutcome.BLOCKED)
                 val limit = if (admission == ResearchAdmission.PROVIDER_COOLDOWN) target.providerLimit?.invoke() else null
                 if (limit?.knownNotAccepted == true) {
                     deferred += limit
@@ -307,9 +360,13 @@ internal class ResearchModelCoordinator(
             }
             val requestBudget = target.requestBudget(cap)
             if (requestBudget.outputTokens <= 0 || event.inputTokensEstimate > requestBudget.inputTokens) {
+                if (routeChanged && requestBudget.outputTokens > 0 && requestBudget.inputTokens > 0) {
+                    throw ResearchRouteRecompileRequired(stage, target.profileUid, requestBudget)
+                }
                 record(event.copy(outcome = "SKIPPED", reason = "RESEARCH_CONTEXT_OR_OUTPUT_CAPACITY", failurePhase = "READINESS", failureCategory = "ADMISSION"))
                 return null
             }
+            requestCheckpointId = retainRequest(attempt, requestBudget)
             if (!target.local && target.providerHost.isNotBlank()) {
                 networkLease = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.acquire(target.providerHost)
                 if (networkLease == null) {
@@ -317,7 +374,8 @@ internal class ResearchModelCoordinator(
                     return null
                 }
             }
-            record(event.copy(outcome = "RUNNING", providerHost = target.providerHost))
+            record(event.copy(outcome = "RUNNING", providerHost = target.providerHost, checkpointId = requestCheckpointId, requestCheckpointId = requestCheckpointId))
+            trace.phase(ResearchTracePhase.ADMISSION, ResearchTraceOutcome.ACCEPTED)
 
             requestBudget
         }
@@ -341,6 +399,13 @@ internal class ResearchModelCoordinator(
             if (reply != null && (!reply.transportComplete || reply.transportFailure != null || reply.outputLimitReached && !valid(stage, parseDelegationObject(reply.text)) || reply.text.startsWith("[PARTIAL_DELEGATE_OUTPUT:"))) {
                 val limited = reply.outputLimitReached || reply.text.startsWith("[PARTIAL_DELEGATE_OUTPUT:")
                 val checkpoint = keepPartial(stage, target, reply.text)
+                if (limited && reply.transportComplete && reply.transportFailure == null && salvage != null) {
+                    val recovered = salvage.invoke(reply.text)
+                    if (recovered != null) {
+                        incompleteStages.add(stage.name)
+                        return validateTargetReply(attempt, reply.copy(text = recovered), extractedBy)
+                    }
+                }
                 if (!limited) recordTargetFailure(attempt, shared = true)
                 record(event.copy(outcome = "FAILED", reason = if (limited) "OUTPUT_LIMIT_BEFORE_SCHEMA" else "TRANSPORT_INCOMPLETE", failurePhase = "GENERATION", failureCategory = if (limited) "OUTPUT_LIMIT" else "TRANSPORT", durationMs = elapsed(started), invocationId = reply.invocationId, transportComplete = reply.transportComplete && reply.transportFailure == null, partialRetained = checkpoint != null, checkpointId = checkpoint, providerHost = target.providerHost, finishReason = reply.finishReason, requestId = reply.requestId))
                 return null
@@ -359,6 +424,7 @@ internal class ResearchModelCoordinator(
     private suspend fun validateTargetReply(attempt: ModelAttempt, reply: ResearchModelReply, extractedBy: String): ResearchModelReply? {
         return with(attempt) {
             val parsed = parseDelegationObject(reply.text)
+            trace.phase(ResearchTracePhase.SCHEMA_VALIDATION, if (valid(stage, parsed)) ResearchTraceOutcome.VALID else ResearchTraceOutcome.INVALID)
             val usage = trace.snapshot().usage
             val providerOutcome = ProviderOutcomeClassifier.classifyPayload(
                 reply.text,
@@ -398,8 +464,9 @@ internal class ResearchModelCoordinator(
             failures.remove(circuit)
             sharedFailures.remove(sharedKey)
             val independent = stage == ResearchModelStage.REVIEW && extractedBy.isNotBlank() && target.modelKey.isNotBlank() && target.modelKey != extractedBy
-            record(event.copy(outcome = "SUCCESS", durationMs = elapsed(started), invocationId = reply.invocationId, outputTokensEstimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(reply.text), independent = independent, transportComplete = true, schemaValid = true, stageAccepted = true, providerHost = target.providerHost, finishReason = reply.finishReason, requestId = reply.requestId))
-            return reply.copy(modelKey = target.modelKey, independent = independent)
+            trace.phase(ResearchTracePhase.ACCEPTANCE, ResearchTraceOutcome.ACCEPTED)
+            record(event.copy(outcome = "SUCCESS", durationMs = elapsed(started), invocationId = reply.invocationId, outputTokensEstimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(reply.text), independent = independent, transportComplete = true, schemaValid = true, stageAccepted = true, providerHost = target.providerHost, finishReason = reply.finishReason, requestId = reply.requestId, producedAtMillis = reply.producedAtMillis, cacheHit = reply.cacheHit))
+            return reply.copy(modelKey = target.modelKey, independent = independent, profileUid = target.profileUid)
         }
     }
 
@@ -455,6 +522,49 @@ internal class ResearchModelCoordinator(
         ResearchModelStage.FIND_GAPS -> 45_000L
         ResearchModelStage.EXTRACT -> 120_000L
         ResearchModelStage.REVIEW -> 90_000L
+        ResearchModelStage.REPORT -> 90_000L
+    }
+
+    private suspend fun retainRequest(attempt: ModelAttempt, budget: ResearchModelRequestBudget): String? {
+        val retain = retainPartial ?: return null
+        return with(attempt) {
+            val envelope = target.compileRequest?.invoke(stage, prompt, budget.outputTokens)
+            val payload = buildJsonObject {
+                put("schemaVersion", 1)
+                put("rootWorkId", healthScope.orEmpty())
+                put("logicalStageId", trace.snapshot().logicalStageId)
+                put("stageAttemptId", event.id)
+                put("stage", stage.name)
+                put("profileUid", target.profileUid)
+                put("model", target.model)
+                put("modelKey", target.modelKey)
+                put("requestDigest", envelope?.digest ?: event.requestDigest)
+                put("promptDigest", researchHash(prompt))
+                put("prompt", prompt)
+                envelope?.let {
+                    put("systemPrompt", it.systemPrompt)
+                    put("profileRevision", it.profileRevision)
+                    put("compiledReceipt", it.diagnosticReceipt())
+                }
+                put(
+                    "requestBudget",
+                    buildJsonObject {
+                        put("inputTokens", budget.inputTokens)
+                        put("outputTokens", budget.outputTokens)
+                        put("bounded", budget.bounded)
+                    }
+                )
+            }.toString()
+            try {
+                retain("${stage.name}_REQUEST_${event.id}", target.profileUid, payload)?.takeIf { it.isNotBlank() } ?: throw ResearchRequestCheckpointRejected()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ResearchRequestCheckpointRejected) {
+                throw failure
+            } catch (failure: Exception) {
+                throw ResearchRequestCheckpointRejected(failure)
+            }
+        }
     }
 
     private suspend fun keepPartial(stage: ResearchModelStage, target: ResearchModelEndpoint, text: String): String? {
@@ -513,6 +623,7 @@ internal class ResearchModelCoordinator(
                         }
                 } == true
                 ResearchModelStage.REVIEW -> value.rows("reviews").any { it.text("claimId").isNotBlank() && it.text("verdict") in setOf("Supported", "Contradicted", "Insufficient") && it.text("relevance") in setOf("Relevant", "Background", "Irrelevant") && it.text("questionId").isNotBlank() } || value.text("verdict") in setOf("Supported", "Contradicted", "Insufficient") && value.text("relevance") in setOf("Relevant", "Background", "Irrelevant") && value.text("questionId").isNotBlank()
+                ResearchModelStage.REPORT -> false // Prose reports are validated by ResearchDeliverySession.
             }
     }
 }

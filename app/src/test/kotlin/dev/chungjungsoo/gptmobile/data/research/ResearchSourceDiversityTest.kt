@@ -70,4 +70,22 @@ class ResearchSourceDiversityTest {
         assertEquals(1, ResearchSourceDiversity.observe(listOf(original, mirror)).distinctEvidenceCount)
         assertFalse(original.diversityTextIdentity == changed.diversityTextIdentity)
     }
+
+    @Test fun doiPmidAndPmcAliasesJoinTransitivelyWithoutDiscardingCorrectedCaptures() {
+        val doi = source("S1", "https://doi.org/10.1234/study", article, "10.1234/study")
+        val publisher = source("S2", "https://publisher.example/study", article + " Corrected table.", "10.1234/study").copy(pmid = "67890")
+        val pubmed = source("S3", "https://pubmed.ncbi.nlm.nih.gov/67890/", article + " Registry abstract.").copy(pmid = "67890", pmcid = "PMC12345")
+        val pmc = source("S4", "https://pmc.ncbi.nlm.nih.gov/articles/PMC12345/", article + " Archived article.").copy(pmcid = "PMC12345")
+        val mirror = source("S5", "https://mirror.example/study", article + " Mirror snapshot.").copy(canonicalUrl = publisher.canonicalUrl)
+        val sources = listOf(doi, publisher, pubmed, pmc, mirror)
+        val capturedVersions = sources.map(::capturedResearchVersion)
+
+        val observation = ResearchSourceDiversity.observe(sources)
+
+        assertEquals(1, observation.distinctEvidenceCount)
+        assertEquals(5, observation.captureCount)
+        assertEquals(sources.map { it.id }.toSet(), observation.groups.single().sourceIds.toSet())
+        assertEquals(capturedVersions, sources.map(::capturedResearchVersion))
+        assertEquals(5, capturedVersions.distinct().size)
+    }
 }

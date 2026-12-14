@@ -22,6 +22,22 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentFailureEvidenceTest {
+    @Test fun wrappedRecoveryFailureKeepsItsOriginalInterruptionAndRefusesReplay() {
+        val original = buildJsonObject {
+            put("invocation_id", "original-invocation")
+            put("remote_acceptance", "UNKNOWN")
+        }
+        val error = IllegalStateException("private-wrapper-message", ProviderRecoveryFailure("PROVIDER_WAIT_OUTCOME_UNKNOWN", original))
+        val event = requireNotNull(AgentFailureEvidence.exception(error, partialOutput = true))
+        assertEquals("PROVIDER_WAIT_OUTCOME_UNKNOWN", event.errorCode)
+        assertEquals(original, event.failureDetails?.get("original_interruption"))
+        assertEquals(JsonPrimitive(false), event.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive(1), event.failureDetails?.get("exception_cause_depth"))
+        assertFalse(event.failureDetails.toString().contains("private-wrapper-message"))
+        val cancelled = java.util.concurrent.CancellationException().apply { initCause(error) }
+        assertNull(AgentFailureEvidence.exception(cancelled, true))
+    }
+
     @Test fun immutableWorkspaceConflictsKeepTheirLocalCauseAndNeverAcquireProviderReplay() {
         val conflict = dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict(
             "private-record-identity",

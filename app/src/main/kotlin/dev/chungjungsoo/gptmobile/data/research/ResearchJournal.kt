@@ -15,6 +15,7 @@ interface ResearchJournal {
     suspend fun load(): ResearchSnapshot?
     suspend fun load(task: String): ResearchSnapshot? = load()
     suspend fun featurePolicy(): dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings = dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings()
+    suspend fun rootRuntime(): ResearchRootRuntime? = null
     suspend fun archiveLeads(task: String): List<ResearchSource> = emptyList()
     suspend fun retainBody(text: String): List<String> = emptyList()
     suspend fun retainDeliveryReceipt(receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt): Boolean = false
@@ -24,6 +25,9 @@ interface ResearchJournal {
 
     /** Accepted task planning only; this never grants access to another source or evidence scope. */
     suspend fun publicQuestionPlan(task: String, value: ResearchPlanContract? = null): ResearchPlanContract? = null
+
+    /** One planner owns lookup, generation and commit; the journal storage lock is not held during inference. */
+    suspend fun <T> withPlanningLock(task: String, block: suspend () -> T): T = block()
     suspend fun save(snapshot: ResearchSnapshot)
     fun cancellationOrigin(): String = "UNKNOWN"
     fun stopRequested(): Boolean

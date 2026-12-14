@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "inspected_head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "intent": "Implement the accepted Research Intelligence design and all 146 tracked requirements, preserving concurrent PR work and existing authorization/budget/evidence contracts.",
+  "status": "implemented_candidate_platform_qualification_pending",
+  "requirements": "docs/repairs/research-intelligence-2026-12-14-backlog.csv",
+  "validation": [
+    {
+      "scope": "research runtime",
+      "last_observed_tests": 78,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/completion-runtime/receipt.json"
+    },
+    {
+      "scope": "evidence and publication",
+      "last_observed_tests": 155,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/evidence-delivery-155/receipt.json"
+    },
+    {
+      "scope": "whole research workflow",
+      "last_observed_tests": 121,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/workflow-121/receipt.json"
+    },
+    {
+      "scope": "policy/factory/cache",
+      "last_observed_tests": 63,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/policy-factory/receipt.json"
+    },
+    {
+      "scope": "retrieval owners",
+      "last_observed_tests": 125,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/retrieval/receipt.json"
+    },
+    {
+      "scope": "accounting",
+      "last_observed_tests": 30,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/accounting-host/receipt.json"
+    },
+    {
+      "scope": "diagnostics",
+      "last_observed_tests": 15,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/diagnostic-host/receipt.json"
+    },
+    {
+      "scope": "backup and retained persistence",
+      "last_observed_tests": 17,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/backup-host/receipt.json"
+    },
+    {
+      "scope": "profile statistics",
+      "last_observed_tests": 6,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/profile-statistics-host/receipt.json"
+    },
+    {
+      "scope": "benchmark qualification parser",
+      "last_observed_tests": 5,
+      "result": "PASS_SCOPED"
+    },
+    {
+      "scope": "report draw identity",
+      "last_observed_tests": 3,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/draw-identity/receipt.json",
+      "limit": "Pure identity helper; 3 actual Compose draw tests authored and unrun."
+    },
+    {
+      "scope": "canonical fast validation on integrated revision",
+      "result": "PASS",
+      "tests_run": 1645,
+      "skipped": 10,
+      "failures": 0,
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/canonical-fast.json"
+    },
+    {
+      "scope": "changed Kotlin formatting",
+      "result": "PASS",
+      "files_checked": 166,
+      "receipt": "docs/repairs/evidence/research-intelligence-2026-12-14/final-ktlint.json"
+    }
+  ],
+  "implementation_map": "docs/repairs/research-intelligence-2026-12-14-implementation.csv",
+  "functional_followups": [],
+  "unrun_external_gates": [
+    "RI-139 Android/Gateway full candidate qualification",
+    "RI-140 matched real-provider/device benchmark"
+  ],
+  "validation_count_policy": "Suites overlap; counts are per observed execution and must not be summed as distinct tests.",
+  "known_host_limits": [
+    "No Android SDK available",
+    "Full compiler memory guard remains enforced",
+    "Host boundary ports do not prove Android, Room, Hilt, Compose, real provider or Gateway integration"
+  ],
+  "integrated_remote_head": "dcaade2f511b6686dbbc9eef7cf5d0615ba97807",
+  "preserved_concurrent_commits": [
+    "012500013180b4b544ed0da81951f03408c14290",
+    "e0afdfab80a41865b0409fb5dcf061921ddc7ba3",
+    "c8a5df329d42966e72c1482d437134d7ace311ee",
+    "edba736bc1d90f8b3e499a34d48f5803a6bdc1e4",
+    "16254feae921fc805c249ee988ded2f99e3651d5",
+    "dcaade2f511b6686dbbc9eef7cf5d0615ba97807"
+  ],
+  "source_alignment": "docs/repairs/evidence/research-intelligence-2026-12-14/final-source-alignment.json",
+  "integration_review": "docs/repairs/evidence/research-intelligence-2026-12-14/final-integration-review.json",
+  "implementation_counts": {
+    "IMPLEMENTED_IN_CANDIDATE": 120,
+    "BASELINE_PRESERVED_WITH_NEW_ROOT_INTEGRATION": 22,
+    "QUALIFICATION_GATE_NOT_RUN": 2,
+    "BASELINE_PRESERVED_NOT_NEWLY_REPAIRED": 2
+  }
+}

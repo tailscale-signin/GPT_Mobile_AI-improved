@@ -39,10 +39,15 @@ internal object DirectResearchModelFactory {
         generate: suspend (PlatformV2, ResearchModelStage, String, Int) -> ResearchModelReply,
         onAssistStatus: suspend (AssistTaskState) -> Unit = {},
         retainPartial: (suspend (String, String, String) -> String?)? = null,
-        bindProviderLimit: suspend (PlatformV2, dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision) -> dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = { _, limit -> limit }
+        bindProviderLimit: suspend (PlatformV2, dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision) -> dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = { _, limit -> limit },
+        frozenPolicy: ResearchIntelligencePolicy? = null,
+        verifyGateway: suspend (PlatformV2) -> Boolean = { false },
+        contextCapacities: Map<String, ResearchContextCapacity> = emptyMap(),
+        cacheAdmission: (suspend (ResearchModelStage) -> Unit)? = null
     ): ResearchModelCoordinator {
         val policy = features.effectiveAssistPolicy()
-        fun endpoint(target: PlatformV2): ResearchModelEndpoint {
+        val acceptedPolicy = frozenPolicy?.takeUnless { it.provenance == dev.chungjungsoo.gptmobile.data.model.ResearchPolicyProvenance.LEGACY_UNKNOWN }
+        fun endpoint(target: PlatformV2, acceptedRoute: ResearchAcceptedRoute? = null): ResearchModelEndpoint {
             val local = target.compatibleType == ClientType.LITERT_LM
             val identity = CanonicalModelIdentity.resolve(target).canonical.orEmpty()
             // Request temperature/model overlays are distinct from registered authority.
@@ -78,16 +83,26 @@ internal object DirectResearchModelFactory {
                     }
                 }
                 val live = liveFeatures()
+                if (acceptedPolicy != null) {
+                    if (!acceptedPolicy.enabled || !live.researchFeature.enabled || live.researchFeature.intelligence?.enabled == false) return ResearchAdmission.PERMISSION_REVOKED
+                    val route = acceptedRoute ?: return ResearchAdmission.MODEL_NOT_ADMITTED
+                    if (route.currentProfile(listOf(current)) == null) return ResearchAdmission.REGISTERED_PROFILE_CHANGED
+                    if (route.localOnlyRequired && !verifyGateway(current)) return ResearchAdmission.MODEL_CAPABILITY_UNAVAILABLE
+                    val privateRoute = local || route.localOnlyRequired && current.isPrivateDestination()
+                    if (acceptedPolicy.privateSourcesOnly && !privateRoute) return ResearchAdmission.PERMISSION_REVOKED
+                    if (!privateRoute && (!acceptedPolicy.cloudProcessingAllowed || !features.delegationFor(primary.uid).remoteWorkersAllowed() || !live.delegationFor(primary.uid).remoteWorkersAllowed())) return ResearchAdmission.PERMISSION_REVOKED
+                }
                 if (local && (!live.assistEnabled() || !policy.shareDerivedEvidence || live.effectiveAssistPolicy() != policy || !policy.allowsProcessing(target))) return ResearchAdmission.PERMISSION_REVOKED
                 val selectedResearchReviewer = features.researchFeature.reviewerProfileUid == target.uid && live.researchFeature.enabled && live.researchFeature.reviewerProfileUid == target.uid
-                if (target.uid != primary.uid && features.researchFeature.reviewerProfileUid == target.uid && !selectedResearchReviewer) return ResearchAdmission.PERMISSION_REVOKED
-                if (target.uid != primary.uid && !local && !selectedResearchReviewer && !live.delegationFor(primary.uid).let { it.reviewerEnabled && it.reviewerProfileUid == config.reviewerProfileUid && (target.isPrivateDestination() || it.remoteWorkersAllowed()) }) return ResearchAdmission.PERMISSION_REVOKED
+                if (acceptedPolicy == null && target.uid != primary.uid && features.researchFeature.reviewerProfileUid == target.uid && !selectedResearchReviewer) return ResearchAdmission.PERMISSION_REVOKED
+                if (acceptedPolicy == null && target.uid != primary.uid && !local && !selectedResearchReviewer && !live.delegationFor(primary.uid).let { it.reviewerEnabled && it.reviewerProfileUid == config.reviewerProfileUid && (target.isPrivateDestination() || it.remoteWorkersAllowed()) }) return ResearchAdmission.PERMISSION_REVOKED
                 if (local && !AssistTurnBudget.available(turnId, policy.maxAttempts)) return ResearchAdmission.LOCAL_ALLOWANCE_EXHAUSTED
                 return ResearchAdmission.ADMITTED
             }
             suspend fun requireAdmission() {
                 val result = admission()
                 if (result != ResearchAdmission.ADMITTED) {
+                    ResearchSemanticStageCache.shared.clear(turnId)
                     val limit = if (result == ResearchAdmission.PROVIDER_COOLDOWN) dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(target)?.let { dev.chungjungsoo.gptmobile.data.network.providerLimitDecision(target, it) }?.let { bindProviderLimit(target, it) } else null
                     throw ResearchAdmissionRejected(result, limit)
                 }
@@ -101,7 +116,8 @@ internal object DirectResearchModelFactory {
                 providerHost = runCatching { java.net.URI(target.apiUrl).host.orEmpty() }.getOrDefault(""),
                 admission = { admission() },
                 timeoutMillis = if (local) (policy.queueWaitSeconds + policy.loadTimeoutSeconds + policy.taskTimeoutSeconds) * 1000L else null,
-                requestBudget = { requested -> ResearchProviderBudget.request(target, requested, features.tokenBudget) },
+                requestBudget = { requested -> ResearchProviderBudget.request(target, requested, features.tokenBudget, contextCapacities[target.uid]) },
+                compileRequest = { stage, prompt, requested -> ResearchProviderBudget.compile(target, stage, prompt, requested, features.tokenBudget, contextCapacities[target.uid]) },
                 providerLimit = {
                     dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(target)?.let {
                         dev.chungjungsoo.gptmobile.data.network.providerLimitDecision(target, it)?.let { limit -> bindProviderLimit(target, limit) }
@@ -110,7 +126,37 @@ internal object DirectResearchModelFactory {
                 generate = { stage, prompt, cap ->
                     suspend fun execute(): ResearchModelReply {
                         requireAdmission()
-                        return generate(target, stage, prompt, cap)
+                        val envelope = ResearchProviderBudget.compile(target, stage, prompt, cap, features.tokenBudget, contextCapacities[target.uid])
+                        suspend fun produce(): ResearchModelReply {
+                            val result = kotlinx.coroutines.withContext(ResearchEnvelopeScope(envelope)) { generate(target, stage, envelope.prompt, envelope.outputTokens) }
+                                .let { it.copy(producedAtMillis = it.producedAtMillis ?: System.currentTimeMillis(), cacheHit = false) }
+                            // The physical owner settles the attempt even when output acceptance is revoked.
+                            try {
+                                requireAdmission()
+                            } catch (rejected: ResearchAdmissionRejected) {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                    runCatching { retainPartial?.invoke(stage.name, target.uid, dev.chungjungsoo.gptmobile.data.agent.tool.boundedDelegatePartial(result.text)) }
+                                }
+                                throw rejected
+                            }
+                            return result
+                        }
+                        return if (acceptedPolicy?.enabled == true && acceptedPolicy.caching && cacheAdmission != null) {
+                            ResearchSemanticStageCache.shared.execute(
+                                turnId,
+                                acceptedPolicy,
+                                envelope,
+                                if (stage == ResearchModelStage.REVIEW) ResearchModelRole.REVIEWER else ResearchModelRole.WORKER,
+                                identity,
+                                admission = {
+                                    cacheAdmission(stage)
+                                    requireAdmission()
+                                },
+                                produce = { produce() }
+                            )
+                        } else {
+                            produce()
+                        }
                     }
                     if (local) {
                         LocalAssistQueue.run(policy.queueWaitSeconds * 1000L) {
@@ -153,14 +199,22 @@ internal object DirectResearchModelFactory {
                     (it.compatibleType != ClientType.LITERT_LM || features.assistEnabled() && policy.allowsProcessing(it))
             }
         }
+        fun acceptedEndpoint(route: ResearchAcceptedRoute?): ResearchModelEndpoint? =
+            route?.currentProfile(profiles)?.let { endpoint(it, route) }
+        val workers = if (acceptedPolicy != null) {
+            if (acceptedPolicy.enabled) listOfNotNull(acceptedEndpoint(acceptedPolicy.worker), acceptedEndpoint(acceptedPolicy.fallback)).distinctBy { it.profileUid } else emptyList()
+        } else {
+            listOfNotNull(helper?.let { endpoint(it) }, primary.takeIf { it.compatibleType != ClientType.LITERT_LM }?.let { endpoint(it) })
+        }
         return ResearchModelCoordinator(
             healthScope = turnId,
             retainPartial = retainPartial,
-            workers = listOfNotNull(helper?.let(::endpoint), primary.takeIf { it.compatibleType != ClientType.LITERT_LM }?.let(::endpoint)),
-            reviewer = reviewer?.let(::endpoint),
+            requireIndependentReview = acceptedPolicy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT,
+            workers = workers,
+            reviewer = if (acceptedPolicy != null) acceptedPolicy.takeIf { it.enabled }?.reviewer?.let(::acceptedEndpoint) else reviewer?.let { endpoint(it) },
             stillEnabled = stillEnabled,
             onEvent = { event ->
-                AppLogRecorder.record("Research", "MODEL_STAGE · incidentId=${event.invocationId ?: event.id} · stage=${event.stage} · profile=${event.profileUid} · local=${event.local} · status=${event.outcome} · durationMs=${event.durationMs} · invocation=${event.invocationId ?: "none"} · reason=${event.reason} · failurePhase=${event.failurePhase.ifBlank { "none" }} · failureCategory=${event.failureCategory.ifBlank { "none" }} · exceptionType=${event.exceptionType.ifBlank { "none" }}")
+                AppLogRecorder.record("Research", "MODEL_STAGE · incidentId=${event.invocationId ?: event.id} · stage=${event.stage} · profile=${event.profileUid} · local=${event.local} · status=${event.outcome} · durationMs=${event.durationMs} · invocation=${event.invocationId ?: "none"} · cacheHit=${event.cacheHit} · producedAtMillis=${event.producedAtMillis ?: "unknown"} · reason=${event.reason} · failurePhase=${event.failurePhase.ifBlank { "none" }} · failureCategory=${event.failureCategory.ifBlank { "none" }} · exceptionType=${event.exceptionType.ifBlank { "none" }}")
                 if (event.local) {
                     onAssistStatus(
                         AssistTaskState(

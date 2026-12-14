@@ -1,0 +1,458 @@
+{
+  "qualification_date": "2026-12-14",
+  "scope": "Evidence/academic implementation and delivery/workflow qualification; not a final overall backlog completion verdict.",
+  "proofs": {
+    "evidence_delivery": "docs/repairs/evidence/research-intelligence-2026-12-14/evidence-delivery-155/receipt.json",
+    "workflow": "docs/repairs/evidence/research-intelligence-2026-12-14/workflow-121/receipt.json",
+    "outbox_policy": "docs/repairs/evidence/research-intelligence-2026-12-14/policy-factory/receipt.json"
+  },
+  "rows": [
+    {
+      "id": "RI-004",
+      "requirement": "Return typed saved-reading integrity failures and preserve authorized raw-source recovery.",
+      "status": "implemented; host core qualified; platform integration pending",
+      "owners": "SavedPageReadingIntegrity, SavedPageReading, ToolBatchCheckpoint, AgentRunner",
+      "evidence_and_limits": "Three integrity tests exercise typed failure and retained authorized sources. A new real checkpoint recovery test covers preserved raw entries, delivery receipts, consumed calls, counters and pending proof, but is not executed by the evidence slice harness."
+    },
+    {
+      "id": "RI-005",
+      "requirement": "Salvage only complete grounded records from cap-limited structured stage output.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchStructuredOutput, ResearchModelCoordinator",
+      "evidence_and_limits": "Complete grounded records survive cap-truncated JSON; genuine empty complete packets are accepted; incomplete cursor remains unfinished. Raw retention and coordinator repair/fallback behavior are exercised across evidence/workflow graphs."
+    },
+    {
+      "id": "RI-006",
+      "requirement": "Reject or deterministically normalize duplicate appraisal-domain records before persisting a study review.",
+      "status": "implemented; host qualified",
+      "owners": "ScientificAppraisalContract, ExaminationFieldRepair",
+      "evidence_and_limits": "Identical duplicate domains normalize with limitation; conflicting domains raise typed duplicate conflict; bounded targeted repair retains the original artifact."
+    },
+    {
+      "id": "RI-007",
+      "requirement": "Verify and preserve configuration-revision suppression for an unselected Examiner.",
+      "status": "implemented; host policy qualified; Android worker pending",
+      "owners": "ResearchExaminationWorker, ExaminationOutboxDecision, ExaminationConfigurationRevision",
+      "evidence_and_limits": "Worker decomposed, unchanged-revision suppression happens before dequeue log, aggregate blocker per pass. Factory suite passes three outbox tests including 23 items/eight wakes and exact selected/frozen profile revisions."
+    },
+    {
+      "id": "RI-008",
+      "requirement": "Treat an unavailable required independent reviewer as an unmet criterion.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchClaimVerification, ResearchCoverageAssessment, ResearchCompletionAssessment",
+      "evidence_and_limits": "Required independent review is a separate unmet criterion. Same-model, missing identity/invocation, changed capture and legacy booleans cannot satisfy it."
+    },
+    {
+      "id": "RI-011",
+      "requirement": "Guarantee a nonempty partial delivery path for recoverable Research exhaustion.",
+      "status": "parent implementation; host delivery qualified; Combined Android test pending",
+      "owners": "ResearchStatusReport, ResearchDeliverySession",
+      "evidence_and_limits": "No-evidence recoverable delivery is nonempty and precise with zero writer calls; evidence fallback is cited. Six-contributor actual DAO regression belongs to parent and is not run here."
+    },
+    {
+      "id": "RI-025",
+      "requirement": "Assign one durable Research semantic owner per accepted root task.",
+      "status": "implemented; final host workflow qualified",
+      "owners": "ResearchPlanningCoordinator, ResearchJournal, ResearchSessionStore, AndroidResearchWorkflow",
+      "evidence_and_limits": "Root-wide planning lock now owns lookup, model generation/repair and durable plan commit across contributor authorities. Accepted scope/stop are rechecked after waiting. Added actual-workflow six-contributor one-plan regression; individual source and provider permissions remain separate."
+    },
+    {
+      "id": "RI-036",
+      "requirement": "Plan once per compatible root scope and let contributors request targeted missing work.",
+      "status": "implemented shared plan owner; final host workflow qualified",
+      "owners": "ResearchPlanningCoordinator, AndroidResearchWorkflow",
+      "evidence_and_limits": "One accepted task plan is generated/committed at a time; queued cancelled contributors cannot later dispatch inference. Bounded root lock is separate from journal storage and inference permits. Existing frontier/evidence-gain behavior remains."
+    },
+    {
+      "id": "RI-053",
+      "requirement": "Split evidence at exact source spans while preserving complete quotation and numeric relations.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchReviewPacket",
+      "evidence_and_limits": "Review packet includes union of exact claim quote and every numeric fact occurrence; rejects if mandatory range cannot fit; exact source capture unchanged."
+    },
+    {
+      "id": "RI-054",
+      "requirement": "Adapt schema size and requested item counts to complete the structured output allowance.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchStructuredOutput, ResearchExtractionPacket, AndroidResearchWorkflow",
+      "evidence_and_limits": "Small output capacity requests complete records, keeps unfinished packet cursor and compiles only unfinished packets after a smaller fallback route is selected."
+    },
+    {
+      "id": "RI-059",
+      "requirement": "Use one root frontier with an explicit 100 page-attempt ceiling for the proposed default.",
+      "status": "parent-owned integration; workflow exercised",
+      "owners": "AndroidResearchWorkflow, ResearchAcquisitionContext, ResearchRootRuntime",
+      "evidence_and_limits": "Parent owns physical page-attempt limit/root frontier. Our whole workflow graph exercises acquisition and unchanged source goals; root ledger receipt supplies cap tests."
+    },
+    {
+      "id": "RI-060",
+      "requirement": "Respect accepted source scope, reader grants and site access restrictions.",
+      "status": "existing contracts plus parent integration; partial host qualification",
+      "owners": "AndroidResearchWorkflow, ReaderCapabilityRegistry, SourceContentValidator",
+      "evidence_and_limits": "Whole workflow tests exercise readable/blocked sources and approved fallback. Live network/private-address enforcement and revocation remain adapter/platform gates."
+    },
+    {
+      "id": "RI-061",
+      "requirement": "Count search-engine dispatches separately from logical query variants.",
+      "status": "parent-owned integration",
+      "owners": "MultiEngineSearchTool, ResearchAcquisitionContext",
+      "evidence_and_limits": "Physical search accounting belongs to parent. No new direct engine adapter qualification claimed by this workstream."
+    },
+    {
+      "id": "RI-062",
+      "requirement": "Retain bounded raw captures with precise readability and coverage states.",
+      "status": "existing baseline preserved; host exercised",
+      "owners": "ResearchSource, AndroidResearchWorkflow, SourceContentValidator",
+      "evidence_and_limits": "Metadata/abstract/partial content remain separate from full structured capture. Fallback regression verifies retained raw body is unchanged while the 6K accepted evidence projection remains stable."
+    },
+    {
+      "id": "RI-063",
+      "requirement": "Separate underlying-work identity from URL aliases and capture versions.",
+      "status": "implemented; host qualified",
+      "owners": "SourceIdentity, ResearchSourceDiversity",
+      "evidence_and_limits": "DOI/PMID/PMCID/canonical aliases union transitively. Known Frontiers representation suffix is stripped only in publisher-URL parsing; arbitrary explicit DOI suffixes and semantic query keys remain."
+    },
+    {
+      "id": "RI-064",
+      "requirement": "Preserve immutable source capture identity, timestamps and byte hashes.",
+      "status": "implemented binding; host qualified; storage integration parent-owned",
+      "owners": "ResearchClaimVerification, ResearchEvidence, ResearchReviewPacket, ResearchDeliveryReceipt",
+      "evidence_and_limits": "Exact source version/passage hash/span and acquisition body references survive fallback and snapshot round trip. HTTP reacquisition receipts are outside these new helper changes."
+    },
+    {
+      "id": "RI-065",
+      "requirement": "Reuse HTTP captures only under their recorded cache and authorization policy.",
+      "status": "parent-owned integration",
+      "owners": "CachedPageReader, CrawlStore",
+      "evidence_and_limits": "Parent owns accepted raw-cache policy propagation; existing HTTP policy fixtures are separate proof."
+    },
+    {
+      "id": "RI-066",
+      "requirement": "Scope search-result caching by query, engines, freshness and authority.",
+      "status": "parent-owned integration",
+      "owners": "MultiEngineSearchTool, search cache",
+      "evidence_and_limits": "Parent owns source search cache keys/authority/freshness."
+    },
+    {
+      "id": "RI-067",
+      "requirement": "Use host-specific bounded recovery for DNS, timeout, rate limit and blocked-source failures.",
+      "status": "existing baseline preserved; host exercised",
+      "owners": "ResearchReaderHealth, ResearchConnectivityGate, AndroidResearchWorkflow",
+      "evidence_and_limits": "Whole workflow graph includes actual reader health and its tests, plus acquisition recovery fixtures. Native network transport is not qualified here."
+    },
+    {
+      "id": "RI-068",
+      "requirement": "Stop optional acquisition when further evidence no longer improves accepted coverage.",
+      "status": "existing baseline preserved; host exercised",
+      "owners": "EvidenceGainPolicy, ResearchSourceDiversity, AndroidResearchWorkflow",
+      "evidence_and_limits": "Whole workflow graph compiles actual evidence-gain policy and keeps explicit source goals distinct. Parent owns shared optional-work scheduling."
+    },
+    {
+      "id": "RI-069",
+      "requirement": "Turn the original question into explicit evidence requirements without losing its clauses.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchPlanContract",
+      "evidence_and_limits": "Deterministic fallback retains every accepted clause in ordered bounded questions, preserves late exclusions, and explicitly rejects excessive task capacity."
+    },
+    {
+      "id": "RI-070",
+      "requirement": "Bind each accepted claim to its source capture, exact span and producing invocation.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchEvidence, ResearchReviewPacket, ResearchBatchReview, AndroidResearchWorkflow",
+      "evidence_and_limits": "Source version/hash/locator plus extraction and review profile UID/canonical model/invocation round-trip. Model endpoint owns profile identity; missing historical identity stays empty/UNKNOWN."
+    },
+    {
+      "id": "RI-071",
+      "requirement": "Enforce numeric fact attribution to the correct population, intervention, outcome and comparator.",
+      "status": "existing contract preserved; relevant host paths exercised",
+      "owners": "ResearchClaimFact, ResearchReviewPacket",
+      "evidence_and_limits": "Review packet must retain every fact quote at its exact original occurrence, including earlier repeated numeric text. Existing numeric fact relationship validator remains the authority; dedicated full fact-binding suite not added to this receipt."
+    },
+    {
+      "id": "RI-072",
+      "requirement": "Validate quotation occurrence deterministically before semantic review.",
+      "status": "existing exact quote validation strengthened; host qualified",
+      "owners": "validatedResearchClaims, ResearchReviewPacket, ResearchClaimVerification",
+      "evidence_and_limits": "Invented or different-version text cannot match exact capture. Review accepts only identical claim/scoped-question digest and all frozen fact offsets."
+    },
+    {
+      "id": "RI-073",
+      "requirement": "Keep task relevance and source suitability separate from textual support.",
+      "status": "existing contract preserved; host qualified",
+      "owners": "ResearchEvidenceRequirement, ResearchCoverageAssessment",
+      "evidence_and_limits": "Textual support, relevance, source suitability and metadata requirements remain independent. Required independence is added without discarding supported-but-unreviewed claims."
+    },
+    {
+      "id": "RI-074",
+      "requirement": "Join required independent-review results to final task acceptance.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchClaimVerification, ResearchCoverageAssessment, ResearchCompletionAssessment",
+      "evidence_and_limits": "Completion requires every accepted independence criterion; single-model aliases or unbound receipts cannot close it."
+    },
+    {
+      "id": "RI-075",
+      "requirement": "Retain supported and contradictory findings as linked evidence, not overwrites.",
+      "status": "existing preservation; explicit graph acceptance needs review",
+      "owners": "ResearchSnapshot, ResearchDeliveryPacket",
+      "evidence_and_limits": "Existing claims retain source/question/context and contradictory verdicts; delivery prioritizes contradictory evidence. No new cross-source contradiction relation index is claimed."
+    },
+    {
+      "id": "RI-076",
+      "requirement": "Accept a valid empty extraction as a completed negative relevance outcome.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchStructuredOutput, ResearchExtractionPacket, AndroidResearchWorkflow",
+      "evidence_and_limits": "A complete valid empty packet advances only its exact extraction cursor; unfinished/malformed/nonboolean completion does not. Empty extraction never establishes a scientific null result."
+    },
+    {
+      "id": "RI-077",
+      "requirement": "Allocate targeted gap work to contrary evidence, uncertainty and missing requirements.",
+      "status": "existing baseline preserved; root ownership review pending",
+      "owners": "AndroidResearchWorkflow, EvidenceGainPolicy",
+      "evidence_and_limits": "Existing bounded gap planning remains; root-level shared plan ownership is being independently reviewed."
+    },
+    {
+      "id": "RI-078",
+      "requirement": "Measure evidence diversity by underlying independent works and provenance groups.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchSourceDiversity, SourceIdentity, ResearchCohortOverlapIndex",
+      "evidence_and_limits": "Republished known aliases group one underlying work. Separate cohort relation index exposes known population dependence without merging papers; unknown overlap never proves independence."
+    },
+    {
+      "id": "RI-079",
+      "requirement": "Expose separate verification dimensions instead of one ambiguous verified flag.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchClaimVerification, ResearchEvidence, ResearchProgressCounts",
+      "evidence_and_limits": "Separate capture binding, quote anchoring, support, relevance, suitability, producer/reviewer identity, independent review. Legacy success flags cannot upgrade scientific or publication status."
+    },
+    {
+      "id": "RI-080",
+      "requirement": "Require every report claim and citation to resolve to the exact accepted evidence packet.",
+      "status": "implemented restore guard; existing validator qualified",
+      "owners": "ResearchDeliveryReceipt.matchesPacket, ResearchDeliverySession, ResearchDeliveryPacket",
+      "evidence_and_limits": "Restoration requires exact report digest, evidence packet digest, source IDs and claim IDs. Existing whole delivery suite plus new mismatch controls reject unrelated restored evidence."
+    },
+    {
+      "id": "RI-081",
+      "requirement": "Resolve Examiner readiness before queuing automatic article work.",
+      "status": "implemented; host policy qualified; Android execution pending",
+      "owners": "ArticleExaminationCoordinator, ResearchExaminationWorker",
+      "evidence_and_limits": "Accepted examiner readiness/role/policy are checked before runnable work. Null/legacy policy alone may use legacy path; disabled/future policy blocks automatic work."
+    },
+    {
+      "id": "RI-082",
+      "requirement": "Extract typed study fields with explicit missingness instead of inferred metadata.",
+      "status": "existing typed contract strengthened; host qualified",
+      "owners": "ScientificAppraisalContract",
+      "evidence_and_limits": "Missingness remains explicit. Duplicate conflicts and missing field grounding remain partial. New cohort_id must be exact source text and later has deterministic registry/label checks."
+    },
+    {
+      "id": "RI-083",
+      "requirement": "Bind full-article appraisal claims to demonstrated document coverage.",
+      "status": "existing coverage contract preserved; host exercised",
+      "owners": "ArticleSectionCoverage, ArticleExaminationCoordinator",
+      "evidence_and_limits": "Abstract/partial/full capture distinctions remain. Full appraisal requires every required admitted section and explicit figure/table/supplement disposition; full Android examination not qualified."
+    },
+    {
+      "id": "RI-084",
+      "requirement": "Select a versioned appraisal rubric appropriate to the observed study design.",
+      "status": "existing design rubric preserved; host contract qualified",
+      "owners": "ScientificAppraisalContract.rubric, ResearchReviewRubric",
+      "evidence_and_limits": "Design-specific original rubric remains. Duplicate domains conflict explicitly; unknown design stays unknown. New dedicated rubric selection campaign not claimed."
+    },
+    {
+      "id": "RI-085",
+      "requirement": "Verify retraction, correction, preprint and peer-review status from attributable metadata.",
+      "status": "implemented; five metadata regressions awaiting final formatted rerun",
+      "owners": "ResearchPublicationStatus, AcademicPublicationStatus, AcademicModels, AcademicNativeClient, ResearchEvidenceRequirement",
+      "evidence_and_limits": "Typed observations bind subject, provider/record URL, record digest, provider receipt, observed time and optional update event date. Correct Crossref update-to and updated-by directions; PubMed RetractionIn/ErratumIn distinguish notices from their subjects. Metadata propagates into source, snapshot, merge and report packet. Retraction blocks suitability; unresolved correction/expression of concern requires metadata review. Required peer review needs an attributable observation; timestamps or journal type never prove it. Cache reads preserve original observation. Archive metadataCheckedAt uses observation time, never article fetch time."
+    },
+    {
+      "id": "RI-086",
+      "requirement": "Identify duplicate publications and overlapping study populations.",
+      "status": "implemented; five host regressions pass; Room/tool integration pending",
+      "owners": "ResearchCohortOverlapIndex, ArticleExaminationCoordinator, ResearchEvidenceTool",
+      "evidence_and_limits": "Explicit registered ID yields CANDIDATE_SHARED_STUDY. Same labelled registry-scoped cohort ID yields CONFIRMED_SAME_COHORT_ID. Receipts bind fields/passages/capture/hash and are revalidated on compare. Preprint/journal/secondary publications remain distinct, stale receipt/ambiguous scope/author-like metadata cannot confirm overlap."
+    },
+    {
+      "id": "RI-087",
+      "requirement": "Review a frozen appraisal against its exact source sections with explicit model independence.",
+      "status": "implemented; host contract qualified; Android commit path pending",
+      "owners": "IndependentAppraisalDisposition, ArticleExaminationCoordinator",
+      "evidence_and_limits": "Recompute canonical appraisal artifact hash; bind original source hash/version and exact inspected chunk offset/hash; recheck live appraisal/source before transactional commit. Same model/missing invocations cannot pass. Negative valid judgment is terminal partial evidence."
+    },
+    {
+      "id": "RI-088",
+      "requirement": "Wake automatic examination only for eligible policy, source or readiness changes.",
+      "status": "implemented; host policy qualified; Android worker pending",
+      "owners": "ExaminationConfigurationRevision, ResearchExaminationWorker",
+      "evidence_and_limits": "Accepted policy bytes and current role revisions participate in suppression. User and technical pauses preserved, irrelevant display changes do not awaken blocked items."
+    },
+    {
+      "id": "RI-095",
+      "requirement": "Make explicit user cancellation stop all new Research inference.",
+      "status": "parent implementation; delivery host control qualified",
+      "owners": "ResearchDeliverySession",
+      "evidence_and_limits": "Revoked authorization before/restoration/publication yields no writer or report bytes. Root cancellation/scheduler cross-owner race proof belongs to parent."
+    },
+    {
+      "id": "RI-096",
+      "requirement": "Distinguish Finish now from full cancellation.",
+      "status": "parent implementation; delivery host control qualified",
+      "owners": "ResearchDeliverySession, ResearchStatusReport",
+      "evidence_and_limits": "Finish-now blocker chooses deterministic existing-evidence fallback with zero inference."
+    },
+    {
+      "id": "RI-101",
+      "requirement": "Assign one final writer to the root while preserving the accepted writer profile selected by the user.",
+      "status": "parent implementation; host CAS qualified",
+      "owners": "ResearchTaskStore, ResearchReportPublication",
+      "evidence_and_limits": "Sixteen concurrent finalizers yield one publication; same-owner retry is idempotent. Full Combined root writer admission remains parent integration."
+    },
+    {
+      "id": "RI-102",
+      "requirement": "Persist useful report sections incrementally with bound citations.",
+      "status": "existing/parent implementation; full delivery suite exercised",
+      "owners": "ResearchDeliverySession, ResearchSessionStore",
+      "evidence_and_limits": "Existing sectioned delivery suite runs. Durable disk section restart is outside temporary TaskStore proof."
+    },
+    {
+      "id": "RI-103",
+      "requirement": "Evaluate all accepted criteria before choosing complete or partial report status.",
+      "status": "parent implementation; host qualified",
+      "owners": "ResearchCompletionAssessment, ResearchCoverageAssessment",
+      "evidence_and_limits": "Delivery success cannot waive source target, question coverage, collection completion, required independent review or attachment."
+    },
+    {
+      "id": "RI-104",
+      "requirement": "Publish the report through an exact compare-and-swap contract.",
+      "status": "parent implementation; host qualified",
+      "owners": "ResearchTaskStore, ResearchReportPublication",
+      "evidence_and_limits": "Actual temporary TaskStore mutex/CAS tested for competing writers, newer generation, wrong prior revision/digest and acknowledgment identity."
+    },
+    {
+      "id": "RI-105",
+      "requirement": "Commit report bytes, evidence manifest and a unique attachment outbox entry as one recoverable publication.",
+      "status": "parent implementation; host publication order qualified; disk/Room gate pending",
+      "owners": "ResearchDeliverySession, ResearchReportPublication",
+      "evidence_and_limits": "Publication is saved before receipt and bytes; failure saving either emits no report text. Actual crash-atomic disk/Room attachment integration is outside this host proof."
+    },
+    {
+      "id": "RI-106",
+      "requirement": "Make final report delivery idempotent after lost acknowledgements and process death.",
+      "status": "parent implementation; host restoration qualified; process death gate pending",
+      "owners": "ResearchDeliverySession, ResearchReportPublication",
+      "evidence_and_limits": "Exact saved report restoration invokes zero writer calls; wrong evidence/report revision cannot be trusted. Actual process death/attachment outbox gate remains unrun."
+    },
+    {
+      "id": "RI-107",
+      "requirement": "Record report saved, attached and drawn as separate observations.",
+      "status": "parent implementation; host state qualified; Compose owner separate",
+      "owners": "ResearchReportPublication",
+      "evidence_and_limits": "Saved/attached/drawn states and exact digest/owner transitions tested. Physical drawing/user reading never inferred."
+    },
+    {
+      "id": "RI-108",
+      "requirement": "Use a deterministic evidence summary when a permitted final model call cannot run.",
+      "status": "parent implementation; host qualified",
+      "owners": "ResearchStatusReport, ResearchDeliverySession",
+      "evidence_and_limits": "Deterministic evidence/no-evidence fallback is nonempty and uses zero new inference when writer blocked; authorization fence applies before bytes."
+    },
+    {
+      "id": "RI-109",
+      "requirement": "Produce structured reports appropriate to general, technical and scientific questions.",
+      "status": "existing report contract; full delivery suite exercised",
+      "owners": "ResearchReportContract, ResearchDeliveryValidator",
+      "evidence_and_limits": "Existing structural/citation tests run for reports and repairs; no new unsupported scientific truth assertion introduced."
+    },
+    {
+      "id": "RI-110",
+      "requirement": "Continue long output from a durable report cursor without duplicating published text.",
+      "status": "existing section contract; host delivery suite exercised",
+      "owners": "ResearchDeliverySession",
+      "evidence_and_limits": "Existing sectioned/repair behavior exercised; real process-death durable cursor/UI duplication requires integration gate."
+    },
+    {
+      "id": "RI-113",
+      "requirement": "Display discovered, captured, relevant, reviewed and independently reviewed counts separately.",
+      "status": "branch implementation; host qualified",
+      "owners": "ResearchProgressCounts",
+      "evidence_and_limits": "Four tests distinguish discoveries/captures/relevant/independent and preserve two captures of one work plus distinct claim texts sharing one quote."
+    },
+    {
+      "id": "RI-123",
+      "requirement": "Keep progress and evidence persistence off UI-critical paths with bounded backpressure.",
+      "status": "existing bounded implementation; performance qualification pending",
+      "owners": "ResearchSessionStore, ResearchWorkScheduler, UI StateFlow projections",
+      "evidence_and_limits": "Save/load use Dispatchers.IO; bounded source/session caches and StateFlow latest-state projection exist; academic discovery queue is bounded at64 and root scheduler queue at2048. No new unbounded progress channel was found in this review. Device latency/backpressure campaign remains external qualification."
+    },
+    {
+      "id": "RI-124",
+      "requirement": "Update corpus indexes and checkpoints incrementally instead of rewriting complete history.",
+      "status": "concrete gap identified; diagnostic owner implementing narrow fix",
+      "owners": "ResearchTaskStore, ResearchEvidencePages, ResearchSessionStore",
+      "evidence_and_limits": "Review found retained-evidence revisions duplicated entire source/claim snapshots despite SessionStore immutable pages. Diagnostic owner now adds page manifests, exact legacy reads, reachability and persistent regressions; use its final proof rather than this pre-change temporary TaskStore receipt."
+    },
+    {
+      "id": "RI-126",
+      "requirement": "Split oversized examination coroutine methods while preserving stage contracts.",
+      "status": "implemented decomposition; actual Android/ART gate pending",
+      "owners": "ResearchExaminationWorker, ArticleExaminationCoordinator",
+      "evidence_and_limits": "Worker drain split into resume/admission/drain/outcome helpers. Coordinator now has separate commitIndependentAppraisal, commitScientificBatch and commitStudyOutcomes suspension owners, preserving lease checks/checkpoint transactions. No claim that ART warning disappeared without actual Android build/device run."
+    },
+    {
+      "id": "RI-129",
+      "requirement": "Preserve newer or unsupported Research schemas instead of normalizing them destructively.",
+      "status": "existing checkpoint contract qualified; settings owner separate",
+      "owners": "ResearchSchemaCompatibility; ResearchIntelligenceSettingsSerializer",
+      "evidence_and_limits": "Existing future checkpoint byte-preservation tests run. Branch settings and diagnostic backup work own their future-version preservation."
+    },
+    {
+      "id": "RI-131",
+      "requirement": "Keep the original verification of historical claims and producer uncertainty.",
+      "status": "implemented; host qualified",
+      "owners": "ResearchEvidence, ResearchClaimVerification",
+      "evidence_and_limits": "Historical producer/reviewer profiles remain empty with explicit UNKNOWN. Canonical identity or review is not inferred from current profile or old success flags."
+    },
+    {
+      "id": "RI-137",
+      "requirement": "Qualify source, fact and independence integrity with adversarial positive and negative controls.",
+      "status": "host adversarial contract coverage; external gates pending",
+      "owners": "Evidence, review packet, appraisal, cohort and delivery tests",
+      "evidence_and_limits": "155-test evidence graph and 121-test workflow graph provide positive/negative contract controls. Some existing fact/metadata regression classes are outside this graph; no live adapter qualification implied."
+    },
+    {
+      "id": "RI-138",
+      "requirement": "Qualify cancellation, restart and exact report publication under injected crashes.",
+      "status": "host CAS/delivery controls; Android crash gates pending",
+      "owners": "ResearchReportPublicationTest, ResearchDeliveryPublicationTest",
+      "evidence_and_limits": "Concurrent publication, stale generations, invalid restore, permission revocation and save failures covered in host fixture. Actual Android crash points and draw integration remain external gates."
+    }
+  ],
+  "qualification_note": "Final source-bound host runs: evidence155, workflow121, factory63. Counts overlap. Earlier proof directories are historical; Android, Room, live provider/Gateway and matched performance remain unqualified.",
+  "metadata_primary_sources": [
+    {
+      "url": "https://github.com/CrossRef/rest-api-doc/blob/master/api_format.md",
+      "supports": "update-to points to the DOI of the updated work; update date and type are separate metadata"
+    },
+    {
+      "url": "https://www.crossref.org/documentation/register-maintain-records/maintaining-your-metadata/registering-updates/",
+      "supports": "notice and original are separate records; reverse update linkage is directional"
+    },
+    {
+      "url": "https://community.crossref.org/t/deprecating-retraction-watch-annotations-in-the-labs-api/15884",
+      "supports": "Crossref 2026-05-29 official production migration notice explicitly documents updated-by retraction assertions"
+    },
+    {
+      "url": "https://api.crossref.org/works/10.1021/am300292v",
+      "supports": "Live primary production response retrieved2026-12-14 confirms original record updated-by retraction DOI and date"
+    },
+    {
+      "url": "https://www.ncbi.nlm.nih.gov/pubmed/management/help/adding/",
+      "supports": "RetractionOf on notice creates RetractionIn on original"
+    },
+    {
+      "url": "https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/el-CommentsCorrections.html",
+      "supports": "PubMed supported relation enum includes ErratumIn/ErratumFor, RetractionIn/RetractionOf and expression-of-concern relations"
+    }
+  ]
+}

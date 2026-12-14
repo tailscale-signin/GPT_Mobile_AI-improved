@@ -86,39 +86,83 @@ internal object SavedPageReading {
     }
 
     fun validate(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>) {
-        require(value["schema"] == JsonPrimitive(SCHEMA) && ReplayJsonBytes.countUpTo(value, MAX_BYTES) <= MAX_BYTES) { "Saved reading context is malformed or exceeds capacity." }
-        val rows = value["reads"] as? JsonArray ?: error("Saved reading context has no reads.")
-        require(rows.isNotEmpty() && rows.size <= ToolResultDeliveryProof.MAX_RESULTS)
+        fun requireIntegrity(valid: Boolean, reason: SavedPageReadingIntegrityReason, id: String? = null, row: Int? = null) {
+            if (!valid) throw SavedPageReadingIntegrityFailure(reason, id, row)
+        }
+        requireIntegrity(value["schema"] == JsonPrimitive(SCHEMA), SavedPageReadingIntegrityReason.UNSUPPORTED_SCHEMA)
+        requireIntegrity(ReplayJsonBytes.countUpTo(value, MAX_BYTES) <= MAX_BYTES, SavedPageReadingIntegrityReason.CONTEXT_CAPACITY_EXCEEDED)
+        val rows = value["reads"] as? JsonArray ?: throw SavedPageReadingIntegrityFailure(SavedPageReadingIntegrityReason.MISSING_READS)
+        requireIntegrity(rows.isNotEmpty() && rows.size <= ToolResultDeliveryProof.MAX_RESULTS, SavedPageReadingIntegrityReason.INVALID_READ_COUNT)
         val seen = mutableSetOf<String>()
-        rows.forEach { row ->
-            val read = row as? JsonObject ?: error("Saved reading context has an invalid row.")
-            val notes = (read["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("Saved reading context has no notes.")
-            require(notes.length <= MAX_NOTE_BYTES && notes.isNotBlank() && bytes(notes) <= MAX_NOTE_BYTES)
+        rows.forEachIndexed { rowIndex, row ->
+            val read = row as? JsonObject ?: throw SavedPageReadingIntegrityFailure(SavedPageReadingIntegrityReason.INVALID_READ_ROW, rowIndex = rowIndex)
+            val notes = (read["notes"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: throw SavedPageReadingIntegrityFailure(SavedPageReadingIntegrityReason.MISSING_NOTES, rowIndex = rowIndex)
+            requireIntegrity(notes.isNotBlank(), SavedPageReadingIntegrityReason.EMPTY_NOTES, row = rowIndex)
+            requireIntegrity(notes.length <= MAX_NOTE_BYTES && bytes(notes) <= MAX_NOTE_BYTES, SavedPageReadingIntegrityReason.NOTE_CAPACITY_EXCEEDED, row = rowIndex)
             (read["reading_recovery"] as? JsonObject)?.let { recovery ->
-                require(
+                requireIntegrity(
                     recovery["producer"] == JsonPrimitive(SavedPageDeterministicNotes.PRODUCER) &&
                         recovery["reader_outcome"] in setOf(JsonPrimitive("EMPTY_NOTES"), JsonPrimitive("INVALID_NOTES")) &&
                         recovery["reader_reason"] in setOf(JsonPrimitive("READING_NOTES"), JsonPrimitive("NOTE_LIMIT"), JsonPrimitive("UNSUPPORTED_OUTPUT")) &&
                         recovery["provider_notes_accepted"] == JsonPrimitive(false) &&
-                        ReplayJsonBytes.countUpTo(recovery, 256) <= 256
-                ) { "Saved reading recovery has no valid producer or reader outcome." }
-                require(bytes(notes) + ReplayJsonBytes.countUpTo(buildJsonObject { put("reading_recovery", recovery) }, MAX_NOTE_BYTES) <= MAX_NOTE_BYTES) { "Saved reading recovery exceeds the original note allowance." }
+                        ReplayJsonBytes.countUpTo(recovery, 256) <= 256,
+                    SavedPageReadingIntegrityReason.INVALID_RECOVERY,
+                    row = rowIndex
+                )
+                requireIntegrity(bytes(notes) + ReplayJsonBytes.countUpTo(buildJsonObject { put("reading_recovery", recovery) }, MAX_NOTE_BYTES) <= MAX_NOTE_BYTES, SavedPageReadingIntegrityReason.RECOVERY_CAPACITY_EXCEEDED, row = rowIndex)
             }
-            require(read["reading_recovery"] == null || read["reading_recovery"] is JsonObject)
-            val sources = read["sources"] as? JsonObject ?: error("Saved reading context has no source identities.")
-            require(sources.isNotEmpty())
+            requireIntegrity(read["reading_recovery"] == null || read["reading_recovery"] is JsonObject, SavedPageReadingIntegrityReason.INVALID_RECOVERY, row = rowIndex)
+            val sources = read["sources"] as? JsonObject ?: throw SavedPageReadingIntegrityFailure(SavedPageReadingIntegrityReason.MISSING_SOURCE_IDENTITIES, rowIndex = rowIndex)
+            requireIntegrity(sources.isNotEmpty(), SavedPageReadingIntegrityReason.EMPTY_SOURCE_IDENTITIES, row = rowIndex)
             sources.forEach { (id, source) ->
-                val identity = source as? JsonObject ?: error("Saved reading context has an invalid source.")
-                require(
-                    seen.add(id) &&
-                        seen.size <= ToolResultDeliveryProof.MAX_RESULTS &&
-                        fingerprints[id] != null &&
-                        identity["invocation_sha256"] == JsonPrimitive(fingerprints.getValue(id)) &&
-                        delivered[id]?.let(ToolResultDeliveryProof::valid) == true &&
-                        identity["body_sha256"] == JsonPrimitive(delivered.getValue(id))
-                ) { "Saved reading context no longer matches its authorized source receipts." }
+                val identity = source as? JsonObject ?: throw SavedPageReadingIntegrityFailure(SavedPageReadingIntegrityReason.INVALID_SOURCE_IDENTITY, id, rowIndex)
+                requireIntegrity(seen.add(id), SavedPageReadingIntegrityReason.DUPLICATE_SOURCE_ID, id, rowIndex)
+                requireIntegrity(seen.size <= ToolResultDeliveryProof.MAX_RESULTS, SavedPageReadingIntegrityReason.SOURCE_CAPACITY_EXCEEDED, id, rowIndex)
+                sourceIntegrityFailure(id, identity, fingerprints, delivered, rowIndex)?.let { throw it }
             }
         }
+    }
+
+    private fun sourceIntegrityFailure(id: String, identity: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>, row: Int?): SavedPageReadingIntegrityFailure? {
+        val expectedCall = fingerprints[id]
+        val expectedBody = delivered[id]
+        val reason = when {
+            expectedCall == null -> SavedPageReadingIntegrityReason.MISSING_CALL_FINGERPRINT
+            identity["invocation_sha256"] != JsonPrimitive(expectedCall) -> SavedPageReadingIntegrityReason.CALL_FINGERPRINT_CHANGED
+            expectedBody == null -> SavedPageReadingIntegrityReason.MISSING_DELIVERY_DIGEST
+            !ToolResultDeliveryProof.valid(expectedBody) -> SavedPageReadingIntegrityReason.INVALID_DELIVERY_DIGEST
+            identity["body_sha256"] != JsonPrimitive(expectedBody) -> SavedPageReadingIntegrityReason.BODY_DIGEST_CHANGED
+            else -> return null
+        }
+        return SavedPageReadingIntegrityFailure(reason, id, row)
+    }
+
+    /** Invalid derived notes cannot erase an independently valid raw-source receipt or create a new one. */
+    fun recoverAuthorizedSources(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>): SavedPageReadingRecovery {
+        val failures = mutableListOf<SavedPageReadingIntegrityFailure>()
+        try {
+            validate(value, fingerprints, delivered)
+        } catch (failure: SavedPageReadingIntegrityFailure) {
+            failures += failure
+        }
+        val authorized = linkedSetOf<String>()
+        val boundedRows = (value["reads"] as? JsonArray).orEmpty().take(ToolResultDeliveryProof.MAX_RESULTS)
+        var inspected = 0
+        boundedRows.forEachIndexed { index, element ->
+            val row = element as? JsonObject ?: return@forEachIndexed
+            val sources = row["sources"] as? JsonObject ?: return@forEachIndexed
+            sources.entries.take((ToolResultDeliveryProof.MAX_RESULTS - inspected).coerceAtLeast(0)).forEach { (id, source) ->
+                inspected++
+                val identity = source as? JsonObject ?: return@forEach
+                val failure = sourceIntegrityFailure(id, identity, fingerprints, delivered, index)
+                if (failure == null) {
+                    authorized += id
+                } else if (failures.none { it.reason == failure.reason && it.sourceId == id }) {
+                    failures += failure
+                }
+            }
+        }
+        return SavedPageReadingRecovery(authorized, failures)
     }
 
     fun fingerprints(value: JsonObject?): Map<String, String> = reads(value).flatMap { row ->

@@ -75,6 +75,7 @@ object NetworkRetryUtils {
                 }
                 currentAttempt++
                 onRetry?.invoke(currentAttempt, e)
+                kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchScope]?.backoff()
 
                 // Add small jitter (±15%) to prevent thundering herd
                 val jitter = (currentDelay * (0.85 + Math.random() * 0.3)).toLong()

@@ -110,6 +110,11 @@ class ResearchDispatchLifecycle: AbstractCoroutineContextElement(Key) {
     suspend fun validate(): Unit = error("Research lifecycle outside fixture")
     suspend fun dispatch(id: String, receipt: RequestAdmissionReceipt?): Unit = error("Research lifecycle outside fixture")
 }
+class ResearchDispatchScope: AbstractCoroutineContextElement(Key) {
+    companion object Key: CoroutineContext.Key<ResearchDispatchScope>
+    suspend fun reserve(id: String, receipt: RequestAdmissionReceipt?): Unit = error("Research root outside retrieval-only fixture")
+    suspend fun notDispatched(id: String): Unit = error("Research root outside retrieval-only fixture")
+}
 ''', 'Research session lifecycle is absent; no lifecycle scope is installed.')
 
     # Compile complete changed orchestration owners. External stores, gateway HTTP,

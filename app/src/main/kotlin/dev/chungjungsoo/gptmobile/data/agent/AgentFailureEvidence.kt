@@ -47,6 +47,29 @@ internal object AgentFailureEvidence {
 
     /** A typed binding rejection preserves server facts without logging its response body. */
     fun exception(error: Throwable, partialOutput: Boolean = false): ProviderEvent.Failed? {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        var candidate: Throwable? = error
+        repeat(8) { depth ->
+            val current = candidate ?: return null
+            if (!seen.add(current) || current is java.util.concurrent.CancellationException || current is VirtualMachineError || current is ThreadDeath) return null
+            directException(current, partialOutput)?.let { failure ->
+                if (depth == 0) return failure
+                return failure.copy(
+                    failureDetails = JsonObject(
+                        failure.failureDetails.orEmpty() + buildJsonObject {
+                            put("exception_cause_depth", depth)
+                            put("exception_wrapped", true)
+                            put("exception_lineage", "TYPED_CAUSE_PRESERVED")
+                        }
+                    )
+                )
+            }
+            candidate = current.cause
+        }
+        return null
+    }
+
+    private fun directException(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? {
         if (error is ProviderRecoveryFailure) return error.event()
         if (error is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict) return error.event()
         if (error is GitHubTargetSelectionRequired) {

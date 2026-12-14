@@ -27,8 +27,10 @@ internal class PhysicalAttemptBoundary(private val authorize: suspend (String) -
             val attemptId = UUID.randomUUID().toString()
             val combined = context[dev.chungjungsoo.gptmobile.data.accounting.CombinedInvocationAccounting]
             val retrieval = context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDispatchScope]
+            val research = context[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchScope]
             combined?.reserve(attemptId, receipt)
             try {
+                research?.reserve(attemptId, receipt)
                 retrieval?.reserve(attemptId, receipt)
                 context[Key]?.authorize?.invoke(attemptId)
                 context[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]?.dispatch(attemptId, receipt)
@@ -44,6 +46,11 @@ internal class PhysicalAttemptBoundary(private val authorize: suspend (String) -
                     }
                     try {
                         retrieval?.notDispatched(attemptId)
+                    } catch (cleanup: Throwable) {
+                        error.addSuppressed(cleanup)
+                    }
+                    try {
+                        research?.notDispatched(attemptId)
                     } catch (cleanup: Throwable) {
                         error.addSuppressed(cleanup)
                     }

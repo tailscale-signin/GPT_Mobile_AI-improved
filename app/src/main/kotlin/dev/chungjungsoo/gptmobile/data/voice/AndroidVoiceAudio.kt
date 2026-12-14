@@ -41,6 +41,7 @@ class AndroidVoiceAudio internal constructor(
     private var recognizer: SpeechRecognizer? = null
     private var recognizerInstance: Long? = null
     private var recognizerOnDevice: Boolean? = null
+    private var recognizerReleaseFailure: Throwable? = null
     private var recognitionActive = false
     private var cachedRecognitionSupport: Pair<RecognitionRequestKey, RecognitionQualification>? = null
 
@@ -257,6 +258,7 @@ class AndroidVoiceAudio internal constructor(
         if (closed || recognitionActive) return
         val privacy = conversationPrivacy()
         stop()
+        if (reportUnconfirmedRecognitionRelease(listener)) return
         val translationPair = translationRecognitionLanguages(translationLanguages)
         if (translationPair == null || translationPair.isNotEmpty() && Build.VERSION.SDK_INT < 34) {
             listener.failure(
@@ -366,7 +368,12 @@ class AndroidVoiceAudio internal constructor(
                 return
             }
             failedStage = "service_creation"
-            if (recognizerOnDevice != onDevice) retireRecognizer()
+            if (recognizerOnDevice != onDevice && !retireRecognizer()) {
+                recognitionActive = false
+                recognitionGate.release(sessionId)
+                reportUnconfirmedRecognitionRelease(listener)
+                return
+            }
             val engine = recognizer ?: recognitionService.create(onDevice).also {
                 recognizer = it
                 recognizerOnDevice = onDevice
@@ -1169,9 +1176,9 @@ class AndroidVoiceAudio internal constructor(
         val interruptedRecognition = recognitionActive
         recognitionActive = false
         VoiceMicrophoneLease.requestRelease(sessionId)
-        if (interruptedRecognition) retireRecognizer()
+        val released = if (interruptedRecognition) retireRecognizer() else recognizerReleaseFailure == null
         recognitionGate.release(sessionId)
-        VoiceMicrophoneLease.release(sessionId)
+        if (released) VoiceMicrophoneLease.release(sessionId) else VoiceMicrophoneLease.releaseUnconfirmed(sessionId)
         // Queue cancellation behind configuration/admission on the same worker.
         // Inspect state there: a stop racing a final admission must still cancel
         // its queued audio, while INITIALIZING/idle engines never receive stop().
@@ -1208,18 +1215,36 @@ class AndroidVoiceAudio internal constructor(
         retireRecognizer()
     }
 
-    private fun retireRecognizer() {
-        val previous = recognizer
+    private fun reportUnconfirmedRecognitionRelease(listener: VoiceAudio.Listener): Boolean {
+        val failure = recognizerReleaseFailure ?: return false
+        listener.failure(
+            "Microphone release could not be confirmed. Restart the app before using Voice again. Your conversation is retained.",
+            "VOICE_MICROPHONE_RELEASE_UNCONFIRMED",
+            cause = LocalVoiceCaptureException("Android speech service release was not confirmed", "MICROPHONE_RELEASE_UNCONFIRMED", "capture_release", cause = failure, microphoneObservation = VoiceMicrophoneLease.observeOwned(sessionId))
+        )
+        return true
+    }
+
+    private fun retireRecognizer(): Boolean {
+        // A failed destruction cannot be retried by stop/close or another listen call.
+        if (recognizerReleaseFailure != null) return false
+        val previous = recognizer ?: return true
         val previousInstance = recognizerInstance
+        cachedRecognitionSupport = null
+        runCatching { previous.cancel() }
+        val failure = runCatching { previous.destroy() }.exceptionOrNull()
+        if (failure != null) {
+            recognizerReleaseFailure = failure
+            VoiceMicrophoneLease.releaseUnconfirmed(sessionId)
+            recognitionFailure("VOICE_MICROPHONE_RELEASE_UNCONFIRMED", "capture_release", true)
+            event("recognizer_release_unconfirmed · engineInstance=$previousInstance · activeOwnedEngines=${activeRecognizerOwners.get()} · destroyCompleted=false")
+            return false
+        }
         recognizer = null
         recognizerInstance = null
         recognizerOnDevice = null
-        cachedRecognitionSupport = null
-        runCatching { previous?.cancel() }
-        val destroyed = runCatching { previous?.destroy() }.isSuccess
-        if (previous != null && previousInstance != null) {
-            event("recognizer_retired · engineInstance=$previousInstance · activeOwnedEngines=${activeRecognizerOwners.decrementAndGet()} · destroyCompleted=$destroyed")
-        }
+        if (previousInstance != null) event("recognizer_retired · engineInstance=$previousInstance · activeOwnedEngines=${activeRecognizerOwners.decrementAndGet()} · destroyCompleted=true")
+        return true
     }
 
     override fun close() {

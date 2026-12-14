@@ -896,7 +896,15 @@ interface AgentPersistenceDao :
         val original = recoveryMessage(prior.userMessageId) ?: return null
         if (original != snapshot.userMessage) return null
         val source = sourceProfileUid?.let { uid -> snapshot.sources.singleOrNull { it.platformUid == uid && it.content.isNotBlank() } ?: return null }
-        val text = source?.content ?: "A unified answer could not be completed. Evidence remains saved for retry; it has not been assembled into a checked answer."
+        val evidenceAvailable = snapshot.evidence.records.any { it.readable }
+        val retainedFindings = evidenceAvailable || snapshot.sources.any { it.content.isNotBlank() }
+        val text = source?.content ?: if (retainedFindings) {
+            "A unified answer could not be completed. Evidence remains saved for retry; it has not been assembled into a checked answer."
+        } else if (snapshot.combined?.requested?.acceptedResearch != null) {
+            "Research could not complete a checked answer. No usable findings reached final delivery. Review the recorded stage failures and resume the saved task after its blocker is resolved."
+        } else {
+            "A unified answer could not be completed. No usable contributor response reached final delivery. Review the recorded failures before resuming the saved task."
+        }
         val at = System.currentTimeMillis() / 1000
         val target = if (source != null) {
             val resumed = snapshot.copy(resumeFromRunId = runId, committedPrefix = "", deliveryResumeFromRevisionId = if (snapshot.deliveryProtocol == "PASSAGES_V3") snapshot.liveRevisionId(runId) else null)
@@ -926,13 +934,19 @@ interface AgentPersistenceDao :
                 dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.TEXT, content = text),
                 dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem(
                     dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType.NOTICE,
-                    content = if (source != null) "This is one selected contributor response, not a combined synthesis." else "No unified answer was completed. Evidence remains saved for retry.",
+                    content = if (source != null) {
+                        "This is one selected contributor response, not a combined synthesis."
+                    } else if (retainedFindings) {
+                        "No unified answer was completed. Evidence remains saved for retry."
+                    } else {
+                        "No unified answer was completed. Stage failures remain available for review."
+                    },
                     combinedQuality = report,
                     combinedFallback = receipt,
                     researchDeliveryReceipt = if (source == null) {
                         dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt(
-                            reportValidity = if (text.isNotBlank()) dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.EVIDENCE_ONLY else dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE,
-                            evidenceAvailable = snapshot.evidence.records.any { it.readable },
+                            reportValidity = if (retainedFindings) dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.EVIDENCE_ONLY else dev.chungjungsoo.gptmobile.data.research.delivery.ResearchReportValidity.INCOMPLETE,
+                            evidenceAvailable = evidenceAvailable,
                             packetDigest = snapshot.inputDigest,
                             revisionId = dev.chungjungsoo.gptmobile.data.research.researchHash(text),
                             issueCodes = listOf("NO_AUTHORIZED_WRITER"),
@@ -1062,9 +1076,47 @@ interface AgentPersistenceDao :
     @Transaction
     suspend fun markCombinedMergeUnavailable(chatId: Int, userMessageId: Int, rootBudgetId: String, reason: String? = null): Boolean {
         val rows = rawGetMessages(chatId).filter { it.linkedMessageId == userMessageId && it.platformType != null }
-        if (rows.any { row -> row.currentRunId?.let { recoveryRun(it)?.status } in setOf("QUEUED", "RUNNING") }) return false
+        val rowOwners = rows.associate { row -> row.id to row.currentRunId?.let { recoveryRun(it) } }
+        val unfinishedOrCancelled = setOf("QUEUED", "RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "WAITING_REMOTE_JOB", "WAITING_FOR_APPROVAL", "CANCELED", "CANCELLED")
+        if (rowOwners.values.any { it?.status in unfinishedOrCancelled }) return false
+        val finalIdentity = combinedFinalMessage(chatId, userMessageId)
+        val existingFinal = finalIdentity?.let { recoveryMessage(it.finalMessageId) }
+        if (finalIdentity != null && (existingFinal == null || existingFinal.content.isNotBlank())) return false
+        if (existingFinal != null && (existingFinal.chatId != chatId || existingFinal.linkedMessageId != userMessageId || existingFinal.platformType == null)) return false
         val matching = rows.filter { row -> row.timeline.any { it.combinedTurn?.rootBudgetId == rootBudgetId } }
         if (matching.isEmpty()) return false
+        val owners = matching.mapNotNull { row -> rowOwners[row.id] }
+        if (matching.any { row ->
+                val owner = rowOwners[row.id]
+                owner == null || owner.chatId != chatId || owner.userMessageId != userMessageId || owner.assistantMessageId != row.id || owner.profileUid != row.platformType || owner.ownershipFence != row.ownershipFence
+            }
+        ) {
+            return false
+        }
+        val accepted = owners.firstOrNull()?.synthesisSnapshot?.let(dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn::decode)
+        val user = recoveryMessage(userMessageId)?.takeIf { it.chatId == chatId && it.platformType == null } ?: return false
+        val emptyResearch = accepted?.takeIf { it.context.requested.acceptedResearch != null && matching.all { row -> row.content.isBlank() } }
+        if (emptyResearch != null && existingFinal?.currentRunId != null) return false
+        if (emptyResearch != null &&
+            (
+                emptyResearch.context.chatId != chatId ||
+                    emptyResearch.context.requested.userPrompt != user.content ||
+                    matching.mapNotNull { it.platformType }.toSet() != emptyResearch.context.requested.participantUids.toSet() ||
+                    matching.size != emptyResearch.context.requested.participantUids.size ||
+                    runCatching {
+                        emptyResearch.acceptedTask?.validate(user)
+                        emptyResearch.context.acceptedTask?.validate(user)
+                    }.isFailure ||
+                    owners.any { owner ->
+                        owner.status !in setOf("FAILED", "INTERRUPTED", "BLOCKED", "EVIDENCE_MISSING", "PARTIAL", "COMPLETED") ||
+                            dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.decode(owner.synthesisSnapshot)?.context?.let {
+                                it.rootBudgetId == rootBudgetId && it.chatId == chatId && it.requested == emptyResearch.context.requested && it.acceptedTask == emptyResearch.context.acceptedTask
+                            } != true
+                    }
+                )
+        ) {
+            return false
+        }
         matching.forEach { row ->
             updateMessage(
                 row.copy(
@@ -1075,6 +1127,30 @@ interface AgentPersistenceDao :
                     }
                 )
             )
+        }
+        // Terminal, empty Research contributors still need one owned status reply.
+        // Reuse the existing final-slot transaction and partial publication path;
+        // this does not elect a model, infer evidence, or dispatch another request.
+        if (emptyResearch != null && existingFinal?.currentRunId == null) {
+            val context = emptyResearch.context
+            val owner = owners.firstOrNull { it.profileUid == context.requested.preferredOwnerUid } ?: owners.first()
+            val raw = dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot(
+                version = 6, userMessage = user, history = emptyList(), replies = emptyList(), sources = emptyList(),
+                prompt = "", profileUid = owner.profileUid, model = owner.modelSnapshot, systemPrompt = "", configKey = "local-research-status",
+                combined = context.forRole(dev.chungjungsoo.gptmobile.data.agent.CombinedRunRole.SYNTHESIS, owner.profileUid),
+                acceptedTools = emptyResearch.tools, snapshotId = UUID.randomUUID().toString(), acceptedTask = emptyResearch.acceptedTask
+            ).seal().encode()
+            val runId = "combined-synthesis:" + UUID.randomUUID()
+            val slot = existingFinal ?: MessageV2(chatId = chatId, linkedMessageId = userMessageId, platformType = owner.profileUid, content = "")
+                .let { it.copy(id = insertMessage(it).toInt()) }
+            if (finalIdentity == null) insertCombinedFinalMessage(dev.chungjungsoo.gptmobile.data.database.entity.CombinedFinalMessage(chatId, userMessageId, slot.id))
+            persistAgentRetry(
+                PersistAgentRetryRequest(
+                    user,
+                    slot,
+                    dev.chungjungsoo.gptmobile.data.database.entity.AgentRunDraft(runId, owner.profileUid, owner.providerSnapshot, owner.modelSnapshot, synthesisKey = dev.chungjungsoo.gptmobile.data.research.researchHash(raw), synthesisSnapshot = raw)
+                )
+            ).let { check(publishCombinedFallback(it.run.runId, it.run.ownershipFence) != null) { "RESEARCH_STATUS_PUBLICATION_REJECTED" } }
         }
         return true
     }

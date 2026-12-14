@@ -41,7 +41,9 @@ internal data class RetainedResearchEvidence(
     val authority: String,
     val generation: Long,
     val snapshot: JsonObject,
-    val replay: ResearchReplayManifest? = null
+    val replay: ResearchReplayManifest? = null,
+    val storageVersion: Int = 1,
+    val pages: RetainedResearchPages? = null
 )
 
 /** Callers first isolate the accepted turn and authorized partition. A newer empty shell cannot erase work. */

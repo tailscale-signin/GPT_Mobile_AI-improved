@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.model.ResearchReportDetail
 import dev.chungjungsoo.gptmobile.data.research.ResearchClaim
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
 import dev.chungjungsoo.gptmobile.data.research.ResearchSource
+import dev.chungjungsoo.gptmobile.data.research.applicablePublicationObservations
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.currentReviewRecord
 import dev.chungjungsoo.gptmobile.data.research.hasPublicCaptureProjection
@@ -114,6 +115,8 @@ data class ResearchDeliveryPacket(
                         put("versionId", capturedResearchVersion(source))
                         put("coverage", source.retrievalQuality)
                         put("passageHash", researchHash(source.passage))
+                        val publicationObservations = source.applicablePublicationObservations()
+                        if (publicationObservations.isNotEmpty()) put("publicationStatusObservations", Json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(dev.chungjungsoo.gptmobile.data.research.ResearchPublicationStatusObservation.serializer()), publicationObservations))
                         if (!minimalMetadata) {
                             put("locator", source.location)
                             put("publishedAt", source.publishedAt)

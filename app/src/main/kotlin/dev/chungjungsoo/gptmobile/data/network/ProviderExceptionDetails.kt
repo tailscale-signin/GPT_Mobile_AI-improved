@@ -15,6 +15,31 @@ internal fun providerExceptionDetails(
     nowMillis: Long = System.currentTimeMillis(),
     monotonicMillis: Long = System.nanoTime() / 1_000_000
 ): ErrorDetail? {
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    var candidate: Throwable? = error
+    repeat(8) { depth ->
+        val current = candidate ?: return null
+        if (!seen.add(current) || current is java.util.concurrent.CancellationException || current is VirtualMachineError || current is ThreadDeath) return null
+        if (current is Exception) {
+            providerExceptionDetailsDirect(current, partialOutput, nowMillis, monotonicMillis)?.let { detail ->
+                if (depth == 0) return detail
+                return detail.copy(
+                    failureDetails = JsonObject(
+                        detail.failureDetails.orEmpty() + buildJsonObject {
+                            put("exception_cause_depth", depth)
+                            put("exception_wrapped", true)
+                            put("exception_lineage", "TYPED_CAUSE_PRESERVED")
+                        }
+                    )
+                )
+            }
+        }
+        candidate = current.cause
+    }
+    return null
+}
+
+private fun providerExceptionDetailsDirect(error: Exception, partialOutput: Boolean, nowMillis: Long, monotonicMillis: Long): ErrorDetail? {
     if (error is RequestByteLimitException) {
         return ErrorDetail(
             message = requireNotNull(error.message),

@@ -16,7 +16,9 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 /** Only examiner/reviewer, retrieval consent and execution capacity changes wake a blocked job. */
-internal fun examinationConfigurationRevision(features: AppFeatureSettings, profiles: List<PlatformV2>, chatId: Int? = null, profileUid: String? = null, tools: ChatMcpToolConfig = ChatMcpToolConfig()): String {
+internal fun examinationConfigurationRevision(features: AppFeatureSettings, profiles: List<PlatformV2>, chatId: Int? = null, profileUid: String? = null, tools: ChatMcpToolConfig = ChatMcpToolConfig(), acceptedPolicyJson: String? = null): String {
+    val accepted = acceptedPolicyJson?.let { runCatching { dev.chungjungsoo.gptmobile.data.research.ResearchIntelligencePolicy.decode(it) }.getOrNull() }
+    val intelligence = chatId?.let { features.conversationResearch[it]?.intelligence } ?: tools.research?.intelligence ?: features.researchFeature.intelligence
     val selected = buildSet {
         profileUid?.takeIf { it.isNotBlank() }?.let(::add)
         if (chatId != null) {
@@ -26,6 +28,11 @@ internal fun examinationConfigurationRevision(features: AppFeatureSettings, prof
             features.conversationResearch.values.mapNotNull { it.crawlerProfileUid }.forEach(::add)
         }
         features.researchFeature.reviewerProfileUid?.let(::add)
+        if (accepted != null) {
+            listOfNotNull(accepted.examiner.profileUid, accepted.examiner.selection.profileUid, accepted.reviewer?.profileUid, accepted.reviewer?.selection?.profileUid).filter(String::isNotBlank).forEach(::add)
+        } else if (acceptedPolicyJson == null) {
+            listOfNotNull(intelligence?.examinerProfile ?: intelligence?.defaultProfile, intelligence?.reviewerProfile).mapNotNull { it.profileUid }.filter(String::isNotBlank).forEach(::add)
+        }
         profiles.filter { it.uid in this }.forEach { profile ->
             features.delegationFor(profile.uid).takeIf { it.reviewerEnabled }?.reviewerProfileUid?.takeIf { it.isNotBlank() }?.let(::add)
         }
@@ -41,6 +48,8 @@ internal fun examinationConfigurationRevision(features: AppFeatureSettings, prof
             put("automatic", policy.autoExamination.name)
             put("ordinary", policy.ordinaryChatAutoExamination)
             put("background", policy.backgroundExamination)
+            acceptedPolicyJson?.let { put("accepted_intelligence_policy", researchHash(it)) }
+                ?: intelligence?.let { put("intelligence", Json.encodeToJsonElement(it)) }
             put("remote", features.remoteMcpConnections)
             put("selection_scope", Json.encodeToJsonElement<Map<Int, dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection>>(if (chatId == null) features.conversationResearch.toSortedMap() else features.conversationResearch.filterKeys { it == chatId }))
             put(

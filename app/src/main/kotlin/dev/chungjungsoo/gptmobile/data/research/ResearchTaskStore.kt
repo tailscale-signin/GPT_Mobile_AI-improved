@@ -26,7 +26,8 @@ data class AcceptedResearchTask(
     val acceptedPolicyJson: String = "",
     val sourceScope: String = "",
     val targetSources: Int = 0,
-    val requestedModels: Map<String, String> = emptyMap()
+    val requestedModels: Map<String, String> = emptyMap(),
+    val researchIntelligencePolicyJson: String? = null
 )
 
 @Serializable
@@ -59,6 +60,8 @@ internal class ResearchTaskStore(private val directory: File) {
     private val taskLocks = shared.tasks
     private val taskIndex = ResearchTaskIndex(directory)
     private val decodedTaskRecords = java.util.concurrent.atomic.AtomicLong()
+    private val evidencePagesWritten = java.util.concurrent.atomic.AtomicLong()
+    private val evidenceBytesWritten = java.util.concurrent.atomic.AtomicLong()
     val recoveryProblems: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = shared.problems
     private val deletedChats = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private fun isDeleted(chatId: Int): Boolean = chatId in deletedChats || read("deleted-chat", chatId.toString(), true) != null
@@ -114,6 +117,45 @@ internal class ResearchTaskStore(private val directory: File) {
     }
     suspend fun exportExecutions(chatIds: Set<Int>): List<ResearchExecutionRecord> = reconcile(chatIds)
 
+    suspend fun exportRecovery(tasks: List<AcceptedResearchTask>): ResearchTaskRecoverySnapshot {
+        val executions = mutableListOf<ResearchExecutionRecord>()
+        val publications = mutableListOf<ResearchReportPublication>()
+        tasks.forEach { accepted ->
+            task(accepted.rootWorkId) {
+                val execution = requireNotNull(executionUnlocked(accepted.rootWorkId, true))
+                require(execution.accepted == accepted) { "RESEARCH_BACKUP_ACCEPTANCE_CHANGED" }
+                executions += execution
+                read("report-publication", accepted.rootWorkId, true)?.let { publications += json.decodeFromString<ResearchReportPublication>(it) }
+            }
+        }
+        return ResearchTaskRecoverySnapshot(executions = executions, publications = publications)
+    }
+
+    suspend fun restoreRecovery(tasks: List<AcceptedResearchTask>, snapshot: ResearchTaskRecoverySnapshot, validateOnly: Boolean = false) {
+        snapshot.validated(tasks)
+        tasks.forEach { incoming ->
+            task(incoming.rootWorkId) {
+                check(!isDeleted(incoming.chatId)) { "Conversation was deleted" }
+                val existing = executionUnlocked(incoming.rootWorkId, true)
+                require(existing == null || existing.accepted == incoming) { "RESEARCH_BACKUP_ACCEPTANCE_CHANGED" }
+                val publication = snapshot.publications.singleOrNull { it.rootWorkId == incoming.rootWorkId }
+                val currentPublication = read("report-publication", incoming.rootWorkId, true)?.let { json.decodeFromString<ResearchReportPublication>(it) }
+                if (publication != null && currentPublication != null) {
+                    require(researchPublicationRestorePreservesExisting(currentPublication, publication.savedForImport())) { "RESEARCH_REPORT_RESTORE_CONFLICT: Existing publication was preserved." }
+                }
+                if (!validateOnly) {
+                    if (existing == null) {
+                        val saved = snapshot.executions.singleOrNull { it.accepted.rootWorkId == incoming.rootWorkId } ?: ResearchExecutionRecord.accept(incoming, legacy = true)
+                        val restored = restoredResearchExecution(saved, System.currentTimeMillis())
+                        writeExecution(restored, true)
+                        write("task", incoming.rootWorkId, json.encodeToString(incoming), true)
+                    }
+                    if (publication != null && currentPublication == null) write("report-publication", incoming.rootWorkId, json.encodeToString(publication.savedForImport()), true)
+                }
+            }
+        }
+    }
+
     suspend fun accepted(root: String, persistent: Boolean) = task(root) { acceptedUnlocked(root, persistent) }
     suspend fun accept(value: AcceptedResearchTask, persistent: Boolean) = task(value.rootWorkId) {
         check(!isDeleted(value.chatId)) { "Conversation was deleted" }
@@ -160,6 +202,38 @@ internal class ResearchTaskStore(private val directory: File) {
         value.text("text")
     }
     suspend fun retainDelivery(root: String, runId: String, authority: String, generation: Long, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt, persistent: Boolean) = task(root) { retainDeliveryUnlocked(root, runId, authority, generation, receipt, persistent) }
+    suspend fun publication(root: String, persistent: Boolean): ResearchReportPublication? = task(root) {
+        val accepted = acceptedUnlocked(root, persistent) ?: return@task null
+        if (isDeleted(accepted.chatId)) return@task null
+        read("report-publication", root, persistent)?.let { json.decodeFromString<ResearchReportPublication>(it) }?.also {
+            require(it.rootWorkId == root && it.chatId == accepted.chatId && it.policyDigest == researchHash(accepted.researchIntelligencePolicyJson.orEmpty())) { "RESEARCH_REPORT_SCOPE_CHANGED" }
+        }
+    }
+
+    suspend fun savePublication(root: String, runId: String, expected: ResearchAttempt, previousDigest: String?, text: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt, persistent: Boolean): ResearchReportPublication = task(root) {
+        val execution = requireNotNull(executionUnlocked(root, persistent)) { "RESEARCH_ACCEPTANCE_UNAVAILABLE" }
+        check(!isDeleted(execution.accepted.chatId)) { "Conversation was deleted" }
+        check(execution.attempt.attemptId == expected.attemptId && execution.attempt.generation == expected.generation && !execution.attempt.state.terminal) { "RESEARCH_REPORT_ATTEMPT_SUPERSEDED" }
+        val previous = read("report-publication", root, persistent)?.let { json.decodeFromString<ResearchReportPublication>(it) }
+        if (previous?.attemptId == expected.attemptId && previous.attemptGeneration == expected.generation && previous.runId == runId && previous.receipt == receipt && previous.text == text) return@task previous
+        check(previous?.receipt?.revisionId == previousDigest) { "RESEARCH_REPORT_REVISION_CHANGED" }
+        check(previous == null || previous.attemptGeneration < expected.generation || previous.runId == runId) { "RESEARCH_REPORT_FINALIZER_ALREADY_OWNED" }
+        ResearchReportPublication(
+            rootWorkId = root, chatId = execution.accepted.chatId, attemptId = expected.attemptId, attemptGeneration = expected.generation,
+            runId = runId, revision = Math.addExact(previous?.revision ?: 0L, 1L), previousDigest = previousDigest,
+            policyDigest = researchHash(execution.accepted.researchIntelligencePolicyJson.orEmpty()), text = text, receipt = receipt,
+            savedAtMillis = System.currentTimeMillis()
+        ).also { write("report-publication", root, json.encodeToString(it), persistent) }
+    }
+
+    suspend fun acknowledgePublication(root: String, runId: String, attempt: ResearchAttempt, messageId: Int, digest: String, drawn: Boolean, persistent: Boolean): Boolean = task(root) {
+        val execution = executionUnlocked(root, persistent) ?: return@task false
+        if (isDeleted(execution.accepted.chatId) || execution.attempt.attemptId != attempt.attemptId || execution.attempt.generation != attempt.generation) return@task false
+        val current = read("report-publication", root, persistent)?.let { json.decodeFromString<ResearchReportPublication>(it) } ?: return@task false
+        if (current.runId != runId || current.attemptId != attempt.attemptId || current.attemptGeneration != attempt.generation || current.receipt.revisionId != digest) return@task false
+        write("report-publication", root, json.encodeToString(current.acknowledge(messageId, digest, drawn, System.currentTimeMillis())), persistent)
+        true
+    }
     suspend fun plan(root: String, value: String? = null, persistent: Boolean) = task(root) { planUnlocked(root, value, persistent) }
     suspend fun questionPlanReview(root: String, persistent: Boolean) = task(root) { questionPlanReviewUnlocked(root, persistent) }
 
@@ -196,7 +270,7 @@ internal class ResearchTaskStore(private val directory: File) {
             latest.none { revision ->
                 val retained = requireNotNull(read("evidence", revision.id, persistent)) { "Saved research evidence is unavailable" }
                 require(researchHash(retained) == revision.id) { "RESEARCH_MANIFEST_INTEGRITY_FAILED" }
-                requireNotNull(ResearchSnapshot.parse(json.decodeFromString<RetainedResearchEvidence>(retained).snapshot)).deferredStage != null
+                requireNotNull(ResearchSnapshot.parse(decodeEvidence(retained, persistent).snapshot)).deferredStage != null
             }
         ) { "A saved model request must finish before narrowing its questions" }
         val narrowed = current.plan.retainQuestions(retainedQuestionIds)
@@ -303,7 +377,11 @@ internal class ResearchTaskStore(private val directory: File) {
         result.filterNot { isDeleted(it.chatId) }
     }
 
-    internal fun storageWork(): Map<String, Long> = mapOf("decoded_task_records" to decodedTaskRecords.get())
+    internal fun storageWork(): Map<String, Long> = mapOf(
+        "decoded_task_records" to decodedTaskRecords.get(),
+        "evidence_pages_written" to evidencePagesWritten.get(),
+        "evidence_bytes_written" to evidenceBytesWritten.get()
+    )
 
     private fun read(kind: String, key: String, persistent: Boolean): String? {
         if (!persistent) return temporary["$kind:$key"]
@@ -334,18 +412,70 @@ internal class ResearchTaskStore(private val directory: File) {
             temporary["$kind:$key"] = body
             return
         }
+        writeFile(file(kind, key), body)
+    }
+
+    private fun writeFile(path: File, body: String, immutable: Boolean = false) {
         check(directory.mkdirs() || directory.isDirectory)
-        val path = file(kind, key)
         ResearchAtomicFiles.locked(path) {
+            if (immutable) {
+                readFile(path)?.let { existing ->
+                    require(existing == body) { "RESEARCH_EVIDENCE_PAGE_INTEGRITY_FAILED" }
+                    return@locked
+                }
+            }
             val atomic = AtomicFile(path)
             val output = atomic.startWrite()
             try {
                 output.write(body.toByteArray())
                 atomic.finishWrite(output)
+                if (immutable) {
+                    evidencePagesWritten.incrementAndGet()
+                    evidenceBytesWritten.addAndGet(body.toByteArray().size.toLong())
+                }
             } catch (failure: Throwable) {
                 atomic.failWrite(output)
                 throw failure
             }
+        }
+    }
+
+    private fun evidencePages(persistent: Boolean) = ResearchEvidencePages(
+        read = { name, maximumBytes ->
+            require(name.matches(Regex("[a-f0-9]{64}\\.((evidence-)?source|(evidence-)?claim|(evidence-)?index)"))) { "RESEARCH_EVIDENCE_REFERENCE_INVALID" }
+            if (persistent) {
+                val path = File(directory, name)
+                ResearchAtomicFiles.locked(path) {
+                    require(maxOf(path.length(), File(path.path + ".bak").length()) <= maximumBytes) { "RESEARCH_EVIDENCE_PAGE_TOO_LARGE" }
+                    readFile(path)
+                }
+            } else {
+                temporary["page:$name"]
+            }
+        },
+        write = { name, body ->
+            require(name.matches(Regex("[a-f0-9]{64}\\.((evidence-)?source|(evidence-)?claim|(evidence-)?index)")) && name.substringBefore('.') == researchHash(body)) { "RESEARCH_EVIDENCE_REFERENCE_INVALID" }
+            if (persistent) {
+                writeFile(File(directory, name), body, immutable = true)
+            } else {
+                val old = temporary.putIfAbsent("page:$name", body)
+                require(old == null || old == body) { "RESEARCH_EVIDENCE_PAGE_INTEGRITY_FAILED" }
+            }
+        },
+        protectedStorage = true
+    )
+
+    private fun decodeEvidence(encoded: String, persistent: Boolean, validateScope: (RetainedResearchEvidence) -> Unit = {}): RetainedResearchEvidence {
+        val retained = json.decodeFromString<RetainedResearchEvidence>(encoded)
+        validateScope(retained)
+        if (retained.storageVersion > 2) throw ResearchSchemaIncompatible("retained-evidence", retained.storageVersion, 2)
+        require(retained.storageVersion in 1..2) { "RESEARCH_EVIDENCE_PAGE_SCHEMA_CHANGED" }
+        return if (retained.storageVersion == 1) {
+            require(retained.pages == null) { "RESEARCH_EVIDENCE_PAGE_SCHEMA_CHANGED" }
+            retained
+        } else {
+            require(encoded.toByteArray().size <= 512 * 1024) { "RESEARCH_EVIDENCE_METADATA_TOO_LARGE" }
+            retained.copy(snapshot = evidencePages(persistent).materialize(retained.snapshot, requireNotNull(retained.pages)))
         }
     }
 
@@ -461,12 +591,20 @@ internal class ResearchTaskStore(private val directory: File) {
     private fun manifestUnlocked(root: String, persistent: Boolean): ResearchEvidenceManifest? = read("manifest", root, persistent)?.let { json.decodeFromString(it) }
 
     private fun retainEvidence(task: AcceptedResearchTask, runId: String, authority: String, generation: Long, snapshot: ResearchSnapshot, persistent: Boolean) {
-        // A progress timestamp alone is not a new evidence revision. Keep counters,
-        // stage, validation and source changes, without duplicating the full corpus
-        // on every otherwise identical save.
+        // Keep the journal's bounded page format in a protected filename namespace.
+        // Older binaries collect unreferenced .source/.claim/.index/.chunk files;
+        // those collectors must not erase a newer task's durable evidence graph.
+        if (persistent) {
+            snapshot.sources.flatMap { it.bodyChunks }.distinct().forEach { name ->
+                val body = requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "RESEARCH_EVIDENCE_BODY_MISSING" }
+                writeFile(File(directory, ResearchEvidenceBodyFiles.protectedName(name)), body, immutable = true)
+            }
+        }
         val retainedSnapshot = snapshot.copy(updatedAt = 0).json()
-        val captured = RetainedResearchEvidence(task.taskId, task.rootWorkId, task.chatId, researchHash(task.taskText), runId, authority, generation, retainedSnapshot, ResearchReplayManifest.capture(task, authority, retainedSnapshot))
+        val (metadata, pages) = evidencePages(persistent).retain(retainedSnapshot)
+        val captured = RetainedResearchEvidence(task.taskId, task.rootWorkId, task.chatId, researchHash(task.taskText), runId, authority, generation, metadata, ResearchReplayManifest.capture(task, authority, retainedSnapshot), storageVersion = 2, pages = pages)
         val encoded = json.encodeToString(captured)
+        require(encoded.toByteArray().size <= 512 * 1024) { "RESEARCH_EVIDENCE_METADATA_TOO_LARGE" }
         val id = researchHash(encoded)
         val old = manifestUnlocked(task.rootWorkId, persistent) ?: ResearchEvidenceManifest(taskId = task.taskId, rootWorkId = task.rootWorkId, chatId = task.chatId, originatingUserMessageId = task.originatingUserMessageId, originalRequestDigest = researchHash(task.taskText))
         require(old.taskId == task.taskId && old.originalRequestDigest == researchHash(task.taskText)) { "RESEARCH_MANIFEST_TASK_CHANGED" }
@@ -486,8 +624,9 @@ internal class ResearchTaskStore(private val directory: File) {
             entries.sortedWith(compareByDescending<ResearchEvidenceRevision> { it.readableSources }.thenByDescending { it.reviewedClaims }.thenByDescending { it.totalSources }.thenByDescending { it.updatedAt }).forEach { entry ->
                 val encoded = read("evidence", entry.id, persistent) ?: return@forEach
                 require(researchHash(encoded) == entry.id) { "RESEARCH_MANIFEST_INTEGRITY_FAILED" }
-                val retained = json.decodeFromString<RetainedResearchEvidence>(encoded)
-                require(retained.taskId == task.taskId && retained.rootWorkId == root && retained.chatId == task.chatId && retained.authority == entry.authority && retained.originalRequestDigest == researchHash(task.taskText)) { "RESEARCH_MANIFEST_SCOPE_CHANGED" }
+                val retained = decodeEvidence(encoded, persistent) {
+                    require(it.taskId == task.taskId && it.rootWorkId == root && it.chatId == task.chatId && it.authority == entry.authority && it.runId == entry.runId && it.generation == entry.generation && it.originalRequestDigest == researchHash(task.taskText)) { "RESEARCH_MANIFEST_SCOPE_CHANGED" }
+                }
                 val snapshot = ResearchSnapshot.parse(retained.snapshot)?.copy(updatedAt = entry.updatedAt) ?: return@forEach
                 require(snapshot.task == task.taskText) { "RESEARCH_MANIFEST_EVIDENCE_CHANGED" }
                 retained.replay?.let { replay -> require(replay == ResearchReplayManifest.capture(task, entry.authority, retained.snapshot)) { "RESEARCH_REPLAY_INPUTS_CHANGED" } }
@@ -502,9 +641,31 @@ internal class ResearchTaskStore(private val directory: File) {
         val retained = linkedSetOf<String>()
         files("evidence").forEach { path ->
             val page = json.decodeFromString<RetainedResearchEvidence>(readFile(path) ?: return@forEach)
-            page.snapshot.rows("sources").forEach { retained += it.strings("bodyChunks") }
+            val sources = if (page.storageVersion == 1 && page.pages == null) {
+                page.snapshot.rows("sources")
+            } else {
+                require(page.storageVersion == 2) { "RESEARCH_EVIDENCE_PAGE_SCHEMA_CHANGED" }
+                evidencePages(true).sourceRows(requireNotNull(page.pages))
+            }
+            sources.forEach { retained += it.strings("bodyChunks") }
         }
         retained
+    }
+
+    /** Includes prior revisions even when a live session now exposes only a newer sparse projection. */
+    suspend fun retainedPageNames(): Set<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val pages = evidencePages(true)
+        files("evidence").flatMapTo(linkedSetOf()) { path ->
+            val body = readFile(path) ?: return@flatMapTo emptySet()
+            require(path == file("evidence", researchHash(body))) { "RESEARCH_MANIFEST_INTEGRITY_FAILED" }
+            val value = json.decodeFromString<RetainedResearchEvidence>(body)
+            if (value.storageVersion == 1 && value.pages == null) {
+                emptySet()
+            } else {
+                require(value.storageVersion == 2) { "RESEARCH_EVIDENCE_PAGE_SCHEMA_CHANGED" }
+                pages.reachable(requireNotNull(value.pages))
+            }
+        }
     }
 
     private fun retainPartialUnlocked(root: String, checkpointId: String, persistent: Boolean) {
@@ -592,10 +753,10 @@ internal class ResearchTaskStore(private val directory: File) {
             val owned = indexed.map { it.rootWorkId to it.taskId } + temporaryTasks.map { it.rootWorkId to it.taskId }
             owned.distinct().forEach { (root, taskId) ->
                 taskLocks.computeIfAbsent(root) { kotlinx.coroutines.sync.Mutex() }.withLock {
-                    temporary.entries.removeAll { (_, body) -> body.contains(taskId) }
-                    setOf("task", "execution", "resume", "checkpoint", "manifest", "evidence", "plan", "plan-selection", "delivery").flatMap(::files).forEach { path ->
+                    temporary.entries.removeAll { (key, body) -> body.contains(taskId) || key == "report-publication:$root" }
+                    setOf("task", "execution", "resume", "checkpoint", "manifest", "evidence", "plan", "plan-selection", "delivery", "report-publication").flatMap(::files).forEach { path ->
                         ResearchAtomicFiles.locked(path) {
-                            val directlyOwned = path == file("task", root) || path == file("execution", root) || path == file("manifest", root) || path == file("plan", root) || path == file("plan-selection", root)
+                            val directlyOwned = path == file("task", root) || path == file("execution", root) || path == file("manifest", root) || path == file("plan", root) || path == file("plan-selection", root) || path == file("report-publication", root)
                             if (directlyOwned || runCatching { readFile(path)?.contains(taskId) == true }.getOrDefault(false)) {
                                 AtomicFile(path).delete()
                                 clearProblem(path)
@@ -604,6 +765,11 @@ internal class ResearchTaskStore(private val directory: File) {
                     }
                 }
             }
+            val retainedTemporaryPages = temporary.filterKeys { it.startsWith("evidence:") }.values.flatMapTo(hashSetOf()) { body ->
+                val retained = json.decodeFromString<RetainedResearchEvidence>(body)
+                retained.pages?.let { evidencePages(false).reachable(it) }.orEmpty()
+            }
+            temporary.keys.removeAll { it.startsWith("page:") && it.removePrefix("page:") !in retainedTemporaryPages }
             taskIndex.removeChat(chatId)
         }
     }

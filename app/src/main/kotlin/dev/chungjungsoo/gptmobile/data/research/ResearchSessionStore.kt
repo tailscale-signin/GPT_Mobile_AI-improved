@@ -41,10 +41,29 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     }
     private val directory = File(context.filesDir, "research-history")
     private val taskStore = ResearchTaskStore(directory)
+    private val rootRuntimes = ResearchRootRuntimeStore(directory)
+    val rootControls: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchRootControl>> get() = rootRuntimes.controls
+    internal suspend fun rootRuntime(root: String, persistent: Boolean): ResearchRootRuntime? = taskStore.accepted(root, persistent)?.let { rootRuntimes.open(it, persistent) }
+    suspend fun controlResearch(rootWorkId: String, expectedAttempt: ResearchAttempt, actionId: String, next: ResearchRootControl, persistent: Boolean = true): Boolean {
+        val accepted = acceptedTask(rootWorkId, persistent) ?: return false
+        if (accepted.chatId in deletedChats) return false
+        val runtime = rootRuntime(rootWorkId, persistent) ?: return false
+        repeat(3) {
+            val current = execution(rootWorkId, persistent)?.attempt ?: return false
+            if (current.attemptId != expectedAttempt.attemptId || current.generation != expectedAttempt.generation || current.state.terminal) return false
+            if (runtime.control(runtime.revision, actionId, next)) return true
+        }
+        return false
+    }
     private val recoveryCorpora by lazy { dev.chungjungsoo.gptmobile.data.agent.RecoveryEvidenceCorpusStore(File(directory, "recovery-corpora")) }
     val executionState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchExecutionRecord>> get() = taskStore.executions
     val storageRecoveryState: kotlinx.coroutines.flow.StateFlow<Map<String, ResearchStorageProblem>> get() = taskStore.recoveryProblems
     suspend fun execution(rootWorkId: String, persistent: Boolean = true) = taskStore.execution(rootWorkId, persistent)
+    suspend fun reportPublication(rootWorkId: String, persistent: Boolean = true) = taskStore.publication(rootWorkId, persistent)
+    suspend fun saveReportPublication(rootWorkId: String, runId: String, expectedAttempt: ResearchAttempt, previousDigest: String?, text: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt, persistent: Boolean = true) =
+        taskStore.savePublication(rootWorkId, runId, expectedAttempt, previousDigest, text, receipt, persistent)
+    suspend fun acknowledgeReport(rootWorkId: String, runId: String, expectedAttempt: ResearchAttempt, messageId: Int, digest: String, drawn: Boolean, persistent: Boolean = true) =
+        taskStore.acknowledgePublication(rootWorkId, runId, expectedAttempt, messageId, digest, drawn, persistent)
     suspend fun reconcileExecutions(chatIds: Set<Int>) = taskStore.reconcile(chatIds)
     suspend fun reconcileAllExecutions() = taskStore.reconcile()
     suspend fun loadPartial(rootWorkId: String, checkpointId: String, chatId: Int, authority: String, stage: String, profileUid: String, expectedRunId: String): String? =
@@ -74,6 +93,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private val turnBudgets = ConcurrentHashMap<Pair<Int, String>, Pair<Long, ResearchBudget>>()
     private val taskLocks = Array(64) { Mutex() }
     private val planLocks = Array(64) { Mutex() }
+    private val questionPlanning = directoryPlanningCoordinators.computeIfAbsent(directory.absolutePath) { ResearchPlanningCoordinator() }
     private val stops = ConcurrentHashMap.newKeySet<String>()
     private val stopOrigins = ConcurrentHashMap<String, String>()
     private val stoppedTurns = ConcurrentHashMap.newKeySet<Pair<Int, String>>()
@@ -179,15 +199,33 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         result
     }
 
-    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap()): AcceptedResearchTask = withContext(Dispatchers.IO) {
+    suspend fun acceptTask(chatId: Int, rootWorkId: String, sourceMessageId: Int, task: String, participants: List<String>, primary: String?, settingsRevision: String, authorityRevision: String, persistent: Boolean, acceptedPolicyJson: String = "", sourceScope: String = "", targetSources: Int = 0, requestedModels: Map<String, String> = emptyMap(), researchIntelligencePolicyJson: String? = null): AcceptedResearchTask = withContext(Dispatchers.IO) {
         check(chatId !in deletedChats) { "Conversation was deleted" }
-        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels), persistent)
+        val existing = taskStore.accepted(rootWorkId, persistent)
+        taskStore.accept(AcceptedResearchTask(taskId = researchHash("task:$rootWorkId"), rootWorkId = rootWorkId, chatId = chatId, originatingUserMessageId = sourceMessageId, taskText = task, intent = if (isResearchConversationOnly(task)) "NOT_NEEDED" else "REQUIRED", participantUids = participants.distinct(), primaryUid = primary, settingsRevision = settingsRevision, sourceAuthorityRevision = authorityRevision, acceptedAt = System.currentTimeMillis(), acceptedPolicyJson = acceptedPolicyJson, sourceScope = sourceScope, targetSources = targetSources, requestedModels = requestedModels, researchIntelligencePolicyJson = researchIntelligencePolicyJson), persistent)
+            .also { rootRuntimes.open(it, persistent, allowCreate = existing == null) }
     }
     suspend fun acceptedTask(rootWorkId: String, persistent: Boolean = true): AcceptedResearchTask? = withContext(Dispatchers.IO) { taskStore.accepted(rootWorkId, persistent) }
     suspend fun evidenceManifest(rootWorkId: String, persistent: Boolean = true): ResearchEvidenceManifest? = withContext(Dispatchers.IO) { taskStore.manifest(rootWorkId, persistent) }
     suspend fun exportAcceptedTasks(chatIds: Set<Int>): List<AcceptedResearchTask> = withContext(Dispatchers.IO) { taskStore.exportTasks(chatIds) }
+    suspend fun exportTaskRecovery(tasks: List<AcceptedResearchTask>): ResearchTaskRecoverySnapshot = withContext(Dispatchers.IO) {
+        val (records, missing) = rootRuntimes.exportRecords(tasks)
+        taskStore.exportRecovery(tasks).copy(rootRecords = records, missingRootLedgers = missing).validated(tasks)
+    }
+    suspend fun restoreTaskRecovery(tasks: List<AcceptedResearchTask>, snapshot: ResearchTaskRecoverySnapshot, validateOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        val retained = tasks.filter { it.chatId !in deletedChats }
+        val recovery = snapshot.forTasks(retained).validated(retained)
+        rootRuntimes.restoreRecords(retained, recovery, validateOnly = true)
+        taskStore.restoreRecovery(retained, recovery, validateOnly = true)
+        if (!validateOnly) {
+            rootRuntimes.restoreRecords(retained, recovery)
+            taskStore.restoreRecovery(retained, recovery)
+        }
+    }
     suspend fun restoreAcceptedTasks(tasks: List<AcceptedResearchTask>) = withContext(Dispatchers.IO) {
-        tasks.filter { it.chatId !in deletedChats }.forEach { task -> taskStore.accept(task, true) }
+        // Older backups lack physical ledgers. Preserve the task as interrupted;
+        // open() keeps versioned Research roots blocked until debt is reconciled.
+        restoreTaskRecovery(tasks, ResearchTaskRecoverySnapshot(missingRootLedgers = tasks.filter { it.researchIntelligencePolicyJson?.let(ResearchIntelligencePolicy::decode)?.enabled == true }.map { it.rootWorkId }.toSet()))
     }
     suspend fun recordResume(rootWorkId: String, actionId: String, stage: String, destination: String, policyRevision: String, persistent: Boolean, currentLegacyPolicyRevision: String? = null) = withContext(Dispatchers.IO) {
         val task = taskStore.accepted(rootWorkId, persistent) ?: return@withContext
@@ -239,6 +277,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
         override fun scoped(authority: String, sharePublicEvidence: Boolean): ResearchJournal = journal(runId, chatId, persistent, turnId, if (shareEnabled && sharePublicEvidence) authority else "$authority:$ownerScope", shareEnabled, ownerScope, sharePublicEvidence, acceptedTools, attemptFence)
         override suspend fun featurePolicy() = featureSettings?.getFeatureSettings()?.researchFeature ?: dev.chungjungsoo.gptmobile.data.research.feature.ResearchFeatureSettings()
+        override suspend fun rootRuntime() = this@ResearchSessionStore.rootRuntime(turnId, persistent)
         override suspend fun archiveLeads(task: String): List<ResearchSource> {
             val database = featureDatabase ?: return emptyList()
             val features = featureSettings?.getFeatureSettings() ?: return emptyList()
@@ -429,9 +468,23 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val taskLock = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]
             return taskLock.withLock { block() }
         }
+        override suspend fun <T> withPlanningLock(task: String, block: suspend () -> T): T {
+            // Different authorized contributors share the accepted public question plan,
+            // while their source permissions and provider routes remain independently checked.
+            return questionPlanning.withRoot(chatId, turnId) {
+                val accepted = taskStore.accepted(turnId, persistent)
+                if (accepted != null) {
+                    check(accepted.chatId == chatId && accepted.rootWorkId == turnId && ownerScope in accepted.participantUids && normalizedTask(task) == normalizedTask(accepted.taskText)) { "RESEARCH_PLANNING_SCOPE_CHANGED" }
+                }
+                check(!stopRequested()) { "Research stopped before planning" }
+                block()
+            }
+        }
         override suspend fun retainDeliveryReceipt(receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt): Boolean = withContext(Dispatchers.IO) {
             journalLock(onSuperseded = { false }) {
-                if (stopRequested() || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock false
+                val rootControl = this@ResearchSessionStore.rootRuntime(turnId, persistent)?.control
+                val finishing = rootControl == ResearchRootControl.FINISH_NOW || rootControl == null && cancellationOrigin() == "USER_STOP_RESEARCH_AND_SUMMARIZE"
+                if (stopRequested() && !finishing || rootControl in setOf(ResearchRootControl.STOPPED, ResearchRootControl.REVOKED) || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock false
                 val accepted = taskStore.accepted(turnId, persistent) ?: return@journalLock false
                 if (accepted.chatId != chatId) return@journalLock false
                 taskStore.retainDelivery(turnId, runId, authority, generation, receipt, persistent)
@@ -443,6 +496,8 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             journalLock(onSuperseded = { null }) {
                 if (stopRequested() || generation >= 0 && generation != (generations[chatId to turnId] ?: 0L)) return@journalLock null
                 check(directory.mkdirs() || directory.isDirectory)
+                val exactRequest = "_REQUEST_" in stage
+                if (exactRequest) require(stage.length <= 96 && profileUid.length <= 256 && text.length <= 120 * 1024) { "RESEARCH_REQUEST_CHECKPOINT_TOO_LARGE" }
                 var retained = text.take(120 * 1024)
                 fun payload() = buildJsonObject {
                     put("schemaVersion", 1)
@@ -458,6 +513,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                     put("text", retained)
                 }.toString().toByteArray()
                 var bytes = payload()
+                if (exactRequest) require(bytes.size <= 128 * 1024) { "RESEARCH_REQUEST_CHECKPOINT_TOO_LARGE" }
                 while (bytes.size > 128 * 1024 && retained.isNotEmpty()) {
                     retained = retained.dropLast(maxOf(1, retained.length / 8))
                     if (retained.lastOrNull()?.isHighSurrogate() == true) retained = retained.dropLast(1)
@@ -694,12 +750,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                     } else {
                         buildString {
                             source.bodyChunks.forEach { name ->
-                                require(name.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                                val chunk = File(directory, name)
-                                require(chunk.isFile && chunk.length() <= 128 * 1024)
-                                val text = AtomicFile(chunk).openRead().use { it.readBytes().decodeToString(throwOnInvalidSequence = true) }
-                                require(researchHash(text) + ".chunk" == name)
-                                append(text)
+                                append(requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "Research body chunk is missing" })
                             }
                         }
                     }
@@ -889,6 +940,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             }
         }
         deletedChats += chatId
+        rootRuntimes.deleteChat(chatId)
         taskStore.clearChat(chatId)
         temporaryBodies.keys.removeAll { it.startsWith("$chatId:") }
         readerHealth.keys.removeAll { it.first == chatId }
@@ -903,18 +955,19 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 AtomicFile(it).delete()
                 sessionIndex.remove(it)
             }
+            val retainedTaskPages = taskStore.retainedPageNames()
             val retained = directory.listFiles().orEmpty().filter { it.extension == "json" }.flatMap { file ->
                 runCatching { references(Json.parseToJsonElement(file.readText()).jsonObject).orEmpty().map { (it as JsonPrimitive).content } }.getOrDefault(emptyList())
-            }.toSet()
-            directory.listFiles().orEmpty().filter { it.extension == "source" && it.name !in retained }.forEach { AtomicFile(it).delete() }
+            }.toSet() + retainedTaskPages.filter { it.substringAfterLast('.') in setOf("source", "evidence-source") }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("source", "evidence-source") && it.name !in retained }.forEach { AtomicFile(it).delete() }
             val retainedClaims = directory.listFiles().orEmpty().filter { it.extension == "json" }.flatMap { manifest ->
                 runCatching {
                     val value = Json.parseToJsonElement(manifest.readText()).jsonObject
                     (value["claimPages"] as? JsonArray).orEmpty().flatMap { readReferenceTree((it as JsonPrimitive).content) }.map { it.content }
                 }.getOrDefault(emptyList())
-            }.toSet()
-            directory.listFiles().orEmpty().filter { it.extension == "claim" && it.name !in retainedClaims }.forEach { AtomicFile(it).delete() }
-            val retainedIndexes = mutableSetOf<String>()
+            }.toSet() + retainedTaskPages.filter { it.substringAfterLast('.') in setOf("claim", "evidence-claim") }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("claim", "evidence-claim") && it.name !in retainedClaims }.forEach { AtomicFile(it).delete() }
+            val retainedIndexes = retainedTaskPages.filterTo(mutableSetOf()) { it.substringAfterLast('.') in setOf("index", "evidence-index") }
             fun markIndex(name: String) {
                 if (!name.matches(Regex("[a-f0-9]{64}\\.index")) || !retainedIndexes.add(name)) return
                 val file = File(directory, name)
@@ -924,7 +977,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val value = Json.parseToJsonElement(manifest.readText()).jsonObject
                 listOf("sourcePages", "queryPages", "claimPages").forEach { field -> (value[field] as? JsonArray).orEmpty().forEach { markIndex((it as JsonPrimitive).content) } }
             }
-            directory.listFiles().orEmpty().filter { it.extension == "index" && it.name !in retainedIndexes }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("index", "evidence-index") && it.name !in retainedIndexes }.forEach { AtomicFile(it).delete() }
             val featureChunks = featureDatabase?.research()?.retainedBodies().orEmpty().flatMap { runCatching { Json.decodeFromString<List<String>>(it) }.getOrDefault(emptyList()) }.toSet()
             val pendingChunks = featureDatabase?.research()?.pendingIngestions().orEmpty().flatMap { row ->
                 (Json.parseToJsonElement(row.operation).jsonObject["source"] as? JsonObject)?.strings("bodyChunks").orEmpty()
@@ -932,7 +985,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val retainedChunks = retained.flatMap { name ->
                 runCatching { Json.parseToJsonElement(File(directory, name).readText()).jsonObject.strings("bodyChunks") }.getOrDefault(emptyList())
             }.toSet() + featureChunks + pendingChunks + taskStore.retainedBodyChunks()
-            directory.listFiles().orEmpty().filter { it.extension == "chunk" && it.name !in retainedChunks }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("chunk", "evidence-chunk") && ResearchEvidenceBodyFiles.logicalName(it) !in retainedChunks }.forEach { AtomicFile(it).delete() }
             mutable.update { sessions -> sessions.filterValues { it.chatId != chatId } }
         }
     }
@@ -1117,12 +1170,12 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 val payload = Json.parseToJsonElement(row.operation).jsonObject
                 retained += (payload["source"] as? JsonObject)?.strings("bodyChunks").orEmpty()
             }
-            directory.listFiles().orEmpty().filter { it.extension == "source" }.forEach { file ->
+            directory.listFiles().orEmpty().filter { it.extension in setOf("source", "evidence-source") }.forEach { file ->
                 val source = Json.parseToJsonElement(AtomicFile(file).openRead().use { it.readBytes().decodeToString() }).jsonObject
                 retained += source.strings("bodyChunks")
             }
             retained += taskStore.retainedBodyChunks()
-            directory.listFiles().orEmpty().filter { it.extension == "chunk" && it.name !in retained }.forEach { AtomicFile(it).delete() }
+            directory.listFiles().orEmpty().filter { it.extension in setOf("chunk", "evidence-chunk") && ResearchEvidenceBodyFiles.logicalName(it) !in retained }.forEach { AtomicFile(it).delete() }
         }
     }
 
@@ -1130,11 +1183,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         lock.withReadLock {
             check(destination.mkdirs() || destination.isDirectory)
             refs.associateWith { name ->
-                require(name.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                val source = File(directory, name)
-                require(source.isFile && source.length() <= 128 * 1024) { "Research body chunk is missing" }
-                val text = AtomicFile(source).openRead().use { it.readBytes().decodeToString(throwOnInvalidSequence = true) }
-                require(researchHash(text) + ".chunk" == name) { "Research body integrity failed" }
+                val text = requireNotNull(ResearchEvidenceBodyFiles.read(directory, name, 128 * 1024)) { "Research body chunk is missing or corrupt" }
                 File(destination, name).apply { writeText(text) }
             }
         }
@@ -1163,11 +1212,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
             val output = StringBuilder()
             for (name in refs) {
                 if (!name.matches(Regex("[a-f0-9]{64}\\.chunk"))) return@withReadLock null
-                val file = File(directory, name)
-                if (!file.isFile || file.length() > 64 * 1024) return@withReadLock null
-                val text = runCatching { file.readText() }.getOrNull() ?: return@withReadLock null
-                if (researchHash(text) + ".chunk" != name) return@withReadLock null
-                output.append(text)
+                output.append(ResearchEvidenceBodyFiles.read(directory, name) ?: return@withReadLock null)
             }
             output.toString()
         }
@@ -1187,29 +1232,24 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
-    private fun writeReferenceTree(values: List<JsonPrimitive>): String {
-        if (values.size > 100) return writeReferenceTree(values.chunked(100).map { JsonPrimitive(writeReferenceTree(it)) })
-        val page = JsonArray(values)
-        val bytes = page.toString().toByteArray()
-        val name = researchHash(bytes.decodeToString()) + ".index"
-        val destination = File(directory, name)
-        if (!destination.isFile) writeAtomic(destination, bytes)
-        return name
+    private val evidencePages by lazy {
+        ResearchEvidencePages(
+            read = { name, maximumBytes ->
+                val page = File(directory, name)
+                ResearchAtomicFiles.locked(page) {
+                    AtomicFile(page).openRead().use { input ->
+                        require(input.channel.size() in 1..maximumBytes.toLong())
+                        input.readBytes().decodeToString(throwOnInvalidSequence = true)
+                    }
+                }
+            },
+            write = { name, body -> writeAtomic(File(directory, name), body.toByteArray()) }
+        )
     }
 
-    private fun readReferenceTree(name: String, depth: Int = 0): List<JsonPrimitive> {
-        require(depth <= 8 && name.matches(Regex("[a-f0-9]{64}\\.index")))
-        val page = File(directory, name)
-        require(page.length() in 1..64 * 1024)
-        val text = AtomicFile(page).openRead().use { it.readBytes() }.decodeToString()
-        require(researchHash(text) + ".index" == name)
-        val rows = Json.parseToJsonElement(text) as JsonArray
-        require(rows.size <= 100)
-        return rows.flatMap { entry ->
-            val value = entry as JsonPrimitive
-            if (value.content.matches(Regex("[a-f0-9]{64}\\.index"))) readReferenceTree(value.content, depth + 1) else listOf(value)
-        }
-    }
+    private fun writeReferenceTree(values: List<JsonPrimitive>): String = evidencePages.writeReferences(values.map { it.content })
+
+    private fun readReferenceTree(name: String): List<JsonPrimitive> = evidencePages.readReferences(name).map(::JsonPrimitive)
 
     private fun references(value: kotlinx.serialization.json.JsonObject): JsonArray? {
         val pages = value["sourcePages"] as? JsonArray ?: return value["sourceRefs"] as? JsonArray
@@ -1247,6 +1287,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
     private companion object {
         val maintenanceGates = ConcurrentHashMap<String, ResearchStorageGate>()
         val directoryTaskLocks = ConcurrentHashMap<String, ConcurrentHashMap<Pair<Int, String>, Mutex>>()
+        val directoryPlanningCoordinators = ConcurrentHashMap<String, ResearchPlanningCoordinator>()
         const val SESSION_CACHE_BYTES = 16L * 1024 * 1024
     }
 
@@ -1289,9 +1330,7 @@ class ResearchSessionStore @Inject constructor(@ApplicationContext context: Cont
                 require(researchHash(sourceBytes.decodeToString()) + ".source" == name)
                 Json.parseToJsonElement(sourceBytes.decodeToString()).jsonObject.also { source ->
                     source.strings("bodyChunks").forEach { chunkName ->
-                        require(chunkName.matches(Regex("[a-f0-9]{64}\\.chunk")))
-                        val chunk = File(directory, chunkName)
-                        require(chunk.isFile && chunk.length() <= 64 * 1024 && researchHash(chunk.readText()) + ".chunk" == chunkName)
+                        requireNotNull(ResearchEvidenceBodyFiles.read(directory, chunkName)) { "Research body chunk is missing or corrupt" }
                     }
                 }
             }

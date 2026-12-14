@@ -725,6 +725,11 @@ class AgentRunner(
         initialSchemaTokens: Long,
         completedOperations: MutableSet<String>
     ): LoopRoundPreparation = with(state) {
+        readingRecoveryPending?.let { recovery ->
+            AppLogRecorder.record("Recovery", "SAVED_READING_QUARANTINED · reasons=${recovery.reasons.joinToString(",")} · retainedRawSources=${recovery.authorizedSourceIds.size} · notesAccepted=false · recoveryGrantedDispatch=false")
+            emit(AgentRunEvent.Notice("Some saved reading notes need to be rebuilt. Captured evidence and completed work are retained.", persistent = false))
+            readingRecoveryPending = null
+        }
         // collectRound catches only upstream provider failures. Cancellation and
         // downstream collector errors must leave the run without retrying or emitting.
         val searchContext = searchRoundContext(toolByName, executableToolByName, exchanges)
@@ -764,7 +769,8 @@ class AgentRunner(
             val latest = checkpoint?.recoverySnapshot()
             if (latest != null && latest.savedPageReading != savedPageReading) {
                 val knownCalls = SavedPageReading.fingerprints(savedPageReading) + exchanges.flatMap { it.calls }.associate { it.callId to ToolHandoffReceipt.fingerprint(it) }
-                if (!SavedPageReading.canRefresh(savedPageReading, latest.savedPageReading, knownCalls)) {
+                val quarantined = latest.savedPageReading == null && latest.savedPageReadingRecovery?.matches(savedPageReading) == true
+                if (!quarantined && !SavedPageReading.canRefresh(savedPageReading, latest.savedPageReading, knownCalls)) {
                     emit(
                         AgentRunEvent.Provider(
                             SavedPageDeliveryRound.blocked("Another runner changed the saved reading context outside the current source history. Resume from the authorized checkpoint.", "planning") {
@@ -1740,6 +1746,7 @@ class AgentRunner(
         val consumedCallIds = mutableSetOf<String>()
         val deliveredResultDigests = mutableMapOf<String, String>()
         var savedPageReading: JsonObject? = null
+        var readingRecoveryPending: SavedPageReadingRecoveryNotice? = null
         val catalogRecoveryAttempts = CatalogMissRecovery.restoreAttempts(
             recoveredInvestigationExchanges + recovery?.completedExchanges.orEmpty() + listOfNotNull(recovery?.pendingCompletedExchange),
             recovery?.pending.orEmpty()
@@ -1760,8 +1767,10 @@ class AgentRunner(
             deliveredResultDigests.clear()
             deliveredResultDigests += recovery.deliveredResultDigests
             savedPageReading = recovery.savedPageReading
-            // Historical schema-2 delivery is not a stateless request's context. Re-admit
-            // retained full pages lacking durable notes, without repeating their tools.
+            readingRecoveryPending = recovery.savedPageReadingRecovery
+            // Historical or quarantined notes are not a stateless request's context.
+            // Re-admit retained full pages for reading without repeating their tools.
+            // Durable consumption, dispatch charges and provider proof remain unchanged.
             // Admission-only/missing bodies still fail the ordinary pending-page guard.
             val restored = recovery.completedExchanges + listOfNotNull(recovery.pendingCompletedExchange)
             val withoutNotes = GitHubReplayRecovery.savedPageResultAllowances(restored, emptySet(), Int.MAX_VALUE, 512).keys - SavedPageReading.fingerprints(savedPageReading).keys

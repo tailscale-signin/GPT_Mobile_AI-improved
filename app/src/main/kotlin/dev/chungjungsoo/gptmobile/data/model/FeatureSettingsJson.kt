@@ -19,6 +19,12 @@ object FeatureSettingsJson {
         val root = json.parseToJsonElement(LocalAssistSettingsMigration.normalize(raw)) as? JsonObject
             ?: error("Feature settings must be a JSON object")
         val normalized = root.toMutableMap()
+        // An existing record has unknown routing provenance. New installations use the
+        // constructor defaults; opening an old record must not silently select Gateway.
+        val research = root["researchFeature"] as? JsonObject
+        if (research == null || "intelligence" !in research) {
+            normalized["researchFeature"] = JsonObject(research.orEmpty() + ("intelligence" to kotlinx.serialization.json.JsonNull))
+        }
         // The former profile normalizer capped saved permissions at twenty. A new
         // hundred-page service ceiling must not widen those existing permissions.
         (root["profileBehavior"] as? JsonObject)?.let { profiles ->

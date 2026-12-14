@@ -137,6 +137,10 @@ internal class RunDiagnosticJournal(
     private val compactedVersions = mutableMapOf<String, Long>()
     private val compaction = RunJournalCompaction(vault, now)
     private val lastObservedStages = mutableMapOf<String, dev.chungjungsoo.gptmobile.data.agent.ObservedProgressStage>()
+
+    @Volatile private var lastDurableCrashBoundary: DurableCrashBoundary? = null
+
+    fun durableCrashBoundary(): DurableCrashBoundary? = lastDurableCrashBoundary.takeUnless { privateSession }
     private data class FirstVisibleKey(val runId: String, val fence: Long?, val origin: OutputOrigin, val invocationId: String?)
     private val firstVisible = mutableSetOf<FirstVisibleKey>()
     private val outputLineage = OutputLineageRegistry()
@@ -164,6 +168,7 @@ internal class RunDiagnosticJournal(
                 outputLineage.clear()
                 outputCheckpoints.clear()
                 lastObservedStages.clear()
+                lastDurableCrashBoundary = null
             }
             field = value
         }
@@ -211,6 +216,7 @@ internal class RunDiagnosticJournal(
                         // exceed a 64 KiB vault record even when a fixed batch contains only 32 events.
                         var encoded = mutableListOf<String>()
                         var encodedBytes = 2
+                        var lastEncoded: RunDiagnosticEvent? = null
                         suspend fun flush() {
                             if (encoded.isEmpty()) return
                             val reference = "journal-${identity(run)}-${now()}-${UUID.randomUUID()}"
@@ -219,13 +225,23 @@ internal class RunDiagnosticJournal(
                                 writes.withLock {
                                     if (synchronized(lock) { epoch != captureEpoch || run !in permittedRuns }) return@withLock
                                     vault.put(reference, bytes)
-                                    if (synchronized(lock) { run !in permittedRuns }) vault.delete(reference)
+                                    if (synchronized(lock) { run !in permittedRuns }) {
+                                        vault.delete(reference)
+                                    } else {
+                                        val boundary = lastEncoded?.let { event ->
+                                            DurableCrashBoundary(crashIdentityHash("event", event.eventId), crashIdentityHash("run", event.runId), event.invocationId?.let { crashIdentityHash("invocation", it) }, crashIdentityHash("journal_session", event.processSession), event.sequence, event.capturedAtMillis, event.kind.name, event.progressStage?.name ?: event.phase?.name)
+                                        }
+                                        synchronized(lock) {
+                                            if (epoch == captureEpoch && run in permittedRuns && !privateSession) lastDurableCrashBoundary = boundary
+                                        }
+                                    }
                                 }
                             } finally {
                                 bytes.fill(0)
                             }
                             encoded = mutableListOf()
                             encodedBytes = 2
+                            lastEncoded = null
                         }
                         for (event in events) {
                             val value = json.encodeToString(event)
@@ -239,6 +255,7 @@ internal class RunDiagnosticJournal(
                             if (encoded.size >= 32 || encodedBytes + length + 1 > 60 * 1024) flush()
                             encoded += value
                             encodedBytes += length + 1
+                            lastEncoded = event
                         }
                         flush()
                     }
@@ -328,6 +345,7 @@ internal class RunDiagnosticJournal(
             compactedVersions.remove(runId)
             firstVisible.removeAll { it.runId == runId }
             lastObservedStages.remove(runId)
+            if (lastDurableCrashBoundary?.runIdHash == crashIdentityHash("run", runId)) lastDurableCrashBoundary = null
         } else if (runId !in privateRuns && permittedRuns.size < 10_000) {
             permittedRuns += runId
         }
@@ -844,6 +862,7 @@ internal class RunDiagnosticJournal(
             activeInvocations.clear()
             compactedVersions.clear()
             lastObservedStages.clear()
+            lastDurableCrashBoundary = null
             firstVisible.clear()
             outputLineage.clear()
             outputCheckpoints.clear()

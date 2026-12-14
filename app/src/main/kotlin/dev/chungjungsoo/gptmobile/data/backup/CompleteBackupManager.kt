@@ -288,9 +288,7 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
             if (selected.includes(CompleteBackupSection.CONVERSATIONS)) {
-                File(context.filesDir, "research-history").listFiles().orEmpty()
-                    .filter { it.isFile && it.name.matches(Regex("[a-f0-9]{64}\\.(json|source|budget|ledger|index|chunk|cursor|claim|fence|task|resume|checkpoint)")) && it.length() <= 512 * 1024 }
-                    .forEach { sources["internal/research-history/${it.name}"] = it }
+                sources.putAll(CompleteBackupResearchFiles.snapshot(File(context.filesDir, "research-history"), File(work, "research-recovery")))
             }
             // A recovery corpus can contain both tool history and captured Research evidence.
             // Omitted sections must not be reintroduced through a derived recovery reference.
@@ -541,6 +539,13 @@ class CompleteBackupManager @Inject constructor(
         } else {
             null
         }
+        val conversationRecovery = if (effective.includes(CompleteBackupSection.CONVERSATIONS)) {
+            CompleteBackupResearchFiles.recovery(staging, manifest.files.keys).takeIf { it.tasks.isNotEmpty() }
+        } else {
+            null
+        }
+        if (conversationRecovery != null) requireNotNull(researchBackup) { "Research recovery is unavailable" }.validateConversationRecovery(conversationRecovery)
+        if (researchSnapshot != null && effective.includes(CompleteBackupSection.CHAT_RESEARCH)) requireNotNull(researchBackup).validateTaskRecovery(researchSnapshot)
         val statisticsSnapshot = if (CompleteBackupSection.STATISTICS in effective.sections && "tool-statistics.json" in manifest.files) {
             runCatching {
                 val snapshotFile = File(staging, "tool-statistics.json")
@@ -581,7 +586,7 @@ class CompleteBackupManager @Inject constructor(
         }
 
         val storage = files()
-        val selectedPaths = manifest.files.keys
+        val requestedPaths = manifest.files.keys
             .asSequence()
             .filterNot { it == "database.sqlite" || it == "tool-statistics.json" || it == "research-feature.json" || it == "research-statistics.ndjson" }
             .filter { path ->
@@ -603,6 +608,7 @@ class CompleteBackupManager @Inject constructor(
                 }
             }
             .toSet()
+        val selectedPaths = CompleteBackupResearchFiles.preservablePaths(staging, File(context.filesDir, "research-history"), requestedPaths)
         if (effective.includes(CompleteBackupSection.GITHUB_WORKSPACE)) {
             val draftKeys = selectedPaths.filter(CompleteBackupFiles::isGitHubDraftPath).associate { path ->
                 require(encryptedArchive) { "GitHub drafts require an encrypted backup." }
@@ -812,9 +818,10 @@ class CompleteBackupManager @Inject constructor(
             snapshot?.close()
         }
 
-        if (researchSnapshot != null || researchStatisticsSnapshot != null || statisticsSnapshot != null) {
+        if (conversationRecovery != null || researchSnapshot != null || researchStatisticsSnapshot != null || statisticsSnapshot != null) {
             report(RestorePhase.RESEARCH)
         }
+        if (conversationRecovery != null) requireNotNull(researchBackup).restoreConversationRecovery(conversationRecovery)
         if (researchSnapshot != null) {
             try {
                 requireNotNull(researchBackup).restore(researchSnapshot, effective, dev.chungjungsoo.gptmobile.data.research.researchHash(File(staging, "research-feature.json").readText()), staging)

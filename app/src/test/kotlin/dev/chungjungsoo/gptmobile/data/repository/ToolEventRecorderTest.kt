@@ -1347,6 +1347,7 @@ private class FakeAgentPersistenceDao :
     UnusedPolicySnapshotAccess {
     override suspend fun copyProjectMembership(sourceId: Int, duplicateId: Int) = unused<Unit>()
     override suspend fun markPrivacyModeUsed(chatId: Int) = unused<Unit>()
+    override suspend fun hasAcceptedChatMessages(chatId: Int): Boolean = unused()
 
     override suspend fun combinedFinalMessage(chatId: Int, userId: Int): dev.chungjungsoo.gptmobile.data.database.entity.CombinedFinalMessage? = null
     override suspend fun insertCombinedFinalMessage(row: dev.chungjungsoo.gptmobile.data.database.entity.CombinedFinalMessage) {

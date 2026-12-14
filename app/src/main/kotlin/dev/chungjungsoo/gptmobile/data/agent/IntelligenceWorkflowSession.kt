@@ -594,7 +594,9 @@ internal class IntelligenceWorkflowSession(
                     true
                 } == true
             }
-            if (!withinDeadline) {
+            // A non-cooperative provider may return before the coroutine timeout is delivered.
+            // Recheck the accepted clock before settling output as usable or reusable evidence.
+            if (!withinDeadline || clock() >= policy.optionalDeadlineMillis) {
                 failed = true
                 reasons += "TASK_DEADLINE"
             }

@@ -251,6 +251,39 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun advisoryCompletionAtOrAfterAcceptedDeadlineCannotSettleAsReusableOutput() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val roles = if (effort == IntelligenceEffort.BALANCED) {
+                listOf(IntelligenceWorkflowSession.REVIEW_ROLE)
+            } else {
+                listOf(IntelligenceWorkflowSession.PLAN_ROLE, IntelligenceWorkflowSession.REVIEW_ROLE)
+            }
+            for (targetRole in roles) {
+                for (overrun in listOf(0L, 1L)) {
+                    val fixture = Fixture(effort)
+                    fixture.response = { role, instruction ->
+                        flow {
+                            answer(if (role == IntelligenceWorkflowSession.PLAN_ROLE) PLAN else verdict(instruction)).collect { emit(it) }
+                            if (role == targetRole) fixture.now = fixture.policy.optionalDeadlineMillis + overrun
+                        }
+                    }
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    val stage = (fixture.saved?.get("stages") as JsonArray).single { it.jsonObject.text("role") == targetRole }.jsonObject
+                    assertEquals("FAILED", stage.text("status"))
+                    assertFalse("output" in stage)
+                    assertTrue("TASK_DEADLINE" in session.receipt().unresolvedReasons)
+                    assertEquals(0, session.receipt().completedChecks)
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(ProviderEvent.Completed, events.last())
+                    fixture.session().streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(1, fixture.trace.count { it == targetRole })
+                }
+            }
+        }
+    }
+
+    @Test
     fun cancellationLeavesReservedStageAndRetryDoesNotSpendItAgain() = runBlocking {
         val fixture = Fixture()
         fixture.response = { _, _ -> throw CancellationException("cancelled after reservation") }

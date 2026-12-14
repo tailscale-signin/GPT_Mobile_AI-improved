@@ -68,7 +68,11 @@ internal fun benchmarkAcceptanceOutputCutoff(sample: BenchmarkSample): Boolean? 
     ) {
         return true
     }
-    return if (sample.answerTruncated) null else false
+    val malformedCode = listOfNotNull(sample.failure?.code, sample.failureCategory).any { it.isBlank() || it != it.trim() }
+    val blankFinish = sample.finishReason?.isBlank() == true ||
+        sample.rounds.any { it.finishReason?.isBlank() == true } ||
+        sample.assistedOutcome?.repair?.finishReason?.isBlank() == true
+    return if (sample.answerTruncated || malformedCode || blankFinish) null else false
 }
 
 internal data class BenchmarkAcceptanceBudgetEvidence(val observedFailures: Int, val qualifiedFailures: Int?)

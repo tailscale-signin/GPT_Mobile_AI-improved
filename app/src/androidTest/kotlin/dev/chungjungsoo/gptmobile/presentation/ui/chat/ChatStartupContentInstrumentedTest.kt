@@ -115,6 +115,42 @@ class ChatStartupContentInstrumentedTest {
     }
 
     @Test
+    fun multiPickerSurvivesSavingAndCanRemoveAnUnavailableParticipant() {
+        var saving by mutableStateOf(false)
+        var selected by mutableStateOf(listOf("last", "removed"))
+        compose.setContent {
+            MaterialTheme {
+                ChatStartupContent(
+                    mode = NewChatType.COMBINED,
+                    modes = modes,
+                    profiles = profiles,
+                    selectedProfileUids = selected,
+                    onModeSelected = {},
+                    onProfileSelected = { error("Selection is locked during persistence") },
+                    onManageProfiles = {},
+                    modifier = Modifier.fillMaxSize(),
+                    enabled = !saving,
+                    savingSelection = saving,
+                    onRemoveUnavailable = { saving = true },
+                    animate = false
+                )
+            }
+        }
+        compose.onNodeWithTag("chat_startup_profile_picker").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_startup_remove_unavailable").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_startup_profile_menu").assertIsDisplayed()
+        compose.onNodeWithTag("chat_startup_profile_local").assertIsNotEnabled()
+        compose.runOnIdle {
+            selected = listOf("last")
+            saving = false
+        }
+        compose.onNodeWithTag("chat_startup_remove_unavailable").assertDoesNotExist()
+        compose.onNodeWithTag("chat_startup_profile_last").assertIsSelected()
+        compose.onNodeWithTag("chat_startup_done").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_startup_profile_menu").assertDoesNotExist()
+    }
+
+    @Test
     fun unavailableLastProfileRequiresExplicitChoiceAndOffersProfileManagement() {
         var manages = 0
         val profileRequests = mutableListOf<String>()

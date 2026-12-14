@@ -217,7 +217,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])
         self.assertEqual("retained-stream-measurement-v3", baseline["speedEvidencePolicy"])
-        self.assertEqual("retained-output-cutoff-observation-v2", baseline["visibleBudgetEvidencePolicy"])
+        self.assertEqual("retained-output-cutoff-observation-v3", baseline["visibleBudgetEvidencePolicy"])
         for field, value in (
                 ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
                 ("lastTextMs", 10), ("chunks", 1), ("referenceDecodeTokens", 0),

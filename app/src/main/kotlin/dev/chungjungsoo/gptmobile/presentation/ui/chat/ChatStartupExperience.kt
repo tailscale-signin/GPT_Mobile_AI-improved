@@ -79,16 +79,18 @@ internal fun rememberChatStartupExperience(model: ChatViewModel): ChatStartupExp
     val modes = remember(features) { availableNewChatTypes(features) }
     val visible = model.startupDestination && !accepted
     val enabledProfiles = remember(profiles) { profiles.filter { it.enabled } }
-    val readyToSend = StartupChatSelectionPolicy.blocker(selection, enabledProfiles.mapTo(mutableSetOf()) { it.uid }, modes.toSet(), tools.github != null) == null
+    val blocker = remember(model, visible, selection, enabledProfiles, features, tools) {
+        if (visible) model.startupSelectionBlocker(selection, enabledProfiles.associateBy { it.uid }, features, tools) else null
+    }
     val displayedProfiles = if (accepted) activeProfiles else selection.profileUids
     val primary = profiles.firstOrNull { it.uid == displayedProfiles.firstOrNull() }
     return ChatStartupExperience(
         destination = model.startupDestination,
         visible = visible,
         interactive = visible && StartupChatSelectionPolicy.canEdit(selection.ready, accepted, preparing.isNotEmpty(), loading.any { it == ChatViewModel.LoadingState.Loading }, selection.updating),
-        canSubmit = readyToSend && !selection.updating,
+        canSubmit = blocker == null && !selection.updating,
         transition = rememberStartupExitProgress(visible, features.responseAnimation),
-        selection = selection,
+        selection = if (blocker == null || selection.notice != null) selection else selection.copy(notice = blocker),
         profiles = enabledProfiles,
         modes = modes,
         github = tools.github,
@@ -152,9 +154,14 @@ internal fun ChatStartupOverlay(
                     onManageProfiles = onManageProfiles,
                     modifier = Modifier.fillMaxSize(),
                     enabled = state.interactive,
+                    savingSelection = state.visible && state.selection.updating,
+                    onRemoveUnavailable = model::removeUnavailableStartupProfiles,
                     animate = state.animate,
                     notice = state.selection.notice,
-                    onConfigureMode = if (state.selection.mode.isCountValid(state.selection.profileUids.size)) {
+                    onConfigureMode = if (state.selection.mode in state.modes &&
+                        state.selection.mode.isCountValid(state.selection.profileUids.size) &&
+                        state.selection.profileUids.all { uid -> state.profiles.any { it.uid == uid } }
+                    ) {
                         if (state.selection.mode == NewChatType.GITHUB) ({ githubSheet = true }) else model::openChatModelDialog
                     } else {
                         null

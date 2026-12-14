@@ -78,6 +78,14 @@ class BaselineProfilesTest(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 profiles.profile_rules(data)
 
+    def test_oversized_compose_rule_identifies_method_without_logging_parameters(self):
+        prefix = 'SPLdev/chungjungsoo/gptmobile/ChatScreenKt;->ChatScreenContent$lambda$261('
+        descriptor = 'Landroidx/compose/runtime/State;' * 140
+        data = ('# generated\n' + prefix + descriptor + ')V\n').encode()
+        with self.assertRaisesRegex(ValueError, r'line 2 .*limit 4096.*ChatScreenContent') as raised:
+            profiles.profile_rules(data)
+        self.assertNotIn('androidx', str(raised.exception))
+
     def test_generated_jvm_array_signatures_kotlin_names_and_constructors_are_retained(self):
         content = b'HSPLdev/chungjungsoo/gptmobile/Foo$Companion;-><init>([Ljava/lang/String;[[I)V\nHLdev/chungjungsoo/gptmobile/FooKt;->draw-abc$default([Ljava/lang/Object;I)[I\nLdev/chungjungsoo/gptmobile/Foo$1;\n'
         self.assertEqual(3, len(profiles.profile_rules(content)))

@@ -38,7 +38,16 @@ internal object StartupChatSelectionPolicy {
         return current.copy(profileUids = selected, notice = null)
     }
 
-    fun blocker(selection: StartupChatSelection, enabledProfileUids: Set<String>, availableModes: Set<NewChatType>, hasGitHubWorkspace: Boolean): String? = when {
+    fun removeUnavailable(current: StartupChatSelection, enabledProfileUids: Set<String>): StartupChatSelection =
+        current.copy(profileUids = current.profileUids.filter { it in enabledProfileUids }, notice = null)
+
+    fun blocker(
+        selection: StartupChatSelection,
+        enabledProfileUids: Set<String>,
+        availableModes: Set<NewChatType>,
+        hasGitHubWorkspace: Boolean,
+        researchBlocker: (String) -> String? = { null }
+    ): String? = when {
         !selection.ready -> "Loading your AI profiles…"
         selection.mode !in availableModes -> "This chat mode is unavailable. Enable its plugin or choose another mode."
         selection.profileUids.any { it !in enabledProfileUids } -> "The selected AI profile is unavailable. Choose another profile to continue."
@@ -48,6 +57,7 @@ internal object StartupChatSelectionPolicy {
             NewChatType.MULTI_CHAT, NewChatType.COMBINED -> "Choose at least two AI profiles."
         }
         selection.mode == NewChatType.GITHUB && !hasGitHubWorkspace -> "Choose a repository and branch."
+        selection.mode == NewChatType.RESEARCH -> selection.profileUids.firstNotNullOfOrNull(researchBlocker)
         else -> null
     }
 

@@ -34,6 +34,7 @@ OPTIMIZED_TESTS = ('coldStartWithoutProfile', 'coldStartWithProfile', 'longChatW
 APP_PREFIX = 'Ldev/chungjungsoo/gptmobile/'
 FIXTURE_PREFIX = APP_PREFIX + 'presentation/ui/benchmark/'
 MAX_PROFILE_BYTES = 8 * 1024 * 1024
+MAX_RULE_LENGTH = 4096
 MAX_FAILURE_DIAGNOSTIC_BYTES = 256 * 1024
 
 
@@ -81,14 +82,19 @@ def profile_rules(data, *, exclude_fixtures=False):
     if not data or len(data) > MAX_PROFILE_BYTES:
         raise ValueError('Generated profile is empty or exceeds its bounded size')
     rules = set()
-    for row in data.decode('utf-8').splitlines():
+    for line, row in enumerate(data.decode('utf-8').splitlines(), 1):
         rule = row.strip()
         if not rule or rule.startswith('#'):
             continue
         # AndroidX already removes stand-alone array classes and inline caches
         # when generating its portable P-format text. Array method parameters
         # and return descriptors remain valid, as do Kotlin $/mangled names.
-        if len(rule) > 4096 or not re.fullmatch(r'[HSP]*L[^\s;]+;(?:->[^\s]+)?', rule) or '*' in rule or '?' in rule:
+        if len(rule) > MAX_RULE_LENGTH:
+            # Report the offending method without dumping its large argument list into CI.
+            owner = rule.partition('(')[0][:180]
+            owner = re.sub(r'[^a-zA-Z0-9_$/;>.-]', '_', owner)
+            raise ValueError(f'Profile rule on line {line} has {len(rule)} characters (limit {MAX_RULE_LENGTH}): {owner}')
+        if not re.fullmatch(r'[HSP]*L[^\s;]+;(?:->[^\s]+)?', rule) or '*' in rule or '?' in rule:
             raise ValueError('Generated profile contains an invalid or wildcard rule')
         if exclude_fixtures and FIXTURE_PREFIX in rule:
             continue

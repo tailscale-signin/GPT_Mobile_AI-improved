@@ -153,7 +153,8 @@ for name in [
     "agent/CompiledToolContract", "agent/ToolArgumentNormalization", "agent/GitHubInvocationReceipt",
     "agent/ToolPayloadMetrics", "agent/ReplayUtf8", "agent/ReplayJsonBytes", "agent/IntelligenceEffort",
     "agent/AgentContractValidation", "agent/ToolReplaySafety", "agent/ToolFailureMetadata",
-    "agent/PhoneIndexInterruption", "agent/LocalToolTransport", "research/ResearchTimeouts",
+    "agent/ObservedExecutionOutcome", "agent/ToolOperationEffect", "agent/ToolReconciliationEvidence",
+    "agent/ToolExceptionEvidence", "agent/PhoneIndexInterruption", "agent/LocalToolTransport", "research/ResearchTimeouts",
     "github/GitHubOperationFamily"
 ]:
     whole(base + name + ".kt")
@@ -238,6 +239,11 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 object AppLogRecorder { fun record(tag: String, message: String, level: String = "I") {} }
+internal fun <T> captureIssueReport(block: () -> T): T? = block()
+object IssueReportContext {
+    fun identifierHash(kind: String, value: String): String? = error("Unknown dispatch is outside scope")
+    fun exceptionFingerprint(error: Throwable): String? = throw AssertionError("Unexpected tool exception", error)
+}
 object IssueReportCodes {
     fun known(code: String?): String? { check(code in setOf(null, "TOOL_BUDGET_EXHAUSTED")); return code }
     fun toolResult(code: String?): String? { check(code in setOf("RESULT_BYTE_PREFLIGHT", "BUDGET_EXHAUSTED")); return "TOOL_BUDGET_EXHAUSTED" }
@@ -269,11 +275,6 @@ class ToolArgumentRepairScope(val budget: ToolArgumentRepairBudget): AbstractCor
 class ToolCallBudgetCheckpoint { suspend fun acquire(limit: Int): Int? = error("Durable Android call allowance is outside scope") }
 class RequiredToolReadinessFailure(val errorCode: String): Exception()
 object ModelCredentialProjection { fun document(value: JsonObject): JsonObject = error("Model serialization is outside scope") }
-object ToolExceptionEvidence { fun fields(error: Throwable): JsonObject = throw AssertionError("Unexpected tool exception", error) }
-object ToolReconciliationEvidence {
-    fun observation(call: ProviderEvent.ToolCall, result: AgentToolResult): JsonObject = error("Unknown dispatch is outside scope")
-    fun blocked(call: String, result: JsonObject): AgentToolResult = error("Unknown dispatch is outside scope")
-}
 """, "No discovery, invalid-schema repair, durable checkpoint, unknown-outcome recovery or model serialization is exercised.")
 port("CombinedBoundary.kt", "agent", """
 import kotlin.coroutines.*
@@ -354,6 +355,7 @@ class ProviderLimitDecision
 class PrivateMetadataDenied: Exception()
 enum class NetworkFailureKind(val code: String) { UNKNOWN("UNKNOWN") }
 fun Throwable.isLocalPrivacyPolicyRejection(): Boolean = throw AssertionError("Unexpected transport exception", this)
+fun sanitizedCauseTypes(error: Throwable): List<String> = throw AssertionError("Unexpected tool exception", error)
 fun networkFailureKind(error: Throwable): NetworkFailureKind = throw AssertionError("Unexpected transport exception", error)
 """, "Tests perform no real network requests; unanticipated exception classification fails.")
 port("ErrorBoundary.kt", "network.error", """

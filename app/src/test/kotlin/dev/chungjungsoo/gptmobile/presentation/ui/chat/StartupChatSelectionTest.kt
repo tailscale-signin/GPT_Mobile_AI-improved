@@ -75,6 +75,32 @@ class StartupChatSelectionTest {
         assertNotNull(StartupChatSelectionPolicy.blocker(github, emptySet(), modes, true))
     }
 
+    @Test fun removingUnavailableParticipantsIsExplicitAndKeepsOrderWithoutSubstitution() {
+        val selection = StartupChatSelection(NewChatType.COMBINED, listOf("removed", "three", "two"), ready = true)
+        assertNotNull(StartupChatSelectionPolicy.blocker(selection, profiles.toSet(), modes, false))
+        val repaired = StartupChatSelectionPolicy.removeUnavailable(selection, profiles.toSet())
+        assertEquals(listOf("three", "two"), repaired.profileUids)
+        assertNull(StartupChatSelectionPolicy.blocker(repaired, profiles.toSet(), modes, false))
+        val empty = StartupChatSelectionPolicy.removeUnavailable(selection, setOf("one"))
+        assertTrue(empty.profileUids.isEmpty())
+        assertNotNull(StartupChatSelectionPolicy.blocker(empty, profiles.toSet(), modes, false))
+    }
+
+    @Test fun researchChecksEverySelectedProfileAndOtherModesIgnoreResearchSettings() {
+        val selection = StartupChatSelection(NewChatType.RESEARCH, profiles, ready = true)
+        val checked = mutableListOf<String>()
+        val reason = StartupChatSelectionPolicy.blocker(selection, profiles.toSet(), modes, false) { uid ->
+            checked += uid
+            "Network tools disabled".takeIf { uid == "two" }
+        }
+        assertEquals("Network tools disabled", reason)
+        assertEquals(listOf("one", "two"), checked)
+        assertNull(StartupChatSelectionPolicy.blocker(selection, profiles.toSet(), modes, false) { null })
+        val multi = StartupChatSelectionPolicy.chooseMode(selection, NewChatType.MULTI_CHAT)
+        assertNull(StartupChatSelectionPolicy.blocker(multi, profiles.toSet(), modes, false) { error("Unexpected Research check") })
+        assertNotNull(StartupChatSelectionPolicy.blocker(selection, emptySet(), modes, false) { error("Unknown profile") })
+    }
+
     @Test fun preparingOrAcceptedTurnsFreezeSelectionWhileRejectedTurnsRemainEditable() {
         assertTrue(StartupChatSelectionPolicy.canEdit(true, false, false, false, false))
         assertFalse(StartupChatSelectionPolicy.canEdit(false, false, false, false, false))

@@ -1131,6 +1131,14 @@ class ChatViewModel @Inject constructor(
         updateStartupSelection(next, uid.takeIf { it in next.profileUids })
     }
 
+    fun removeUnavailableStartupProfiles() {
+        if (!startupCanEdit()) return
+        val current = _startupSelection.value
+        val enabled = _platformsInApp.value.filter { it.enabled }.mapTo(mutableSetOf()) { it.uid }
+        val next = StartupChatSelectionPolicy.removeUnavailable(current, enabled)
+        if (next.profileUids != current.profileUids) updateStartupSelection(next)
+    }
+
     private fun rememberStartupSelection(selection: StartupChatSelection) {
         savedStateHandle["startupChatMode"] = selection.mode.name
         savedStateHandle["startupProfileUids"] = selection.profileUids
@@ -1261,16 +1269,27 @@ class ChatViewModel @Inject constructor(
     private fun refreshStartupNotice(features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = featureSettings.value) {
         val selection = _startupSelection.value
         val profiles = _platformsInApp.value.filter { it.enabled }.associateBy { it.uid }
-        val blocker = StartupChatSelectionPolicy.blocker(selection, profiles.keys, availableNewChatTypes(features).toSet(), _chatToolConfig.value.github != null)
-            ?: if (selection.mode == NewChatType.RESEARCH) {
-                val research = _chatToolConfig.value.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(true, 50, dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY)
-                selection.profileUids.firstNotNullOfOrNull { uid ->
-                    profiles[uid]?.let { profile -> dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, features, uid, !profile.disableAllTools && !profile.disableRemoteTools) }
-                }
-            } else {
-                null
-            }
+        val blocker = startupSelectionBlocker(selection, profiles, features, _chatToolConfig.value)
         _startupSelection.update { it.copy(notice = blocker) }
+    }
+
+    /** Preview and send share the same local checks. Send also verifies the live account and provider. */
+    internal fun startupSelectionBlocker(
+        selection: StartupChatSelection,
+        profiles: Map<String, PlatformV2>,
+        features: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings,
+        tools: ChatMcpToolConfig
+    ): String? {
+        val workspaceReady = tools.github?.let { github ->
+            github.mainProfileUid == selection.profileUids.singleOrNull() &&
+                features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(github.connectionUid))
+        } == true
+        return StartupChatSelectionPolicy.blocker(selection, profiles.keys, availableNewChatTypes(features).toSet(), workspaceReady) { uid ->
+            val profile = profiles.getValue(uid)
+            val research = tools.research ?: return@blocker "Choose your Research options before sending."
+            dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, features, uid, !profile.disableAllTools && !profile.disableRemoteTools)
+                ?.let { reason -> "${profile.name}: $reason" }
+        }
     }
 
     /** The picker supplies an observed workspace; live profile, connection and plugin checks still own admission. */
@@ -1480,18 +1499,13 @@ class ChatViewModel @Inject constructor(
                         val liveFeatures = settingRepository.getFeatureSettings()
                         val liveProfiles = settingRepository.fetchPlatformV2s().filter { it.enabled }.associateBy { it.uid }
                         val github = _chatToolConfig.value.github
-                        val blocker = StartupChatSelectionPolicy.blocker(selected, liveProfiles.keys, availableNewChatTypes(liveFeatures).toSet(), github != null)
+                        val blocker = startupSelectionBlocker(selected, liveProfiles, liveFeatures, _chatToolConfig.value)
                         require(blocker == null) { blocker.orEmpty() }
                         selected.profileUids.forEach { uid ->
                             val profile = liveProfiles.getValue(uid)
                             require(!settingRepository.providerActivationRequired(profile)) { "Review ${profile.name}'s data policy in AI profile settings before starting." }
                             val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
                             require(unavailable == null) { unavailable?.message.orEmpty() }
-                            if (selected.mode == NewChatType.RESEARCH) {
-                                val research = requireNotNull(_chatToolConfig.value.research)
-                                val reason = dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(research, liveFeatures, uid, !profile.disableAllTools && !profile.disableRemoteTools)
-                                require(reason == null) { profile.name + ": " + reason }
-                            }
                         }
                         if (selected.mode == NewChatType.GITHUB) {
                             validateStartupGitHub(requireNotNull(github), liveFeatures)

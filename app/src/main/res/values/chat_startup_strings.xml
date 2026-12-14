@@ -6,6 +6,8 @@
     <string name="chat_startup_choose_profile">Choose an AI profile</string>
     <string name="chat_startup_profile_unavailable">Previous profile unavailable</string>
     <string name="chat_startup_no_profiles">Add an AI profile to start a conversation.</string>
+    <string name="chat_startup_remove_unavailable">Remove unavailable profiles</string>
+    <string name="chat_startup_done">Done</string>
     <string name="chat_startup_manage_profiles">Manage AI profiles</string>
     <string name="chat_startup_single">Single</string>
     <string name="chat_startup_multi">Multi</string>

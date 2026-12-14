@@ -66,6 +66,8 @@ def main():
         whole(testbase + path)
     declarations = {
         'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
+        'ToolResultEnvelope.kt': header('agent') + 'internal object ToolResultEnvelope {\n' +
+            selected('agent/ToolResultEnvelope.kt', '    val unknownOutcomeCodes =', '\n    fun isAuthorizationRejection') + '}\n',
         'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
         'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
         'ScriptShell.kt': header('agent.tool') + selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun looksLikeConsentOrScriptShell(', '\nprivate data class PageReadAttempt'),
@@ -82,7 +84,6 @@ class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }
 interface ApprovedReadOnlyAgentTool { val approvedReadOnly: Boolean }
 object ToolFailureMetadata { fun retryable(result: AgentToolResult): Boolean = error("Generic failure metadata outside this acquisition fixture") }
-object ToolResultEnvelope { val unknownOutcomeCodes: Set<String> get() = error("Generic execution receipt outside this acquisition fixture") }
 object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwable, observedStage: String): AgentToolResult = result }
 
 ''',

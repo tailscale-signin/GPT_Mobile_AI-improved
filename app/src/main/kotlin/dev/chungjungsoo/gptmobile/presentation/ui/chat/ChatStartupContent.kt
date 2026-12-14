@@ -100,7 +100,9 @@ internal fun ChatStartupContent(
     onConfigureMode: (() -> Unit)? = null,
     configurationLabel: String? = null,
     configurationContent: (@Composable () -> Unit)? = null,
-    profileModifier: Modifier = Modifier
+    profileModifier: Modifier = Modifier,
+    savingSelection: Boolean = false,
+    onRemoveUnavailable: (() -> Unit)? = null
 ) {
     val motionEnabled = startupMotionEnabled(animate)
     val fontScale = LocalDensity.current.fontScale
@@ -171,6 +173,8 @@ internal fun ChatStartupContent(
                 enabled = enabled,
                 onProfileSelected = onProfileSelected,
                 onManageProfiles = onManageProfiles,
+                savingSelection = savingSelection,
+                onRemoveUnavailable = onRemoveUnavailable,
                 modifier = profileModifier
             )
             Column(
@@ -197,7 +201,7 @@ internal fun ChatStartupContent(
                     }
                 }
             }
-            if (mode in setOf(NewChatType.MULTI_CHAT, NewChatType.COMBINED, NewChatType.RESEARCH)) {
+            if (notice.isNullOrBlank() && mode in setOf(NewChatType.MULTI_CHAT, NewChatType.COMBINED, NewChatType.RESEARCH)) {
                 Text(
                     stringResource(
                         if (mode == NewChatType.RESEARCH) R.string.chat_startup_research_profiles else R.string.chat_startup_multiple_profiles
@@ -381,17 +385,25 @@ private fun StartupProfileDropdown(
     enabled: Boolean,
     onProfileSelected: (String) -> Unit,
     onManageProfiles: () -> Unit,
+    savingSelection: Boolean,
+    onRemoveUnavailable: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable(mode) { mutableStateOf(false) }
     val selectedProfiles = remember(profiles, selectedProfileUids) { selectedProfileUids.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid } } }
     val primary = selectedProfiles.firstOrNull()
     val multiple = mode in setOf(NewChatType.MULTI_CHAT, NewChatType.COMBINED, NewChatType.RESEARCH)
     val unavailable = selectedProfileUids.any { uid -> profiles.none { it.uid == uid && it.enabled } }
     val name = primary?.name?.takeIf(String::isNotBlank) ?: stringResource(if (unavailable) R.string.chat_startup_profile_unavailable else R.string.chat_startup_choose_profile)
-    val summary = if (selectedProfiles.size > 1) pluralStringResource(R.plurals.chat_startup_profile_count, selectedProfiles.size, selectedProfiles.size) else name
+    val summary = when {
+        unavailable -> stringResource(R.string.chat_startup_profile_unavailable)
+        selectedProfiles.size > 1 -> pluralStringResource(R.plurals.chat_startup_profile_count, selectedProfiles.size, selectedProfiles.size)
+        else -> name
+    }
     val state = if (unavailable) stringResource(R.string.chat_startup_profile_unavailable) else selectedProfiles.joinToString { it.name }
-    LaunchedEffect(enabled, mode) { expanded = false }
+    // Persisting one participant briefly locks edits. Keep the same popup and scroll position.
+    val canShowMenu = enabled || multiple && savingSelection
+    LaunchedEffect(canShowMenu) { if (!canShowMenu) expanded = false }
     Box(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
         Surface(
             onClick = { expanded = true },
@@ -424,12 +436,20 @@ private fun StartupProfileDropdown(
             }
         }
         DropdownMenu(
-            expanded = expanded && enabled,
+            expanded = expanded && canShowMenu,
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 220.dp, max = 420.dp).heightIn(max = 360.dp).testTag("chat_startup_profile_menu")
         ) {
             if (profiles.isEmpty()) {
                 Text(stringResource(R.string.chat_startup_no_profiles), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (multiple && unavailable && onRemoveUnavailable != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_startup_remove_unavailable)) },
+                    enabled = enabled,
+                    onClick = onRemoveUnavailable,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chat_startup_remove_unavailable")
+                )
             }
             profiles.forEach { profile ->
                 val checked = profile.uid in selectedProfileUids
@@ -446,14 +466,23 @@ private fun StartupProfileDropdown(
                         onProfileSelected(profile.uid)
                         if (!multiple) expanded = false
                     },
-                    enabled = profile.enabled,
+                    enabled = enabled && profile.enabled,
                     modifier = Modifier.heightIn(min = 56.dp).testTag("chat_startup_profile_${profile.uid}").semantics {
                         selected = checked
                     }
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            if (multiple) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_startup_done), fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = { Icon(Icons.Rounded.Check, null) },
+                    onClick = { expanded = false },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chat_startup_done")
+                )
+            }
             DropdownMenuItem(
+                enabled = enabled,
                 text = { Text(stringResource(R.string.chat_startup_manage_profiles)) },
                 leadingIcon = { Icon(Icons.Rounded.Settings, null) },
                 onClick = {

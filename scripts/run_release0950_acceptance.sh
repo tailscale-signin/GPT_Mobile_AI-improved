@@ -384,6 +384,7 @@ for test in ('largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailur
 for test in (
     'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
     'modeSelectionRetainsProfilesAndMultiPickerStaysOpenUntilExplicitDismissal',
+    'multiPickerSurvivesSavingAndCanRemoveAnUnavailableParticipant',
     'unavailableLastProfileRequiresExplicitChoiceAndOffersProfileManagement',
     'disabledControlsAndUnregisteredModesCannotChangeSelection',
     'largeTextInNarrowShortRtlWindowKeepsEveryModeReachable',

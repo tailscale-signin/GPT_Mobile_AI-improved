@@ -367,7 +367,6 @@ private fun ChatScreenContent(
     val hasNewerHistory by chatViewModel.newerHistoryAvailable.collectAsStateWithLifecycle()
     val latestHistoryJump by chatViewModel.latestHistoryJump.collectAsStateWithLifecycle()
     val groupedMessages by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
-    val academicGateways by chatViewModel.academicGateways.collectAsStateWithLifecycle()
     val invocationDiagnostics by chatViewModel.invocationDiagnostics.collectAsStateWithLifecycle()
     val invocationsByRun = remember(invocationDiagnostics) { invocationDiagnostics.groupBy { it.parentRunId } }
     val runsByTurn = remember(agentRunsById) { agentRunsById.values.groupBy { it.userMessageId } }
@@ -463,8 +462,6 @@ private fun ChatScreenContent(
     val nextMessageProfileUid by chatViewModel.nextMessageProfileUid.collectAsStateWithLifecycle()
     val activePlatformUids by chatViewModel.activePlatformUids.collectAsStateWithLifecycle()
     val activePlatformUidSet = remember(activePlatformUids) { activePlatformUids.toSet() }
-    val isChatTitleDialogOpen by chatViewModel.isChatTitleDialogOpen.collectAsStateWithLifecycle()
-    val isChatModelDialogOpen by chatViewModel.isChatModelDialogOpen.collectAsStateWithLifecycle()
     val messageEditSession by chatViewModel.messageEditSession.collectAsStateWithLifecycle()
     val isSelectTextSheetOpen by chatViewModel.isSelectTextSheetOpen.collectAsStateWithLifecycle()
     val selectedAttachments by chatViewModel.selectedAttachments.collectAsStateWithLifecycle()
@@ -480,8 +477,6 @@ private fun ChatScreenContent(
     val appEnabledPlatforms by chatViewModel.enabledPlatformsInApp.collectAsStateWithLifecycle()
     val appAllPlatforms by chatViewModel.platformsInApp.collectAsStateWithLifecycle()
     LaunchedEffect(chatRoom.id, appAllPlatforms, groupedMessages.userMessages.size, groupedMessages.assistantMessages.size) { chatViewModel.resumeBranchIfReady() }
-    val chatPlatformModels by chatViewModel.chatPlatformModels.collectAsStateWithLifecycle()
-    val availableChatTools by chatViewModel.availableChatTools.collectAsStateWithLifecycle()
     val gatewayWriteBlocker by chatViewModel.gatewayWriteBlocker.collectAsStateWithLifecycle()
     val gatewayQueueState by chatViewModel.gatewayQueueState.collectAsStateWithLifecycle()
     val githubDecisions by chatViewModel.githubDecisions.collectAsStateWithLifecycle()
@@ -501,7 +496,6 @@ private fun ChatScreenContent(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val turnDecisions = rememberGitHubTurnDecisions(scopedGitHubDecisions, nativeDecisions, groupedMessages.userMessages, pendingPrompts)
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
-    val downloadedLocalModels by chatViewModel.downloadedLocalModels.collectAsStateWithLifecycle()
     val debugMode by chatViewModel.debugMode.collectAsStateWithLifecycle()
     val debugMemorySources by chatViewModel.debugMemorySources.collectAsStateWithLifecycle()
     val researchSessions by chatViewModel.researchSessions.collectAsStateWithLifecycle()
@@ -636,14 +630,6 @@ private fun ChatScreenContent(
     var requestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var sendAfterNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var sendAfterLocalNetworkPermission by rememberSaveable { mutableStateOf(false) }
-    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            chatViewModel.setDeviceLocationEnabled(true)
-        } else {
-            Toast.makeText(context, "Location permission is needed to share phone coordinates with this conversation.", Toast.LENGTH_LONG).show()
-        }
-    }
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -1664,125 +1650,7 @@ private fun ChatScreenContent(
             }
         }
 
-        if (isChatTitleDialogOpen) {
-            ChatTitleDialog(
-                initialTitle = chatRoom.title,
-                onDefaultTitleMode = chatViewModel::generateDefaultChatTitle,
-                onConfirmRequest = { title -> chatViewModel.updateChatTitle(title) },
-                onDismissRequest = chatViewModel::closeChatTitleDialog
-            )
-        }
-
-        if (isChatModelDialogOpen) {
-            val dialogPlatformOrder = appAllPlatforms.filter { it.enabled }.map { it.uid }
-            val platformNames = appAllPlatforms.associate { it.uid to it.name }
-            val locationToolIds = availableChatTools.filter { tool ->
-                val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
-                "location" in searchable || "maps" in searchable || "geolocation" in searchable
-            }.map { it.id }
-            val webSearchToolIds = availableChatTools.filter { tool ->
-                val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
-                "web search" in searchable ||
-                    "web-search" in searchable ||
-                    "search web" in searchable ||
-                    "firecrawl" in searchable ||
-                    "perplexity" in searchable ||
-                    "exa" in searchable
-            }.map { it.id }
-            val initialCreativity = appAllPlatforms
-                .filter { it.uid in activePlatformUids }
-                .mapNotNull { it.temperature }
-                .average()
-                .takeIf { !it.isNaN() }
-                ?.toFloat()
-                ?: 0.5f
-            val initialProfileUid = groupedMessages.assistantMessages.lastOrNull()
-                ?.getOrNull(indexStates.lastOrNull() ?: 0)?.platformType
-                ?.takeIf { it in activePlatformUids && it !in disabledPlatformUids }
-                ?: activePlatformUids.firstOrNull { it !in disabledPlatformUids }.orEmpty()
-            var currentProfileUid by remember(initialProfileUid) { mutableStateOf(initialProfileUid) }
-            val combinedSaveState by chatViewModel.combinedSettingsSaveState.collectAsStateWithLifecycle()
-            val combinedConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
-            val githubCopilotPluginOn =
-                dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
-            ChatModelDialog(
-                conversationMode = chatRoom.conversationMode,
-                conversationIdentity = combinedConversationIdentity,
-                chatId = chatRoom.id,
-                combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
-                combinedSaveState = combinedSaveState,
-                onConfirmCombined = chatViewModel::saveCombinedChatSettings,
-                onSelectedProfileChanged = { currentProfileUid = it },
-                isTemporary = chatRoom.isTemporary,
-                onTemporaryChanged = chatViewModel::setTemporary,
-                onForgetMemories = chatViewModel::forgetConversationMemories,
-                parentChatId = chatRoom.parentChatId,
-                onOpenParent = { onOpenConversation(it, false) },
-                initialSelectedProfile = currentProfileUid,
-                platformOrder = dialogPlatformOrder,
-                activePlatformUids = activePlatformUids.toSet(),
-                initialModels = appAllPlatforms.associate { it.uid to it.model } + chatPlatformModels,
-                platformNames = platformNames,
-                platformClientTypes = appAllPlatforms.associate { it.uid to it.compatibleType },
-                platformApiUrls = appAllPlatforms.associate { it.uid to it.apiUrl },
-                downloadedLocalModels = downloadedLocalModels,
-                delegationSettings = chatToolConfig.effectiveDelegation(featureSettings.delegationFor(currentProfileUid)),
-                delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
-                usesDefaultDelegation = chatToolConfig.delegation == null,
-                researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
-                researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),
-                academicGateways = academicGateways,
-                onResearchChanged = chatViewModel::setConversationResearch,
-                onAcademicConsent = { chatViewModel.grantAcademicResearch(currentProfileUid, chatToolConfig.research?.scope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY) },
-                onSaveResearchDefault = { chatViewModel.saveResearchDepthDefault(currentProfileUid, chatToolConfig.research?.depth ?: featureSettings.delegationFor(currentProfileUid).strategy) },
-                onDelegationChanged = chatViewModel::setConversationDelegation,
-                conversationReasoning = chatToolConfig.reasoning,
-                onReasoningChanged = chatViewModel::setConversationReasoning,
-                githubConversation = chatToolConfig.github != null,
-                githubCopilotAvailable = chatToolConfig.github != null && !chatRoom.isTemporary && githubCopilotPluginOn,
-                githubCopilotEnabled = dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(
-                    featureSettings,
-                    chatRoom.id,
-                    chatToolConfig.github
-                ),
-                onGitHubCopilotChanged = chatViewModel::setGitHubCopilotEnabled,
-                localAssist = featureSettings.localAssist,
-                onLocalAssistChanged = chatViewModel::setLocalAssist,
-                initialCreativity = initialCreativity,
-                locationToolsEnabled = locationToolIds.isNotEmpty() &&
-                    availableChatTools.any { it.id in locationToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
-                webSearchToolsEnabled = webSearchToolIds.isNotEmpty() &&
-                    availableChatTools.any { it.id in webSearchToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
-                locationToolsAvailable = locationToolIds.isNotEmpty(),
-                webSearchToolsAvailable = availableChatTools.any { it.id in webSearchToolIds && it.isEnabled },
-                disabledPlatformUids = disabledPlatformUids,
-                onPlatformActiveChanged = chatViewModel::setPlatformMembership,
-                onLocationToolsChanged = { enabled ->
-                    if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    } else {
-                        chatViewModel.setDeviceLocationEnabled(enabled)
-                        chatViewModel.setChatToolsEnabled(locationToolIds, enabled)
-                    }
-                },
-                mcpTools = availableChatTools.filter { it.source == "MCP" },
-                isToolEnabled = chatToolConfig::isToolEnabled,
-                onToolChanged = { id, enabled -> chatViewModel.setChatToolsEnabled(listOf(id), enabled) },
-                loadModels = chatViewModel::loadProfileModels,
-                onWebSearchToolsChanged = { enabled ->
-                    chatViewModel.setChatToolsEnabled(webSearchToolIds, enabled)
-                },
-                onNavigateToLocalModels = onNavigateToLocalModels,
-                onDismissRequest = {
-                    if (chatRoom.conversationMode == ConversationMode.COMBINED) chatViewModel.abortCombinedChatSettingsSave() else chatViewModel.closeChatModelDialog()
-                },
-                onConfirmRequest = { models, creativity ->
-                    chatViewModel.updateChatPlatformModels(models)
-                    chatViewModel.updateChatCreativity(creativity)
-                    chatViewModel.closeChatModelDialog()
-                }
-            )
-        }
+        ChatConfigurationDialogs(chatViewModel, onOpenConversation, onNavigateToLocalModels)
 
         if (showStatistics) {
             val usage by chatViewModel.conversationUsage.collectAsStateWithLifecycle()
@@ -1846,6 +1714,158 @@ private fun ChatScreenContent(
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
     }
     ChatStartupFlight(startup)
+}
+
+/** Keep dialog state out of the transcript's captured parameters and observe options only while open. */
+@Composable
+private fun ChatConfigurationDialogs(
+    chatViewModel: ChatViewModel,
+    onOpenConversation: (Int, Boolean) -> Unit,
+    onNavigateToLocalModels: () -> Unit
+) {
+    val context = LocalContext.current
+    val isChatTitleDialogOpen by chatViewModel.isChatTitleDialogOpen.collectAsStateWithLifecycle()
+    val isChatModelDialogOpen by chatViewModel.isChatModelDialogOpen.collectAsStateWithLifecycle()
+    val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            chatViewModel.setDeviceLocationEnabled(true)
+        } else {
+            Toast.makeText(context, "Location permission is needed to share phone coordinates with this conversation.", Toast.LENGTH_LONG).show()
+        }
+    }
+    if (!isChatTitleDialogOpen && !isChatModelDialogOpen) return
+    val chatRoom by chatViewModel.chatRoom.collectAsStateWithLifecycle()
+    if (isChatTitleDialogOpen) {
+        ChatTitleDialog(
+            initialTitle = chatRoom.title,
+            onDefaultTitleMode = chatViewModel::generateDefaultChatTitle,
+            onConfirmRequest = { title -> chatViewModel.updateChatTitle(title) },
+            onDismissRequest = chatViewModel::closeChatTitleDialog
+        )
+    }
+
+    if (isChatModelDialogOpen) {
+        val appAllPlatforms by chatViewModel.platformsInApp.collectAsStateWithLifecycle()
+        val activePlatformUids by chatViewModel.activePlatformUids.collectAsStateWithLifecycle()
+        val disabledPlatformUids by chatViewModel.disabledPlatformUids.collectAsStateWithLifecycle()
+        val groupedMessages by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
+        val indexStates by chatViewModel.indexStates.collectAsStateWithLifecycle()
+        val chatPlatformModels by chatViewModel.chatPlatformModels.collectAsStateWithLifecycle()
+        val availableChatTools by chatViewModel.availableChatTools.collectAsStateWithLifecycle()
+        val downloadedLocalModels by chatViewModel.downloadedLocalModels.collectAsStateWithLifecycle()
+        val academicGateways by chatViewModel.academicGateways.collectAsStateWithLifecycle()
+        val featureSettings by chatViewModel.featureSettings.collectAsStateWithLifecycle()
+        val chatToolConfig by chatViewModel.chatToolConfig.collectAsStateWithLifecycle()
+        val dialogPlatformOrder = appAllPlatforms.filter { it.enabled }.map { it.uid }
+        val platformNames = appAllPlatforms.associate { it.uid to it.name }
+        val locationToolIds = availableChatTools.filter { tool ->
+            val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
+            "location" in searchable || "maps" in searchable || "geolocation" in searchable
+        }.map { it.id }
+        val webSearchToolIds = availableChatTools.filter { tool ->
+            val searchable = (tool.name + " " + tool.description + " " + tool.source).lowercase()
+            "web search" in searchable ||
+                "web-search" in searchable ||
+                "search web" in searchable ||
+                "firecrawl" in searchable ||
+                "perplexity" in searchable ||
+                "exa" in searchable
+        }.map { it.id }
+        val initialCreativity = appAllPlatforms
+            .filter { it.uid in activePlatformUids }
+            .mapNotNull { it.temperature }
+            .average()
+            .takeIf { !it.isNaN() }
+            ?.toFloat()
+            ?: 0.5f
+        val initialProfileUid = groupedMessages.assistantMessages.lastOrNull()
+            ?.getOrNull(indexStates.lastOrNull() ?: 0)?.platformType
+            ?.takeIf { it in activePlatformUids && it !in disabledPlatformUids }
+            ?: activePlatformUids.firstOrNull { it !in disabledPlatformUids }.orEmpty()
+        var currentProfileUid by remember(initialProfileUid) { mutableStateOf(initialProfileUid) }
+        val combinedSaveState by chatViewModel.combinedSettingsSaveState.collectAsStateWithLifecycle()
+        val combinedConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
+        val githubCopilotPluginOn =
+            dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
+        ChatModelDialog(
+            conversationMode = chatRoom.conversationMode,
+            conversationIdentity = combinedConversationIdentity,
+            chatId = chatRoom.id,
+            combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
+            combinedSaveState = combinedSaveState,
+            onConfirmCombined = chatViewModel::saveCombinedChatSettings,
+            onSelectedProfileChanged = { currentProfileUid = it },
+            isTemporary = chatRoom.isTemporary,
+            onTemporaryChanged = chatViewModel::setTemporary,
+            onForgetMemories = chatViewModel::forgetConversationMemories,
+            parentChatId = chatRoom.parentChatId,
+            onOpenParent = { onOpenConversation(it, false) },
+            initialSelectedProfile = currentProfileUid,
+            platformOrder = dialogPlatformOrder,
+            activePlatformUids = activePlatformUids.toSet(),
+            initialModels = appAllPlatforms.associate { it.uid to it.model } + chatPlatformModels,
+            platformNames = platformNames,
+            platformClientTypes = appAllPlatforms.associate { it.uid to it.compatibleType },
+            platformApiUrls = appAllPlatforms.associate { it.uid to it.apiUrl },
+            downloadedLocalModels = downloadedLocalModels,
+            delegationSettings = chatToolConfig.effectiveDelegation(featureSettings.delegationFor(currentProfileUid)),
+            delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
+            usesDefaultDelegation = chatToolConfig.delegation == null,
+            researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
+            researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),
+            academicGateways = academicGateways,
+            onResearchChanged = chatViewModel::setConversationResearch,
+            onAcademicConsent = { chatViewModel.grantAcademicResearch(currentProfileUid, chatToolConfig.research?.scope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.WEB_ONLY) },
+            onSaveResearchDefault = { chatViewModel.saveResearchDepthDefault(currentProfileUid, chatToolConfig.research?.depth ?: featureSettings.delegationFor(currentProfileUid).strategy) },
+            onDelegationChanged = chatViewModel::setConversationDelegation,
+            conversationReasoning = chatToolConfig.reasoning,
+            onReasoningChanged = chatViewModel::setConversationReasoning,
+            githubConversation = chatToolConfig.github != null,
+            githubCopilotAvailable = chatToolConfig.github != null && !chatRoom.isTemporary && githubCopilotPluginOn,
+            githubCopilotEnabled = dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.enabled(
+                featureSettings,
+                chatRoom.id,
+                chatToolConfig.github
+            ),
+            onGitHubCopilotChanged = chatViewModel::setGitHubCopilotEnabled,
+            localAssist = featureSettings.localAssist,
+            onLocalAssistChanged = chatViewModel::setLocalAssist,
+            initialCreativity = initialCreativity,
+            locationToolsEnabled = locationToolIds.isNotEmpty() &&
+                availableChatTools.any { it.id in locationToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
+            webSearchToolsEnabled = webSearchToolIds.isNotEmpty() &&
+                availableChatTools.any { it.id in webSearchToolIds && it.isEnabled && chatToolConfig.isToolEnabled(it.id) },
+            locationToolsAvailable = locationToolIds.isNotEmpty(),
+            webSearchToolsAvailable = availableChatTools.any { it.id in webSearchToolIds && it.isEnabled },
+            disabledPlatformUids = disabledPlatformUids,
+            onPlatformActiveChanged = chatViewModel::setPlatformMembership,
+            onLocationToolsChanged = { enabled ->
+                if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                } else {
+                    chatViewModel.setDeviceLocationEnabled(enabled)
+                    chatViewModel.setChatToolsEnabled(locationToolIds, enabled)
+                }
+            },
+            mcpTools = availableChatTools.filter { it.source == "MCP" },
+            isToolEnabled = chatToolConfig::isToolEnabled,
+            onToolChanged = { id, enabled -> chatViewModel.setChatToolsEnabled(listOf(id), enabled) },
+            loadModels = chatViewModel::loadProfileModels,
+            onWebSearchToolsChanged = { enabled ->
+                chatViewModel.setChatToolsEnabled(webSearchToolIds, enabled)
+            },
+            onNavigateToLocalModels = onNavigateToLocalModels,
+            onDismissRequest = {
+                if (chatRoom.conversationMode == ConversationMode.COMBINED) chatViewModel.abortCombinedChatSettingsSave() else chatViewModel.closeChatModelDialog()
+            },
+            onConfirmRequest = { models, creativity ->
+                chatViewModel.updateChatPlatformModels(models)
+                chatViewModel.updateChatCreativity(creativity)
+                chatViewModel.closeChatModelDialog()
+            }
+        )
+    }
 }
 
 /** Keep the active-row iteration outside the large transcript composable's DEX method. */

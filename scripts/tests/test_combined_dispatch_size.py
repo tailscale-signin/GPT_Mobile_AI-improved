@@ -34,6 +34,8 @@ class CombinedDispatchSizeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / 'dispatch.apk'
             for owner, method in (
+                (repository + '$streamPrimaryAnswer$4;', 'invokeSuspend$streamPrimaryAnswerDelivery'),
+                (SIZE.COMPATIBLE_ADAPTER + ';', 'openSession$buildRoundMessages'),
                 (repository + ';', 'restoreGitHubTaskExecutionPolicy'),
                 (repository + ';', 'access$restoreGitHubTaskExecutionPolicy'),
                 (repository + '$restoreGitHubTaskExecutionPolicy$1;', 'invokeSuspend'),
@@ -47,8 +49,9 @@ class CombinedDispatchSizeTest(unittest.TestCase):
                         output = io.StringIO()
                         with patch('sys.argv', ['check_research_dispatch_size.py', str(apk)]), contextlib.redirect_stdout(output):
                             if rejected:
-                                with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate'):
+                                with self.assertRaisesRegex(SystemExit, 'Dispatch coroutine exceeds the code-unit gate') as raised:
                                     SIZE.main()
+                                self.assertIn(method + ' (16383 units)', str(raised.exception))
                             else:
                                 SIZE.main()
                         report = json.loads(output.getvalue())

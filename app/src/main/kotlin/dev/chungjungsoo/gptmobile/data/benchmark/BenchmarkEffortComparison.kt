@@ -388,17 +388,25 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
             (plannedRepeats == 1 || repeats.values.map { it.first().trial.fixtureRotationSeed }.distinct().size == repeats.size) &&
             same.all { it.corpusMatches } &&
             same.map { it.runId }.distinct().size == same.size
-        val completeRepeats = if (!matched || sharedExecution) {
-            0
+        val completeRepeatIndices = if (!matched || sharedExecution) {
+            emptySet()
         } else {
-            repeats.values.count { group ->
-                group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() && group.all { it.physicalOwners.isNotEmpty() && it.observation.finished && it.observation.unattempted == 0 }
-            }
+            repeats.filterValues { group ->
+                group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() && group.all {
+                    val observed = it.observation
+                    it.physicalOwners.isNotEmpty() && observed.finished && observed.unattempted == 0 &&
+                        observed.planned > 0 && observed.executed == observed.planned
+                }
+            }.keys
         }
+        val completeRepeats = completeRepeatIndices.size
         val observations = same.sortedWith(compareBy({ it.trial.effort.ordinal }, { it.trial.repeatIndex })).map { it.observation }
         val levels = observations.groupBy { it.effort }.map { (effort, recorded) ->
             val complete = recorded.filter { it.finished && it.unattempted == 0 }
-            val comparable = complete.takeIf { matched && !sharedExecution }.orEmpty()
+            // Raw counts retain all observations, but paired distributions must use the same
+            // independently executed repeat population for every effort.
+            val comparable = same.filter { it.trial.effort == effort && it.trial.repeatIndex in completeRepeatIndices }
+                .map { it.observation }
             BenchmarkEffortLevelSummary(
                 effort, recorded.size, complete.size, plannedRepeats,
                 recorded.sumOf { it.passed }, recorded.sumOf { it.planned }, recorded.sumOf { it.executed },
@@ -417,7 +425,10 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
             buildList {
                 if (!matched) add("Profile, permission, task corpus or source identity differs; these runs are not a matched comparison.")
                 if (sharedExecution) add("Physical execution identities are shared between levels or repeats; independent executions are not established.")
-                if (completeRepeats != plannedRepeats) add("Only $completeRepeats/$plannedRepeats paired repeats have all five levels completed with distinct physical execution receipts.")
+                if (completeRepeats != plannedRepeats) {
+                    add("Only $completeRepeats/$plannedRepeats paired repeats have all five levels completed with distinct physical execution receipts.")
+                    add("Paired distributions exclude incomplete repeats; raw observations and counts retain them.")
+                }
                 if (same.map { it.observedRoutes }.distinct().size > 1) add("Observed serving routes changed between levels.")
                 if (same.map { it.observedModels }.distinct().size > 1) add("Observed model identities changed between levels.")
                 if (same.map { it.cacheRegime }.distinct().size > 1) add("Observed cache conditions changed between levels.")

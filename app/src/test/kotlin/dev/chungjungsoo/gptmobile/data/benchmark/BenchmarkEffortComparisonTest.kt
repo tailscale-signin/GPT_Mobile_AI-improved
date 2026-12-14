@@ -247,6 +247,10 @@ class BenchmarkEffortComparisonTest {
         val lost = benchmarkEffortComparisonsFromProjections(projected.dropLast(1)).single()
         assertEquals(2, lost.completePairedRepeats)
         assertFalse(lost.allFiveLevelsComplete)
+        assertTrue(lost.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
+        assertTrue(lost.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })
+        assertEquals(14, lost.observations.size)
+        assertTrue(lost.limitations.any { "distributions exclude incomplete repeats" in it })
         val contaminated = projected.dropLast(1) + projected.last().copy(inputIdentity = "wrong-corpus")
         assertFalse(benchmarkEffortComparisonsFromProjections(contaminated).single().matchedInputs)
         assertNull(benchmarkEffortComparisonsFromProjections(contaminated).single().levels.first().customScore.median)
@@ -255,7 +259,44 @@ class BenchmarkEffortComparisonTest {
         val replayed = projected.dropLast(1) + projected.last().copy(physicalOwners = projected.first().physicalOwners)
         assertFalse(benchmarkEffortComparisonsFromProjections(replayed).single().allFiveLevelsComplete)
         val unknownIdentity = projected.map { it.copy(physicalOwners = emptySet()) }
-        assertFalse(benchmarkEffortComparisonsFromProjections(unknownIdentity).single().allFiveLevelsComplete)
+        val unknown = benchmarkEffortComparisonsFromProjections(unknownIdentity).single()
+        assertFalse(unknown.allFiveLevelsComplete)
+        assertTrue(unknown.levels.all { it.customScore.observedRuns == 0 && it.allInElapsedMs.median == null })
+        assertEquals(15, unknown.observations.size)
+        assertTrue(unknown.levels.all { it.completedRuns == 3 })
+    }
+
+    @Test fun incompleteOrUnattributedArmExcludesTheEntireRepeatFromPairedDistributions() {
+        val projected = repeatedBatch().items.map { item ->
+            val trial = requireNotNull(item.effortTrial)
+            BenchmarkEffortRunProjection(
+                item.runId, profile.uid, trial, "repeat-${trial.repeatIndex}", true, setOf(item.runId), listOf("route"), listOf("model"), "uncached",
+                BenchmarkEffortObservation(
+                    item.runId, trial.effort, true, 2, 2, 1, 1, 0, 1000L + trial.repeatIndex * 1000L, 2,
+                    null, null, null, null, emptyList(), emptyList(), repeatIndex = trial.repeatIndex, plannedRepeats = 3,
+                    quality = BenchmarkEffortQuality(customScore = 70.0 + trial.repeatIndex * 10)
+                )
+            )
+        }
+        val last = projected.last()
+        val variants = listOf(
+            last.copy(physicalOwners = emptySet()),
+            last.copy(observation = last.observation.copy(finished = false)),
+            last.copy(observation = last.observation.copy(executed = 1, unattempted = 1)),
+            last.copy(observation = last.observation.copy(planned = 0, executed = 0, passed = 0, failed = 0)),
+            last.copy(observation = last.observation.copy(executed = 3))
+        )
+        for (variant in variants) {
+            val result = benchmarkEffortComparisonsFromProjections(projected.dropLast(1) + variant).single()
+            assertTrue(result.matchedInputs)
+            assertFalse(result.allFiveLevelsComplete)
+            assertEquals(2, result.completePairedRepeats)
+            assertEquals(15, result.observations.size)
+            assertTrue(result.levels.all { it.recordedRuns == 3 })
+            assertTrue(result.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
+            assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 2 })
+            assertTrue(result.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })
+        }
     }
 
     @Test fun oneObservationHasNoEstimatedVariationAndMissingValuesStayUnknown() {

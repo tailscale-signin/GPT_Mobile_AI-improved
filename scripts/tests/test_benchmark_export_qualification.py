@@ -1223,6 +1223,36 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             readiness["checks"][0]["sample"].update(answerTruncated=value, validation={"gradePassed": True})
             self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_passing_readiness_cannot_conceal_retained_cutoffs(self):
+        invalid = (
+            {"finishReason": "length"}, {"finishReason": " MAX_TOKENS "},
+            {"finishReason": 1}, {"rounds": [{"finishReason": "output_limit"}]},
+            {"rounds": [False]}, {"rounds": {}},
+            {"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}},
+            {"failureCategory": "OUTPUT_BUDGET_EXHAUSTED"}, {"failure": False},
+            {"assistedOutcome": {"repair": {"finishReason": "length"}}},
+            {"assistedOutcome": {"repair": False}}, {"assistedOutcome": []},
+        )
+        for index in range(4):
+            for patch in invalid:
+                with self.subTest(index=index, patch=patch):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    readiness = run["readiness"]
+                    readiness["probes"][index]["sample"].update(patch)
+                    readiness["checks"][index]["sample"].update(patch)
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for patch in ({}, {"finishReason": "stop"},
+                      {"rounds": [{"finishReason": "tool_calls"}, {"finishReason": "stop"}]}):
+            reports = copy.deepcopy(self.three)
+            readiness = reports[1]["runs"][0]["readiness"]
+            readiness["probes"][0]["sample"].update(patch)
+            readiness["checks"][0]["sample"].update(patch)
+            self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_readiness_requires_type_exact_check_receipts_and_binds_check_observations(self):
         for index in range(4):
             with self.subTest(index=index):

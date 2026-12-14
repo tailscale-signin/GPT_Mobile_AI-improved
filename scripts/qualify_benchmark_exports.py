@@ -219,9 +219,9 @@ def strict_grade_consistent(sample):
 
 
 def readiness_probe_pass_consistent(sample):
-    """A passing canary cannot carry a contradictory grade or truncation flag."""
+    """A passing canary cannot conceal a retained cutoff or uncertain cutoff evidence."""
     return (sample.get("outcome") == "PASSED" and strict_grade_consistent(sample)
-            and (sample.get("answerTruncated") is None or sample.get("answerTruncated") is False))
+            and output_cutoff_observation(sample) is False)
 
 
 def readiness_sample_matches(check_sample, probe_sample):
@@ -1650,7 +1650,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v3",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v4",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

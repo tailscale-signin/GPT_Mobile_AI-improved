@@ -38,7 +38,8 @@ internal fun progressObservationKey(
 ): String? {
     if (roundStartReceiptCount < 0 || receipts.size - roundStartReceiptCount != 1) return null
     val receipt = receipts[roundStartReceiptCount]
-    if (receipt.physicalAttemptId.isNullOrBlank()) return null
+    val attemptId = receipt.physicalAttemptId?.takeIf { it.isNotBlank() } ?: return null
+    if (receipts.subList(0, roundStartReceiptCount).any { it.physicalAttemptId == attemptId }) return null
     val bucket = java.lang.Long.highestOneBit(receipt.promptTokens.coerceAtLeast(1))
     val policy = listOf(
         receipt.runtime,
@@ -99,10 +100,12 @@ internal fun AgentProviderSession.withProgressWatchdog(
             val dispatch = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]
             val roundStartReceiptCount = dispatch?.receipts?.size ?: 0
             val acceptedEffort = currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort
-            fun observationKey(): String? = dispatch?.receipts?.toList()?.let { receipts ->
-                progressObservationKey(receipts, roundStartReceiptCount, acceptedEffort)
+            fun observationIdentity(): Pair<String, String>? = dispatch?.receipts?.toList()?.let { receipts ->
+                val key = progressObservationKey(receipts, roundStartReceiptCount, acceptedEffort) ?: return@let null
+                val attemptId = receipts[roundStartReceiptCount].physicalAttemptId ?: return@let null
+                key to attemptId
             }
-            var firstProgressKey: String? = null
+            var firstProgressIdentity: Pair<String, String>? = null
             val upstream = transportScope.launch(dev.chungjungsoo.gptmobile.data.network.ProfileConnectionTimeout(settings.connectMillis)) {
                 try {
                     delegate.streamRound(tools, exchanges).collect { event ->
@@ -167,12 +170,12 @@ internal fun AgentProviderSession.withProgressWatchdog(
                             )
                             if (observation.compareAndSet(prior, next)) {
                                 if (stage != prior.stage) dispatch?.progress(stage, now - started)
-                                if (meaningful && prior.firstProgressAt == null) firstProgressKey = observationKey()
+                                if (meaningful && prior.firstProgressAt == null) firstProgressIdentity = observationIdentity()
                                 if (event == ProviderEvent.Completed) {
-                                    val key = observationKey()
-                                    // Do not credit earlier progress to a later retry or an unobserved request.
-                                    if (key != null && key == firstProgressKey) {
-                                        next.firstProgressAt?.let { first -> history.record(key, first - started) }
+                                    val identity = observationIdentity()
+                                    // The cohort and physical attempt must both remain unchanged.
+                                    if (identity != null && identity == firstProgressIdentity) {
+                                        next.firstProgressAt?.let { first -> history.record(identity.first, first - started) }
                                     }
                                 }
                                 break
@@ -199,7 +202,7 @@ internal fun AgentProviderSession.withProgressWatchdog(
                     // Resource admission is not model silence. The caller's accepted
                     // wall-clock deadline still applies even while waiting to dispatch.
                     val totalExpired = wallNow - started >= minOf(roundMillis, settings.roundDeadlineMillis ?: Long.MAX_VALUE)
-                    val firstLimit = history.firstProgressMillis(observationKey(), firstProgressMillis, settings)
+                    val firstLimit = history.firstProgressMillis(observationIdentity()?.first, firstProgressMillis, settings)
                     val phaseLimit = when (prior.stage) {
                         ObservedProgressStage.QUEUED -> settings.queueMillis ?: firstLimit
                         ObservedProgressStage.LOADING -> settings.loadMillis ?: firstLimit

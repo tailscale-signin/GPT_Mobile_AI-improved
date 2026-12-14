@@ -371,13 +371,16 @@ class ProgressWatchdogSessionTest {
             }
             val session = object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
-                    if (kind == "fresh" || kind == "retry") {
-                        dispatch.receipts += receipt.copy(physicalAttemptId = "new")
+                    if (kind in listOf("fresh", "retry", "replacement", "reused")) {
+                        dispatch.receipts += receipt.copy(physicalAttemptId = if (kind == "reused") "prior" else "new")
                     }
                     delay(300L)
                     emit(ProviderEvent.TextDelta("answer"))
                     if (kind == "retry" || kind == "late") {
                         dispatch.receipts += receipt.copy(physicalAttemptId = "later")
+                    }
+                    if (kind == "replacement") {
+                        dispatch.receipts[1] = receipt.copy(physicalAttemptId = "replacement")
                     }
                     emit(ProviderEvent.Completed)
                 }
@@ -396,7 +399,8 @@ class ProgressWatchdogSessionTest {
         assertEquals(null, progressObservationKey(listOf(receipt), 1, effort))
         assertEquals(null, progressObservationKey(listOf(receipt.copy(physicalAttemptId = null)), 0, effort))
         assertEquals(null, progressObservationKey(listOf(receipt, receipt.copy(physicalAttemptId = "retry")), 0, effort))
-        for (kind in listOf("prior", "late", "retry")) {
+        assertEquals(null, progressObservationKey(listOf(receipt, receipt), 1, effort))
+        for (kind in listOf("prior", "late", "retry", "reused", "replacement")) {
             repeat(3) { runRound(kind) }
             assertEquals(100L, allowance())
         }

@@ -4,7 +4,7 @@
   "base_branch": "main",
   "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "working_branch": "feature/windows-native-benchmark-kit",
-  "local_integration_branch": "work/execution-intelligence-20261214",
+  "local_integration_branch": "work/execution-ci-followups-20261214",
   "starting_head": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
   "parent_pr": 2651,
   "intent": "Implement all 72 accepted execution-intelligence requirements, push the draft PR, qualify current checks, merge to main, qualify main and publish the release. Preserve concurrent changes.",
@@ -454,12 +454,12 @@
     "scope": "Whole-source owners and exact-declaration host scopes retain explicit ports and exclusions in immutable receipts. Overlapping test populations are not additive.",
     "host_evidence": "docs/repairs/evidence/execution-intelligence-2026-12-14/",
     "composed_replay": "docs/repairs/execution-intelligence-2026-12-14-qa-replay.json",
-    "full_android": "PENDING_HOSTED_CI_LOCAL_KAPT_RESOURCE_EXHAUSTED",
+    "full_android": "HOSTED_COMPILER_IDENTIFIED_UI_SCOPE_REFERENCE_FIXED_AWAITING_FOLLOWUP_CI",
     "matched_quality_benchmark": "NOT_RUN",
     "physical_device_gateway": "NOT_RUN_NO_CONNECTED_DEVICE_OR_SELECTED_RUNTIME",
     "gateway_release_gaps": "docs/repairs/execution-intelligence-2026-12-14-gateway-gaps.json",
-    "draft_push": "PENDING",
-    "exact_candidate_checks": "PENDING",
+    "draft_push": "PUSHED_e894aa45a426a9369b7437df524b7b0d69e9d18b",
+    "exact_candidate_checks": "PENDING_FOLLOWUP_PUSH_AND_CI",
     "merge": "PENDING",
     "main_checks": "PENDING",
     "publication": "PENDING",
@@ -476,5 +476,19 @@
     "release_scope": "PASS_SCOPED",
     "whitespace": "PASS"
   },
-  "concurrent_remote_preserved": "3bbddeca77a461d5e3f5be155092074eabaab468"
+  "concurrent_remote_preserved": "7e770790e968351ce8fee070af3dc25b16f91718",
+  "delivery_history": [
+    {
+      "commit": "e894aa45a426a9369b7437df524b7b0d69e9d18b",
+      "tree": "d197f88202c666e6479fa7c2b5103ca862de2718",
+      "parent": "3bbddeca77a461d5e3f5be155092074eabaab468",
+      "status": "PUSHED_TO_EXISTING_DRAFT_PR",
+      "method": "Git data tree/commit and non-forced compare-and-swap reference update; verified equal local and remote trees"
+    },
+    {
+      "commit": "7e770790e968351ce8fee070af3dc25b16f91718",
+      "status": "CONCURRENT_UPDATE_PRESERVED",
+      "change": "Initialize durable ordinary result allowance before independent-source dispatch"
+    }
+  ]
 }

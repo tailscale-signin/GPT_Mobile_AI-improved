@@ -6,7 +6,9 @@ Repository: `tailscale-signin/GPT_Mobile_AI-improved` · Draft PR #2651 · Branc
 
 The accepted backlog contains 67 implementation requirements and five qualification requirements. Production changes and retained mechanisms are mapped below. Host checks cover the declared source owners; complete Android integration, matched answer-quality measurements, installed handset/Gateway behavior, merged-main checks and signed publication remain separate requirements. The task ledger records actual delivery state and must not be interpreted as a release certificate.
 
-Concurrent source changes through `3bbddeca77a461d5e3f5be155092074eabaab468` are preserved, including the benchmark readiness correction and mandatory search-test constructor fields. No force push or release-gate exception is part of this implementation.
+Implementation tree `d197f88202c666e6479fa7c2b5103ca862de2718` was pushed as `e894aa45a426a9369b7437df524b7b0d69e9d18b` with a non-forced compare-and-swap update, then independently fetched and compared. Concurrent changes through `7e770790e968351ce8fee070af3dc25b16f91718` are preserved, including benchmark readiness, mandatory search-test constructor fields and ordinary-byte initialization before independent-source calls. No force push or release-gate exception is part of this implementation.
+
+The first hosted compiler run found an unresolved `chatPlatformModels` reference in the composer preview scope. The correction collects that existing StateFlow with lifecycle awareness in `ChatScreenContent`; the separate settings scope already collected it. The correction preserves model-override invalidation and awaits the full hosted compiler/test gate. Failed or superseded checks are not treated as passing evidence. Existing CI-attempt, release-freshness/branch-policy and Windows-restart qualification workflows now run against the actual PR head and label their artifacts with that same source SHA. They retain read-only credentials, unchanged acceptance checks and their previous push/manual triggers.
 
 ## Behavioral changes
 

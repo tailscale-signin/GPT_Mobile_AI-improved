@@ -461,6 +461,7 @@ private fun ChatScreenContent(
     val disabledPlatformUids by chatViewModel.disabledPlatformUids.collectAsStateWithLifecycle()
     val nextMessageProfileUid by chatViewModel.nextMessageProfileUid.collectAsStateWithLifecycle()
     val activePlatformUids by chatViewModel.activePlatformUids.collectAsStateWithLifecycle()
+    val chatPlatformModels by chatViewModel.chatPlatformModels.collectAsStateWithLifecycle()
     val activePlatformUidSet = remember(activePlatformUids) { activePlatformUids.toSet() }
     val messageEditSession by chatViewModel.messageEditSession.collectAsStateWithLifecycle()
     val isSelectTextSheetOpen by chatViewModel.isSelectTextSheetOpen.collectAsStateWithLifecycle()

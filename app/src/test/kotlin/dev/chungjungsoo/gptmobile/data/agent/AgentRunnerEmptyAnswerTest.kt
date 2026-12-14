@@ -18,10 +18,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerEmptyAnswerTest {
-    @Test fun progressOnlyRoundUsesOneToolsDisabledFinalizationWithoutRepeatingWork() = runBlocking {
+    @Test fun progressOnlyRoundWithoutSettledEvidenceStopsWithoutAnotherProviderAttempt() = runBlocking {
         var rounds = 0
         var executions = 0
         val session = object : AgentProviderSession {
+            override val supportsAnswerOnlySynthesis = true
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 rounds++
                 if (rounds == 1) {
@@ -29,32 +30,31 @@ class AgentRunnerEmptyAnswerTest {
                         emit(ProviderEvent.TextDelta(it))
                     }
                 } else {
-                    assertTrue(tools.isEmpty())
-                    emit(ProviderEvent.TextDelta("Here is the final answer."))
+                    error("Progress without settled evidence cannot reserve answer synthesis")
                 }
                 emit(ProviderEvent.Completed)
             }
         }
-        val events = AgentRunner().run(session, listOf(unusedRepositoryRead { executions++ })).toList()
-        assertEquals(2, rounds)
+        val events = AgentRunner(checkpoint = ToolBatchCheckpoint(null, "task"), loopAllowanceOwner = "run").run(session, listOf(unusedRepositoryRead { executions++ })).toList()
+        assertEquals(1, rounds)
         assertEquals(0, executions)
         val provider = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
-        assertTrue(provider.filterIsInstance<ProviderEvent.TextDelta>().any { it.text == "Here is the final answer." })
-        assertEquals(1, provider.count { it is ProviderEvent.Completed })
-        assertFalse(provider.any { it is ProviderEvent.Failed })
+        assertTrue(provider.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "FINAL_RESPONSE_REQUIRED" })
+        assertFalse(provider.any { it is ProviderEvent.Completed })
     }
 
     @Test fun repeatedProgressOnlyRoundsEndAsIncompleteInsteadOfSuccessfulCompletion() = runBlocking {
         var rounds = 0
         val session = object : AgentProviderSession {
+            override val supportsAnswerOnlySynthesis = true
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 rounds++
                 emit(ProviderEvent.TextDelta("<progress_update>Still checking.</progress_update>"))
                 emit(ProviderEvent.Completed)
             }
         }
-        val provider = AgentRunner().run(session, emptyList()).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
-        assertEquals(2, rounds)
+        val provider = AgentRunner(checkpoint = ToolBatchCheckpoint(null, "task"), loopAllowanceOwner = "run").run(session, emptyList()).toList().filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+        assertEquals(1, rounds)
         assertTrue(provider.filterIsInstance<ProviderEvent.Failed>().any { it.errorCode == "FINAL_RESPONSE_REQUIRED" })
         assertFalse(provider.any { it is ProviderEvent.Completed })
     }
@@ -357,12 +357,14 @@ class AgentRunnerEmptyAnswerTest {
         var executions = 0
         val sizes = mutableListOf<Int>()
         val session = object : AgentProviderSession {
+            override val supportsAnswerOnlySynthesis = true
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
                 sizes += tools.size
                 when (round++) {
                     0 -> emit(ProviderEvent.ToolCall("action", "test", buildJsonObject {}))
                     1 -> emit(ProviderEvent.TextDelta("   "))
                     else -> {
+                        assertTrue(kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null)
                         assertEquals("action", exchanges.single().results.single().callId)
                         emit(ProviderEvent.TextDelta("Done."))
                     }
@@ -378,14 +380,14 @@ class AgentRunnerEmptyAnswerTest {
             }
         }
         val events = mutableListOf<AgentRunEvent>()
-        AgentRunner(AgentRunLimits()).run(session, listOf(tool)).collect { events += it }
+        AgentRunner(AgentRunLimits(), checkpoint = ToolBatchCheckpoint(null, "task"), loopAllowanceOwner = "run").run(session, listOf(tool)).collect { events += it }
         assertEquals(1, executions)
         assertEquals(listOf(1, 1, 0), sizes)
         assertFalse(events.any { it is AgentRunEvent.Provider && it.event is ProviderEvent.Failed })
     }
 
     @Test
-    fun `repeated empty completion fails terminally instead of looping or reporting success`() = runBlocking {
+    fun `empty completion without settled evidence stops without a new provider attempt`() = runBlocking {
         var rounds = 0
         val session = object : AgentProviderSession {
             override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
@@ -395,7 +397,7 @@ class AgentRunnerEmptyAnswerTest {
         }
         val events = mutableListOf<AgentRunEvent>()
         AgentRunner(AgentRunLimits()).run(session, emptyList()).collect { events += it }
-        assertEquals(2, rounds)
+        assertEquals(1, rounds)
         assertEquals(1, events.count { it is AgentRunEvent.Provider && it.event is ProviderEvent.Failed })
         assertTrue(events.none { it is AgentRunEvent.Provider && it.event is ProviderEvent.Completed })
     }

@@ -1,0 +1,65 @@
+{
+  "schema": "gptmobile.engineering-task.v1",
+  "task_id": "intelligence-recovery-delivery-2026-12-13",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "39a5dfdaa65fe62572723a5ecf5ea5d938aa4304",
+  "target_base_branch": "main",
+  "target_base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "work/intelligence-recovery-delivery-20261213",
+  "parent_pr": 2651,
+  "intent": "Implement all 42 requirements from the December 13 Intelligence Recovery and Delivery patch, integrate concurrent changes on the existing draft PR, qualify its exact head, merge after required verification, qualify merged main and publish through the existing signed release owner.",
+  "state": "CANDIDATE_READY_FOR_HOSTED_VERIFICATION",
+  "scope": [
+    "CON-01..06",
+    "DIAG-01..06",
+    "TOOL-01..05",
+    "GATE-01..05",
+    "ANS-01..06",
+    "VOICE-01..05",
+    "OBS-01..04",
+    "QUAL-01..05"
+  ],
+  "constraints": [
+    "Preserve existing task, budget, privacy, native retirement and publication owners.",
+    "No new automatic replay of uncertain mutations; later attempts cannot erase original uncertainty.",
+    "Preserve all concurrent remote commits and use expected-head publication and merge checks.",
+    "Normal and recoverable paths must commit truthful answer/status; fatal VM, process and storage failure preserve earlier checkpoints without a false success claim.",
+    "Host regression results, physical ASUS Android 16/Windows/provider qualification, canonical CI and published release evidence are distinct. Missing evidence remains missing.",
+    "Do not bypass required checks, signing, release scope or existing qualification gates."
+  ],
+  "validation": {
+    "host": {
+      "voice_capture": 78,
+      "voice_session": 132,
+      "report_protocol": 234,
+      "recovery_measurement": 10,
+      "reporting_destination": 23,
+      "scope": "Independent scoped suites; repeated/overlapping runs are not added. Canonical Android, physical-device and publication qualification remain independent.",
+      "diagnostic_processing": 85,
+      "authentication": 280,
+      "gateway_python_cases": 3772,
+      "gateway_javascript_cases": 7,
+      "gateway_wait_answer": 14,
+      "gateway_python_skipped": 43,
+      "gateway_python_passed": 3729,
+      "tool_recovery": 60,
+      "repository_fast_python_cases": 1589,
+      "repository_fast_python_skipped": 10
+    },
+    "android": "LOCAL_UNAVAILABLE: fixed compiler headroom could not be verified and Android SDK37 is absent; exact hosted checks required",
+    "device_gateway_provider": "NOT_RUN",
+    "pr_required_checks": "PENDING_UPLOAD",
+    "merged_main_required_checks": "NOT_RUN",
+    "publication": "NOT_STARTED",
+    "native_runner": "PENDING_EXACT_HEAD_ANDROID_CI",
+    "repository_fast": "PASSED",
+    "changed_kotlin": {
+      "status": "PASSED",
+      "files": 111
+    },
+    "release_scope": "PASSED_STAGED",
+    "secret_scan": "PASSED"
+  },
+  "concurrent_remote_integrated": "099fdf284dfbe8dfe48c7a9997b782aef957195a"
+}

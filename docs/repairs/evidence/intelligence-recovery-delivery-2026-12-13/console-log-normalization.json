@@ -1,0 +1,125 @@
+{
+  "scope": "Console display copies use one final LF. Production/test source, output text and exit codes are unchanged. Exact original UTF-8 console bytes and receipt hashes are retained in raw-console-output.json.",
+  "files": [
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/gateway-answer-compile.log",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "trailing_lf_byte_delta": -1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/provider-dispatch-junit.log",
+      "raw_sha256": "78481509b20f8e081711c455568eaa71795b8eb0b020053a5543a00a6b735f9a",
+      "retained_sha256": "a8deed46213bf285b761ae24dcb04d3b4c05a9b09ab1344dc173522d075d2b3c",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-gateway-answer-2026-12-13/workflow-wrappers-junit.log",
+      "raw_sha256": "a030b3a9aa31067d80108d3e10df377d01da08170364811027f30d0ee53d4c8a",
+      "retained_sha256": "e59f00dbedc16d53d844a605284cc84ffa6b141efaec42904a2b8c5b2d46f825",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/compile.log",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "trailing_lf_byte_delta": -1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/round-answer-integrated/compile.log",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "trailing_lf_byte_delta": -1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/round-answer-integrated/junit.log",
+      "raw_sha256": "9c5cf0fe6c78ae5541ef03982c1e709888dd1f2165de3f0a56b43e029c639f9c",
+      "retained_sha256": "8ef14a4cbc6eacd7fc8411f3140d7bf2c6b34430c50ce19e773953acc038e088",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/search-integrated/junit.log",
+      "raw_sha256": "afaad36abd9cff8d43a6c9153e245507e944ead17d95605155be35e64f988fc5",
+      "retained_sha256": "30f705957fc0f1a00ffee4cc21d172387e092c0dde11359de77bc86ae477b6a2",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-integrated/junit.log",
+      "raw_sha256": "c6c0dcb8ad50cb5e058f72f91f1122a580edd937e389309cac19e735599f4e62",
+      "retained_sha256": "900e9b18a14724789bca6a0164f73f592b298380dabdba5fb2a2fb8bda05cbbc",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-receipt-veto-integrated/junit.log",
+      "raw_sha256": "76065ff706c8380f3abe25565f79df7b91ab2bf205386a60ff6e3d4d86ead26c",
+      "retained_sha256": "2c79184b327e97f8e945d504cb595425ac669eac2ba1d6f81868776c93cf65f3",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-capture-integrated/junit.log",
+      "raw_sha256": "5a9f951d158865dd02aba2db66a2c0b20bbf8e1719bad9a92c0ee200310afa96",
+      "retained_sha256": "b6f476e7e2408c6d1071ec357bd555e56b397c4fd43b22558ea032fb4248ca35",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-capture/junit.log",
+      "raw_sha256": "73d0c7175720e90428ad34b283f1a8427b451b26519d6a508a609fa9be5d01a6",
+      "retained_sha256": "5caac1cd6e7c602a742abbd3859a4337a131e5f584c1136ad02283aa9a8a43c9",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/voice-session/junit.log",
+      "raw_sha256": "04ea2cfff4115fd3a499a50d4b42a026d23b289b40fda12e52a6f0b9a4901fdc",
+      "retained_sha256": "ca452d41de7292525ee04b206296323493e1172d7b6276d62b9e5123aa45b222",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/workflow-integrated/junit.log",
+      "raw_sha256": "a5e31f91301df0199fd537ce251a13cf1be7bfab3c612283d16603a9c6b1f408",
+      "retained_sha256": "4e4611fe49eaac2af530289e33e53b5685815cd0da8d610eda633cc79b710def",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-diagnostics-2026-12-13/processing-host/ktlint-format.log",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "trailing_lf_byte_delta": -1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-diagnostics-2026-12-13/processing-peer-host/ktlint-format.log",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+      "trailing_lf_byte_delta": -1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/host-junit.log",
+      "raw_sha256": "ab69e51bc220a5237ff6e9897c62b2c0c5873f18d6e170ba8a28352032eef969",
+      "retained_sha256": "c2c75c79038ca1c96b6f32c5b9fa00722df356333a726327fe4375837bfcfecf",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-tools-2026-12-13/instant-pro-search-junit.log",
+      "raw_sha256": "295950ff236d12652ce7348ebe37cacc4e7cd8a6a843fde516cb8c5e588fe8eb",
+      "retained_sha256": "9175d607fa39e5a43217ebce668733e54c12b45720235d4186fdcec512925962",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/concurrent-and-prefix-junit.log",
+      "raw_sha256": "fc4027b66af8aea18802d65a8545fb0d07d7931bca6fea08348ee5299ef76daa",
+      "retained_sha256": "18dd071039bd9262e64bce1104b64c14876c251ed72a6f6e770ae19d241756c1",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/diagnostics-merge-controls/isolated-fatal-junit.log",
+      "raw_sha256": "db8d7c6e08ec0bef9bb0bc568f32577e6868fc891f2125606440b49ff37dfc45",
+      "retained_sha256": "b96769744a1ccf3a228d1dfce176aab627bb1c8c95eedf5b9e92819837bc987c",
+      "trailing_lf_byte_delta": 1
+    },
+    {
+      "path": "docs/repairs/evidence/intelligence-recovery-delivery-2026-12-13/tools-final-reconciliation/junit.log",
+      "raw_sha256": "c5bd6068ff443af2403341e1581c498f3fa14e954e985f321565313ce4366466",
+      "retained_sha256": "88b8f2f2c564644cec7e9191bc2af50426d6cee517798611fab1a9fadb922cc2",
+      "trailing_lf_byte_delta": 1
+    }
+  ]
+}

@@ -14,6 +14,8 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /** Local-only preparation stays lazy: a cloud request must never bind or load a local tool. */
 internal data class LocalProviderSessionOptions(
@@ -118,6 +120,35 @@ internal class ProviderSessionDispatcher(
         } else {
             session
         }
-        return if (platform.compatibleType == ClientType.LITERT_LM) bounded else bounded.withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl))
+        val delivery = object : AgentProviderSession by bounded {
+            // Opaque, Gateway, local, custom and free-provider protocols retain their own
+            // delivery owners until they have an equally explicit no-tools contract.
+            override val supportsAnswerOnlySynthesis = bounded.supportsIntelligenceRunControl &&
+                !bounded.handlesToolsInternally &&
+                !bounded.handlesToolResultRecovery &&
+                !admitted.sourceTranslation &&
+                admitted.combined == null &&
+                platform.compatibleType in setOf(ClientType.OPENAI, ClientType.ANTHROPIC, ClientType.GOOGLE, ClientType.NVIDIA, ClientType.GROQ, ClientType.OPENROUTER)
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                if (currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AnswerOnlySynthesisScope] == null) {
+                    emitAll(bounded.streamRound(tools, exchanges))
+                } else {
+                    check(supportsAnswerOnlySynthesis && tools.isEmpty()) { "ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED" }
+                    // Same selected provider, model, original turns and admission. No route
+                    // fallback or new allowance; both client and server tool flags are false.
+                    val noTools = admitted.withoutTools()
+                    val answer = when (platform.compatibleType) {
+                        ClientType.OPENAI -> openAI.open(turns, platform, noTools)
+                        ClientType.ANTHROPIC -> anthropic.open(turns, platform, noTools)
+                        ClientType.GOOGLE -> gemini.open(turns, platform, noTools)
+                        ClientType.NVIDIA, ClientType.GROQ, ClientType.OPENROUTER -> compatible.open(turns, platform, noTools)
+                        else -> error("ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED")
+                    }
+                    emitAll(answer.streamRound(emptyList(), exchanges))
+                }
+            }
+        }
+        return if (platform.compatibleType == ClientType.LITERT_LM) delivery else delivery.withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(platform.apiUrl))
     }
 }

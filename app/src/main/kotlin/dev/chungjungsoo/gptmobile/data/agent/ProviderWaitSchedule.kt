@@ -35,16 +35,26 @@ internal class ProviderWaitSchedule private constructor(
         private val json = Json { ignoreUnknownKeys = true }
 
         fun prepare(row: ProviderWait, profiles: List<PlatformV2>): ProviderWaitSchedule {
-            val kind = if (row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) {
+            val saved = runCatching { json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint) }.getOrNull()
+            val kind = if (saved?.supportsResumeSchema(row.scope) != true) {
+                ProviderWaitKind.UNKNOWN
+            } else if (row.scope.startsWith(LocalMemoryWaitCheckpoint.SCOPE_PREFIX)) {
                 runCatching {
-                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
                     require(saved.version == 2 && saved.mode == ProviderWaitMode.LOCAL_MEMORY && saved.decision == null && saved.localMemory != null)
                     require(row.scope == LocalMemoryWaitCheckpoint.SCOPE_PREFIX + row.runId)
                     ProviderWaitKind.LOCAL_MEMORY
                 }.getOrDefault(ProviderWaitKind.UNKNOWN)
+            } else if (row.scope.startsWith("gateway-capability:")) {
+                runCatching {
+                    val decision = requireNotNull(saved.decision)
+                    val checkpoint = requireNotNull(decision.gatewayCapabilityCheckpoint)
+                    require(saved.version == 3 && saved.mode == ProviderWaitMode.INITIAL && decision.mayWait)
+                    require(decision.scope == row.scope && decision.retryAt == row.retryAt && checkpoint.scope == row.scope)
+                    require(checkpoint.valid(0) && row.retryAt < checkpoint.taskDeadlineMillis)
+                    ProviderWaitKind.GATEWAY_CAPABILITY
+                }.getOrDefault(ProviderWaitKind.UNKNOWN)
             } else if (row.scope.startsWith("github-transport:")) {
                 runCatching {
-                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
                     val decision = requireNotNull(saved.decision)
                     val checkpoint = requireNotNull(decision.gitHubTransportCheckpoint)
                     require(saved.version == 2 && saved.mode == ProviderWaitMode.GITHUB_TRANSPORT && decision.mayWait)
@@ -56,11 +66,11 @@ internal class ProviderWaitSchedule private constructor(
             }
             val limited = if (row.scope.startsWith("free-quota:")) {
                 runCatching {
-                    val saved = json.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint)
+                    requireNotNull(saved)
                     val decision = requireNotNull(saved.decision)
                     val admitted = requireNotNull(saved.limitPlatform)
                     val authority = requireNotNull(decision.authority)
-                    require(saved.version == 2 && decision.mayWait && decision.scope == row.scope && decision.retryAt == row.retryAt)
+                    require(saved.supportsResumeSchema(row.scope) && decision.mayWait && decision.scope == row.scope && decision.retryAt == row.retryAt)
                     require(decision.profileUid == admitted.uid && decision.model == admitted.model && authority.matches(admitted))
                     val current = requireNotNull(profiles.singleOrNull { it.uid == admitted.uid })
                     require(current.enabled && ConfiguredDispatchAuthority.profileRevision(current) == saved.limitRegisteredRevision)

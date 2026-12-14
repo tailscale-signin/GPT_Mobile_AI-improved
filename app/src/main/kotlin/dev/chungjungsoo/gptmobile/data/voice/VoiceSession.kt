@@ -113,7 +113,10 @@ data class VoiceState(
     /** Input-audio timestamps belong to this transcript; playback captions keep their own clock. */
     val recognitionTranscript: VoiceRecognitionTranscript? = null,
     /** Bound to the captured words; edited, typed and restored text cannot borrow a previous capture's language. */
-    val recognitionLanguage: VoiceRecognitionLanguage? = null
+    val recognitionLanguage: VoiceRecognitionLanguage? = null,
+    /** An observed input condition, independent of chat/provider completion and output focus. */
+    val captureFailureCause: VoiceCaptureFailureCause? = null,
+    val captureRecovery: VoiceCaptureRecovery? = null
 )
 
 internal enum class VoiceMicrophoneAction { LISTEN, FINISH_CAPTURE, STOP }
@@ -735,7 +738,7 @@ class VoiceSession(
         diagnosticProbe.access(permission, foreground, state.muted)
         audio.bindDiagnostics(diagnosticProbe)
         replaceDraft()
-        update(state.copy(phase = VoicePhase.STARTING, transcript = "", recognitionTranscript = null, recognitionLanguage = null, level = 0f, hasAudioLevel = false, notice = null, retryAtMillis = 0, recoveryAction = null, captionPresentationId = captionPresentationSequence.incrementAndGet()))
+        update(state.copy(phase = VoicePhase.STARTING, transcript = "", recognitionTranscript = null, recognitionLanguage = null, level = 0f, hasAudioLevel = false, notice = null, retryAtMillis = 0, recoveryAction = null, captureFailureCause = null, captureRecovery = null, captionPresentationId = captionPresentationSequence.incrementAndGet()))
         fun valid() = ticket == generation && captureAllowed() && state.phase in setOf(VoicePhase.STARTING, VoicePhase.LISTENING, VoicePhase.FINALIZING)
         fun recognitionFailed(
             message: String,
@@ -747,10 +750,11 @@ class VoiceSession(
         ) {
             if (!valid()) return
             val captureFailure = cause as? LocalVoiceCaptureException
-            // The recorder already retried silenced input. Wait for an explicit tap after the route changes.
+            val captureCause = observedVoiceCaptureCause(code, cause)
+            // Same-recorder input-route grace is bounded. No reopen loop can change Android policy.
             val retry = retryable && captureFailure?.code != "MICROPHONE_CAPTURE_SILENCED" && recoveryAction == null && autoContinue && !state.muted && ++recognitionFailures <= 3
             fail(
-                message,
+                captureCause?.recoveryMessage() ?: message,
                 if (code == "VOICE_SESSION_FAILED" && captureFailure != null) "VOICE_${captureFailure.code}" else code,
                 cause,
                 mapOf(
@@ -769,7 +773,9 @@ class VoiceSession(
                     phase = if (review) VoicePhase.REVIEWING else state.phase,
                     notice = if (review) "Microphone input was interrupted. Review your captured words before sending." else state.notice,
                     retryAtMillis = now() + if (retryable) maxOf(500, retryMillis) else retryMillis,
-                    recoveryAction = recoveryAction
+                    recoveryAction = recoveryAction,
+                    captureFailureCause = captureCause,
+                    captureRecovery = captureCause?.recovery()
                 )
             )
         }
@@ -1430,7 +1436,7 @@ class VoiceSession(
         if (state.phase == VoicePhase.CLOSED) return
         pause("recognition_engine_changed")
         recognitionFailures = 0
-        update(state.copy(retryAtMillis = 0, notice = null, recoveryAction = null))
+        update(state.copy(retryAtMillis = 0, notice = null, recoveryAction = null, captureFailureCause = null, captureRecovery = null))
     }
     fun fail(message: String, code: String = "VOICE_SESSION_FAILED", cause: Throwable? = null, failureFields: Map<String, Any?> = emptyMap(), reportFailure: Boolean = true) {
         if (state.phase == VoicePhase.CLOSED) return
@@ -1441,7 +1447,7 @@ class VoiceSession(
         automaticRetry = false
         stopAudio()
         waiting = false
-        update(state.copy(phase = VoicePhase.ERROR, level = 0f, notice = message, recoveryAction = null), code, cause, reportFailure = reportFailure, failureFields = diagnosticFields + failureFields)
+        update(state.copy(phase = VoicePhase.ERROR, level = 0f, notice = message, recoveryAction = null, captureFailureCause = null, captureRecovery = null), code, cause, reportFailure = reportFailure, failureFields = diagnosticFields + failureFields)
     }
     fun close() {
         if (state.phase == VoicePhase.CLOSED) return

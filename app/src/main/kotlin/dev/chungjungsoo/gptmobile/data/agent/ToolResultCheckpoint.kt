@@ -55,6 +55,14 @@ object ToolResultCheckpoint {
     fun confirmsNoEffect(event: ToolEvent): Boolean {
         if (!event.isError) return false
         val receipt = execution(event) ?: return false
+        // Missing identity is legacy evidence, not permission to repeat a write.
+        // A later refusal must also retain any earlier unknown operation.
+        val call = receipt["call_id"] ?: receipt["callId"]
+        if (call != JsonPrimitive(event.callId)) return false
+        receipt[ObservedExecutionOutcome.FIELD]?.let { projection ->
+            if (projection !is JsonObject || !ObservedExecutionOutcome.fromJson(projection).supported) return false
+        }
+        if ((receipt["reconciliation_original_code"] as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes) return false
         // Older MCP wrappers inferred UNKNOWN_TOOL prechecks from remote result text.
         // Such receipts cannot release a mutation unless a local catalogue check is recorded.
         if (event.modelToolName.startsWith("mcp__") &&

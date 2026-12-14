@@ -50,12 +50,69 @@ class MeasuredAgentToolTest {
         for ((field, value) in domain.filterKeys { it != "retryable" }) assertEquals(field, value, result.executionReceipt?.get(field))
     }
 
+    @Test fun explicitResolverReadEffectSurvivesDisabledLegacySharingFlag() = runBlocking {
+        val measured = MeasuredAgentTool(
+            tool { throw java.net.SocketTimeoutException("response timed out") },
+            approvedReadOnly = false,
+            operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
+        )
+        val result = measured.execute("trusted-read", JsonObject(emptyMap()))
+        assertEquals("NETWORK_TIMEOUT", result.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(true), result.executionReceipt?.get("retryable"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+        assertTrue(dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(measured.definition.name, JsonObject(emptyMap()), measured))
+    }
+
+    @Test fun legacyApprovalCannotPromoteAModernUnknownOrWriteEffect() = runBlocking {
+        for (effect in listOf(dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN, dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.MUTATION, dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.VERIFIED_IDEMPOTENT_WRITE)) {
+            var calls = 0
+            val delegate = object :
+                AgentTool by tool({
+                    calls++
+                    throw java.net.SocketTimeoutException("response timed out")
+                }),
+                dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+                override val operationEffect = effect
+            }
+            val measured = MeasuredAgentTool(delegate, approvedReadOnly = true)
+            val result = measured.execute("typed-$effect", JsonObject(emptyMap()))
+            assertEquals(effect, measured.operationEffect)
+            assertEquals(1, calls)
+            assertEquals("DISPATCH_OUTCOME_UNKNOWN", result.errorCode)
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(true), result.executionReceipt?.get("requires_reconciliation"))
+        }
+    }
+
     @Test
     fun `resource payload measurement includes link names and mime types`() {
         val content = ToolResultContent.ResourceLinks(listOf(dev.chungjungsoo.gptmobile.data.agent.AgentResourceLink("https://example.com", "Report", "text/plain")))
         val metrics = dev.chungjungsoo.gptmobile.data.agent.ToolPayloadMetrics.measure("{}", content)
         val expected = """[{"uri":"https://example.com","name":"Report","mimeType":"text/plain"}]"""
         assertEquals(expected.encodeToByteArray().size, metrics.resultBytes)
+    }
+
+    @Test fun explicitIdempotentWriteEffectDoesNotAuthorizeAutomaticReplay() = runBlocking {
+        var calls = 0
+        val measured = MeasuredAgentTool(
+            tool {
+                calls++
+                throw java.net.UnknownHostException("credential-secret.invalid")
+            },
+            operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.VERIFIED_IDEMPOTENT_WRITE
+        )
+        val result = measured.execute("write", JsonObject(emptyMap()))
+        assertEquals(1, calls)
+        assertEquals("DISPATCH_OUTCOME_UNKNOWN", result.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(true), result.executionReceipt?.get("requires_reconciliation"))
+        val receipt = requireNotNull(result.executionReceipt)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("tool_execution"), receipt["failed_stage"])
+        assertTrue(receipt["cause_types"].toString().contains("UnknownHostException"))
+        assertFalse(receipt.toString().contains("credential-secret"))
+        val shadow = receipt["recovery_policy_shadow"] as JsonObject
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), shadow["execution_authority"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), shadow["budget_authority"])
     }
 
     private fun tool(action: suspend () -> AgentToolResult) = object : AgentTool {

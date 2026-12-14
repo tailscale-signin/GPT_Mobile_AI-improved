@@ -16,6 +16,15 @@ internal object VoiceExecutionDiagnostics {
     const val FALLBACK_CAUSES_FEATURE = "VOICE_FALLBACK_CAUSES_V1"
     const val RECOGNITION_LIFECYCLE_FEATURE = "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1"
     const val MICROPHONE_OBSERVATION_FEATURE = "VOICE_MICROPHONE_OBSERVATION_V1"
+    const val CAPTURE_RECOVERY_FEATURE = "VOICE_CAPTURE_RECOVERY_V1"
+    const val RELEASE_UNCONFIRMED_CODE = "VOICE_MICROPHONE_RELEASE_UNCONFIRMED"
+    private val captureGenerations = setOf("voice_microphone_owner_session_generation", "voice_microphone_owner_model_epoch", "voice_microphone_owner_capture_attempt", "voice_microphone_waiter_session_generation", "voice_microphone_waiter_model_epoch", "voice_microphone_waiter_capture_attempt")
+    private val captureEnums = mapOf(
+        "voice_microphone_generation_namespace" to setOf("LEGACY_UNTYPED", "CAPTURE_IDENTITY_V1"),
+        "voice_capture_failure_cause" to setOf("INPUT_POLICY_SILENCED", "INTERNAL_OWNER_CONTENTION", "RELEASE_UNCONFIRMED", "PERMISSION_REVOKED", "SYSTEM_MUTED", "AUDIO_ROUTE_INTERRUPTED", "UNKNOWN"),
+        "voice_capture_recovery" to setOf("WAIT_FOR_INPUT_CHANGE", "WAIT_FOR_OWNER_RELEASE", "RESTART_REQUIRED", "REVIEW_PERMISSION", "REVIEW_ROUTE", "EXPLICIT_RETRY")
+    )
+    val captureRecoveryFields = captureGenerations + captureEnums.keys
     private val microphoneHashes = setOf("voice_microphone_owner_hash", "voice_microphone_waiter_hash")
     private val microphoneGenerations = setOf("voice_microphone_lease_generation", "voice_microphone_owner_generation", "voice_microphone_waiter_generation")
     private val recognitionEnums = mapOf(
@@ -61,8 +70,8 @@ internal object VoiceExecutionDiagnostics {
         "voice_fallback_terminal_failure" to playbackFailures,
         "voice_failure_requested_backend" to requestedBackends,
         "voice_fallback_source_observation" to setOf("INITIALIZED", "NOT_INITIALIZED")
-    ) + recognitionEnums
-    val fields = enums.keys + fallbackCauseFields + recognitionLifecycleFields + "voice_fallback_count"
+    ) + recognitionEnums + captureEnums
+    val fields = enums.keys + fallbackCauseFields + recognitionLifecycleFields + captureRecoveryFields + "voice_fallback_count"
 
     fun requiresFallbackCauseSupport(values: Map<String, JsonElement>, omitted: Collection<String>): Boolean =
         (values.keys + omitted).any { it in fallbackCauseFields } ||
@@ -112,7 +121,7 @@ internal object VoiceExecutionDiagnostics {
         if (key in causeHashes || key in microphoneHashes) return primitive.takeIf { it.isString && it.content.matches(Regex("[a-f0-9]{64}")) }
         if (key == "voice_system_error_code") return primitive.takeUnless { it.isString }?.longOrNull?.takeIf { it in -9L..-1L }?.let(::JsonPrimitive)
         if (key == "voice_recognition_platform_code") return primitive.takeUnless { it.isString }?.longOrNull?.takeIf { it in 0L..255L }?.let(::JsonPrimitive)
-        if (key in microphoneGenerations) return primitive.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0L }?.let(::JsonPrimitive)
+        if (key in microphoneGenerations || key in captureGenerations) return primitive.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0L }?.let(::JsonPrimitive)
         if (key == "voice_microphone_held_ms") return primitive.takeUnless { it.isString }?.longOrNull?.takeIf { it in 0L..600_000L }?.let(::JsonPrimitive)
         enums[key]?.let { choices ->
             return primitive.takeIf { it.isString }?.contentOrNull?.takeIf { it in choices }?.let(::JsonPrimitive)

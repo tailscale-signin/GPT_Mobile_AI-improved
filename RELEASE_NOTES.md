@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 13 intelligence recovery and delivery
+
+Add bounded diagnostic processing and explicit privacy authority, trusted read-member recovery, original/current attempt lineage, fenced Gateway capability waits, scoped answer-delivery recovery, typed microphone recovery, recurrence observations and matched qualification manifests.
+
+The December 13 intelligence recovery and delivery patch retains scoped JVM/Python fault-injection evidence. These tests do not qualify physical ASUS Android 16 microphone or heap behavior, the actual Windows Gateway, real provider recovery, Room power-loss semantics or rendered background delivery. All 42 requirements retain independent implementation, canonical Android, target-device and publication states; administrative issue closure is not repair qualification.
+
+
 ## December 13 open-issue repairs (#3739–#3754)
 
 The latest PR branch repairs approved-read search composition, progress-only answer completion, microphone permission loss during input silencing, allocation pressure in privacy callbacks and diagnostic redaction, and stale Gateway capability observations after an explicit recheck. The issue owner requested closure after concrete action; closure is not device or release qualification. See `docs/repairs/open-issues-3739-3754-2026-12-13.md` for the per-issue map, observed host checks and limits.

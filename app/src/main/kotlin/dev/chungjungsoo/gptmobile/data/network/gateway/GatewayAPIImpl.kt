@@ -62,11 +62,15 @@ class GatewayAPIImpl internal constructor(
     /** Null means a definite unsupported endpoint; transport/auth failures must not remove isolation controls. */
     override suspend fun getCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean): GatewayCapabilities? {
         val owned = kotlinx.coroutines.currentCoroutineContext()[GatewayCapabilityReadContext]?.requireOwnedFreshRead == true
+        val resume = kotlinx.coroutines.currentCoroutineContext()[GatewayCapabilityResumeContext]
+        resume?.validate(config)
+        val networkEpoch = dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch
+        val refresh = forceRefresh || resume != null
         val route = GatewayClientDiagnostics.routeIdentity(config)
-        val key = "$route|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|${dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.networkEpoch}"
+        val key = "$route|${dev.chungjungsoo.gptmobile.data.research.researchHash(config.profileRevision.orEmpty())}|$networkEpoch"
         val attempt = capabilities.getOrLoad(
             key,
-            forceRefresh = forceRefresh || owned,
+            forceRefresh = refresh || owned,
             isCurrent = {
                 it != null &&
                     it.runtimeIdentity == GatewayClientDiagnostics.runtimeEpoch(config) &&
@@ -76,9 +80,9 @@ class GatewayAPIImpl internal constructor(
             shareConcurrentRefresh = !owned
         ) {
             val runtime = GatewayClientDiagnostics.runtimeEpoch(config)
-            if (forceRefresh) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.checkAgain(config.apiUrl)
+            if (refresh) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.checkAgain(config.apiUrl)
             try {
-                val value = readCapabilities(config, forceRefresh || owned)
+                val value = readCapabilities(config, refresh || owned)
                 CapabilityAttempt(value?.instanceId ?: GatewayClientDiagnostics.runtimeEpoch(config), GatewayCapabilityReadRevisions.observed(route), value)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -87,6 +91,10 @@ class GatewayAPIImpl internal constructor(
             }
         } ?: return null
         attempt.failure?.let { throw it }
+        if (resume != null) {
+            if (attempt.value == null) throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The saved Gateway request requires fresh capability evidence; no inference was sent.")
+            resume.observedFresh(config, networkEpoch)
+        }
         return attempt.value
     }
 

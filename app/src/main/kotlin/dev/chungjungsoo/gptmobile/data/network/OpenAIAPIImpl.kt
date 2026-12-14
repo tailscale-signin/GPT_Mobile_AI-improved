@@ -383,6 +383,7 @@ class OpenAIAPIImpl @Inject constructor(
                                 httpAttempt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.latestHttpAttemptEvidence()
                             ),
                             providerLimit = providerLimitDecision(config, request.model, receivedAssistantPayload || receivedGatewayToolActivity, e)
+                                ?: dev.chungjungsoo.gptmobile.data.network.gateway.gatewayCapabilityWait(config, request.model, e, anyRequestDispatched, receivedAssistantPayload || receivedGatewayToolActivity)
                                 ?: providerConnectivityWait(config, request.model, e, anyRequestDispatched, receivedAssistantPayload || receivedGatewayToolActivity)
                         )
                     )
@@ -425,6 +426,7 @@ class OpenAIAPIImpl @Inject constructor(
             try {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 gatewayRequest.beforeDispatch(config)
+                currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.beforeDispatch(config)
                 gatewayRequest.armDispatch(config)
                 config.freeDiagnostics?.stage = "dispatch"
                 config.freeDiagnostics?.attempted()
@@ -1060,6 +1062,7 @@ class OpenAIAPIImpl @Inject constructor(
                             httpAttempt = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.latestHttpAttemptEvidence()
                         ),
                         providerLimit = providerLimitDecision(effectiveConfig, request.model, receivedResponsePayload, e)
+                            ?: dev.chungjungsoo.gptmobile.data.network.gateway.gatewayCapabilityWait(effectiveConfig, request.model, e, anyRequestDispatched, receivedResponsePayload)
                             ?: providerConnectivityWait(effectiveConfig, request.model, e, anyRequestDispatched, receivedResponsePayload)
                     )
                 )
@@ -1087,6 +1090,7 @@ class OpenAIAPIImpl @Inject constructor(
                     val reasoningControl = dispatch?.serializedReasoningControls?.lastOrNull()?.takeIf { it.physicalAttemptId == physicalAttempt }
                         ?: ReasoningControlReceipt.fromPayload(admittedPayload, effectiveConfig).copy(physicalAttemptId = physicalAttempt)
                     gatewayRequest.beforeDispatch(effectiveConfig)
+                    currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.beforeDispatch(effectiveConfig)
                     gatewayRequest.armDispatch(effectiveConfig)
                     effectiveConfig.freeDiagnostics?.stage = "dispatch"
                     effectiveConfig.freeDiagnostics?.attempted()

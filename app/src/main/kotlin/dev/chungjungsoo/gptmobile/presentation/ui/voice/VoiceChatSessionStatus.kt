@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptureRecovery
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 
@@ -25,6 +26,10 @@ internal fun voiceChatSessionStatus(
     waitingApproval -> "Your attention is needed"
     state.phase == VoicePhase.REVIEWING -> "Review your message"
     !recognitionReady -> if (translationMode) "Set up speech languages" else "Set up local speech"
+    state.phase == VoicePhase.ERROR && state.captureRecovery == VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE -> "Waiting for microphone access"
+    state.phase == VoicePhase.ERROR && state.captureRecovery == VoiceCaptureRecovery.WAIT_FOR_OWNER_RELEASE -> "Waiting for microphone release"
+    state.phase == VoicePhase.ERROR && state.captureRecovery == VoiceCaptureRecovery.RESTART_REQUIRED -> "Restart needed for Voice"
+    state.phase == VoicePhase.ERROR && state.captureRecovery == VoiceCaptureRecovery.REVIEW_ROUTE -> "Check your audio route"
     remaining > 0 -> "Retry in $remaining seconds"
     state.recoveryAction != null -> "Speech setup needs attention"
     state.phase == VoicePhase.STARTING -> "Preparing microphone"

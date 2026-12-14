@@ -2268,12 +2268,14 @@ class ChatRepositoryImpl(
             return@flow
         }
         val inheritedPrivacy = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext]
+        inheritedPrivacy?.requireKnownAuthority()
         if (inheritedPrivacy?.enabled == true && (room?.privacyModeLocked != true || inheritedPrivacy.chatId != chatId)) {
             emit(ApiState.Error("Private conversation content cannot be sent through an ordinary conversation.", errorCode = "CONVERSATION_PRIVACY_MISMATCH", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)
             return@flow
         }
-        val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true)
+        val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(chatId, room?.privacyModeLocked == true, policyRevision = privacyMode?.snapshot()?.protectionRevision, taskBinding = runId)
+        privacy.requireKnownAuthority()
         val policy = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.resolve(userMessages, chatToolConfig?.voiceResponsePolicy)
         val tools = policy?.let { (chatToolConfig ?: ChatMcpToolConfig()).withVoicePolicy(it) } ?: chatToolConfig
         if (policy?.translationOnly == true) {
@@ -4030,6 +4032,7 @@ class ChatRepositoryImpl(
             true,
             true,
             afterSearch = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+            afterSearchEffect = crawlStage?.operationEffect ?: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY,
             afterSearchReadOnly = selectedCrawlers.all { it.shareableReadOnly },
             canExecute = acquisitionBudget::canExecute,
             remainingBytes = acquisitionBudget::remainingOutputBytes,
@@ -5835,7 +5838,8 @@ class ChatRepositoryImpl(
                             shareableReadOnly = sharingEnabled && resolved.shareableReadOnly,
                             tool = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool
                         ),
-                        approvedReadOnly = resolved.shareableReadOnly
+                        approvedReadOnly = resolved.shareableReadOnly,
+                        operationEffect = resolved.operationEffect
                     )
                 )
             } + listOfNotNull(
@@ -8825,6 +8829,7 @@ class ChatRepositoryImpl(
         var observationKey = capKey
         var resolvedOutputCap = outputAllowance
         dev.chungjungsoo.gptmobile.data.diagnostics.FrameTimingRecorder.phase(runId, "streaming")
+        val answerDelivery = dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryObservation(runId)
         val progressTracker = dev.chungjungsoo.gptmobile.data.agent.ToolProgressTracker()
         val progressParser = dev.chungjungsoo.gptmobile.data.agent.PublicProgressParser()
         val progressLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
@@ -8858,14 +8863,17 @@ class ChatRepositoryImpl(
                 val answer = gitHubPublicProgress.finish()
                 if (answer.isNotBlank()) {
                     visibleAnswerEmitted = true
+                    answerDelivery.emitted(answer, progressLineage.lineage.origin)
                     emit(ApiState.Success(answer, progressLineage.lineage))
                 }
             } else if (!sourceTranslation) {
                 progressParser.accept("", flush = true).forEach { (progress, text) ->
                     if (progress) {
+                        answerDelivery.progress(text)
                         emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
                     } else if (text.isNotBlank()) {
                         visibleAnswerEmitted = true
+                        answerDelivery.emitted(text, progressLineage.lineage.origin)
                         emit(ApiState.Success(text, progressLineage.lineage))
                     }
                 }
@@ -8915,6 +8923,7 @@ class ChatRepositoryImpl(
             when (runEvent) {
                 is AgentRunEvent.Provider -> when (val providerEvent = runEvent.event) {
                     is ProviderEvent.ThinkingDelta -> {
+                        answerDelivery.reasoning(providerEvent.text)
                         if (!gatewayTelemetrySeen && !providerThinkingSeen) {
                             providerThinkingSeen = true
                             emit(ApiState.GatewayProgressChanged(providerProgress("reasoning_started", "reasoning", "${platform.name.ifBlank { platform.compatibleType.name }} is reasoning…")))
@@ -8923,6 +8932,7 @@ class ChatRepositoryImpl(
                     }
 
                     is ProviderEvent.TextDelta -> {
+                        answerDelivery.providerText(providerEvent.text)
                         if (!gatewayTelemetrySeen && !providerTextSeen) {
                             providerTextSeen = true
                             emit(ApiState.GatewayProgressChanged(providerProgress("response_started", "generating", "Writing the response…")))
@@ -8932,20 +8942,24 @@ class ChatRepositoryImpl(
                         if (sourceTranslation) {
                             if (providerEvent.text.isNotEmpty()) {
                                 visibleAnswerEmitted = visibleAnswerEmitted || providerEvent.text.isNotBlank()
+                                answerDelivery.emitted(providerEvent.text, providerEvent.lineage.origin)
                                 emit(ApiState.Success(providerEvent.text, providerEvent.lineage))
                             }
                         } else if (gitHubPublicProgress != null) {
                             val answer = gitHubPublicProgress.accept(providerEvent)
                             if (answer.isNotBlank()) {
                                 visibleAnswerEmitted = true
+                                answerDelivery.emitted(answer, progressLineage.lineage.origin)
                                 emit(ApiState.Success(answer, progressLineage.lineage))
                             }
                         } else {
                             progressParser.accept(providerEvent.text).forEach { (progress, text) ->
                                 if (progress) {
+                                    answerDelivery.progress(text)
                                     emit(ApiState.ProgressCheckpoint(text, modelAuthored = true, invocationId = progressLineage.lineage.invocationId))
                                 } else if (text.isNotBlank()) {
                                     visibleAnswerEmitted = true
+                                    answerDelivery.emitted(text, progressLineage.lineage.origin)
                                     emit(ApiState.Success(text, progressLineage.lineage))
                                 }
                             }
@@ -8965,9 +8979,12 @@ class ChatRepositoryImpl(
                         providerTextSeen = providerTextSeen || providerEvent.text.isNotBlank()
                         visibleAnswerEmitted = visibleAnswerEmitted || providerEvent.text.isNotBlank()
                         if (editorialPass) dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.recordDelivery(observationKey, providerEvent.report, resolvedOutputCap)
+                        answerDelivery.providerText(providerEvent.text)
+                        answerDelivery.emitted(providerEvent.text)
                         emit(ApiState.CombinedAnswer(providerEvent.text, providerEvent.report, providerEvent.formatVersion))
                     }
                     is ProviderEvent.Failed -> {
+                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = false, bufferFlushed = false)))
                         terminalFailureEmitted = true
                         val recovery = if (runId.startsWith("combined-synthesis:")) dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure.from(providerEvent) else null
                         recovery?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.recordFailure(observationKey, it.category) }
@@ -9094,6 +9111,7 @@ class ChatRepositoryImpl(
                     is ProviderEvent.ToolResult -> Unit
                     ProviderEvent.Completed -> {
                         flushPublicProgress()
+                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = true, bufferFlushed = true)))
                         if (!visibleAnswerEmitted && !terminalFailureEmitted) {
                             // A provider can end a turn after thinking and tool
                             // progress without ever delivering an answer. Report

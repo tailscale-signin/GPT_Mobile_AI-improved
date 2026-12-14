@@ -1,0 +1,38 @@
+{
+  "schema": "gptmobile.recovery-case-manifest.v1",
+  "observation_kind": "HOST_FAULT_INJECTION",
+  "case_ids": [
+    "read-member-transient",
+    "read-member-partial-retained",
+    "uncertain-write-reconciliation",
+    "later-unsent-distinct-attempt",
+    "parallel-claim-race",
+    "legacy-checkpoint-debt",
+    "future-projection-preserved",
+    "diagnostic-input-boundary",
+    "diagnostic-concurrent-pressure",
+    "privacy-install-failure",
+    "privacy-http-boundary",
+    "fatal-delegation",
+    "gateway-connect-wait",
+    "gateway-fresh-route",
+    "gateway-authority-revoked",
+    "gateway-tls-no-retry",
+    "answer-buffer-first",
+    "answer-synthesis-once",
+    "answer-persistence-fence",
+    "answer-terminal-partial",
+    "voice-policy-silence",
+    "voice-release-timeout",
+    "voice-stale-callback",
+    "recurrence-distinct-incidents"
+  ],
+  "execution_status": "NOT_A_RESULT",
+  "invariants": [
+    "no private diagnostic leakage",
+    "no unsafe duplicate mutation",
+    "no original-deadline reset",
+    "no stale owner release",
+    "no blank successful completion"
+  ]
+}

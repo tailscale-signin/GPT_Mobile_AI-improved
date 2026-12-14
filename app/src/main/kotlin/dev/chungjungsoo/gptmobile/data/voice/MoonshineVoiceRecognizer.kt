@@ -307,7 +307,12 @@ internal class MoonshineVoiceRecognizer internal constructor(
             samples.lastOrNull()?.let { elapsedMillis(it.capturedNanos) < 2000 } == true
         }.orEmpty()
         val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic, leaseId())
-        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(run.lease, VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, run.modelEpoch)
+        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(
+            run.lease,
+            VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION,
+            run.modelEpoch,
+            VoiceMicrophoneLease.CaptureIdentity(sessionGeneration = run.diagnostics?.generation, modelEpoch = run.modelEpoch, captureAttempt = 0)
+        )
         if (!microphoneAdmission.acquired) {
             listener.failure(
                 "Another voice capture still owns the microphone. Stop it or wait for it to finish releasing, then try again.",
@@ -640,8 +645,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val captureFailure = failure.cause as? LocalVoiceCaptureException
         // A focus handoff can settle after playback stops. Retry at the session's
         // bounded backoff, never by immediately recreating the same denied request.
-        val retryInput = failureCode in setOf("MICROPHONE_FOCUS_DENIED", "MICROPHONE_CAPTURE_SILENCED") &&
-            (failureCode != "MICROPHONE_CAPTURE_SILENCED" || run.captureAttempts.get() < 3) &&
+        val retryInput = failureCode == "MICROPHONE_FOCUS_DENIED" &&
             run.pendingCaptureRecovery.get() == null &&
             captureFailure?.retryable == true &&
             captureFailure.capturedSamples == 0L &&
@@ -653,6 +657,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         }
         val code = when (failureCode) {
             "MICROPHONE_PERMISSION_CHANGED" -> "VOICE_MICROPHONE_PERMISSION_REQUIRED"
+            "MICROPHONE_RELEASE_UNCONFIRMED" -> "VOICE_MICROPHONE_RELEASE_UNCONFIRMED"
             "NATIVE_RUNTIME_LINKAGE" -> "VOICE_RECOGNIZER_UNAVAILABLE"
             "NATIVE_MEMORY_PRESSURE" -> "VOICE_RECOGNIZER_MEMORY_PRESSURE"
             "NO_SPEECH" -> "VOICE_NO_SPEECH"
@@ -708,7 +713,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 val permitted = hasPermission()
                 run.diagnostics?.permission(permitted)
                 if (!permitted) throw SecurityException("Microphone permission was revoked before capture started.")
-                run.captureAttempts.incrementAndGet()
+                VoiceMicrophoneLease.captureAttempt(run.lease, run.captureAttempts.incrementAndGet().toLong())
                 run.diagnostics?.captureAttempt()
                 capture = captureFactory()
                 capture.bindDiagnostics(run.diagnostics)
@@ -724,19 +729,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
                 ) {
                     run.pendingCaptureRecovery.set(failure)
                     engineEvent(run, "capture_recreate", failure.diagnosticFields())
-                    // Release ownership before giving Android time to settle the input route.
-                    if (failure.code == "MICROPHONE_CAPTURE_SILENCED") {
-                        val released = closeCapture(run, capture)
-                        if (released && run.capture === capture) run.capture = null
-                        capture = null
-                        if (!released) return
-                        try {
-                            if (run.captureEnding.await(if (run.captureAttempts.get() == 1) 200L else 800L, TimeUnit.MILLISECONDS)) return
-                        } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                            return
-                        }
-                    }
+                    // The finally block confirms physical retirement before another attempt.
+                    // Input-policy silencing is never eligible: its same-recorder grace is spent.
                     continue
                 }
                 if (!run.cancelled.get() && !run.ending.get()) {
@@ -1304,9 +1298,10 @@ internal class AndroidVoiceCapture(
                 }
             }
         }
+        val systemMuted = runCatching { manager?.isMicrophoneMute }.getOrNull()
         diagnosticProbe?.captureSilenced(
             phase.uppercase(java.util.Locale.ROOT),
-            runCatching { manager?.isMicrophoneMute }.getOrNull(),
+            systemMuted,
             VoiceDiagnosticTrace.PlaybackAudioMode.observed(runCatching { manager?.mode }.getOrNull())
         )
         val failure = captureFailure(
@@ -1316,7 +1311,9 @@ internal class AndroidVoiceCapture(
             "Android is silencing microphone input even though recording started. Check the system microphone access switch, keep Voice in the foreground, finish any active call or other recording, and try again.",
             // Recreating the same input after this bounded wait cannot change
             // Android's capture policy. A later explicit retry starts a new wait.
-            retryable = capturedSamples == 0L && remainingInputRoutePolls > 0 && maySettleInputRoute()
+            retryable = false,
+            inputSilenced = true,
+            systemMicrophoneMuted = systemMuted
         )
         stop()
         throw failure
@@ -1362,9 +1359,12 @@ internal class AndroidVoiceCapture(
         message: String,
         platformCode: Int? = null,
         retryable: Boolean = false,
-        cause: Throwable? = null
+        cause: Throwable? = null,
+        inputSilenced: Boolean? = null,
+        systemMicrophoneMuted: Boolean? = null
     ) = LocalVoiceCaptureException(
-        message, code, phase, platformCode, record.state, record.recordingState, retryable, cause, capturedSamples, focusResult
+        message, code, phase, platformCode, record.state, record.recordingState, retryable, cause, capturedSamples, focusResult,
+        inputSilenced = inputSilenced, systemMicrophoneMuted = systemMicrophoneMuted
     )
 
     override fun stop() {

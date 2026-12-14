@@ -78,7 +78,8 @@ data class AgentRunRequest(
     val gatewayAdmissionAllowed: (() -> Boolean)? = null,
     val providerWaitClaimId: String? = null,
     val providerGitHubTransportCheckpoint: dev.chungjungsoo.gptmobile.data.network.GitHubTransportCheckpoint? = null,
-    val localMemoryResume: LocalMemoryWaitCheckpoint? = null
+    val localMemoryResume: LocalMemoryWaitCheckpoint? = null,
+    val gatewayCapabilityResume: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityWaitCheckpoint? = null
 )
 
 data class ActiveAgentRun(
@@ -459,17 +460,18 @@ class AgentRunCoordinator @Inject constructor(
                 val checkpointContext = request.providerGitHubCheckpoint?.let { GitHubProviderResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val transportContext = request.providerGitHubTransportCheckpoint?.let { GitHubTransportResumeContext(it, request.providerWaitClaimId, request.assistantMessage.ownershipFence) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val memoryScope = LocalMemoryWaitScope(request.runId).also {
-                    it.taskDeadlineMillis = request.localMemoryResume?.taskDeadlineMillis
+                    it.taskDeadlineMillis = listOfNotNull(request.localMemoryResume?.taskDeadlineMillis, request.gatewayCapabilityResume?.taskDeadlineMillis).minOrNull()
                     it.continuationRevision = request.localMemoryResume?.continuationRevision
                     it.outputCheckpoint = request.localMemoryResume?.outputCheckpoint
                 }
                 val memoryResume = request.localMemoryResume?.let(::LocalMemoryResumeContext) ?: kotlin.coroutines.EmptyCoroutineContext
+                val capabilityResume = request.gatewayCapabilityResume?.let { dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext(it) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val acceptedEffort = AcceptedIntelligenceEffortScope(
                     request.chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
                     request.chatToolConfig?.profileReasoningPreferences
                 )
                 val activeControl = createIntelligenceControl(request, savedAuthority)
-                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + acceptedEffort + (activeControl ?: kotlin.coroutines.EmptyCoroutineContext), start = CoroutineStart.LAZY) {
+                val job = scope.launch(context = cancellation + savedAuthority + checkpointContext + transportContext + memoryScope + memoryResume + capabilityResume + acceptedEffort + (activeControl ?: kotlin.coroutines.EmptyCoroutineContext), start = CoroutineStart.LAZY) {
                     execute(request)
                 }
                 if (jobs.putIfAbsent(request.runId, job) == null) {
@@ -1314,6 +1316,8 @@ class AgentRunCoordinator @Inject constructor(
                     researchLifecycle?.terminal(dev.chungjungsoo.gptmobile.data.research.ResearchAttemptState.WAITING_PROVIDER_LIMIT, pauseReason)
                     val notice = if (result.schedulerState != "ENQUEUED") {
                         "Work saved. The retry scheduler needs recovery; the saved step will be reconciled before resuming."
+                    } else if (decision.gatewayCapabilityCheckpoint != null) {
+                        "Work saved. Waiting for fresh Gateway capabilities before any inference is sent."
                     } else if (decision.gitHubTransportCheckpoint != null) {
                         "Work saved. The GitHub read will resume automatically after its transport wait."
                     } else {
@@ -1347,7 +1351,9 @@ class AgentRunCoordinator @Inject constructor(
             val locked = checkNotNull(chatRepository.conversationPrivacyLocked(request.chatId)) {
                 "CONVERSATION_POLICY_UNAVAILABLE: The saved conversation is no longer available."
             }
-            return withContext(dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(request.chatId, locked)) {
+            val privacy = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext(request.chatId, locked, taskBinding = request.runId)
+            return withContext(privacy) {
+                privacy.requireKnownAuthority()
                 executeUnderConversationPrivacy(locked)
             }
         }

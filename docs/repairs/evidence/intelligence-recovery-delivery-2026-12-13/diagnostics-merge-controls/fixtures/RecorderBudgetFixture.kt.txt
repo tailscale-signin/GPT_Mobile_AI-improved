@@ -1,0 +1,21 @@
+package dev.chungjungsoo.gptmobile.data.diagnostics
+internal object RecorderBudgetFixture {
+ val droppedRecords = java.util.concurrent.atomic.AtomicLong()
+ val droppedCriticalRecords = java.util.concurrent.atomic.AtomicLong()
+ fun record(level: String, action: () -> Unit) = recordWithinBudget(level, action)
+    private fun recordWithinBudget(level: String, action: () -> Unit) {
+        // Preserve the recorder reserve and loss counters with one processing owner.
+        // Do not use DiagnosticRecordingBudget.attempt as an OOM-swallowing fallback:
+        // a fatal allocator failure must reach the platform handler without retry.
+        val recorded = DiagnosticProcessingBudget.optional {
+            if (!DiagnosticRecordingBudget.permits(DiagnosticRecordingBudget.headroomBytes())) return@optional false
+            action()
+            true
+        } == true
+        if (!recorded) {
+            droppedRecords.incrementAndGet()
+            if (level == "E" || level == "F") droppedCriticalRecords.incrementAndGet()
+        }
+    }
+
+}

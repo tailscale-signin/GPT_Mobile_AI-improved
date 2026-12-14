@@ -594,7 +594,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/MoonshineVoiceRecognizer.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionConfiguration.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudio.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRoute.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureRecovery.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceConversationListeningTest.kt",
@@ -606,24 +607,26 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
         "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceMicrophoneButtonInstrumentedTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginAudioTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRouteTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCommunicationRouteTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCaptureRecoveryTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "Pulse only listening; idle is neutral. Capture/preparation/reply show Stop; preparation/speech stays static.",
-        "One saved intent opens a fresh empty room after readiness/permission; load/restore/recompose never rearm.",
-        "Only completed speech advances armed conversation; stop/interruption/error/background/lost ownership forbid auto capture/retry/rejected-message replay.",
-        "One cancellable cue per capture; retain local PCM suppression, opt-outs/silent mode. Bounded prep cannot sound after cancel.",
-        "Retire interruption recorder too; uncertain destruction retains lease. Cancel/duplicate/late acknowledgements cannot admit capture. Both cleanup paths share one async budget.",
-        "Confirm recorder closure; stale owners cannot release newer leases.",
-        "Capture before cold decode: retain 30 s startup PCM, then 4 s after drain. Preserve admitted pre-roll on finish, discard cancelled turns; loading is not silence.",
-        "Cue prep cannot gate mic or schedule later sound; retain permission/model/foreground/release ownership.",
-        "Fade canvas/text grayscale/theme over 2 s. Strong motion follows levels; label unmetered activity, quiet zero/refill, disable decoration for reduced motion.",
-        "Only listening Stop pulses at 24% (threefold); caption toggle preserves source/input and capture/playback.",
-        "Route changes pause and confirm monitor/capture retirement under original timeout; stale/failed acknowledgements cannot reconfigure Android."
+        "Pulse only listening. Capture/preparation/reply show Stop; idle is neutral and preparation/speech static.",
+        "One saved intent opens a fresh empty room after readiness/permission; restore, load and recompose never rearm.",
+        "Only owned completed speech advances an armed turn. Stop, interruption, error, background or lost ownership forbid capture/retry/rejected-message replay.",
+        "One cancellable cue per capture; retain PCM suppression and silent-mode/opt-out policy. Cancel fences late sounds.",
+        "Retire monitor and capture under one async budget. Unconfirmed destruction retains the lease; stale/duplicate acknowledgements never admit capture.",
+        "Only confirmed physical closure releases ownership; stale owners cannot release newer leases.",
+        "Capture precedes decode: retain 30 s startup and 4 s drained PCM. Finish preserves admitted pre-roll; cancel discards it. Loading is not silence.",
+        "Cue preparation never gates mic or schedules late sound. Preserve permission/model/foreground/release fences.",
+        "Fade grayscale/theme over 2 s. Levels drive motion; label unmetered/refill/quiet states and respect reduced motion.",
+        "Only listening Stop pulses at 24% (threefold). Caption toggle preserves source/input and capture/playback.",
+        "Route changes pause until monitor/capture retirement within original timeout. Stale/failed acknowledgements cannot reconfigure Android.",
+        "Session/model/capture generations are separate. Silenced input requires changed conditions or explicit retry; no timed reopen loop."
       ],
       "routing": {
         "role": "user_control",
@@ -783,29 +786,29 @@
       ],
       "invariants": [
         "Reconcile uncertain writes before replaying a mutation.",
-        "Failed-job reruns require the exact observed revision and attempt, dispatch only the failed-jobs endpoint for an eligible completed failure, and leave active or non-failing attempts unchanged.",
+        "Rerun only failed jobs for the observed completed failed revision/attempt; leave active or nonfailing attempts unchanged.",
         "Publication requires current source and applicable verification.",
         "Workers cannot grant controller or mutation authority.",
         "Settle interrupted phone-index work only with exact local ownership/unwind proof; preserve unrelated unknown remote operations.",
         "Argument canonicalization is separate from semantic repair and its observed execution outcome.",
         "Native page reads do not prove provider delivery; continuation retains context/output/attempt limits.",
         "Fixture mutation authority comes from the accepted task policy; general tool auto approval does not grant it.",
-        "Reserve bounded final-body replay for every admitted unconsumed native page, independent of call ID. Validate context natively; unknown/projected bodies prove no delivery.",
-        "Use retained diagnostics only for bounded explicit conversation queries; history cannot replace other active requests or grant dispatch.",
-        "PR/main gates run the pinned scanner on intact/missing-object/restored controls before real reachable history. Missing objects, failed controls or malformed modes fail qualification.",
-        "Credential-history reports contain bounded valid rule/commit/path/line IDs only; omit raw matches, secrets and authors. Detection or missing/invalid evidence cannot qualify.",
-        "Checksum exemptions require exact reviewed paths/declarations and frozen literals. Pinned controls cover value/field/path/context changes and adjacent credentials; real history must qualify.",
-        "Both constrained-heap CI runs retain worker lifecycle and actual heap commands; exact selectors, memory, retries and timeouts remain unchanged.",
+        "Reserve bounded final-body replay per unconsumed admitted page, independent of call ID. Validate context natively; projected/unknown bodies prove no delivery.",
+        "Retained diagnostics serve bounded explicit conversation queries; history cannot replace active requests or grant dispatch.",
+        "PR/main run pinned scanner on intact/missing/restored controls before reachable history. Missing objects or invalid controls/modes fail qualification.",
+        "History reports contain bounded rule/commit/path/line IDs only, never raw matches/secrets/authors. Findings or invalid evidence block qualification.",
+        "Checksum exemptions bind exact reviewed paths, declarations and frozen literals. Pin field/value/path/context/adjacent-secret controls; qualify real history.",
+        "Both constrained-heap CI runs retain lifecycle, actual heap commands, selectors, memory, retries and timeouts.",
         "Cursor restore requires exact issued selectors and valid current schemas; local restoration does not imply dispatch.",
-        "Private completion needs a fresh exact-projection response and atomic bounded source-bound notes with delivery acknowledgements. Restored notes stay untrusted, never source/proof. Legacy replay retains budgets. Gate private transport; notes cannot emit public progress.",
+        "Private completion needs fresh exact projection and atomic bounded source-bound notes with delivery acknowledgements. Restored notes are untrusted; preserve replay budgets, private transport and no public progress.",
         "Cooldowns/successful handoffs spend no transport-recovery allowance. Retries retain causes/deadlines and reconcile uncertain writes.",
         "Frame/slot count rejection allows only existing bounded correction. Charge all observed calls; dispatch no rejected prefix.",
         "Retain structural source/issued continuations within remaining bytes; charge admitted bytes only. Partial data proves no completeness.",
-        "Only host-declared coordinators with batch-scheduled children yield physical capacity to children. Nested writes/unknown tools keep global limits; arguments cannot grant exemption.",
+        "Only host-declared coordinators with scheduled children yield capacity. Writes/unknown tools retain global limits; arguments grant no exemption.",
         "An orphan journal or committed head requires snapshot recovery; it cannot reset dispatch or round debt.",
         "Published and warm tool declarations own the exact persisted bytes independently of mutable discovery inputs.",
-        "Native capacity refusal blocks equally small reads, preserving independently issued larger cursors. Malformed recipes grant no cursor; all reads retain scope/byte/attempt bounds.",
-        "Resized children retain source identity and count only on exact delivery. Expired children restore that pinned source once. Keep completed qualified batches visible without declaring incomplete tasks complete.",
+        "Capacity refusal blocks equally small reads, preserving issued larger cursors. Invalid recipes grant no cursor; retain scope/byte/attempt bounds.",
+        "Resized children retain source identity and count only exact delivery. Expired children restore pinned source once; completed batches do not complete unfinished tasks.",
         "Prepared calls independently own one-shot dispatch, cancellation, outcomes and settlement in bounded methods.",
         "Pre-dispatch replay-memory pauses reach durable waits; post-invocation memory errors grant no replay or uncertain-outcome reset."
       ],
@@ -1199,7 +1202,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/NativeRuntimeDiagnosticClassificationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GroupedAppLogsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IncidentEpisodeDiagnosticsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCorrelationIndexTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1208,33 +1213,20 @@
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "Keep diagnostic values within the shared closed vocabulary and exclude raw source/provider text.",
-        "Negotiate capabilities for newly introduced report fields while retaining compatible legacy payloads.",
-        "Require VOICE_STREAMING_BACKEND_EVIDENCE_V1 only for emitted new voice enums; retain ordinary V1 payloads and bounded plain readiness.",
-        "Do not combine observations across recording epochs or infer a historical crash cause without evidence.",
-        "Prioritize one valid aligned unmet-criterion sample and observed total/omission counts within the unchanged byte cap; invalid/unknown proof grants no authority.",
-        "Payload reuse needs fresh row authority before/after redaction, complete digest/UTF-8 validation and unchanged privacy.",
-        "Memory-pressure recovery preserves all source limits and headroom guards; complete export needs every bounded continuation part.",
-        "Hosted readiness requires shipped saved-page replay, local-graph and provider-limit capabilities; retain 4096-byte cap and native-only no-probe routing.",
-        "Public final-request privacy proof needs exact typed code, admission/domain tuple, closed four-outcome vocabulary and negotiated capability. Exclude private receipts; later negative observations cannot erase unknown/accepted work or invent omitted historical reasons.",
-        "Before exact approved report dispatch, select the bounded extended catalogue for saved-page replay, graph-local/transport, provider/replay limits, task/tool and reader/run failures. Missing support grants no dispatch.",
-        "Incident policy-field names must match fixed Android/receiver producers; names expose no values and grant no dispatch/replay.",
-        "Present/omitted missing_tool_hash needs CATALOG_MISSING_TOOL_IDENTITY_V1; legacy recovery support is insufficient. Retain approved bytes, dispatch consent and readiness bounds.",
-        "New GitHub policy-selection fields need their distinct receiver capability before exact approved-byte dispatch; preserve older delivery requirements.",
-        "Recognition incidents retain capture owner, observed dispatch and failure phase. Local retry pacing proves no platform quota reset; raw attempt IDs stay inside approved projection.",
-        "Compact acceptance reports prioritize observed blocker totals and deadline proof. Omitted rows cannot hide counts; absent counts stay unknown.",
-        "Report dialogs use Compose modal ownership. Every close immediately advances ownership; late outbox completions cannot reopen controls or replace later selections. New submissions return to conversation; explicitly opened historical receipts remain inspectable.",
-        "Only the full app-owned unknown-append tuple maps to REMOTE_OUTCOME_UNKNOWN. Retain original code hash and review/no-replay rules; invent no transport proof.",
-        "Known undispatched admission failures keep exact code/application-verification domain, borrowing no provider usage. Preserve uncertain outcomes and private payloads.",
-        "New application causes and required-tool provider codes need APPLICATION_FAILURE_CAUSES_V1 in extended readiness before exact approved-byte dispatch. Legacy code positions need no extra capability.",
-        "Small heaps hydrate records cooperatively; frozen snapshots retain mode/hashes/redaction/guards without repeated payload parsing.",
-        "Network header detail and compact exchange records retain their original capture epoch across privacy, tracking and setting transitions.",
-        "Bounded criterion/reference children retain authenticated source identity; overflow uses diagnostic-only pages. Reauthorize each page, redact current credentials before slicing, reject changed source/redaction.",
-        "Only emitted proof labels need GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1 in extended readiness; legacy labels remain compatible and raw proof/task bindings private.",
-        "Retain raw native evidence. Strict version/FARF metadata is nonfatal; notification cleanup stays actionable pending same-operation retirement.",
-        "Overlapping diagnostic spans contribute their union once. Unobserved or omitted wall time remains unattributed and is not reported as measured computation.",
-        "Oversized structured forensic fields use bounded scalar-aware redaction and committed fragment chains. Safe-mode omissions preserve small run metadata and explicit completeness limits.",
-        "Repeated native warnings may group for display across producer tags; raw records, identity boundaries and independent incident counts remain intact."
+        "Closed vocabularies exclude raw source/provider text. New fields/codes need distinct receiver support; retain legacy compatibility.",
+        "Exact approved bytes need consent, original epoch and receiver acknowledgement. Unsupported reports stay local; readiness cap stays 4096 bytes.",
+        "Reused reports need fresh row/privacy authority, complete digest/UTF-8 validation and current redaction before and after access.",
+        "Retain aligned unmet-criterion sample, observed totals and omissions within the byte cap. Unknown proof grants no authority.",
+        "Memory recovery retains headroom/source caps. Complete exports require all authenticated, reauthorized and redacted continuation parts.",
+        "Final-request proof needs typed code/admission/domain and closed outcomes. Later negatives cannot erase unknown or accepted work.",
+        "Policy-field names expose no values. Missing-tool hashes, proof labels and new policy fields require their own receiver capabilities.",
+        "Capture evidence retains owner, phase and dispatch. Pacing proves no platform quota reset; session/model/capture identities stay separate.",
+        "Closing a modal advances ownership. Late outbox completion cannot reopen it; return new submissions to chat and retain selected history.",
+        "Unknown-append mapping requires the full owned tuple; retain original cause, application-verification boundaries and no-replay rules.",
+        "Hydrate cooperatively on small heaps. Frozen snapshots retain mode, hashes, redaction and completeness without repeated payload parsing.",
+        "Keep native evidence. Version/FARF metadata is nonfatal; retirement failures remain actionable and private proof stays private.",
+        "Count overlapping spans once; unknown time is not computation. Oversized fields use bounded scalar redaction and committed fragments.",
+        "Display grouping preserves raw records and distinct UUIDs. Recurrence proves neither shared execution nor repair/publication."
       ],
       "routing": {
         "role": "user_control",
@@ -1453,7 +1445,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatCompletionsEventAssembler.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWait.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWait.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityWait.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIRecoveryTransportTest.kt",
@@ -1466,7 +1459,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderToolRejectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ChatOutputLimitEvidenceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWaitTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/LocalMemoryWaitTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityWaitTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1476,19 +1470,16 @@
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "Only the actual dispatched remote command or job creates Gateway uncertainty; a saved local conversation key alone does not.",
-        "Durable retry requires current route authority, an unchanged output contract and replay-safe typed evidence.",
-        "Unknown or malformed budget metadata stays unknown; budget rejection never automatically changes output limits, spending policy or credentials.",
-        "Request, response and stream helper state belongs to one collection, preserving cancellation, accounting and cleanup order.",
-        "Saved streaming timeouts remain bounded at the actual OkHttp builder boundary under the Android runtime shadows used by the application.",
-        "The packaged named-method guard measures unminified debug/benchmark DEX; release obfuscation and device latency are separate evidence.",
-        "HTTP error-body remote-job and reconciliation evidence prevents a new durable wait or manual budget delay and remains attached to the terminal failure.",
-        "Standalone accepted or unknown remote state, a closed reconciliation code and an explicit typed retry or replay refusal cannot establish a new known-unaccepted provider wait; raw string and true replay values cannot grant authority.",
-        "Durable-wait scheduling diagnostics are projected only for callers requesting durable waiting; ordinary transport retryability and the selected endpoint/model fence remain intact.",
-        "Validated retained backend attempts and partial usage survive HTTP rejection without sampling repair, tool-free replay, transient retry or credential rotation; complete bounded failure details retain observed status and stage, while missing token usage remains unknown.",
-        "Only nonblank answer text successfully emitted by the adapter establishes published visible output. Upstream nonnull failure details are preserved exactly.",
-        "Wait reattachment awaits scheduler persistence and rechecks message/run/fence ownership. Live unique-work observations distinguish scheduled, blocked, missing and unknown recovery; persisted run status alone does not prove a live owner.",
-        "A verified terminal output-limit response retains its source stream stage and observed partial-text boundary; stronger typed errors and existing continuation/replay limits remain authoritative."
+        "Only actual dispatched remote work establishes Gateway uncertainty; a saved local conversation key does not. Durable replay needs current route authority and unchanged output contract.",
+        "Unknown budgets remain unknown. Rejection cannot change output limits, spending policy, credentials or accepted controls.",
+        "Each collection owns request/response/stream state, cancellation, accounting and cleanup. Saved timeouts reach the actual OkHttp builder under Android shadows.",
+        "Named-method DEX checks cover unminified debug/benchmark artifacts; release obfuscation, device latency and physical qualification remain separate.",
+        "Error-body jobs, reconciliation, accepted/unknown remote state and typed replay refusals block new known-unsent waits. Raw strings or true replay flags grant no authority.",
+        "Only durable-wait callers receive scheduling diagnostics. Preserve original endpoint/model fences and ordinary transport retryability.",
+        "Retain backend attempts and observed partial usage after rejection; forbid sampling repair, tool-free replay, transient retry or credential rotation. Missing tokens remain unknown.",
+        "Only nonblank text emitted by the adapter proves visible publication. Preserve upstream failure details and verified output-limit source/partial-text boundaries.",
+        "Reattachment awaits persistence, then rechecks message/run/fence. Live unique-work observations distinguish scheduled, blocked, missing and unknown ownership; saved status alone is insufficient.",
+        "Stronger typed errors and existing continuation/replay limits remain authoritative. Gateway waits preserve original journal, route, network, privacy and accepted controls."
       ],
       "routing": {
         "role": "executor",
@@ -3577,7 +3568,8 @@
         "gateway/v14/workspace_board.py",
         "gateway/v14/workspace_discovery.py",
         "gateway/v14/workspace_intelligence.py",
-        "gateway/v14/inference_device_memory.py"
+        "gateway/v14/inference_device_memory.py",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3594,7 +3586,8 @@
         "gateway/tests/test_gateway_admission_diagnostics.py",
         "gateway/tests/test_gateway_artifact_resume.py",
         "gateway/tests/test_gateway_worker_contracts.py",
-        "gateway/tests/test_gateway_device_memory_observer.py"
+        "gateway/tests/test_gateway_device_memory_observer.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3602,14 +3595,14 @@
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
-        "New admissions use ACTIVE next actions; accepted policy and original request/rejection identities are retained.",
-        "Evidence-capacity refusal preserves the prior checkpoint and independent mutation receipts under the current lease.",
-        "Cancellation is original-owner/revision/generation bound; a local stop does not establish remote mutation or tool cancellation.",
-        "Queue replacement, admission and active-capacity accounting are transactional; failed callbacks release only their own scheduler resources.",
-        "A saved client-tool handoff resumes only its original account, conversation, job and root task; new instructions wait for terminal remote proof, and duplicate Continue actions reuse the original recovery queue row.",
-        "Cold records retain recovery and capture query metadata; authenticate before read-through or complete-payload updates.",
-        "Cold-history listings, diagnostics and recovery read authenticated original payloads. Legacy markers retain lookup compatibility; missing or damaged archives cannot admit duplicate recovery.",
-        "Resumable artifact exports verify retained partial pages against source identity and digest before appending; admission diagnostics preserve existing scheduler authority."
+        "New admissions use ACTIVE actions and retain accepted policy and original request/rejection identity.",
+        "Evidence-capacity refusal preserves checkpoint and mutation receipts under the current lease.",
+        "Cancellation binds original owner/revision/generation; local stop does not prove remote cancellation.",
+        "Queue replacement, admission and capacity are transactional; failed callbacks release only owned resources.",
+        "Saved handoffs resume original account/conversation/job/task only. New instructions await terminal proof; duplicate Continue reuses the existing recovery row.",
+        "Authenticate cold records before read-through/update; retain recovery and capture metadata. Missing/damaged archives cannot admit duplicate recovery.",
+        "History, diagnostics and recovery read authenticated original payloads; preserve legacy lookup compatibility.",
+        "Artifact resume verifies retained pages against source/digest before appending. Admission observations never replace scheduler authority."
       ],
       "routing": {
         "role": "executor",
@@ -5439,7 +5432,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnostics.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceipt.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
@@ -5447,7 +5441,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRejectionDiagnosticsTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlFailureReceiptTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationFailureTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecordTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceiptTest.kt"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast"
@@ -5486,14 +5481,21 @@
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureRecovery.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCapture.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IncidentEpisodeDiagnostics.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFatalFailureHandler.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StagedDiagnosticCaptureTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/DiagnosticExportSummaryTest.kt",
+        "scripts/tests/test_intelligence_recovery_qualification.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFatalFailureHandlerTest.kt"
       ],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/intelligence-recovery-delivery-2026-12-13.md"
       ],
       "commands": [
         "bash scripts/validate-local.sh fast",
@@ -5502,7 +5504,9 @@
       "invariants": [
         "Source-size omissions remain explicit and cannot be recovered by replaying the same completed collector.",
         "Resumable collection and genuinely missing recordings retain their own recovery paths; byte, memory, privacy and redaction limits remain enforced.",
-        "Host capture and text-projection regressions do not qualify Android database collection or physical-device rendering."
+        "Host capture and text-projection regressions do not qualify Android database collection or physical-device rendering.",
+        "Original incident attachments, synthetic fault tests, physical target captures and published artifacts remain separate evidence cohorts.",
+        "Diagnostic formatting, traversal and redaction require bounded shared processing admission; memory pressure and unknown privacy authority cannot enable protected export."
       ],
       "routing": {
         "role": "evidence",

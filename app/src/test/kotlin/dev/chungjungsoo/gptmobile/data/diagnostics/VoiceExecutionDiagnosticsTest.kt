@@ -11,6 +11,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceExecutionDiagnosticsTest {
+    @Test fun captureRecoveryKeepsTypedCounterNamespacesAndClosedCauses() {
+        val fields = mapOf(
+            "voice_microphone_owner_session_generation" to JsonPrimitive(6),
+            "voice_microphone_owner_model_epoch" to JsonPrimitive(0),
+            "voice_microphone_owner_capture_attempt" to JsonPrimitive(1),
+            "voice_microphone_waiter_session_generation" to JsonPrimitive(8),
+            "voice_microphone_waiter_model_epoch" to JsonPrimitive(1),
+            "voice_microphone_waiter_capture_attempt" to JsonPrimitive(1),
+            "voice_microphone_generation_namespace" to JsonPrimitive("CAPTURE_IDENTITY_V1"),
+            "voice_capture_failure_cause" to JsonPrimitive("INPUT_POLICY_SILENCED"),
+            "voice_capture_recovery" to JsonPrimitive("WAIT_FOR_INPUT_CHANGE")
+        )
+        assertEquals(VoiceExecutionDiagnostics.captureRecoveryFields, fields.keys)
+        for ((field, value) in fields) {
+            assertEquals(value, VoiceExecutionDiagnostics.validValue(field, value))
+            for (invalid in listOf(JsonPrimitive(true), JsonPrimitive(-1), JsonPrimitive("private speech or account"))) {
+                assertNull(VoiceExecutionDiagnostics.validValue(field, invalid))
+            }
+        }
+    }
+
     @Test fun portugueseIdentityRequiresItsOwnReceiverAndRejectsFreeText() {
         val fields = listOf("voice_selected_backend", "voice_effective_provider", "voice_fallback_source", "voice_failure_requested_backend")
         for (field in fields) {

@@ -482,6 +482,92 @@ class AgentRunnerTest {
         assertEquals(JsonPrimitive(false), results.last().executionReceipt?.get("request_replay_allowed"))
     }
 
+    @Test fun partialReadAggregateCannotRedispatchItsDebtOrFinishTheTaskWhileSettledReadsStillComplete() = runBlocking {
+        for (unresolved in listOf(false, true)) {
+            var requests = 0
+            val goodCalls = AtomicInteger()
+            val otherCalls = AtomicInteger()
+            fun engine(name: String, calls: AtomicInteger, uncertain: Boolean): dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool {
+                val backend = object : AgentTool {
+                    override val definition = AgentToolDefinition(
+                        name,
+                        "Read selected sources",
+                        buildJsonObject {
+                            put("type", "object")
+                            put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
+                        }
+                    )
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        calls.incrementAndGet()
+                        return if (uncertain) {
+                            AgentToolResult(
+                                callId,
+                                ToolResultContent.Text("The selected child needs reconciliation."),
+                                true,
+                                errorCode = "TIMEOUT",
+                                executionReceipt = buildJsonObject { put("requires_reconciliation", true) }
+                            )
+                        } else {
+                            AgentToolResult(callId, ToolResultContent.Text("Title: Retained $name source\nURL: https://example.org/$name\nDescription: Useful retained source evidence."), false)
+                        }
+                    }
+                }
+                return dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(
+                    dev.chungjungsoo.gptmobile.data.agent.tool.MeasuredAgentTool(backend, operationEffect = ToolOperationEffect.READ_ONLY),
+                    name,
+                    name,
+                    "web_search",
+                    name,
+                    operationEffect = ToolOperationEffect.READ_ONLY
+                )
+            }
+            val aggregate = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(
+                listOf(engine("good-$unresolved", goodCalls, false), engine("other-$unresolved", otherCalls, unresolved)),
+                policy = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy(reuseIdenticalRequests = false)
+            ).single().tool
+            val arguments = buildJsonObject {
+                put("query", "distributed storage consistency sources")
+                put("maxResults", 1)
+            }
+            val answer = "The retained source is available; unresolved work remains listed in its receipt."
+            val provider = session { _, _ ->
+                flow {
+                    when (requests++) {
+                        0 -> emit(ProviderEvent.ToolCall("first", aggregate.definition.name, arguments))
+                        1 -> if (unresolved) emit(ProviderEvent.ToolCall("new-id", aggregate.definition.name, arguments)) else emit(ProviderEvent.TextDelta(answer))
+                        2 -> emit(ProviderEvent.TextDelta(answer))
+                        else -> error("No extra recovery request is authorized")
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val checkpoint = ToolBatchCheckpoint(null, "partial-read-$unresolved")
+            val events = AgentRunner(checkpoint = checkpoint, loopAllowanceOwner = "accepted-run").run(provider, listOf(aggregate)).toList()
+            val results = events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.result }
+            val output = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+            assertEquals(1, goodCalls.get())
+            assertEquals(1, otherCalls.get())
+            assertFalse(results.first().isError)
+            assertTrue(results.first().content.toString().contains("Retained good-"))
+            assertTrue(output.filterIsInstance<ProviderEvent.TextDelta>().any { it.text == answer })
+            if (unresolved) {
+                assertEquals(3, requests)
+                assertEquals(JsonPrimitive(true), results.first().executionReceipt?.get("requires_reconciliation"))
+                assertEquals("RECONCILIATION_REQUIRED", results.last().errorCode)
+                assertFalse(results.last().dispatched)
+                assertFalse(output.any { it is ProviderEvent.Completed })
+                val failure = output.filterIsInstance<ProviderEvent.Failed>().single()
+                assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+                assertEquals("PARTIAL", failure.taskOutcome)
+                assertFalse(checkpoint.hasSettledAnswerEvidence())
+            } else {
+                assertEquals(2, requests)
+                assertEquals(1, output.count { it is ProviderEvent.Completed })
+                assertFalse(output.any { it is ProviderEvent.Failed })
+            }
+        }
+    }
+
     @Test fun failedRoundReportsOneTrackedWriteWithoutRepeatingIt() = runBlocking {
         var executions = 0
         var rounds = 0
@@ -1978,6 +2064,64 @@ class AgentRunnerTest {
             listOf(AgentRunEvent.Provider(ProviderEvent.TextDelta("partial"))),
             events
         )
+    }
+
+    @Test fun nativeProviderPartialReceiptPreservesAnswerAndPendingCheckpointWithoutCompleting() = runBlocking {
+        for (unresolved in listOf(false, true)) {
+            val checkpoint = ToolBatchCheckpoint(null, "native-receipt-$unresolved")
+            val call = toolCall("native-read", "native_search")
+            val answer = "The successful source remains available in the answer."
+            var requests = 0
+            var callbacks = 0
+            val provider = object : AgentProviderSession {
+                override val handlesToolsInternally: Boolean = true
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+                    requests++
+                    assertTrue(exchanges.isEmpty())
+                    emit(call)
+                    checkpoint.enqueue(listOf(call))
+                    val receipt = checkpoint.execute(call, replayableRead = true) {
+                        callbacks++
+                        AgentToolResult(
+                            call.callId,
+                            ToolResultContent.Text("Successful source retained from native callback."),
+                            isError = false,
+                            executionReceipt = buildJsonObject { if (unresolved) put("requires_reconciliation", true) }
+                        )
+                    }
+                    emit(ProviderEvent.ToolResult(call, receipt))
+                    emit(ProviderEvent.TextDelta(answer))
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val observed = mutableListOf<AgentToolResult>()
+            val events = AgentRunner(checkpoint = checkpoint, onToolResult = { _, result -> observed += result }, loopAllowanceOwner = "accepted-native-run")
+                .run(provider, emptyList()).toList()
+            val output = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
+            val result = events.filterIsInstance<AgentRunEvent.ToolFinished>().single().result
+            assertEquals(1, requests)
+            assertEquals(1, callbacks)
+            assertEquals(listOf(result), observed)
+            assertFalse(result.isError)
+            assertEquals("Successful source retained from native callback.", (result.content as ToolResultContent.Text).text)
+            assertEquals(listOf(answer), output.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            if (unresolved) {
+                assertFalse(output.any { it is ProviderEvent.Completed })
+                val failure = output.filterIsInstance<ProviderEvent.Failed>().single()
+                assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+                assertEquals("PARTIAL", failure.taskOutcome)
+                assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+                assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+                assertEquals(setOf(call.callId), checkpoint.pendingDispatchedIds())
+                assertEquals(listOf(call), checkpoint.recoverySnapshot().unsettledCalls)
+                assertFalse(checkpoint.tryReserveAnswerSynthesis("accepted-native-run"))
+            } else {
+                assertEquals(1, output.count { it is ProviderEvent.Completed })
+                assertFalse(output.any { it is ProviderEvent.Failed })
+                assertTrue(checkpoint.pendingDispatchedIds().isEmpty())
+                assertTrue(checkpoint.hasSettledAnswerEvidence())
+            }
+        }
     }
 
     @Test

@@ -1,0 +1,18 @@
+{
+  "schema": "gptmobile.recovery-case-manifest.v1",
+  "observation_kind": "WINDOWS_GATEWAY_CAPTURE",
+  "case_ids": [
+    "capability-offline-to-online",
+    "capability-auth-revoked",
+    "capability-route-changed",
+    "unknown-write-receipt-reconciliation"
+  ],
+  "execution_status": "NOT_A_RESULT",
+  "invariants": [
+    "no private diagnostic leakage",
+    "no unsafe duplicate mutation",
+    "no original-deadline reset",
+    "no stale owner release",
+    "no blank successful completion"
+  ]
+}

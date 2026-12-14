@@ -98,7 +98,11 @@ class ToolExecutionBudget(
             toolCallBudgetConfigured = callsConfigured,
             toolCallBudgetReserved = callsReserved,
             toolResultBudgetUsedBytes = resultBytesUsed,
-            toolResultBudgetLimitBytes = resultBytesLimit
+            toolResultBudgetLimitBytes = resultBytesLimit,
+            executionReceipt = result.executionReceipt?.let { receipt ->
+                val outcome = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)
+                if (!outcome.supported) receipt else JsonObject(receipt + (ObservedExecutionOutcome.FIELD to outcome.copy(callsUsed = callsUsed, callsLimit = callsLimit, outputBytesUsed = resultBytesUsed, outputBytesLimit = resultBytesLimit).toJson()))
+            }
         )
     }
 
@@ -164,6 +168,7 @@ class ToolExecutionBudget(
     ) : PreparableAgentTool,
         OwnedAgentTool,
         ApprovedReadOnlyAgentTool,
+        TrustedToolOperation,
         ProgressiveCatalogCarrier {
         init {
             dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, tool)
@@ -173,6 +178,7 @@ class ToolExecutionBudget(
         override val progressiveCatalog get() = tool.argumentCatalog()
         override val searchValidationOwner get() = tool.searchValidationOwner
         override val approvedReadOnly = (tool as? ApprovedReadOnlyAgentTool)?.approvedReadOnly == true
+        override val operationEffect = ToolOperationEffects.of(tool)
         override val managesExecutionBudget = true
         override val coordinatesChildWork = tool.coordinatesChildWork
         override val executionOwner = (tool as? OwnedAgentTool)?.executionOwner ?: AgentToolExecutionOwner.CLIENT
@@ -207,7 +213,7 @@ class ToolExecutionBudget(
             val signature = "$executionOwner:${tool.definition.name}:" + dev.chungjungsoo.gptmobile.data.permissions.ScopedToolGrant.canonicalHash(arguments)
             val replayableRead = ToolReplaySafety.isReplayableRead(tool.definition.name, arguments, tool) ||
                 AgentToolCapability.USER_DECISION in tool.definition.capabilities
-            if (!replayableRead) unknownOutcomes[signature]?.let { original -> return { withBudgetState(ToolReconciliationEvidence.blocked(callId, original)) } }
+            unknownOutcomes[signature]?.let { original -> return { withBudgetState(ToolReconciliationEvidence.blocked(callId, original)) } }
             invalidatedAuthority.get()?.let { prior -> return { withBudgetState(ToolFailureMetadata.authorityBlocked(callId, definition.name, prior)) } }
             if ((failures[signature]?.get() ?: 0) >= 2) return { withBudgetState(ToolResultEnvelope.error(callId, "REPEATED_FAILURE", "An unchanged call failed twice. Stop repeating it; use retained evidence or correct the request.")) }
             val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
@@ -478,6 +484,9 @@ class ToolExecutionBudget(
             private suspend fun invokeObserved(): AgentToolResult {
                 // Admission and semaphore waiting do not count as uses.
                 currentCoroutineContext().ensureActive()
+                // A callback prepared before another result arrived must retain
+                // that result's explicit debt, including on a trusted read.
+                unknownOutcomes[signature]?.let { return ToolReconciliationEvidence.blocked(callId, it) }
                 invalidatedAuthority.get()?.let { return ToolFailureMetadata.authorityBlocked(callId, definition.name, it) }
                 // A prepared call may have waited behind another invocation.
                 // Validate before any physical tool work or shared reservation.
@@ -528,6 +537,9 @@ class ToolExecutionBudget(
                     receipt
                 }
                 combinedResult = result
+                // Record before returning the permit or notifying observers: a
+                // queued native callback must see the original operation debt.
+                recordReconciliation(result)
                 recordAuthorityFailure(result)
                 currentCoroutineContext()[ToolReceiptObserver]?.observe?.invoke(ProviderEvent.ToolCall(callId, tool.definition.name, submittedArguments), result)
                 return result.also { raw ->
@@ -623,11 +635,17 @@ class ToolExecutionBudget(
                         if (semanticArgumentRejections.size < 128) semanticArgumentRejections.putIfAbsent(signature, normalizedResult)
                     }
                 }
-                if (normalizedResult.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), normalizedResult))
+                recordReconciliation(normalizedResult)
                 if (normalizedResult.isError && normalizedResult.dispatched && normalizedResult.errorCode !in setOf("AUTH_REQUIRED", "BUDGET_EXHAUSTED")) failures.computeIfAbsent(signature) { AtomicInteger() }.incrementAndGet()
                 deliveryOutcome = if (normalizedResult.outputBudgetExhausted || normalizedResult.content != result.content || (result.retainedContent != null && result.retainedContent != result.content)) dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.TRUNCATED else dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolDelivery.DELIVERED
                 success = !normalizedResult.isError
-                return normalizedResult
+                return ObservedExecutionOutcome.attach(normalizedResult, if (replayableRead) ToolOperationEffect.READ_ONLY else operationEffect, executionOwner.name)
+            }
+
+            private fun recordReconciliation(result: AgentToolResult) {
+                if (ToolReconciliationEvidence.requiresReconciliation(result, replayableRead)) {
+                    unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), result))
+                }
             }
 
             private suspend fun recordCancellation(cancellation: CancellationException) {
@@ -704,7 +722,7 @@ class ToolExecutionBudget(
                     // Its completed/unknown outcome must not be overwritten.
                     combinedResult = retained
                     recordAuthorityFailure(retained)
-                    if (retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes && !replayableRead) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), retained))
+                    recordReconciliation(retained)
                     reason = ToolFailureMetadata.authorityCode(retained) ?: retained.errorCode
                     executionOutcome = when {
                         retained.errorCode in ToolResultEnvelope.unknownOutcomeCodes -> dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolOutcome.UNKNOWN
@@ -752,10 +770,11 @@ class ToolExecutionBudget(
                         }
                     )
                 }
-                val observed = ToolFailureMetadata.withAuthorityFailure(failureWithRetry, error, "tool_execution")?.let {
+                val exceptionReceipt = ToolExceptionEvidence.attach(failureWithRetry, error, "tool_execution")
+                val observed = ToolFailureMetadata.withAuthorityFailure(exceptionReceipt, error, "tool_execution")?.let {
                     ToolFailureMetadata.receipt(it, definition.name, diagnosticCode = ToolFailureMetadata.authorityCode(error), replaySafe = readOnly)
-                } ?: failureWithRetry
-                if (!readOnly) unknownOutcomes.putIfAbsent(signature, ToolReconciliationEvidence.observation(ProviderEvent.ToolCall(callId, tool.definition.name, arguments), observed))
+                } ?: exceptionReceipt
+                recordReconciliation(observed)
                 recordAuthorityFailure(observed)
                 val boundedResult = bounded(contractIdentity.attach(observed))
                 if (readOnly) combinedResult = boundedResult

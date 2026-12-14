@@ -4,10 +4,22 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 internal object DiagnosticCaptureMemoryPolicy {
     private const val MIB = 1024L * 1024
 
-    fun reduced(requested: Boolean, memory: DiagnosticExportMemory): Boolean {
-        val reserve = minOf(96L * MIB, maxOf(48L * MIB, memory.javaMaxBytes / 4))
-        return requested || memory.javaHeadroomBytes < reserve
+    enum class Pressure { NORMAL, CONSTRAINED, EMERGENCY }
+
+    /** Shared by live producers and exports; these observations are Java heap headroom, not RSS. */
+    fun pressure(javaMaxBytes: Long, javaHeadroomBytes: Long): Pressure {
+        val maximum = javaMaxBytes.coerceAtLeast(0)
+        val headroom = javaHeadroomBytes.coerceAtLeast(0)
+        val emergency = minOf(16L * MIB, maxOf(4L * MIB, maximum / 32))
+        val reserve = minOf(96L * MIB, maxOf(48L * MIB, maximum / 4))
+        return when {
+            headroom < emergency -> Pressure.EMERGENCY
+            headroom < reserve -> Pressure.CONSTRAINED
+            else -> Pressure.NORMAL
+        }
     }
+
+    fun reduced(requested: Boolean, memory: DiagnosticExportMemory): Boolean = requested || pressure(memory.javaMaxBytes, memory.javaHeadroomBytes) != Pressure.NORMAL
 
     /** A small but currently quiet heap still benefits from one hydrated database row at a time. */
     fun cooperative(memory: DiagnosticExportMemory, reduced: Boolean): Boolean =

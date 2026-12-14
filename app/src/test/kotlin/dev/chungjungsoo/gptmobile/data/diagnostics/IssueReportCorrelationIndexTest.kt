@@ -21,6 +21,31 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportCorrelationIndexTest {
+    @Test fun recurringSignatureKeepsEachIncidentAndSeparatesBuildsAcrossRestart() = runBlocking {
+        val file = File.createTempFile("issue-recurrence", ".json").apply { delete() }
+        try {
+            val fields = mapOf("diagnostic_area" to "INCIDENT", "incident_recurrence_group_hash" to "a".repeat(64), "incident_episode_basis" to "UNAVAILABLE")
+            val first = IssueReport.manual("first incident", "no runtime attribution", emptyList()).copy(
+                context = IssueReportContext.fromFields("CODE_ONLY", fields)
+            )
+            val second = first.copy(reportId = UUID.randomUUID().toString())
+            val laterBuild = first.copy(reportId = UUID.randomUUID().toString(), build = first.build + 1)
+            val index = IssueReportCorrelationIndex(file)
+            listOf(first, second, laterBuild).forEach { index.retain(it) }
+            val restarted = IssueReportCorrelationIndex(file)
+            restarted.retain(second)
+            val rows = restarted.snapshot()
+            assertEquals(3, rows.size)
+            assertEquals(listOf(first, second, laterBuild).map { JsonPrimitive(it.reportId) }, rows.map { it["reportId"] })
+            assertEquals(listOf(2, 2, 1).map(::JsonPrimitive), rows.map { it["retainedOccurrences"] })
+            assertTrue(rows.all { it["recurrenceEstablishesDuplicate"] == JsonPrimitive(false) })
+            assertTrue(rows.all { it["recurrenceScope"] == JsonPrimitive("SAME_BUILD_SIGNATURE_IN_RETAINED_HISTORY") })
+        } finally {
+            file.delete()
+            File(file.path + ".bak").delete()
+        }
+    }
+
     @Test fun initializationDoesNotResolveStorageOnTheApplicationThread() = runBlocking {
         val application = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(application.cacheDir, "correlation-startup-${UUID.randomUUID()}")

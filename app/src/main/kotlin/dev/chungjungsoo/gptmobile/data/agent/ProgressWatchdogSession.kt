@@ -46,6 +46,7 @@ internal fun AgentProviderSession.withProgressWatchdog(
     return object : AgentProviderSession {
         override val handlesToolsInternally = delegate.handlesToolsInternally
         override val supportsIntelligenceRunControl = delegate.supportsIntelligenceRunControl
+        override val supportsAnswerOnlySynthesis = delegate.supportsAnswerOnlySynthesis
 
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = channelFlow {
             val started = nowMillis()

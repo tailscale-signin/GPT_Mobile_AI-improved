@@ -6,10 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoundedDiagnosticLoggingTest {
-    @Test fun oversizedMessageRedactionRetainsOnlyCompleteBoundedLines() {
+    @Test fun oversizedMultilineMessageIsOmittedBeforeAnIncompletePrivacyBoundaryIsParsed() {
         val source = "errorCode=NETWORK_TIMEOUT\nAuthorization: Bearer private-canary\n" + "private-canary".repeat(100_000)
         val result = diagnosticMessageForStorage(source)
-        assertTrue(result.contains("errorCode=NETWORK_TIMEOUT"))
+        // A physical newline is not proof that a multiline secret/JSON value ended.
+        assertTrue(result.contains("oversized diagnostic message omitted"))
         assertTrue(result.contains("truncatedAtSource=true"))
         assertFalse(result.contains("private-canary"))
         assertTrue(result.length < 8000)

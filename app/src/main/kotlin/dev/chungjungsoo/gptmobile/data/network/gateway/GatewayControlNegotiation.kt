@@ -25,6 +25,9 @@ internal class GatewayControlNegotiation(
     }
 
     private suspend fun prepareVerified(config: ProviderRequestConfig): ProviderRequestConfig {
+        val resume = currentCoroutineContext()[GatewayCapabilityResumeContext]
+        resume?.validate(config)
+        val networkEpoch = LocalServiceHealth.networkEpoch
         // Captured display metadata and retention cannot bypass negotiation.
         val requestedHeaders = GatewayClientDiagnostics.preparationHeaders(config)
         val permittedHeaders = requestedHeaders.filterKeys { it.lowercase() !in profileHeaders }
@@ -33,13 +36,13 @@ internal class GatewayControlNegotiation(
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA")
         // A gateway remains a gateway when diagnostics and optional request controls are disabled.
-        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory) return permitted
+        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory && resume == null) return permitted
         val route = GatewayClientDiagnostics.routeIdentity(config)
         // Rechecking the same running Gateway must supersede a cached timeout or
         // withdrawn control set, even when another API instance owns that check.
-        val identity = researchHash("$route|${LocalServiceHealth.networkEpoch}|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
+        val identity = researchHash("$route|$networkEpoch|${GatewayClientDiagnostics.capabilityEpoch(config)}|${GatewayCapabilityReadRevisions.current(route)}")
         val capability = try {
-            val attempt = cache.getOrLoad(identity) {
+            val attempt = cache.getOrLoad(identity, forceRefresh = resume != null) {
                 try {
                     api.getCapabilities(permitted.copy(extraHeaders = permittedHeaders - requested.keys))?.also {
                         GatewayClientDiagnostics.observeInstance(config, it.instanceId)
@@ -52,13 +55,14 @@ internal class GatewayControlNegotiation(
             attempt?.capabilities
         } catch (failure: GatewayCapabilityDiscoveryException) {
             // Optional debug metadata must not introduce a new availability gate for an ordinary inference route.
-            if (discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
+            if (resume != null || discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
             return permitted.copy(extraHeaders = permittedHeaders - requested.keys)
         }
         // Discovery can observe gateway identity even when its capability endpoint rejects the request.
-        if (capability == null && (knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
+        if (capability == null && (resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
         }
+        resume?.observedFresh(config, networkEpoch)
         val isolation = requested.filterKeys {
             it.lowercase() in setOf("x-gateway-allow-local-tools", "x-gateway-delegated-worker", "x-gateway-request-role")
         }

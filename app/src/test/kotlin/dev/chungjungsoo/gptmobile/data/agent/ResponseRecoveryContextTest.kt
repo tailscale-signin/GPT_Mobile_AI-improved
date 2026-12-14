@@ -295,6 +295,7 @@ class ResponseRecoveryContextTest {
             }
             val receipt = buildJsonObject {
                 put("schema", if (localPrecheck) "gptmobile.mcp-operation.v1" else "gptmobile.tool-execution.v1")
+                put("call_id", "old")
                 put("error_code", "UNKNOWN_TOOL")
                 put("execution_state", "PRECHECK_REJECTED")
                 put("dispatched", false)

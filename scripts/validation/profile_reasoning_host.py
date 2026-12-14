@@ -55,7 +55,7 @@ def main():
 
     owners = [
         'context/ProfileReasoningPreference', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
-        'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
+        'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
         'agent/provider/OpenRouterTurnReasoning', 'agent/provider/GeminiAdaptiveEffort',
         'agent/provider/AnthropicAdaptiveEffort', 'agent/provider/DeepSeekAdaptiveEffort',
@@ -69,7 +69,7 @@ def main():
         whole(base + name + '.kt')
     tests = [
         'context/ProfileReasoningPreferenceTest', 'agent/provider/OpenRouterTurnReasoningTest',
-        'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
+        'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
         'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
         'network/ReasoningDecisionEvidenceTest', 'nvidia/NvidiaRequestPolicyTest'
@@ -116,12 +116,12 @@ sealed interface ToolResultContent { data class Json(val value:JsonElement):Tool
 data class AgentToolResult(val callId:String, val content:ToolResultContent, val isError:Boolean=false, val executionReceipt:JsonObject?=null)
 sealed interface ProviderEvent { data class ToolCall(val callId:String,val name:String,val arguments:JsonObject):ProviderEvent }
 data class AgentToolExchange(val calls:List<ProviderEvent.ToolCall>,val results:List<AgentToolResult>)
-interface AgentProviderSession { val handlesToolsInternally:Boolean get()=false; val supportsIntelligenceRunControl:Boolean get()=false; fun streamRound(tools:List<AgentToolDefinition>,exchanges:List<AgentToolExchange>):Flow<ProviderEvent> }
+interface AgentProviderSession { val handlesToolsInternally:Boolean get()=false; val supportsIntelligenceRunControl:Boolean get()=false; val supportsAnswerOnlySynthesis:Boolean get()=false; val handlesToolResultRecovery:Boolean get()=false; fun streamRound(tools:List<AgentToolDefinition>,exchanges:List<AgentToolExchange>):Flow<ProviderEvent> }
 class CombinedExecutionContext(val plan:Plan?=null,val role:String="") { class Plan { fun outputTokens(role:String):Int=4096 } }
 class TaskObjectiveScope: AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<TaskObjectiveScope>; val permitsAnyTools=true; val permitsOpaqueTools=true; val hasToolExclusions=false; fun permits(tool:AgentToolDefinition)=true }
 ''',
         'DispatcherPorts.kt': header('agent.provider') + 'internal fun dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession.withRemoteInferenceAdmission(route:String)=this\n',
-        'PlatformPorts.kt': header('database.entity') + 'data class PlatformV2(val name:String, val uid:String="profile", val compatibleType:dev.chungjungsoo.gptmobile.data.model.ClientType=dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI,val reasoning:Boolean=false,val apiUrl:String="")\n',
+        'PlatformPorts.kt': header('database.entity') + 'data class PlatformV2(val name:String, val uid:String="profile", val compatibleType:dev.chungjungsoo.gptmobile.data.model.ClientType=dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI,val reasoning:Boolean=false,val apiUrl:String="",val model:String="")\n',
         'ResearchPorts.kt': header('research') + 'fun researchHash(value:String)=value.hashCode().toString()\n',
         'OllamaPorts.kt': header('ollama') + '@Serializable data class OllamaOptions(val temperature:Float?=null)\n',
         'NetworkPorts.kt': header('network') + '''

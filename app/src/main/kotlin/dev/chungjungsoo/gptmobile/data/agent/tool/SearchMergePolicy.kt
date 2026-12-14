@@ -4,7 +4,7 @@ enum class SearchContentMode { OFF, SHADOW, ENABLED }
 
 /** URL-only grouping ships first. Content suppression is an independently reversible trial. */
 data class SearchMergePolicy(
-    val version: Int = 2,
+    val version: Int = 3,
     val fetchLimitPerEngine: Int = 10,
     val reuseIdenticalRequests: Boolean = true,
     val dedupeUrls: Boolean = true,
@@ -12,7 +12,9 @@ data class SearchMergePolicy(
     val snippetThreshold: Double = 0.70,
     val titleThreshold: Double = 0.60,
     val maxCandidates: Int = 1000,
-    val maxContentComparisons: Int = 20_000
+    val maxContentComparisons: Int = 20_000,
+    // Captured for this aggregate; a rollback creates a new policy, never new allowance.
+    val recoverTransientReadMembers: Boolean = true
 ) {
     init {
         require(version > 0 && fetchLimitPerEngine in 1..10)

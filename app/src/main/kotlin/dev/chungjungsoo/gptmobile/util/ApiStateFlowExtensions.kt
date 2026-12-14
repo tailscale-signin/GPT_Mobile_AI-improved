@@ -218,12 +218,12 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                 }
 
                 is ApiState.Notice -> {
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null) {
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
                         if (chunk.message.isNotBlank()) buffer.observeProgress(chunk.message)
-                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData, chunk.executionRequest)
+                        buffer.appendNotice(chunk.message, chunk.researchDelivery, chunk.personalData, chunk.executionRequest, chunk.answerDelivery)
                     }
                     if (chunk.message.isNotBlank()) onNotice(chunk.message, chunk.persistent)
-                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null) {
+                    if (chunk.persistent || chunk.researchDelivery != null || chunk.personalData.isNotEmpty() || chunk.executionRequest != null || chunk.answerDelivery != null) {
                         buffer.publishNow(onUpdate)
                     }
                 }
@@ -295,7 +295,7 @@ internal suspend fun Flow<ApiState>.collectApiStateUpdates(
                     fields = buffer.emptyAnswerFields(deliveryObservation, diagnosticRunId, diagnosticProvider)
                 )
             }
-            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.")
+            ApiStateFlowOutcome.Failed("The model finished without a visible answer. Please retry or choose another model.", errorCode = "NO_VISIBLE_ANSWER")
         }
         isCompletedSuccessfully -> ApiStateFlowOutcome.Completed
         else -> ApiStateFlowOutcome.Incomplete
@@ -776,16 +776,17 @@ private class StreamingMessageBuffer(
         timelineVersion++
     }
 
-    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null) {
+    fun appendNotice(message: String, receipt: dev.chungjungsoo.gptmobile.data.research.delivery.ResearchDeliveryReceipt? = null, personalData: List<dev.chungjungsoo.gptmobile.data.permissions.PersonalDataProvenance> = emptyList(), executionRequest: dev.chungjungsoo.gptmobile.data.context.ExecutionRequestDetails? = null, answerDelivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null) {
         flushTimelineText()
-        if (message.isBlank() && receipt == null && personalData.isEmpty() && executionRequest == null) return
+        if (message.isBlank() && receipt == null && personalData.isEmpty() && executionRequest == null && answerDelivery == null) return
         if (executionRequest != null) {
             // One latest physical observation per invocation, with a bounded retained history.
             timeline.removeAll { it.executionRequest?.invocationId == executionRequest.invocationId }
             val old = timeline.filter { it.executionRequest != null }.dropLast(15).toSet()
             timeline.removeAll(old)
         }
-        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData, executionRequest = executionRequest)
+        if (answerDelivery != null) timeline.removeAll { it.answerDelivery?.runId == answerDelivery.runId && it.answerDelivery.version == 1 }
+        timeline += AssistantTimelineItem(type = AssistantTimelineItemType.NOTICE, content = message, researchDeliveryReceipt = receipt, personalData = personalData, executionRequest = executionRequest, answerDelivery = answerDelivery)
         timelineVersion += 1
     }
 

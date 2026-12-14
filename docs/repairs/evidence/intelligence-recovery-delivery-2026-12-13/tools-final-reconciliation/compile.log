@@ -1,0 +1,6 @@
+/workspace/scratch/44a978eebf96/validation/tools-runner-callback-debt-final/sources/MeasuredAgentToolTest.kt:232:44: warning: unnecessary safe call on a non-null receiver of type 'ToolPayloadMetrics'.
+        assertEquals(2L, result.measurement?.durationMs)
+                                           ^^
+/workspace/scratch/44a978eebf96/validation/tools-runner-callback-debt-final/sources/MultiEngineSearchTool.kt:406:61: warning: unnecessary safe call on a non-null receiver of type 'AdaptiveWebSearch'.
+                val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
+                                                            ^^

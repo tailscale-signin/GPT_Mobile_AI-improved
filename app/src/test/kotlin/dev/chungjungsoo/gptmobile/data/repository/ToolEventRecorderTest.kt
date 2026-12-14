@@ -1345,6 +1345,7 @@ private class FakeAgentRunDao :
 private class FakeAgentPersistenceDao :
     AgentPersistenceDao,
     UnusedPolicySnapshotAccess {
+    override suspend fun hasAcceptedChatMessages(chatId: Int): Boolean = unused()
     override suspend fun copyProjectMembership(sourceId: Int, duplicateId: Int) = unused<Unit>()
     override suspend fun markPrivacyModeUsed(chatId: Int) = unused<Unit>()
     override suspend fun hasAcceptedChatMessages(chatId: Int): Boolean = unused()

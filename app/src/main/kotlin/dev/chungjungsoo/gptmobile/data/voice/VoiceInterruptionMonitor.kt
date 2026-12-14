@@ -92,7 +92,12 @@ internal class VoiceInterruptionMonitor(
                     // native cleanup. Only microphone ownership is needed by this monitor.
                     repeat(20) {
                         if (acquired || closed.get() || retirementUnconfirmed || generation.get() != ticket) return@repeat
-                        acquired = VoiceMicrophoneLease.acquire(lease, VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR, ticket)
+                        acquired = VoiceMicrophoneLease.acquireObserved(
+                            lease,
+                            VoiceMicrophoneLease.OwnerKind.INTERRUPTION_MONITOR,
+                            ticket,
+                            VoiceMicrophoneLease.CaptureIdentity(captureAttempt = ticket)
+                        ).acquired
                         if (acquired) activeLease = lease
                         if (!acquired) Thread.sleep(25)
                     }

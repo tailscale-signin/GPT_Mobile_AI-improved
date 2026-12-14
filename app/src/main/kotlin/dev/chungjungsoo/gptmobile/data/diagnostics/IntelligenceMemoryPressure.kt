@@ -13,6 +13,31 @@ internal object IntelligenceMemoryPressure {
     private val owners = mutableListOf<WeakReference<IntelligenceMemoryOwner>>()
     private var lastReleaseNanos = Long.MIN_VALUE
 
+    @Volatile private var diagnosticEmergency = false
+    private val diagnosticConstrained = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A fatal allocator failure never re-enters normal diagnostic formatting in this process. */
+    fun enterDiagnosticEmergency() {
+        diagnosticEmergency = true
+    }
+
+    fun diagnosticBand(): DiagnosticCaptureMemoryPolicy.Pressure {
+        if (diagnosticEmergency) return DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY
+        val runtime = Runtime.getRuntime()
+        val maximum = runtime.maxMemory()
+        val used = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0)
+        return DiagnosticCaptureMemoryPolicy.pressure(maximum, maximum - used)
+    }
+
+    /** Cache callbacks run only after the diagnostic producer owns its guarded allowance. */
+    fun admittedDiagnosticWork(pressure: DiagnosticCaptureMemoryPolicy.Pressure) {
+        if (pressure == DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED) {
+            if (diagnosticConstrained.compareAndSet(false, true)) releaseOptional("diagnostic_pressure")
+        } else if (pressure == DiagnosticCaptureMemoryPolicy.Pressure.NORMAL) {
+            diagnosticConstrained.set(false)
+        }
+    }
+
     data class Released(val owners: Int, val estimatedBytes: Long)
 
     @Synchronized fun register(owner: IntelligenceMemoryOwner) {

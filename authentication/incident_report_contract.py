@@ -252,6 +252,7 @@ POLICY_DIAGNOSTICS = POLICY_COUNTS | {'changed_policy_fields', 'changed_policy_o
 
 FAILED_EVENT_FIELDS = {'failed_event_provider_text_seen', 'failed_event_answer_emitted', 'failed_event_code_present', 'failed_event_invocation_present', 'failed_event_details_present'}
 COMMON = {
+    'incident_process_session_hash', 'incident_episode_hash', 'incident_attempt_hash', 'incident_recurrence_group_hash', 'incident_episode_basis',
     'http_request_dispatched', 'upstream_inference_dispatched', 'dispatch_scope',
     'sqlite_constraint_kind',
     'dispatch_policy_sections',
@@ -403,9 +404,13 @@ VOICE_EXECUTION_ENUMS.update({
     'voice_microphone_release_state': {'HELD', 'RELEASE_REQUESTED', 'RELEASE_UNCONFIRMED'},
     'voice_microphone_observation': {'BLOCKED_ADMISSION', 'OWNED_CAPTURE'},
     'voice_microphone_prerequisite': {'OWNER_RELEASE_CONFIRMED'},
+    'voice_microphone_generation_namespace': {'LEGACY_UNTYPED', 'CAPTURE_IDENTITY_V1'},
+    'voice_capture_failure_cause': {'INPUT_POLICY_SILENCED', 'INTERNAL_OWNER_CONTENTION', 'RELEASE_UNCONFIRMED', 'PERMISSION_REVOKED', 'SYSTEM_MUTED', 'AUDIO_ROUTE_INTERRUPTED', 'UNKNOWN'},
+    'voice_capture_recovery': {'WAIT_FOR_INPUT_CHANGE', 'WAIT_FOR_OWNER_RELEASE', 'RESTART_REQUIRED', 'REVIEW_PERMISSION', 'REVIEW_ROUTE', 'EXPLICIT_RETRY'},
 })
 VOICE_CAUSE_HASHES = {'voice_primary_cause_fingerprint', 'voice_fallback_cause_fingerprint', 'voice_microphone_owner_hash', 'voice_microphone_waiter_hash'}
 VOICE_MICROPHONE_GENERATIONS = {'voice_microphone_lease_generation', 'voice_microphone_owner_generation', 'voice_microphone_waiter_generation'}
+VOICE_MICROPHONE_GENERATIONS |= {'voice_microphone_owner_session_generation', 'voice_microphone_owner_model_epoch', 'voice_microphone_owner_capture_attempt', 'voice_microphone_waiter_session_generation', 'voice_microphone_waiter_model_epoch', 'voice_microphone_waiter_capture_attempt'}
 VOICE_EXECUTION_FIELDS = set(VOICE_EXECUTION_ENUMS) | VOICE_CAUSE_HASHES | VOICE_MICROPHONE_GENERATIONS | {'voice_fallback_count', 'voice_system_error_code', 'voice_recognition_platform_code', 'voice_microphone_held_ms'}
 VOICE_FIELDS = VOICE_EXECUTION_FIELDS | {'voice_pronunciation_unknown_word_length', 'run_id_hash', 'invocation_id_hash', 'voice_reply_failed', 'voice_reply_terminal_status', 'voice_reply_failure_evidence', 'voice_chat_failure_code', 'voice_chat_failure_code_hash', 'voice_chat_failure_phase', 'voice_focus_last_transition', 'voice_focus_transition_count', 'voice_pronunciation_unknown_words', 'voice_pronunciation_initialisms', 'voice_pronunciation_failure_kind', 'voice_pronunciation_audio_queued', 'voice_pronunciation_first_audio_observed'}
 
@@ -417,6 +422,7 @@ GATEWAY_FIELDS = {
 }
 
 HASHES = {
+    'incident_process_session_hash', 'incident_episode_hash', 'incident_attempt_hash', 'incident_recurrence_group_hash',
     'search_query_hash',
     'search_id_hash', 'search_cursor_hash', 'provider_wait_checkpoint_hash', 'provider_wait_claim_hash', 'provider_route_hash',
     'mcp_connection_hash',
@@ -669,6 +675,7 @@ ENUMS = {
     'causal_provenance': {'GATEWAY_COMMAND', 'UNAVAILABLE', 'MODEL_INVOCATION', 'EXPLICIT_CAUSE', 'TOOL_CALL'},
     'incident_evidence_status': {'TYPED_EVIDENCE', 'CAUSAL_EVIDENCE_UNAVAILABLE'},
     'incident_origin': {'GATEWAY', 'TOOL', 'LOCAL_RECOVERY', 'ACCEPTANCE', 'PROVIDER', 'APPLICATION', 'UNKNOWN'},
+    'incident_episode_basis': {'RUN_OPERATION', 'VOICE_CAPTURE', 'UNAVAILABLE'},
     'recovery_observation': {'RECONCILIATION_REQUIRED', 'WAITING_RETRY', 'RETRY_SCHEDULED', 'RECOVERED', 'UNOBSERVED', 'RETRY_ATTEMPTED', 'TERMINAL'},
     'task_kind': {'INTEGRATION_TEST', 'STATUS_HEALTH', 'GENERAL', 'REVIEW', 'CI_OBSERVATION', 'INVESTIGATION', 'STATUS_SNAPSHOT', 'UNCLASSIFIED', 'IMPLEMENTATION', 'READ_ONLY'},
     'acceptance_evaluator_branch': {'INFORMATIONAL_CLAIMS', 'OPERATION_ACCEPTANCE', 'REVISION_TEST_ACCEPTANCE', 'ACCEPTANCE_MAPPING_REQUIRED', 'CAPABILITY_COVERAGE', 'STATUS_UNCERTAINTY_REPORT', 'REQUIREMENT_MATCH', 'FIXTURE_LIFECYCLE', 'STATUS_OBSERVATION', 'REVIEW_COMPARISON', 'UNCLASSIFIED', 'EXECUTION_LEDGER', 'CI_REVISION_BINDING'} | ACCEPTANCE_PROOF_BRANCHES,

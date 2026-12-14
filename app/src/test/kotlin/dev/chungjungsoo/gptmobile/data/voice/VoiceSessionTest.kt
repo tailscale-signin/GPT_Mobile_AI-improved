@@ -11,6 +11,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun silencedInputWaitsWithoutResendingAndExplicitRetryFencesOldCallbacks() {
+        val output = Audio()
+        val sent = mutableListOf<String>()
+        var time = 1_000L
+        val voice = VoiceSession(output, {
+            sent += it
+            true
+        }, {}, { time }).apply { autoContinue = true }
+        try {
+            voice.access(true, true, true)
+            voice.resume()
+            val first = output.listeners.single()
+            first.failure(
+                "Input silenced",
+                "VOICE_MICROPHONE_BUSY",
+                retryable = true,
+                cause = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true, inputSilenced = true, systemMicrophoneMuted = false)
+            )
+            assertEquals(VoiceCaptureFailureCause.INPUT_POLICY_SILENCED, voice.state.captureFailureCause)
+            assertEquals(VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE, voice.state.captureRecovery)
+            assertTrue(voice.state.notice.orEmpty().contains("continue typing"))
+            repeat(50) {
+                time += 60_000
+                voice.tick()
+            }
+            assertEquals(1, output.listeners.size)
+            assertTrue(sent.isEmpty())
+            voice.resume()
+            assertEquals(2, output.listeners.size)
+            assertNull(voice.state.captureRecovery)
+            first.final("Stale captured words")
+            first.error("Stale failure")
+            assertEquals(VoicePhase.LISTENING, voice.state.phase)
+            assertTrue(sent.isEmpty())
+        } finally {
+            voice.close()
+        }
+    }
+
     @Test fun pocketPrecisionDowngradeClearsAWordEvenWhenItsPhraseStartsEarlier() {
         var observer: TimedSpokenRangeObserver? = null
         val segments = mutableListOf<String>()

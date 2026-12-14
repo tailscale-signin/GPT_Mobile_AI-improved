@@ -34,4 +34,19 @@ internal object PolicyShadowObservation {
             put("budget_authority", false)
         }
     }
+
+    fun recovery(inputDigest: String, selected: ObservedExecutionOutcome.Recovery, candidate: ObservedExecutionOutcome.Recovery): JsonObject {
+        require(inputDigest.matches(Regex("[a-f0-9]{64}")))
+        return buildJsonObject {
+            put("schema", "policy.recovery-shadow.v1")
+            put("input_sha256", inputDigest)
+            put("active_policy_version", "trusted-operation-effects.v1")
+            put("selected_decision", selected.name)
+            put("candidate_policy_version", "legacy-read-approval.v1")
+            put("candidate_decision", candidate.name)
+            put("decisions_agree", selected == candidate)
+            put("execution_authority", false)
+            put("budget_authority", false)
+        }
+    }
 }

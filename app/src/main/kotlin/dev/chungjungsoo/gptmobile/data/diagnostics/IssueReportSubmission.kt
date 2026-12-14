@@ -153,6 +153,8 @@ internal class IssueReportSubmission(
             VoiceExecutionDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE,
             VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE,
+            VoiceExecutionDiagnostics.CAPTURE_RECOVERY_FEATURE,
+            IncidentEpisodeDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE,
             DispatchStageDiagnostics.FEATURE,
             VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE,
@@ -230,6 +232,7 @@ internal class IssueReportSubmission(
                     code(event)?.let(REPORT_EVENT::matchEntire)?.groupValues?.get(1)
                 }
             return buildSet {
+                if (VoiceExecutionDiagnostics.RELEASE_UNCONFIRMED_CODE in codes) add(VoiceExecutionDiagnostics.CAPTURE_RECOVERY_FEATURE)
                 if (code(context?.get("reasonCode")) in IssueReportIncidentCapsule.claimRepairCodes ||
                     code(context?.get("recoveryAction")) in IssueReportIncidentCapsule.claimRepairActions
                 ) {

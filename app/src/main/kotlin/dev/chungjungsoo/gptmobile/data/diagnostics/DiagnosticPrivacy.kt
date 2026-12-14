@@ -25,56 +25,65 @@ private val chatCollection = Regex("""(?i)(?<!\S)[VDIWEF]/chats\b|\bchats\s*[:=]
 private val privateDataClass = Regex("""\b(ChatRoomV2|MessageV2|PlatformV2)\(""")
 
 /** Redact values in complete JSON trees so safe execution receipts keep their structure. */
-internal fun redactDiagnosticPayload(message: String): String = redactDiagnosticSegments(message, credentials = false)
+internal fun redactDiagnosticPayload(message: String): String = redactAdmittedDiagnosticSource(message, credentials = false)
 
-private fun redactDiagnosticSegments(message: String, credentials: Boolean): String {
-    // Exports and diagnostic mirrors call this without the storage wrapper.
-    // Never run matchers, substring copies or JSON parsing on unbounded input.
-    // Omitting the whole value keeps tokens crossing the limit private.
-    if (message.length > 16 * 1024) return "[oversized diagnostic message omitted]"
-    return try {
-        redactBoundedDiagnosticSegments(message, credentials)
-    } catch (_: OutOfMemoryError) {
-        // Diagnostic processing must not replace the caller's useful work with
-        // a second crash. No partial or original value survives this boundary.
-        "[diagnostic message omitted due to memory pressure]"
+private const val OVERSIZED_DIAGNOSTIC_SOURCE = "[oversized diagnostic message omitted]"
+
+private fun redactAdmittedDiagnosticSource(message: String, credentials: Boolean): String = DiagnosticProcessingBudget.optional { allowance ->
+    when {
+        allowance.constrained -> DiagnosticProcessingBudget.OMITTED
+        message.length > DiagnosticProcessingBudget.MAXIMUM_INPUT_CHARACTERS -> OVERSIZED_DIAGNOSTIC_SOURCE
+        !allowance.text(message) -> DiagnosticProcessingBudget.OMITTED
+        else -> redactDiagnosticSegments(message, credentials, allowance)
     }
+} ?: DiagnosticProcessingBudget.OMITTED
+
+private fun redactDiagnosticSegments(message: String, credentials: Boolean, allowance: DiagnosticProcessingBudget.Allowance): String {
+    val sink = DiagnosticTextSink()
+    var offset = 0
+    // Redact a complete payload before splitting it into persisted physical lines.
+    // A multiline JSON string/object or unstructured prompt has one privacy boundary.
+    while (offset < message.length) {
+        val start = message.indexOfAny(charArrayOf('{', '['), offset)
+        val prefixEnd = if (start < 0) message.length else start
+        val prefix = message.substring(offset, prefixEnd)
+        if (!sink.append(redactDiagnosticText(prefix, credentials))) return DiagnosticProcessingBudget.OMITTED
+        // An unstructured payload has no trustworthy end boundary.
+        if (start < 0 || sensitivePayload.containsMatchIn(prefix) || credentials && (chatCollection.containsMatchIn(prefix) || privateDataClass.containsMatchIn(prefix))) break
+        val end = diagnosticJsonEnd(message, start)
+        val value = end?.let { parseDiagnosticJson(message.substring(start, it)) }
+        if (value == null) {
+            if (!sink.append(redactDiagnosticText(message.substring(start), credentials))) return DiagnosticProcessingBudget.OMITTED
+            break
+        }
+        if (!writeDiagnosticTree(value, credentials, allowance, sink, 0)) return DiagnosticProcessingBudget.OMITTED
+        offset = requireNotNull(end)
+    }
+    return sink.finish() ?: DiagnosticProcessingBudget.OMITTED
 }
 
-private fun redactBoundedDiagnosticSegments(message: String, credentials: Boolean): String =
-    buildString {
-        var offset = 0
-        // Redact a complete payload before splitting it into persisted physical lines.
-        // A multiline JSON string/object or unstructured prompt has one privacy boundary.
-        while (offset < message.length) {
-            val start = message.indexOfAny(charArrayOf('{', '['), offset)
-            val prefixEnd = if (start < 0) message.length else start
-            val prefix = message.substring(offset, prefixEnd)
-            append(redactDiagnosticText(prefix, credentials))
-            // An unstructured payload has no trustworthy end boundary.
-            if (start < 0 || sensitivePayload.containsMatchIn(prefix) || credentials && (chatCollection.containsMatchIn(prefix) || privateDataClass.containsMatchIn(prefix))) break
-            val end = diagnosticJsonEnd(message, start)
-            val value = end?.let {
-                try {
-                    Json.parseToJsonElement(message.substring(start, it))
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            }
-            if (value == null) {
-                append(redactDiagnosticText(message.substring(start), credentials))
-                break
-            }
-            append(redactDiagnosticTree(value, credentials))
-            offset = requireNotNull(end)
-        }
+/** Reject complex trees before the JSON parser allocates containers. Fatal failures propagate. */
+internal fun parseDiagnosticJson(value: String): JsonElement? {
+    if (value.length > DiagnosticProcessingBudget.MAXIMUM_INPUT_CHARACTERS || diagnosticUtf8Length(value, DiagnosticProcessingBudget.MAXIMUM_INPUT_BYTES) < 0) return null
+    var start = 0
+    var end = value.length
+    while (start < end && value[start].isWhitespace()) start++
+    while (end > start && value[end - 1].isWhitespace()) end--
+    if (start == end) return null
+    if ((value[start] == '{' || value[start] == '[') && diagnosticJsonEnd(value, start) != end) return null
+    return try {
+        Json.parseToJsonElement(value)
+    } catch (_: IllegalArgumentException) {
+        null
     }
+}
 
 /** Bound scanning before parsing, including malformed or deeply nested logcat payloads. */
 internal fun diagnosticJsonEnd(line: String, start: Int): Int? {
     var depth = 0
     var quoted = false
     var escaped = false
+    var nodes = 0
     for (index in start until minOf(line.length, start + 16 * 1024)) {
         val character = line[index]
         if (quoted) {
@@ -88,7 +97,8 @@ internal fun diagnosticJsonEnd(line: String, start: Int): Int? {
         } else {
             when (character) {
                 '"' -> quoted = true
-                '{', '[' -> if (++depth > 32) return null
+                '{', '[' -> if (++depth > DiagnosticProcessingBudget.MAXIMUM_DEPTH || ++nodes > DiagnosticProcessingBudget.MAXIMUM_NODES) return null
+                ',', ':' -> if (++nodes > DiagnosticProcessingBudget.MAXIMUM_NODES) return null
                 '}', ']' -> if (--depth == 0) return index + 1
             }
         }
@@ -96,19 +106,48 @@ internal fun diagnosticJsonEnd(line: String, start: Int): Int? {
     return null
 }
 
-private fun redactDiagnosticTree(value: JsonElement, credentials: Boolean): JsonElement = when (value) {
-    is JsonObject -> JsonObject(
-        value.mapValues { (key, child) ->
-            val normalized = key.lowercase(Locale.ROOT).replace('-', '_')
-            when {
-                privateJsonKey.containsMatchIn(normalized) -> JsonPrimitive("[private payload redacted]")
-                credentials && secretJsonKey.matches(normalized) && !diagnosticSemanticAuthorization(value, key, child) -> JsonPrimitive("[redacted]")
-                else -> redactDiagnosticTree(child, credentials)
+private fun writeDiagnosticTree(value: JsonElement, credentials: Boolean, allowance: DiagnosticProcessingBudget.Allowance, sink: DiagnosticTextSink, depth: Int): Boolean {
+    if (!allowance.node(depth)) return false
+    return when (value) {
+        is JsonObject -> {
+            if (!sink.append("{")) return false
+            var first = true
+            for ((key, child) in value) {
+                if (!allowance.text(key)) return false
+                if (!first && !sink.append(",")) return false
+                first = false
+                if (!sink.quoted(key) || !sink.append(":")) return false
+                val normalized = key.lowercase(Locale.ROOT).replace('-', '_')
+                val written = when {
+                    privateJsonKey.containsMatchIn(normalized) -> sink.quoted("[private payload redacted]")
+                    credentials && secretJsonKey.matches(normalized) && !diagnosticSemanticAuthorization(value, key, child) -> sink.quoted("[redacted]")
+                    else -> writeDiagnosticTree(child, credentials, allowance, sink, depth + 1)
+                }
+                if (!written) return false
             }
+            sink.append("}")
         }
-    )
-    is JsonArray -> JsonArray(value.map { redactDiagnosticTree(it, credentials) })
-    is JsonPrimitive -> if (value.isString) JsonPrimitive(redactDiagnosticText(value.content, credentials)) else diagnosticJsonValue(value)
+        is JsonArray -> {
+            if (!sink.append("[")) return false
+            for (index in value.indices) {
+                if (index > 0 && !sink.append(",")) return false
+                if (!writeDiagnosticTree(value[index], credentials, allowance, sink, depth + 1)) return false
+            }
+            sink.append("]")
+        }
+        is JsonPrimitive -> {
+            if (!allowance.text(value.content)) return false
+            val safe = if (value.isString) JsonPrimitive(redactDiagnosticText(value.content, credentials)) else diagnosticJsonValue(value) as JsonPrimitive
+            if (safe.isString) sink.quoted(safe.content) else sink.append(safe.content)
+        }
+    }
+}
+
+/** Serialize only while every node and escaped output fragment fits the current allowance. */
+internal fun diagnosticTreeForStorage(value: JsonElement, maximumCharacters: Int, maximumBytes: Int): String? = DiagnosticProcessingBudget.optional { allowance ->
+    if (allowance.constrained) return@optional null
+    val sink = DiagnosticTextSink(maximumCharacters, maximumBytes)
+    if (writeDiagnosticTree(value, credentials = true, allowance, sink, 0)) sink.finish() else null
 }
 
 private fun redactDiagnosticText(message: String, credentials: Boolean): String {
@@ -126,40 +165,64 @@ private fun redactDiagnosticText(message: String, credentials: Boolean): String 
             safe = safe.take(match.range.first) + "${match.groupValues[1]}([redacted])"
         }
     }
-    val payloadSafe = safe.replace(queryString, "$1?[redacted]")
+    val payloadSafe = boundedDiagnosticReplace(safe, queryString, "$1?[redacted]")
     return if (credentials) redactDiagnosticCredentials(payloadSafe) else payloadSafe
 }
 
-internal fun diagnosticMessageForStorage(message: String, tag: String? = null): String {
+internal fun diagnosticMessageForStorage(message: String, tag: String? = null): String = DiagnosticProcessingBudget.optional { allowance ->
+    if (allowance.constrained) DiagnosticProcessingBudget.OMITTED else admittedDiagnosticMessageForStorage(message, tag)
+} ?: DiagnosticProcessingBudget.OMITTED
+
+private fun admittedDiagnosticMessageForStorage(message: String, tag: String?): String {
     if (tag.equals("chats", ignoreCase = true)) return "[redacted chat collection]"
-    // Redact complete lines only. Cutting a raw header/key/token in half before redaction
-    // could expose a secret fragment; running every regex over a huge input exhausts heap.
-    val source = if (message.length <= 16 * 1024) {
+    // A newline cannot prove that a multiline secret or JSON value ended. Only a
+    // closed, typed first metadata line may survive an oversized source; never raw text.
+    val source = if (message.length <= DiagnosticProcessingBudget.MAXIMUM_INPUT_CHARACTERS) {
         message
     } else {
-        val boundary = message.lastIndexOf('\n', 16 * 1024 - 1)
-        if (boundary >= 0) message.substring(0, boundary) else "[oversized diagnostic message omitted]"
+        oversizedDiagnosticSource(message)
     }
     val safe = redactLogMessage(source)
-    if (source !== message || safe.length > 7800) {
+    if (source !== message || safe.length > 7800 || safe == DiagnosticProcessingBudget.OMITTED && message.length > 7800) {
         val retained = safe.take(7800)
         return "$retained · truncatedAtSource=true · originalLength=${message.length} · retainedLength=${retained.length}"
     }
     return safe
 }
 
-internal fun redactLogMessage(message: String): String = redactDiagnosticSegments(message, credentials = true)
+internal fun redactLogMessage(message: String): String = redactAdmittedDiagnosticSource(message, credentials = true)
+
+private fun oversizedDiagnosticSource(message: String): String {
+    // Inspect at most 128 UTF-16 units before any substring allocation. Refuse JSON,
+    // credentials and unstructured/multiline payloads even when a newline is present.
+    var end = 0
+    while (end < minOf(message.length, 128) && message[end] != '\n') end++
+    if (end == 0 || end >= minOf(message.length, 128)) return OVERSIZED_DIAGNOSTIC_SOURCE
+    val line = message.substring(0, end).removeSuffix("\r")
+    val separator = line.indexOf('=')
+    if (separator <= 0) return OVERSIZED_DIAGNOSTIC_SOURCE
+    val key = line.substring(0, separator)
+    val value = line.substring(separator + 1)
+    val scalar = when (key) {
+        "durationMs", "elapsedMs", "retryAfterMs" -> value.toLongOrNull()?.takeIf { it in 0..600_000 }?.toString()
+        "attempt", "retry_attempt" -> value.toLongOrNull()?.takeIf { it in 0..10_000 }?.toString()
+        "httpStatus", "http_status" -> value.toLongOrNull()?.takeIf { it in 100..599 }?.toString()
+        "dispatched", "retryable", "terminationRequested", "workerExitConfirmed" -> value.toBooleanStrictOrNull()?.toString()
+        else -> null
+    } ?: return OVERSIZED_DIAGNOSTIC_SOURCE
+    return "$key=$scalar\n$OVERSIZED_DIAGNOSTIC_SOURCE"
+}
 
 private fun redactDiagnosticCredentials(message: String): String {
     var text = DiagnosticRedactor.redact(message)
-    text = text.replace(privatePath, "[private-path]")
-    text = text.replace(privateAddress, "[private-address]")
+    text = boundedDiagnosticReplace(text, privatePath, "[private-path]")
+    text = boundedDiagnosticReplace(text, privateAddress, "[private-address]")
     // Match complete quoted keys as well as raw headers; keep JSON siblings and
     // escaping valid so safe provider records remain structurally exportable.
-    text = text.replace(quotedSecret) { match -> "${match.groupValues[1]}\"[redacted]\"" }
-    text = text.replace(privateHeader, "$1: [redacted]")
-    text = text.replace(authorizationValue, "$1 [redacted]")
-    text = text.replace(secretValue, "$1[redacted]")
-    text = text.replace(tokenValue, "[redacted]")
+    text = boundedDiagnosticReplace(text, quotedSecret, "$1\"[redacted]\"")
+    text = boundedDiagnosticReplace(text, privateHeader, "$1: [redacted]")
+    text = boundedDiagnosticReplace(text, authorizationValue, "$1 [redacted]")
+    text = boundedDiagnosticReplace(text, secretValue, "$1[redacted]")
+    text = boundedDiagnosticReplace(text, tokenValue, "[redacted]")
     return text
 }

@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.security
 
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticProcessingBudget
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticTextSink
+import dev.chungjungsoo.gptmobile.data.diagnostics.boundedDiagnosticReplace
 import java.net.URI
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -58,25 +61,53 @@ object DiagnosticRedactor {
     private val queryValue = Regex("([?&][^=\\s&#]+)=([^&#\\s]+)")
     private val userInfo = Regex("(https?://)[^/\\s@]+@", RegexOption.IGNORE_CASE)
     private val sensitiveKey = Regex("password|secret|token|authorization|cookie|api.?key|credential", RegexOption.IGNORE_CASE)
-    fun arguments(value: JsonObject): String {
-        fun clean(element: JsonElement, depth: Int = 0): JsonElement {
-            if (depth > 8) return JsonPrimitive("[nested content omitted]")
+    fun arguments(value: JsonObject): String = DiagnosticProcessingBudget.optional { allowance ->
+        if (allowance.constrained) return@optional DiagnosticProcessingBudget.OMITTED
+        val sink = DiagnosticTextSink(8000)
+        fun clean(element: JsonElement, depth: Int = 0): Boolean {
+            if (!allowance.node(depth)) return false
+            if (depth > 8) return sink.quoted("[nested content omitted]")
             return when (element) {
-                is JsonObject -> JsonObject(
-                    element.entries.take(64).associate { (key, child) ->
-                        key to if (sensitiveKey.containsMatchIn(key)) JsonPrimitive("[redacted]") else clean(child, depth + 1)
+                is JsonObject -> {
+                    if (element.size > 64 || !sink.append("{")) return false
+                    var first = true
+                    for ((key, child) in element) {
+                        if (!allowance.text(key)) return false
+                        if (!first && !sink.append(",")) return false
+                        first = false
+                        if (!sink.quoted(key) || !sink.append(":")) return false
+                        if (!(if (sensitiveKey.containsMatchIn(key)) sink.quoted("[redacted]") else clean(child, depth + 1))) return false
                     }
-                )
-                is JsonArray -> JsonArray(element.take(64).map { clean(it, depth + 1) })
-                is JsonPrimitive -> if (element.isString) JsonPrimitive(redact(element.content).take(2000)) else element
+                    sink.append("}")
+                }
+                is JsonArray -> {
+                    if (element.size > 64 || !sink.append("[")) return false
+                    for (index in element.indices) {
+                        if (index > 0 && !sink.append(",")) return false
+                        if (!clean(element[index], depth + 1)) return false
+                    }
+                    sink.append("]")
+                }
+                is JsonPrimitive -> {
+                    if (!allowance.text(element.content)) return false
+                    if (element.isString) {
+                        val safe = redact(element.content)
+                        sink.quoted(if (safe.length > 2000) DiagnosticProcessingBudget.OMITTED else safe)
+                    } else {
+                        sink.append(element.toString())
+                    }
+                }
             }
         }
-        return clean(value).toString().take(8000)
-    }
-    fun redact(text: String): String {
-        // This is also used outside AppLogRecorder. Omit an oversized value
-        // before regex replacement instead of truncating through a credential.
-        if (text.length > 16 * 1024) return "[oversized diagnostic message omitted]"
-        return userInfo.replace(queryValue.replace(text, "$1=[redacted]"), "$1[redacted]@")
-    }
+        if (clean(value)) sink.finish() ?: DiagnosticProcessingBudget.OMITTED else DiagnosticProcessingBudget.OMITTED
+    } ?: DiagnosticProcessingBudget.OMITTED
+
+    fun redact(text: String): String = DiagnosticProcessingBudget.optional { allowance ->
+        when {
+            allowance.constrained -> DiagnosticProcessingBudget.OMITTED
+            text.length > DiagnosticProcessingBudget.MAXIMUM_INPUT_CHARACTERS -> "[oversized diagnostic message omitted]"
+            !allowance.text(text) -> DiagnosticProcessingBudget.OMITTED
+            else -> boundedDiagnosticReplace(boundedDiagnosticReplace(text, queryValue, "$1=[redacted]"), userInfo, "$1[redacted]@")
+        }
+    } ?: DiagnosticProcessingBudget.OMITTED
 }

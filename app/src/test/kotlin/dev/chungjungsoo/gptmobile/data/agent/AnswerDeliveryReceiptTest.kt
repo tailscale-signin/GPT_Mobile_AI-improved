@@ -1,0 +1,63 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
+import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
+import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AnswerDeliveryReceiptTest {
+    @Test fun reasoningAndProgressNeverBecomeAnswerBytesOrRenderProof() {
+        val observed = AnswerDeliveryObservation("run")
+        observed.reasoning("private thinking")
+        observed.providerText("Progress: checking")
+        observed.progress("Progress: checking")
+        observed.emitted("Status: incomplete", dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+        val receipt = observed.receipt(completed = true, bufferFlushed = true)
+        assertEquals(0, receipt.emittedAnswerBytes)
+        assertEquals(18, receipt.emittedReportBytes)
+        assertNull(receipt.providerCompleted)
+        assertEquals(true, receipt.streamCompleted)
+        assertEquals(18, receipt.filteredProgressBytes)
+        assertNull(receipt.persistedRevisionDigest)
+        assertNull(receipt.renderAcknowledged)
+        assertFalse(receipt.toString().contains("private thinking"))
+    }
+
+    @Test fun byteCountsAreBoundedAndFollowUtf8WithoutRetainingText() {
+        val observed = AnswerDeliveryObservation("run")
+        observed.emitted("Aé😀", dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+        assertEquals(7, observed.receipt(true, true).emittedAnswerBytes)
+        observed.emitted("a".repeat(AnswerDeliveryObservation.MAX_BYTES), dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+        val receipt = observed.receipt(true, true)
+        assertTrue(receipt.countsCapped)
+        assertEquals(AnswerDeliveryObservation.MAX_BYTES, receipt.emittedAnswerBytes)
+    }
+
+    @Test fun persistedAnswerIsBoundToOriginalRunFenceAndBodyWithoutClaimingUiDraw() {
+        val initial = MessageV2(id = 2, chatId = 1, currentRunId = "run", ownershipFence = 7, content = "Saved answer", platformType = "p")
+        val message = initial.withPersistedAnswerDelivery("run", "COMPLETED")
+        val receipt = requireNotNull(message.timeline.single().answerDelivery)
+        assertTrue(receipt.matchesPersisted(initial, "run", "COMPLETED"))
+        assertFalse(receipt.matchesPersisted(initial.copy(ownershipFence = 8), "run", "COMPLETED"))
+        assertFalse(receipt.matchesPersisted(initial.copy(content = "changed"), "run", "COMPLETED"))
+        assertFalse(receipt.matchesPersisted(initial, "another-run", "COMPLETED"))
+        assertFalse(receipt.matchesPersisted(initial, "run", "FAILED"))
+        assertNull(receipt.providerCompleted)
+        assertNull(receipt.renderAcknowledged)
+        assertEquals(message, message.withPersistedAnswerDelivery("run", "COMPLETED"))
+    }
+
+    @Test fun emptyStatusAndNewerReceiptRemainDistinctFromSuccessfulAnswerDelivery() {
+        val pending = MessageV2(id = 2, content = "", platformType = "p", currentRunId = "run", ownershipFence = 7)
+        val saved = pending.withPersistedAnswerDelivery("run", "FAILED")
+        assertEquals("FAILED", saved.timeline.single().answerDelivery?.persistedOutcome)
+        assertEquals("", saved.content)
+        val newer = pending.copy(timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, answerDelivery = AnswerDeliveryReceipt(version = 2, runId = "run"))))
+        assertEquals(newer, newer.withPersistedAnswerDelivery("run", "COMPLETED"))
+        assertFalse(requireNotNull(newer.timeline.single().answerDelivery).matchesPersisted(pending, "run", "COMPLETED"))
+    }
+}

@@ -12,6 +12,33 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_incident_episode_observations_roundtrip_without_synthetic_dispatch(self):
+        values = {
+            'incident_process_session_hash': '1' * 64,
+            'incident_episode_hash': '2' * 64,
+            'incident_attempt_hash': '3' * 64,
+            'incident_recurrence_group_hash': '4' * 64,
+            'incident_episode_basis': 'RUN_OPERATION',
+        }
+        for area in ('INCIDENT', 'TOOL', 'PROVIDER', 'VOICE'):
+            with self.subTest(area=area):
+                capture = self.capture(area, values)
+                self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+                report = self.report(capture)
+                before = json.dumps(report, sort_keys=True)
+                _, issue = issue_from_report(report)
+                self.assertIn('incident_episode_hash', issue['body'])
+                self.assertEqual(before, json.dumps(report, sort_keys=True))
+                self.assertNotIn('dispatched', report['context'])
+                self.assertNotIn('remoteAcceptance', report['context'])
+        for field, value in values.items():
+            for invalid in ('private prompt', value + 'x', True, None, {}):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture('INCIDENT', {field: invalid}))
+        for basis in ('VOICE_CAPTURE', 'UNAVAILABLE'):
+            capture = self.capture('INCIDENT', {'incident_episode_basis': basis})
+            self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+
     def test_answer_validation_causes_retain_closed_application_failure_identity(self):
         codes = ("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")
         for code in codes:
@@ -490,6 +517,25 @@ class IncidentReportContractTest(unittest.TestCase):
         for field, invalid in (("voice_recognition_platform_code", 256), ("voice_microphone_held_ms", 600_001), ("voice_microphone_owner_generation", -1), ("voice_recognition_reset_origin", "PROVIDER_RESET")):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("VOICE", {**values, field: invalid}))
+
+    def test_capture_recovery_preserves_distinct_counter_namespaces_and_rejects_free_text(self):
+        values = {
+            "voice_microphone_owner_session_generation": 6,
+            "voice_microphone_owner_model_epoch": 0,
+            "voice_microphone_owner_capture_attempt": 1,
+            "voice_microphone_waiter_session_generation": 8,
+            "voice_microphone_waiter_model_epoch": 1,
+            "voice_microphone_waiter_capture_attempt": 1,
+            "voice_microphone_generation_namespace": "CAPTURE_IDENTITY_V1",
+            "voice_capture_failure_cause": "INPUT_POLICY_SILENCED",
+            "voice_capture_recovery": "WAIT_FOR_INPUT_CHANGE",
+        }
+        capture = self.capture("VOICE", values)
+        self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+        for field in values:
+            for invalid in (True, -1, "private capture or account detail"):
+                with self.subTest(field=field, value=invalid), self.assertRaises(ValueError):
+                    validate_diagnostics(self.capture("VOICE", {**values, field: invalid}))
 
     def test_voice_fallback_causes_keep_both_stages_without_arbitrary_exception_text(self):
         values = {

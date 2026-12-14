@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,5 +177,96 @@ class ToolPreparedExecutionLifecycleTest {
         assertEquals(ToolResultContent.Text("Read succeeded"), result.content)
         assertEquals(listOf("failed" to false, "succeeded" to true), finished)
         assertEquals(2, budget.usedCalls())
+    }
+
+    @Test fun explicitReadDebtBlocksTheNextCallbackWithoutAnotherReservation() = runBlocking {
+        for (originalCodeOnly in listOf(false, true)) {
+            var dispatches = 0
+            val backend = object : AgentTool, TrustedToolOperation {
+                override val definition = AgentToolDefinition("read_record", "Read", schema)
+                override val operationEffect = ToolOperationEffect.READ_ONLY
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    dispatches++
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Text("Useful partial source"),
+                        false,
+                        executionReceipt = buildJsonObject {
+                            if (originalCodeOnly) put("reconciliation_original_code", "DISPATCH_OUTCOME_UNKNOWN") else put("requires_reconciliation", true)
+                        }
+                    )
+                }
+            }
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 3))
+            val callbackTool = budget.bind(backend)
+            val first = callbackTool.execute("original", arguments)
+            assertFalse(first.isError)
+            assertEquals(ToolResultContent.Text("Useful partial source"), first.content)
+            val refused = callbackTool.execute("same-operation-new-id", arguments)
+            assertEquals("RECONCILIATION_REQUIRED", refused.errorCode)
+            assertFalse(refused.dispatched)
+            assertEquals(JsonPrimitive(true), refused.executionReceipt?.get("requires_reconciliation"))
+            assertTrue(ToolReconciliationEvidence.matchesOriginal(requireNotNull(refused.executionReceipt), "original", backend.definition.name, arguments))
+            assertEquals(1, dispatches)
+            assertEquals(1, budget.usedCalls())
+        }
+    }
+
+    @Test fun preparedCallbackRechecksNewReadDebtBeforePhysicalDispatch() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val dispatchedIds = mutableListOf<String>()
+        val backend = object : AgentTool, TrustedToolOperation {
+            override val definition = AgentToolDefinition("read_record", "Read", schema)
+            override val operationEffect = ToolOperationEffect.READ_ONLY
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatchedIds += callId
+                if (callId == "first") {
+                    entered.complete(Unit)
+                    release.await()
+                }
+                return AgentToolResult(callId, ToolResultContent.Text("Partial source"), false, executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+            }
+        }
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxConcurrentTools = 1))
+        val callbackTool = budget.bind(backend) as PreparableAgentTool
+        val first = async { callbackTool.execute("first", arguments) }
+        withTimeout(2_000) { entered.await() }
+        val prepared = callbackTool.prepareExecution("already-prepared", arguments)
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { prepared() }
+        assertEquals(2, budget.usedCalls())
+        release.complete(Unit)
+        assertFalse(first.await().isError)
+        val refused = queued.await()
+        assertEquals("RECONCILIATION_REQUIRED", refused.errorCode)
+        assertFalse(refused.dispatched)
+        assertTrue(ToolReconciliationEvidence.matchesOriginal(requireNotNull(refused.executionReceipt), "first", backend.definition.name, arguments))
+        assertEquals(listOf("first"), dispatchedIds)
+        // The prepared call's existing charge is retained; the refusal adds none.
+        assertEquals(2, budget.usedCalls())
+        assertEquals("RECONCILIATION_REQUIRED", callbackTool.execute("later", arguments).errorCode)
+        assertEquals(2, budget.usedCalls())
+    }
+
+    @Test fun settledReadsAndReadTransportFailuresWithoutExplicitDebtRemainReplayable() = runBlocking {
+        for (code in listOf(null, "READ_DEADLINE", "TIMEOUT_OUTCOME_UNKNOWN")) {
+            var calls = 0
+            val backend = object : AgentTool, TrustedToolOperation {
+                override val definition = AgentToolDefinition("read_record", "Read", schema)
+                override val operationEffect = ToolOperationEffect.READ_ONLY
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    calls++
+                    return if (calls == 1 && code != null) ToolResultEnvelope.error(callId, code, "Read transport unavailable", dispatched = true) else AgentToolResult(callId, ToolResultContent.Text("Read source"), false)
+                }
+            }
+            val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 3))
+            val callbackTool = budget.bind(backend)
+            callbackTool.execute("first", arguments)
+            val next = callbackTool.execute("next", arguments)
+            assertFalse(code, next.isError)
+            assertTrue(code, next.dispatched)
+            assertEquals(2, calls)
+            assertEquals(2, budget.usedCalls())
+        }
     }
 }

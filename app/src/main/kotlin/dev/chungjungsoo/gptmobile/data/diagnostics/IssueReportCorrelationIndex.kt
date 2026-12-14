@@ -10,7 +10,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /** Keeps the public UUID join even after a prompt is dismissed, without copying user report text. */
@@ -46,7 +48,11 @@ internal class IssueReportCorrelationIndex(private val file: File) {
 
     suspend fun snapshot(): List<JsonObject> = withContext(Dispatchers.IO) {
         mutex.withLock {
-            read().map { entry ->
+            val retained = read()
+            fun recurrence(entry: Entry): String? = (entry.context?.diagnostics?.values?.get("incident_recurrence_group_hash") as? JsonPrimitive)
+                ?.takeIf { it.isString && it.content.length == 64 && it.content.all { char -> char in '0'..'9' || char in 'a'..'f' } }?.contentOrNull
+            val groups = retained.mapNotNull { entry -> recurrence(entry)?.let { Triple(entry.commit, entry.build, it) } }.groupingBy { it }.eachCount()
+            retained.map { entry ->
                 buildJsonObject {
                     put("kind", "issue_report_correlation")
                     put("scope", "APP_REPORT_HISTORY_NOT_CONVERSATION_ATTRIBUTION")
@@ -58,6 +64,12 @@ internal class IssueReportCorrelationIndex(private val file: File) {
                     put("retainedAtMillis", entry.retainedAtMillis)
                     entry.feature?.let { put("feature", it) }
                     entry.errorCode?.let { put("errorCode", it) }
+                    recurrence(entry)?.let { signature ->
+                        put("recurrenceGroupHash", signature)
+                        put("retainedOccurrences", groups.getValue(Triple(entry.commit, entry.build, signature)))
+                        put("recurrenceScope", "SAME_BUILD_SIGNATURE_IN_RETAINED_HISTORY")
+                        put("recurrenceEstablishesDuplicate", false)
+                    }
                     entry.context?.let { put("context", IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), it)) }
                     put("evidenceAvailability", if (entry.context == null) "LEGACY_CONTEXT_NOT_RETAINED" else "INCIDENT_CONTEXT_PROJECTED")
                 }

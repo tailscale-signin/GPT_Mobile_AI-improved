@@ -60,6 +60,7 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if ((values.keys + omittedFields).any { it in IncidentEpisodeDiagnostics.fields }) add(IncidentEpisodeDiagnostics.FEATURE)
         if ((values["acceptance_evaluator_branch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofBranches ||
             (values["acceptance_mismatch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofMismatches
         ) {
@@ -236,6 +237,11 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.fields }) add(VoiceExecutionDiagnostics.FEATURE)
         if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.recognitionLifecycleFields }) add(VoiceExecutionDiagnostics.RECOGNITION_LIFECYCLE_FEATURE)
         if ("voice_microphone_observation" in values || "voice_microphone_observation" in omittedFields) add(VoiceExecutionDiagnostics.MICROPHONE_OBSERVATION_FEATURE)
+        if ((values.keys + omittedFields).any { it in VoiceExecutionDiagnostics.captureRecoveryFields } ||
+            listOf("causal_failure_code", "voice_chat_failure_code").any { values[it] == JsonPrimitive(VoiceExecutionDiagnostics.RELEASE_UNCONFIRMED_CODE) }
+        ) {
+            add(VoiceExecutionDiagnostics.CAPTURE_RECOVERY_FEATURE)
+        }
         if ((values.keys + omittedFields).any { it in DispatchStageDiagnostics.fields }) add(DispatchStageDiagnostics.FEATURE)
         if (VoiceExecutionDiagnostics.requiresFallbackCauseSupport(values, omittedFields)) add(VoiceExecutionDiagnostics.FALLBACK_CAUSES_FEATURE)
         if (VoiceExecutionDiagnostics.requiresStreamingBackendSupport(values)) add(VoiceExecutionDiagnostics.STREAMING_BACKEND_FEATURE)

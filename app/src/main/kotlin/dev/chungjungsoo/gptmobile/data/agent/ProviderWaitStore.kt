@@ -80,8 +80,30 @@ internal data class ProviderWaitCheckpoint(
     val accumulatedProviderWaitMillis: Long? = null,
     val closedWaitIntervals: List<ProviderWaitInterval> = emptyList(),
     val closedWaitIntervalsComplete: Boolean = false,
-    val localMemory: LocalMemoryWaitCheckpoint? = null
+    val localMemory: LocalMemoryWaitCheckpoint? = null,
+    /** A quota wait before resumed inference must not erase its original capability fence/deadline. */
+    val gatewayCapability: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityWaitCheckpoint? = null,
+    val gatewayToolCheckpoint: MemoryToolCheckpoint? = null,
+    val observedOutcome: kotlinx.serialization.json.JsonObject? = null
 ) {
+    /** Version 3 cannot be replayed by a version-2 reader that ignores new JSON fields. */
+    fun supportsResumeSchema(scope: String): Boolean {
+        val capability = decision?.gatewayCapabilityCheckpoint
+        val gatewayScope = scope.startsWith("gateway-capability:") || decision?.scope?.startsWith("gateway-capability:") == true
+        return when (version) {
+            2 -> gatewayCapability == null && capability == null && gatewayToolCheckpoint == null && !gatewayScope
+            3 ->
+                mode == ProviderWaitMode.INITIAL &&
+                    gatewayCapability?.valid(0) == true &&
+                    gatewayToolCheckpoint != null &&
+                    decision != null &&
+                    decision.scope == scope &&
+                    (capability == null || capability == gatewayCapability) &&
+                    (!gatewayScope || capability != null && capability.scope == scope)
+            else -> false
+        }
+    }
+
     fun closeWait(nowMillis: Long): ProviderWaitCheckpoint {
         if (waitStartedAtMillis == null) return this
         val elapsed = waitStartedAtMillis?.let { start -> runCatching { Math.subtractExact(nowMillis, start) }.getOrNull()?.takeIf { it >= 0 } }
@@ -162,12 +184,24 @@ class ProviderWaitStore @Inject constructor(
             else -> ProviderWaitMode.INITIAL
         }
         if (decision.retrySource == "CONNECTIVITY_BACKOFF" && (mode != ProviderWaitMode.INITIAL || combined != null)) return@prepareWait refused(NoWaitReason.CONNECTIVITY_RESUME_UNSAFE)
+        if (decision.gatewayCapabilityCheckpoint != null && (mode != ProviderWaitMode.INITIAL || combined != null)) return@prepareWait refused(NoWaitReason.CONNECTIVITY_RESUME_UNSAFE)
         if (mode == ProviderWaitMode.RESEARCH_STAGE && (stage == null || stage.limit != decision || stage.stage.isBlank() || stage.promptDigest.isBlank())) return@prepareWait refused(NoWaitReason.RESEARCH_CHECKPOINT_INVALID)
         if (mode != ProviderWaitMode.RESEARCH_STAGE && (decision.profileUid != request.platform.uid || decision.model != request.platform.model)) return@prepareWait refused(NoWaitReason.ROUTE_MISMATCH)
         val dao = database.agentPersistenceDao()
         val run = database.agentRunDao().getById(request.runId) ?: return@prepareWait refused(NoWaitReason.RUN_UNAVAILABLE)
         val message = dao.recoveryMessage(run.assistantMessageId) ?: return@prepareWait refused(NoWaitReason.MESSAGE_UNAVAILABLE)
         if (run.assistantMessageId != request.assistantMessage.id || run.ownershipFence != request.assistantMessage.ownershipFence || message.currentRunId != request.runId || message.ownershipFence != run.ownershipFence) return@prepareWait refused(NoWaitReason.OWNER_CHANGED)
+        var capabilityToolCheckpoint: MemoryToolCheckpoint? = null
+        if (decision.gatewayCapabilityCheckpoint != null) {
+            if (!decision.gatewayCapabilityCheckpoint.valid(System.currentTimeMillis())) return@prepareWait refused(NoWaitReason.DEADLINE_EXPIRED)
+            if (run.gatewayJobId != null) return@prepareWait refused(NoWaitReason.REMOTE_JOB_PRESENT)
+            if (database.gatewayJobDao().latestSubmissionForRun(run.runId) != null) return@prepareWait refused(NoWaitReason.GATEWAY_COMMAND_PRESENT)
+            if (message.timeline.any { it.profileFailure?.category in setOf("TOOL_OUTCOME_UNKNOWN", GatewayOutcomeRecovery.ERROR_CODE) }) return@prepareWait refused(NoWaitReason.REMOTE_OUTCOME_UNKNOWN)
+            val journal = kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.toolCheckpoint ?: return@prepareWait refused(NoWaitReason.CHECKPOINT_UNAVAILABLE)
+            // The turn journal can retain older attempts that are absent from this
+            // run's timeline. Current admission rejection cannot erase those effects.
+            capabilityToolCheckpoint = journal.capabilityWaitCheckpointIfUnstarted() ?: return@prepareWait refused(NoWaitReason.INITIAL_OUTPUT_PRESENT)
+        }
         if (mode == ProviderWaitMode.GITHUB_STEP) {
             if (run.gatewayJobId != null) return@prepareWait refused(NoWaitReason.REMOTE_JOB_PRESENT)
             val expected = requireNotNull(decision.gitHubCheckpoint)
@@ -199,7 +233,7 @@ class ProviderWaitStore @Inject constructor(
             val state = runCatching { json.decodeFromString<CombinedRecordCheckpoint>(savedCheckpoint.stateJson) }.getOrNull() ?: return@prepareWait refused(NoWaitReason.CHECKPOINT_CHANGED)
             if (savedCheckpoint.fence != run.ownershipFence || !state.appendReady || state.ended || state.noProgressAttempts >= 2 || state.lastAttemptOutcome != "KNOWN_PROVIDER_REJECTION" || state.retryAtMillis != decision.retryAt) return@prepareWait refused(NoWaitReason.COMBINED_RESUME_UNSAFE)
         }
-        save(request, decision, mode, stage, running = true)
+        save(request, decision, mode, stage, running = true, capabilityToolCheckpoint = capabilityToolCheckpoint)
     }
 
     /** Park only the locally rejected allocation. Existing receipts retain execution ownership. */
@@ -272,7 +306,7 @@ class ProviderWaitStore @Inject constructor(
 
     private fun refused(reason: NoWaitReason, failure: Exception? = null) = ProviderWaitSchedulingResult.refused(reason, failure)
 
-    private suspend fun save(request: AgentRunRequest, decision: ProviderLimitDecision, mode: ProviderWaitMode, stage: ResearchDeferredStage?, running: Boolean): ProviderWaitSchedulingResult {
+    private suspend fun save(request: AgentRunRequest, decision: ProviderLimitDecision, mode: ProviderWaitMode, stage: ResearchDeferredStage?, running: Boolean, capabilityToolCheckpoint: MemoryToolCheckpoint? = null): ProviderWaitSchedulingResult {
         val profiles = settings.fetchPlatformV2s()
         val registered = profiles.singleOrNull { it.uid == request.platform.uid } ?: return refused(NoWaitReason.PROFILE_UNAVAILABLE)
         val limitProfile = profiles.singleOrNull { it.uid == decision.profileUid } ?: return refused(NoWaitReason.PROFILE_UNAVAILABLE)
@@ -294,6 +328,7 @@ class ProviderWaitStore @Inject constructor(
         val limited = limitProfile.copy(model = decision.model)
         val previousRow = database.agentPersistenceDao().rawProviderWait(run.runId)?.takeIf { it.fence == run.ownershipFence }
         val previous = previousRow?.let { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint) }.getOrNull() }
+        if (previousRow != null && previous?.supportsResumeSchema(previousRow.scope) != true) return refused(NoWaitReason.CHECKPOINT_CHANGED)
         val originalTransport = previous?.decision?.gitHubTransportCheckpoint
         val nextTransport = decision.gitHubTransportCheckpoint
         if (originalTransport != null &&
@@ -302,7 +337,16 @@ class ProviderWaitStore @Inject constructor(
         ) {
             return refused(NoWaitReason.CHECKPOINT_CHANGED)
         }
-        val scheduledDecision = if (decision.retrySource == "CONNECTIVITY_BACKOFF") {
+        val scheduledDecision = if (decision.gatewayCapabilityCheckpoint != null) {
+            val next = decision.gatewayCapabilityCheckpoint
+            val earlier = previous?.decision?.gatewayCapabilityCheckpoint
+            if (earlier != null && (earlier.scope != next.scope || next.taskDeadlineMillis > earlier.taskDeadlineMillis)) return refused(NoWaitReason.CHECKPOINT_CHANGED)
+            val count = (previous?.decision?.takeIf { it.scope == decision.scope }?.consecutiveRejections ?: 0) + 1
+            if (count > 6) return refused(NoWaitReason.RETRY_LIMIT_REACHED)
+            val retryAt = maxOf(decision.retryAt, System.currentTimeMillis() + (5_000L shl (count - 1)).coerceAtMost(120_000L))
+            if (retryAt >= next.taskDeadlineMillis) return refused(NoWaitReason.DEADLINE_EXPIRED)
+            decision.copy(retryAt = retryAt, consecutiveRejections = count)
+        } else if (decision.retrySource == "CONNECTIVITY_BACKOFF") {
             val earlier = previous?.decision?.takeIf { it.retrySource == decision.retrySource && it.scope == decision.scope }
             val count = (earlier?.consecutiveRejections ?: 0) + 1
             if (count > 6) return refused(NoWaitReason.RETRY_LIMIT_REACHED)
@@ -311,7 +355,9 @@ class ProviderWaitStore @Inject constructor(
         } else {
             decision
         }
+        val gatewayCapability = (decision.gatewayCapabilityCheckpoint ?: request.gatewayCapabilityResume ?: previous?.gatewayCapability).takeIf { mode == ProviderWaitMode.INITIAL }
         val checkpoint = ProviderWaitCheckpoint(
+            version = if (gatewayCapability != null) 3 else 2,
             chatId = request.chatId, platform = request.platform.copy(token = null),
             registeredRevision = ConfiguredDispatchAuthority.profileRevision(registered),
             policyRevision = ConfiguredDispatchAuthority.policyRevision(settings.getFeatureSettings(), registered.uid, request.chatId),
@@ -330,7 +376,10 @@ class ProviderWaitStore @Inject constructor(
             // a later typed provider checkpoint owns any newly written receipts.
             localMemory = request.localMemoryResume?.let { retained ->
                 if (!running && mode == ProviderWaitMode.INITIAL) retained else retained.copy(toolCheckpoint = null, outputCheckpoint = null, continuationRevision = null)
-            }
+            },
+            gatewayCapability = gatewayCapability,
+            gatewayToolCheckpoint = (capabilityToolCheckpoint ?: previous?.gatewayToolCheckpoint).takeIf { gatewayCapability != null },
+            observedOutcome = decision.gatewayCapabilityCheckpoint?.observedWait(previous?.observedOutcome) ?: previous?.observedOutcome
         )
         val row = ProviderWait(request.runId, run.ownershipFence, scheduledDecision.scope, scheduledDecision.retryAt, json.encodeToString(checkpoint))
         val acceptedAuthority = decision.authority ?: return refused(NoWaitReason.AUTHORITY_UNAVAILABLE)
@@ -409,6 +458,7 @@ class ProviderWaitStore @Inject constructor(
         // A crash between the atomic claim and dispatch leaves the same QUEUED owner.
         database.agentPersistenceDao().providerWaits().groupBy { it.scope }.forEach { (scope, rows) ->
             rows.mapNotNull { runCatching { json.decodeFromString<ProviderWaitCheckpoint>(it.checkpoint).decision }.getOrNull() }
+                .filter { it.gatewayCapabilityCheckpoint == null }
                 .forEach(dev.chungjungsoo.gptmobile.data.network.ProviderCooldown::restore)
             val safe = rows.filter { row -> database.agentRunDao().getById(row.runId)?.let { it.ownershipFence == row.fence && it.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY", "QUEUED") } == true }
             safe.minOfOrNull { it.retryAt }?.let { ProviderLimitResumeWorker.enqueue(context, scope, it) }
@@ -486,7 +536,7 @@ class ProviderWaitStore @Inject constructor(
             } catch (_: Exception) {
                 false
             }
-            val authorized = saved.version == 2 &&
+            val authorized = saved.supportsResumeSchema(row.scope) &&
                 capturedAuthorityValid &&
                 decision?.mayWait == true &&
                 decision.scope == row.scope &&
@@ -498,6 +548,19 @@ class ProviderWaitStore @Inject constructor(
             if (!authorized) {
                 blockRow(row, "PROVIDER_WAIT_REVIEW_REQUIRED")
                 continue
+            }
+            val gatewayCapability = decision?.gatewayCapabilityCheckpoint ?: saved.gatewayCapability
+            if (gatewayCapability != null && (saved.mode != ProviderWaitMode.INITIAL || !gatewayCapability.valid(System.currentTimeMillis()))) {
+                blockRow(row, "GATEWAY_CAPABILITY_WAIT_DEADLINE_OR_CHECKPOINT_CHANGED")
+                continue
+            }
+            if (gatewayCapability != null) {
+                val expected = saved.gatewayToolCheckpoint
+                val unchanged = expected != null && ToolBatchCheckpoint.forTurn(context.filesDir, saved.chatId, expected.binding, persistent = true, expectedProviderEvidenceDigest = expected.evidenceDigest, expectedProviderJournalDigest = expected.journalDigest).matchesMemoryWait(expected)
+                if (!unchanged) {
+                    blockRow(row, "GATEWAY_CAPABILITY_WAIT_PRIOR_OPERATION_CHANGED")
+                    continue
+                }
             }
             val retainedMemory = saved.localMemory
             if (retainedMemory != null) {
@@ -549,6 +612,10 @@ class ProviderWaitStore @Inject constructor(
                 blockRow(row, "PROVIDER_WAIT_INPUT_CHANGED")
                 continue
             }
+            if (gatewayCapability != null && (answer.content.isNotBlank() || answer.thoughts.isNotBlank() || dao.rawGetToolEventsForRun(run.runId).isNotEmpty() || run.gatewayJobId != null || database.gatewayJobDao().latestSubmissionForRun(run.runId) != null || answer.timeline.any { it.profileFailure?.category in setOf("TOOL_OUTCOME_UNKNOWN", GatewayOutcomeRecovery.ERROR_CODE) })) {
+                blockRow(row, "GATEWAY_CAPABILITY_WAIT_PRIOR_OPERATION_PRESENT")
+                continue
+            }
             if (saved.mode == ProviderWaitMode.TEXT_CONTINUATION && (saved.continuation?.prefixDigest != decision.continuationPrefixDigest || answer.content.isBlank() || researchHash(answer.content) != saved.continuation?.prefixDigest)) {
                 blockRow(row, "PROVIDER_WAIT_PREFIX_CHANGED")
                 continue
@@ -567,7 +634,7 @@ class ProviderWaitStore @Inject constructor(
             if (saved.mode !in setOf(ProviderWaitMode.INITIAL, ProviderWaitMode.GITHUB_STEP, ProviderWaitMode.GITHUB_TRANSPORT) && run.status != "WAITING_PROVIDER_LIMIT") continue
             val contextReplies = replies.mapIndexed { index, messages -> if (index == replies.lastIndex) messages + answer else messages }
                 .ifEmpty { listOf(listOf(answer)) }
-            result += ProviderWaitResume(AgentRunRequest(row.runId, saved.chatId, answer, platform, users, contextReplies, saved.tools, saved.stage, saved.participants, requireNotNull(decision.authority), localMemoryResume = retainedMemory), resultSaved, row)
+            result += ProviderWaitResume(AgentRunRequest(row.runId, saved.chatId, answer, platform, users, contextReplies, saved.tools, saved.stage, saved.participants, requireNotNull(decision.authority), localMemoryResume = retainedMemory, gatewayCapabilityResume = gatewayCapability), resultSaved, row)
         }
         nextDeadline?.let { ProviderLimitResumeWorker.enqueue(context, scope, it, append = true) }
         return result

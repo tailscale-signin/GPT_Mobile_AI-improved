@@ -37,7 +37,7 @@ class MultiEngineSearchToolTest {
     @Test fun aggregateRetainsReadApprovalOnlyForEveryApprovedChildAndEnrichment() {
         fun reader(name: String, approved: Boolean) = engine(name) { id, _ ->
             AgentToolResult(id, ToolResultContent.Text("unused"), false)
-        }.copy(shareableReadOnly = approved)
+        }.copy(shareableReadOnly = approved, operationEffect = if (approved) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN)
         val approved = listOf(reader("approved-a", true), reader("approved-b", true))
         fun replayable(tool: AgentTool): Boolean = dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety.isReplayableRead(
             tool.definition.name,
@@ -55,6 +55,9 @@ class MultiEngineSearchToolTest {
         val enrichment: suspend (String, List<JsonObject>) -> JsonObject = { _, _ -> JsonObject(emptyMap()) }
         assertFalse(replayable(aggregateWebSearch(approved, afterSearch = enrichment).single().tool))
         assertTrue(replayable(aggregateWebSearch(approved, afterSearch = enrichment, afterSearchReadOnly = true).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved, afterSearch = enrichment, afterSearchReadOnly = true, afterSearchEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved.map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN) }).single().tool))
+        assertFalse(replayable(aggregateWebSearch(approved.map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.MUTATION) }).single().tool))
         assertFalse(replayable(MultiEngineSearchTool(emptyList())))
     }
 

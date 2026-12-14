@@ -25,8 +25,14 @@ internal class AnswerValidationSession(
     private var visibleDraft = ""
     override val handlesToolsInternally: Boolean get() = initial.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
+    override val supportsAnswerOnlySynthesis: Boolean get() = initial.supportsAnswerOnlySynthesis && unrestrictedIntelligenceProse(request, finalOutputContract)
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
+            check(supportsAnswerOnlySynthesis && tools.isEmpty()) { "ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED" }
+            emitAll(initial.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
         if (activeControlOwner && control != null) {
             check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active review is unavailable for this answer contract." }

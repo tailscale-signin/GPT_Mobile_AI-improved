@@ -87,7 +87,7 @@ internal class IntelligenceWorkflowSession(
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
         mutex.withLock {
-            if (currentCoroutineContext()[IntelligenceRunRequestScope] != null) {
+            if (currentCoroutineContext()[IntelligenceRunRequestScope] != null || currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
                 // An explicit active control owns one metered, no-tools request. Reuse
                 // its original session without reopening optional work or checkpoints.
                 emitAll(delegate.streamRound(tools, exchanges))

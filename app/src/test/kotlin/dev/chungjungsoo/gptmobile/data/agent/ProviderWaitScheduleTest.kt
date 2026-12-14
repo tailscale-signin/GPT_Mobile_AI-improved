@@ -31,6 +31,29 @@ class ProviderWaitScheduleTest {
     private val profile = PlatformV2(uid = "limited", name = "Limited", apiUrl = provider.apiUrl, model = "model", token = "credential-b", compatibleType = ClientType.FREE)
     private val codec = Json { encodeDefaults = true }
 
+    @Test fun gatewayWaitKeepsItsOriginalDeadlineAndDistinctProgressOnlyKind() {
+        val prior = row()
+        val saved = codec.decodeFromString<ProviderWaitCheckpoint>(prior.checkpoint)
+        val checkpoint = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityWaitCheckpoint(
+            routeDigest = "a".repeat(64),
+            profileDigest = "b".repeat(64),
+            modelDigest = "c".repeat(64),
+            observedNetworkEpoch = 1,
+            taskDeadlineMillis = 90_000
+        )
+        val decision = requireNotNull(saved.decision).copy(scope = checkpoint.scope, category = "GATEWAY_CAPABILITY_UNAVAILABLE", retrySource = "GATEWAY_CAPABILITY_WAIT", gatewayCapabilityCheckpoint = checkpoint)
+        val row = prior.copy(scope = checkpoint.scope, checkpoint = codec.encodeToString(saved.copy(version = 3, decision = decision, gatewayCapability = checkpoint, gatewayToolCheckpoint = MemoryToolCheckpoint("task", emptyMap()))))
+        val projected = ProviderWaitSchedule.prepare(row, emptyList()).project(
+            paidDeadline = { error("The capability schedule is independent of quota projection") },
+            freeDeadline = { error("No provider generation has been dispatched") }
+        )
+        assertEquals(ProviderWaitKind.GATEWAY_CAPABILITY, projected.kind)
+        assertEquals(prior.retryAt, projected.effectiveRetryAt)
+        assertNull(projected.scheduledRetryAt)
+        assertEquals(90_000L, codec.decodeFromString<ProviderWaitCheckpoint>(row.checkpoint).gatewayCapability?.taskDeadlineMillis)
+        assertEquals(ProviderWaitKind.UNKNOWN, ProviderWaitSchedule.prepare(row.copy(checkpoint = "newer/unavailable"), emptyList()).project().kind)
+    }
+
     @Test fun transportProjectionIgnoresPaidAndFreeProviderCooldownsAndKeepsItsExactOwner() {
         val prior = row()
         val saved = codec.decodeFromString<ProviderWaitCheckpoint>(prior.checkpoint)

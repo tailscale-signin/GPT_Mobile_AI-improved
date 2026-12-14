@@ -2526,6 +2526,8 @@ internal fun ChatMessagePair(
                         providerRetryAt?.let { "Work saved. Memory availability will be checked at ${formatter.format(java.util.Date(it))}." } ?: "Work saved while the app waits for available memory."
                     } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
                         providerRetryAt?.let { "GitHub read saved. Transport retry is scheduled for ${formatter.format(java.util.Date(it))}." } ?: "GitHub read saved while the connection recovers."
+                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GATEWAY_CAPABILITY) {
+                        providerRetryAt?.let { "Work saved. Gateway capabilities will be checked at ${formatter.format(java.util.Date(it))}; inference has not been sent." } ?: "Work saved while fresh Gateway capabilities are verified."
                     } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER) {
                         providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) } ?: stringResource(R.string.provider_wait_saved)
                     } else {

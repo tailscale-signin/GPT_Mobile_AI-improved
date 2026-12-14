@@ -48,11 +48,17 @@ internal class OutputLimitRecoverySession(
     private var resumePending = initialDraft.isNotBlank()
     override val handlesToolsInternally: Boolean get() = active.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsIntelligenceRunControl && !handlesToolsInternally
+    override val supportsAnswerOnlySynthesis: Boolean get() = controlEligibleAtEntry && initialControlSession.supportsAnswerOnlySynthesis && !handlesToolsInternally
     override val allowsControlJsonText: Boolean get() = active.allowsControlJsonText
     override val hasPreparedSearchEvidence: Boolean get() = active.hasPreparedSearchEvidence
     override val isSourceTranslation: Boolean get() = active.isSourceTranslation
 
     override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> = flow {
+        if (kotlinx.coroutines.currentCoroutineContext()[AnswerOnlySynthesisScope] != null) {
+            check(supportsAnswerOnlySynthesis && tools.isEmpty()) { "ANSWER_ONLY_SYNTHESIS_NOT_SUPPORTED" }
+            emitAll(initialControlSession.streamRound(emptyList(), exchanges))
+            return@flow
+        }
         val control = kotlinx.coroutines.currentCoroutineContext()[IntelligenceRunRequestScope]
         if (activeControlOwner && control != null) {
             check(supportsIntelligenceRunControl && tools.isEmpty()) { "Active finalization requires the original supported no-tools route." }

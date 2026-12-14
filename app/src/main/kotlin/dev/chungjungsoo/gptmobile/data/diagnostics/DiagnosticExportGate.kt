@@ -49,6 +49,9 @@ object DiagnosticExportGate {
     }
 
     private fun reserve(): AutoCloseable {
+        if (IntelligenceMemoryPressure.diagnosticBand() == DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY) {
+            throw DiagnosticExportBusy("Diagnostic export is paused because memory is low. Retry after the app recovers.")
+        }
         if (!active.compareAndSet(false, true)) throw DiagnosticExportBusy()
         return once {
             active.set(false)

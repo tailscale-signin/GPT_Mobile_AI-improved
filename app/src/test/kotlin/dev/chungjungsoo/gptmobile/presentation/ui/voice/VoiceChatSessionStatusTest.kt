@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import dev.chungjungsoo.gptmobile.data.voice.VoiceAdmissionStage
+import dev.chungjungsoo.gptmobile.data.voice.VoiceCaptureRecovery
 import dev.chungjungsoo.gptmobile.data.voice.VoicePhase
 import dev.chungjungsoo.gptmobile.data.voice.VoiceRecoveryAction
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
@@ -8,6 +9,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VoiceChatSessionStatusTest {
+    @Test fun observedInputWaitNeverLooksLikeActiveRecordingOrChatRetry() {
+        assertEquals("Waiting for microphone access", status(VoiceState(phase = VoicePhase.ERROR, captureRecovery = VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE)))
+        assertEquals("Waiting for microphone release", status(VoiceState(phase = VoicePhase.ERROR, captureRecovery = VoiceCaptureRecovery.WAIT_FOR_OWNER_RELEASE)))
+        assertEquals("Restart needed for Voice", status(VoiceState(phase = VoicePhase.ERROR, captureRecovery = VoiceCaptureRecovery.RESTART_REQUIRED)))
+        assertEquals("Check your audio route", status(VoiceState(phase = VoicePhase.ERROR, captureRecovery = VoiceCaptureRecovery.REVIEW_ROUTE)))
+        assertEquals("Review your message", status(VoiceState(phase = VoicePhase.REVIEWING, captureRecovery = VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE, hasDraft = true)))
+        assertEquals("Thinking", status(VoiceState(phase = VoicePhase.THINKING, captureRecovery = VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE)))
+    }
+
     private fun status(
         state: VoiceState = VoiceState(),
         enabled: Boolean = true,

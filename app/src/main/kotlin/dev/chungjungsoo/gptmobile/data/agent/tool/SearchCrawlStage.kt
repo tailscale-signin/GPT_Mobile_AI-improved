@@ -25,6 +25,9 @@ internal class SearchCrawlStage(
     private val maxPages: Int,
     private val stillEnabled: () -> Boolean = { true }
 ) {
+    val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect =
+        if (crawlers.all { it.operationEffect == dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY }) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN
+
     private val cache = ConcurrentHashMap<String, JsonObject>()
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val attemptedPages = AtomicInteger()

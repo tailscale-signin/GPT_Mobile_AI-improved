@@ -1042,7 +1042,7 @@ class ToolBatchCheckpointTest {
         try {
             file.writeText("""{"binding":"grant","pending":[],"entries":{}}""")
             assertTrue(ToolBatchCheckpoint(file, "grant").pending().isEmpty())
-            file.writeText("""{"binding":"grant","schemaVersion":4,"pending":[],"entries":{}}""")
+            file.writeText("""{"binding":"grant","schemaVersion":5,"pending":[],"entries":{}}""")
             assertTrue(runCatching { ToolBatchCheckpoint(file, "grant").pending() }.isFailure)
         } finally {
             directory.deleteRecursively()

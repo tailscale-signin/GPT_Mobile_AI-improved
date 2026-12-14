@@ -60,6 +60,8 @@ def create_app(public_url, reporter, rate_key):
                 "VOICE_EXECUTION_EVIDENCE_V1",
                 "VOICE_RECOGNITION_LIFECYCLE_EVIDENCE_V1",
                 "VOICE_MICROPHONE_OBSERVATION_V1",
+                "VOICE_CAPTURE_RECOVERY_V1",
+                "INCIDENT_EPISODE_EVIDENCE_V1",
                 "VOICE_STREAMING_BACKEND_EVIDENCE_V1",
                 "VOICE_STREAMING_NPU_EVIDENCE_V1",
                 "VOICE_STREAMING_PACK_EVIDENCE_V1",

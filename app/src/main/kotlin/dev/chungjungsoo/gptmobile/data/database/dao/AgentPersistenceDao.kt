@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import dev.chungjungsoo.gptmobile.data.agent.liveRevisionId
+import dev.chungjungsoo.gptmobile.data.agent.withPersistedAnswerDelivery
 import dev.chungjungsoo.gptmobile.data.chat.decodedArchiveText
 import dev.chungjungsoo.gptmobile.data.database.entity.ACTIVE_REVISION_LATEST
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
@@ -1853,6 +1854,8 @@ interface AgentPersistenceDao :
         if (expected.currentRunId != runId || expected.ownershipFence != run.ownershipFence || assistantMessage.ownershipFence != run.ownershipFence) return false
         val current = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.resolve(this, expected.decodedArchiveText())
         val selected = dev.chungjungsoo.gptmobile.data.agent.preserveCombinedRetrySelection(current, assistantMessage, run, status)
+            .withPersistedAnswerDelivery(runId, status)
+        require(status != "COMPLETED" || selected.content.isNotBlank()) { "NO_VISIBLE_ANSWER: A terminal success requires an answer body." }
         if (expected.combinedManifest != null && selected.content.isNotBlank()) require(selected.content.startsWith(current.content)) { "A continuation cannot replace a committed answer prefix." }
         val staged = dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.stage(this, selected, run, status)
         return dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.measure(
@@ -1888,8 +1891,9 @@ interface AgentPersistenceDao :
             return false
         }
         if (!validCombinedPublication(run)) return false
-        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, assistantMessage)
-        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, assistantMessage) } ?: assistantMessage
+        val selected = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.preserve(current, assistantMessage).withPersistedAnswerDelivery(runId, status)
+        require(status != "COMPLETED" || selected.content.isNotBlank()) { "NO_VISIBLE_ANSWER: A terminal success requires an answer body." }
+        val committed = staged?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedDocuments.commit(this, it, run, selected) } ?: selected
         val persisted = dev.chungjungsoo.gptmobile.data.voice.VoicePlaybackReceipts.ontoStored(selected, committed)
         preserveCombinedPrefix(persisted)
         rawUpdateMessage(persisted)

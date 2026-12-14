@@ -114,15 +114,13 @@ object AppLogRecorder {
         )
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         if (previousHandler != null) {
-            Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
-                runCatching { IssueReportIncidents.crash(failure) }
+            val emergency = DiagnosticFatalFailureHandler(previousHandler, report = { thread, failure ->
+                captureIssueReport { IssueReportIncidents.crash(failure) }
                 // Keep sanitized method frames, including framework-only failures, even
                 // when the async queue cannot drain. Only fixed safe message templates survive.
-                runCatching {
-                    checkpoint("AppCrash", crashDiagnosticSummary(failure, thread.name), level = "F")
-                }
-                previousHandler.uncaughtException(thread, failure)
-            }
+                captureIssueReport { checkpoint("AppCrash", crashDiagnosticSummary(failure, thread.name), level = "F") }
+            }, emergency = { IntelligenceMemoryPressure.enterDiagnosticEmergency() })
+            Thread.setDefaultUncaughtExceptionHandler(emergency)
         }
         scope.launch {
             var publication: Job? = null
@@ -138,8 +136,15 @@ object AppLogRecorder {
                     // the queue or on disk, without waiting for a 64-record fsync burst.
                     val pending = queue.poll() ?: return@synchronized null
                     if (pending.first != captureEpoch.get()) return@synchronized null
-                    runCatching { persistEntry(pending.second) }
-                        .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
+                    val persisted = DiagnosticProcessingBudget.optional {
+                        persistEntry(pending.second)
+                        true
+                    } == true
+                    if (!persisted) {
+                        droppedRecords.incrementAndGet()
+                        if (criticalDiagnosticRecord(pending.second.tag, pending.second.message, pending.second.level)) droppedCriticalRecords.incrementAndGet()
+                        return@synchronized null
+                    }
                     pending
                 }
                 if (retained != null) {
@@ -287,7 +292,7 @@ object AppLogRecorder {
         if (mutableEnabled.value) {
             recordCaptured(epoch, tag, message)
         } else {
-            recordWithinBudget("I") { mirror?.invoke(redactLogMessage(message)) }
+            recordWithinBudget("I") { mirror?.invoke(diagnosticMessageForStorage(message, tag)) }
         }
     }
 
@@ -325,8 +330,16 @@ object AppLogRecorder {
         recordWithinBudget("I") { enqueueCaptured(epoch, coalescer.acceptMetadata(epoch, observation)) }
     }
 
-    private inline fun recordWithinBudget(level: String, action: () -> Unit) {
-        if (!DiagnosticRecordingBudget.attempt(action = action)) {
+    private fun recordWithinBudget(level: String, action: () -> Unit) {
+        // Preserve the recorder reserve and loss counters with one processing owner.
+        // Do not use DiagnosticRecordingBudget.attempt as an OOM-swallowing fallback:
+        // a fatal allocator failure must reach the platform handler without retry.
+        val recorded = DiagnosticProcessingBudget.optional {
+            if (!DiagnosticRecordingBudget.permits(DiagnosticRecordingBudget.headroomBytes())) return@optional false
+            action()
+            true
+        } == true
+        if (!recorded) {
             droppedRecords.incrementAndGet()
             if (level == "E" || level == "F") droppedCriticalRecords.incrementAndGet()
         }
@@ -346,7 +359,10 @@ object AppLogRecorder {
         val epoch = captureEpoch.get()
         if (privateSessionActive) return
         recordWithinBudget(level) {
-            if (operationCaptureCurrent(epoch)) recordCaptured(epoch, tag, structuredDiagnosticEventMessage(eventName, fields), level)
+            if (operationCaptureCurrent(epoch)) {
+                // The typed emitter already sanitized every value inside this same allowance.
+                enqueueCaptured(epoch, coalescer.accept(tag.take(64), structuredDiagnosticEventMessage(eventName, fields), level))
+            }
             captureIssueReport {
                 IssueReportIncidents.log(tag, level, mutableEnabled.value, IssueReportCodes.fromFields(fields), fields = fields)
             }
@@ -356,22 +372,26 @@ object AppLogRecorder {
     /** IO-thread startup markers survive an abort before the async log queue drains. */
     internal fun checkpoint(tag: String, message: String, level: String = "I") {
         if (!mutableEnabled.value || privateSessions.isNotEmpty()) return
-        recordWithinBudget(level) {
-            val epoch = captureEpoch.get()
-            val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
-            synchronized(fileLock) {
-                if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return
-                synchronized(recentLock) {
-                    retainRecent(entry)
-                    mutableEntries.value = recent.toList()
-                }
-                dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.appEvent(entry)
-                runCatching {
-                    val line = entry.line()
-                    appendCritical(line)
-                    append(line, durable = true)
-                }
-                    .onFailure { mutableError.value = "Unable to save logs. Check available storage." }
+        recordWithinBudget(level) { checkpointAdmitted(tag, message, level) }
+    }
+
+    private fun checkpointAdmitted(tag: String, message: String, level: String) {
+        val epoch = captureEpoch.get()
+        val entry = AppLogEntry(System.currentTimeMillis(), level, tag.take(64), diagnosticMessageForStorage(message, tag))
+        synchronized(fileLock) {
+            if (!mutableEnabled.value || privateSessions.isNotEmpty() || epoch != captureEpoch.get()) return
+            synchronized(recentLock) {
+                retainRecent(entry)
+                mutableEntries.value = recent.toList()
+            }
+            dev.chungjungsoo.gptmobile.data.network.gateway.GatewayClientDiagnostics.appEvent(entry)
+            try {
+                val line = entry.line()
+                appendCritical(line)
+                append(line, durable = true)
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableError.value = "Unable to save logs. Check available storage."
             }
         }
     }

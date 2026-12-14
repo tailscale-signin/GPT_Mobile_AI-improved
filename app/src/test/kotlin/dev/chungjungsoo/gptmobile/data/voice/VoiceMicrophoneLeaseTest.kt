@@ -8,6 +8,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceMicrophoneLeaseTest {
+    @Test fun typedCaptureGenerationsAndStaleAttemptsStayInTheirOwnNamespace() {
+        try {
+            val identity = VoiceMicrophoneLease.CaptureIdentity(sessionGeneration = 6, modelEpoch = 0, captureAttempt = 0)
+            assertTrue(VoiceMicrophoneLease.acquireObserved("typed", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 0, identity).acquired)
+            VoiceMicrophoneLease.captureAttempt("typed", 1)
+            val first = requireNotNull(VoiceMicrophoneLease.observeOwned("typed"))
+            assertEquals(identity.copy(captureAttempt = 1), first.ownerIdentity)
+            VoiceMicrophoneLease.release("typed")
+            val replacement = VoiceMicrophoneLease.CaptureIdentity(sessionGeneration = 8, modelEpoch = 1, captureAttempt = 1)
+            assertTrue(VoiceMicrophoneLease.acquireObserved("replacement", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 1, replacement).acquired)
+            VoiceMicrophoneLease.captureAttempt("typed", 99)
+            VoiceMicrophoneLease.release("typed")
+            assertEquals(replacement, VoiceMicrophoneLease.observeOwned("replacement")?.ownerIdentity)
+            assertEquals(1L, first.ownerIdentity?.captureAttempt)
+        } finally {
+            VoiceMicrophoneLease.release("typed")
+            VoiceMicrophoneLease.release("replacement")
+        }
+    }
+
     @Test fun ownedCaptureSnapshotCannotBorrowANewOwnerAfterCleanup() {
         try {
             assertTrue(VoiceMicrophoneLease.acquire("capturing", VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION, 7))

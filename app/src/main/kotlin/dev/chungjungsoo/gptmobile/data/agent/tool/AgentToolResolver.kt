@@ -74,7 +74,8 @@ data class ResolvedAgentTool(
     val gitHubPlanningContext: dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext? = null,
     val canExecuteArguments: (suspend (JsonObject) -> Boolean)? = null,
     val requiresPrivateServiceConsent: Boolean = false,
-    val historicalReliability: Int = 50
+    val historicalReliability: Int = 50,
+    val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(tool)
 )
 
 class AgentToolResolver @Inject constructor(
@@ -2616,6 +2617,7 @@ class AgentToolResolver @Inject constructor(
                     realToolName = remoteTool.name,
                     modelToolName = tool.definition.name,
                     shareableReadOnly = approvedReadOnly,
+                    operationEffect = if (approvedReadOnly) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN,
                     historicalReliability = records[remoteTool.name]?.let { history[it.fingerprint]?.reliability } ?: 50,
                     canReuseResult = if (approvedReadOnly) {
                         (
@@ -2703,7 +2705,8 @@ class AgentToolResolver @Inject constructor(
         connectionName = connectionName,
         realToolName = realToolName,
         modelToolName = definition.name,
-        shareableReadOnly = realToolName in SHAREABLE_BUILT_IN_TOOLS
+        shareableReadOnly = realToolName in SHAREABLE_BUILT_IN_TOOLS,
+        operationEffect = if (realToolName in SHAREABLE_BUILT_IN_TOOLS) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(this)
     )
 
     private companion object {

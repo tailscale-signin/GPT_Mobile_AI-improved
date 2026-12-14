@@ -256,7 +256,7 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    @Test fun silencedInputRecreationCannotContinueAfterFailedRecorderDestruction() {
+    @Test fun silencedInputRetainsTheReleaseBarrierAfterFailedRecorderDestruction() {
         val lease = "failed-silenced-recorder-retirement"
         val closeFailure = IllegalStateException("Private release detail")
         val capture = FakeCapture(
@@ -269,7 +269,7 @@ class MoonshineVoiceRecognizerTest {
             fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
             fixture.drain()
             assertEquals(1, capture.closeCount.get())
-            assertEquals(listOf("VOICE_RECOGNIZER_FAILED"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_RELEASE_UNCONFIRMED"), fixture.codes)
             assertSame(closeFailure, fixture.causes.single())
             assertTrue(fixture.audio.retirementUnconfirmed)
             assertTrue(fixture.retryableErrors.isEmpty())
@@ -364,36 +364,33 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    @Test fun systemSilencedCaptureIsRecreatedOnceBeforePcmAndThenRecoversSpeech() {
-        val failure = LocalVoiceCaptureException(
-            "Android is silencing microphone input",
-            "MICROPHONE_CAPTURE_SILENCED",
-            "capture_start",
-            retryable = true,
-            audioFocusResult = 0
-        )
+    @Test fun systemSilencedCaptureRequiresAnExplicitRetryBeforeAnotherRecorder() {
+        val failure = LocalVoiceCaptureException("Android is silencing input", "MICROPHONE_CAPTURE_SILENCED", "capture_start", retryable = true)
         val first = FakeCapture(startFailure = failure)
         val replacement = FakeCapture()
         val calls = AtomicInteger()
-        val decoder = FakeDecoder { events(LocalSpeechEvent.Final("recovered words")) }
+        val decoder = FakeDecoder(reusable = true) { events(LocalSpeechEvent.Final("recovered words")) }
         val fixture = Fixture(decoder, capture = first, captureFactory = {
             if (calls.incrementAndGet() == 1) first else replacement.also { assertTrue(first.closed) }
         })
         try {
             fixture.audio.listen(fixture.listener)
+            assertTrue(first.released.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(1, calls.get())
+            assertEquals(1L, replacement.started.count)
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertTrue(fixture.retryableErrors.isEmpty())
+            fixture.audio.listen(fixture.listener)
             assertTrue(replacement.started.await(3, TimeUnit.SECONDS))
             replacement.chunks.add(FloatArray(1600))
-            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
-            fixture.worker.shutdown()
-            assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
             fixture.drain()
             assertEquals(2, calls.get())
             assertEquals(listOf("recovered words"), fixture.finals)
-            assertTrue(fixture.codes.isEmpty())
-            assertTrue(fixture.retryableErrors.isEmpty())
             assertEquals(1, first.closeCount.get())
             assertEquals(1, replacement.closeCount.get())
-            assertEquals(1, fixture.releases.get())
         } finally {
             fixture.close()
         }
@@ -442,7 +439,7 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    @Test fun persistentSystemSilencingReleasesEachRecorderAndWaitsForManualRetry() {
+    @Test fun persistentSystemSilencingReleasesOneRecorderAndWaitsForManualRetry() {
         val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true)
         val first = FakeCapture(readFailure = failure)
         val second = FakeCapture(readFailure = failure)
@@ -463,54 +460,49 @@ class MoonshineVoiceRecognizerTest {
             fixture.worker.shutdown()
             assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
             fixture.drain()
-            assertEquals(3, calls.get())
+            assertEquals(1, calls.get())
             assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
             assertTrue(fixture.retryDelays.isEmpty())
             assertTrue(fixture.retryableErrors.isEmpty())
             assertTrue(fixture.finals.isEmpty())
             assertEquals(1, first.closeCount.get())
-            assertEquals(1, second.closeCount.get())
-            assertEquals(1, third.closeCount.get())
+            assertEquals(0, second.closeCount.get())
+            assertEquals(0, third.closeCount.get())
         } finally {
             fixture.close()
         }
     }
 
     @Test fun finishingAnUnrecoveredSilentCapturePreservesItsCauseWithoutFinalizingEmptyInput() {
-        for (failedAttempts in 1..2) {
-            val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true)
-            val replacement = FakeCapture()
-            val calls = AtomicInteger()
-            val decoder = FakeDecoder().apply { finalOnFinish = "must not submit uncaptured words" }
-            val fixture = Fixture(decoder, captureFactory = {
-                when (calls.incrementAndGet()) {
-                    in 1..failedAttempts -> FakeCapture(startFailure = failure)
-                    failedAttempts + 1 -> replacement
-                    else -> error("Unexpected capture attempt")
-                }
-            })
-            try {
-                fixture.audio.listen(fixture.listener)
-                assertTrue(replacement.started.await(3, TimeUnit.SECONDS))
-                fixture.audio.finishListening()
-                fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
-                fixture.drain()
-                assertEquals(failedAttempts + 1, calls.get())
-                assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
-                assertEquals(listOf(failure), fixture.causes)
-                assertTrue(fixture.finals.isEmpty())
-                assertTrue(fixture.partials.isEmpty())
-                assertTrue(fixture.retryableErrors.isEmpty())
-                assertTrue(decoder.firstSamples.isEmpty())
-                assertEquals(1, replacement.closeCount.get())
-            } finally {
-                fixture.close()
-            }
+        val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true)
+        val calls = AtomicInteger()
+        val capture = FakeCapture(startFailure = failure)
+        val decoder = FakeDecoder().apply { finalOnFinish = "must not submit uncaptured words" }
+        val fixture = Fixture(decoder, captureFactory = {
+            calls.incrementAndGet()
+            capture
+        })
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.audio.finishListening()
+            fixture.drain()
+            assertEquals(1, calls.get())
+            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf(failure), fixture.causes)
+            assertTrue(fixture.finals.isEmpty())
+            assertTrue(fixture.partials.isEmpty())
+            assertTrue(fixture.retryableErrors.isEmpty())
+            assertTrue(decoder.firstSamples.isEmpty())
+            assertEquals(1, capture.closeCount.get())
+        } finally {
+            fixture.close()
         }
     }
 
-    @Test fun capturedPcmClearsTheEarlierSilencingCauseEvenWhenNoWordsAreRecognized() {
-        val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true)
+    @Test fun capturedPcmClearsTheEarlierDeadRecorderCauseEvenWhenNoWordsAreRecognized() {
+        val failure = LocalVoiceCaptureException("Recorder stopped", "MICROPHONE_DEAD_OBJECT", "capture_read", retryable = true)
         val first = FakeCapture(startFailure = failure)
         val replacement = FakeCapture().apply { chunks.add(FloatArray(1600) { .1f }) }
         val accepted = CountDownLatch(1)
@@ -556,24 +548,24 @@ class MoonshineVoiceRecognizerTest {
         }
     }
 
-    @Test fun cancellationWakesTheWorkerDuringASilencedRecorderBackoff() {
+    @Test fun cancellationAfterSilencedInputCannotReopenCaptureOrDeliverAStaleFailure() {
         val failure = LocalVoiceCaptureException("Input silenced", "MICROPHONE_CAPTURE_SILENCED", "capture_start", retryable = true)
         val attempts = AtomicInteger()
-        val second = FakeCapture(startFailure = failure)
+        val first = FakeCapture(startFailure = failure)
         val decoder = FakeDecoder()
         val fixture = Fixture(decoder, captureFactory = {
-            if (attempts.incrementAndGet() == 1) FakeCapture(startFailure = failure) else second
+            attempts.incrementAndGet()
+            first
         })
         try {
             fixture.audio.listen(fixture.listener)
-            assertTrue(second.released.await(3, TimeUnit.SECONDS))
+            assertTrue(first.released.await(3, TimeUnit.SECONDS))
             fixture.audio.stop()
-            // The second recovery waits 800 ms. Cancellation releases ownership immediately.
-            assertTrue(decoder.closed.await(500, TimeUnit.MILLISECONDS))
+            assertTrue(decoder.closed.await(3, TimeUnit.SECONDS))
             fixture.worker.shutdown()
             assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
             fixture.drain()
-            assertEquals(2, attempts.get())
+            assertEquals(1, attempts.get())
             assertTrue(fixture.finals.isEmpty())
             assertTrue(fixture.codes.isEmpty())
             assertTrue(VoiceMicrophoneLease.acquire("cancelled-retry"))

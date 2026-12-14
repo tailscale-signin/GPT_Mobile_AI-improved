@@ -15,7 +15,9 @@ internal class LocalVoiceCaptureException(
     /** Includes partial microphone buffers that have not yet become a decoder chunk. */
     val capturedSamples: Long = 0,
     val audioFocusResult: Int? = null,
-    microphoneObservation: VoiceMicrophoneLease.Observation? = null
+    microphoneObservation: VoiceMicrophoneLease.Observation? = null,
+    val inputSilenced: Boolean? = null,
+    val systemMicrophoneMuted: Boolean? = null
 ) : IOException(message, cause) {
     @Volatile private var retainedMicrophoneObservation = microphoneObservation
     val microphoneObservation: VoiceMicrophoneLease.Observation? get() = retainedMicrophoneObservation
@@ -38,9 +40,15 @@ internal class LocalVoiceCaptureException(
         "exceptionType" to cause?.javaClass?.simpleName
     ) + reportFields()
 
-    fun reportFields(): Map<String, Any?> = microphoneObservation?.reportFields().orEmpty()
+    fun reportFields(): Map<String, Any?> = microphoneObservation?.reportFields().orEmpty() + mapOf(
+        "voice_capture_failure_cause" to observedCaptureCause().name,
+        "voice_capture_recovery" to observedCaptureCause().recovery().name
+    ) + buildMap {
+        inputSilenced?.let { put("voice_input_silenced", it) }
+        systemMicrophoneMuted?.let { put("voice_silenced_system_mic_muted", it) }
+    }
 }
 
 /** Never restart after accepting audio: replay could silently discard part of a spoken turn. */
 internal fun mayRecreateVoiceCapture(failure: LocalVoiceCaptureException, attempts: Int, capturedChunks: Int): Boolean =
-    failure.retryable && failure.phase != "audio_focus" && (attempts == 1 || attempts == 2 && failure.code == "MICROPHONE_CAPTURE_SILENCED") && capturedChunks == 0 && failure.capturedSamples == 0L
+    failure.retryable && failure.phase != "audio_focus" && failure.code != "MICROPHONE_CAPTURE_SILENCED" && attempts == 1 && capturedChunks == 0 && failure.capturedSamples == 0L

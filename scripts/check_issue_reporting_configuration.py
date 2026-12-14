@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 REQUIRED_DIAGNOSTIC_FEATURES = frozenset({
+    "INCIDENT_EPISODE_EVIDENCE_V1", "VOICE_CAPTURE_RECOVERY_V1",
     "FRAMEWORK_EXCEPTION_FRAMES_V1",
     "GITHUB_RUN_ACTIVITY_V1",
     "GITHUB_TASK_SOURCE_BINDING_V1",

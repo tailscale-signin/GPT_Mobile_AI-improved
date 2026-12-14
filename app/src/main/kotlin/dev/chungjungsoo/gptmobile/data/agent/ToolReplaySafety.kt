@@ -15,6 +15,6 @@ internal object ToolReplaySafety {
         return name == ProgressiveToolCatalog.NAME ||
             GitHubAuthorizationBoundary.isReplayableRead(name, arguments) ||
             ResearchTimeouts.isAcademicRead(name) ||
-            (tool as? ApprovedReadOnlyAgentTool)?.approvedReadOnly == true
+            ToolOperationEffects.of(tool) == ToolOperationEffect.READ_ONLY
     }
 }

@@ -65,7 +65,7 @@ def main():
     whole_owners = [
         'agent/RequestedFinalOutput.kt', 'agent/RequestedFiniteAnswer.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt', 'agent/AnswerValidationSession.kt',
         'agent/tool/FiniteReasoning.kt', 'agent/CompiledToolContract.kt', 'agent/ProviderUsageAccounting.kt', 'agent/ReplayJsonBytes.kt',
-        'agent/IntelligenceRunControl.kt', 'agent/IntelligenceEffort.kt', 'context/ProfileReasoningPreference.kt',
+        'agent/AnswerOnlySynthesisScope.kt', 'agent/IntelligenceRunControl.kt', 'agent/IntelligenceEffort.kt', 'context/ProfileReasoningPreference.kt',
         'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
         'github/GitHubFinalOutput.kt', 'github/GitHubRequestMaterial.kt', 'github/GitHubTaskContractJournal.kt', 'workspace/WorkspaceEvidenceConflict.kt', 'benchmark/BenchmarkAnswerContract.kt', 'benchmark/BenchmarkRainConcepts.kt',
         'benchmark/BenchmarkValidation.kt', 'benchmark/BenchmarkToolAssessment.kt', 'benchmark/BenchmarkFinalRepair.kt',
@@ -111,6 +111,7 @@ sealed interface ProviderEvent {
 interface AgentProviderSession {
     val handlesToolsInternally: Boolean get() = false
     val supportsIntelligenceRunControl: Boolean get() = false
+    val supportsAnswerOnlySynthesis: Boolean get() = false
     fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent>
 }
 data class AgentToolDefinition(val name: String, val description: String = "", val inputSchema: JsonObject)

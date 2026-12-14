@@ -312,7 +312,12 @@ class AndroidVoiceAudio internal constructor(
             return permitted
         }
         if (!microphonePermitted()) return
-        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(sessionId, VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION, generation)
+        val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(
+            sessionId,
+            VoiceMicrophoneLease.OwnerKind.SYSTEM_RECOGNITION,
+            generation,
+            VoiceMicrophoneLease.CaptureIdentity(sessionGeneration = observations?.generation, captureAttempt = generation)
+        )
         if (!microphoneAdmission.acquired) {
             recognitionGate.release(sessionId)
             listener.failure(

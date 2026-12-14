@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "685882507f057c145c11408e7e9b7ae9b098a8329b4854517cdd0fd5650a4c85",
+  "source_digest": "251f3492442b4527527382dbd1c6f43ac6d7248a63662ceac5469e3422dcfba4",
   "file_count": 4013,
-  "indexed_line_count": 711965,
+  "indexed_line_count": 711979,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 346,
-      "indexed_line_count": 67612
+      "indexed_line_count": 67614
     },
     {
       "id": "agent_tools",
@@ -139,7 +139,7 @@
       "id": "benchmark",
       "label": "Benchmarks and app audit",
       "file_count": 197,
-      "indexed_line_count": 35300
+      "indexed_line_count": 35312
     },
     {
       "id": "auth_and_security",
@@ -2092,8 +2092,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "beaed46cc04c0deac7bc144c533c0909afdba1dbe123293ef280588d65306174",
-      "indexed_lines": 672
+      "sha256": "cdd8f960eb80cc9353cc2a8ad7a4d8e6b4c1d64ee6ea3470de63de0c12023512",
+      "indexed_lines": 674
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",
@@ -5382,8 +5382,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkPublicWorkflowPlan.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "9dd2332d05d149c4811445e2efc37e11a0a8a9c9975f3989a07d7e3921416309",
-      "indexed_lines": 320
+      "sha256": "c2edd946ece7a433fd16f2e554233390a115c88ab3c09c95a731732c863e6e22",
+      "indexed_lines": 332
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkQuickRetest.kt",

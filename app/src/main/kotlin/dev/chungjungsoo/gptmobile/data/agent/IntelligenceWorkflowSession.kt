@@ -192,10 +192,12 @@ internal class IntelligenceWorkflowSession(
             if (conflictingPrimaryIdentity && !toolRound && policy.reviewPasses > 0) {
                 reasons += "MIXED_OUTPUT_LINEAGE"
             }
-            if (toolRound || passthrough || !completed || failed != null || chunks.isEmpty() || outputLimited || conflictingPrimaryIdentity) {
+            val emptyPrimaryCandidate = !passthrough && chunks.none { it.text.isNotBlank() }
+            if (emptyPrimaryCandidate && !toolRound) reasons += "PRIMARY_OUTPUT_EMPTY"
+            if (toolRound || passthrough || !completed || failed != null || emptyPrimaryCandidate || outputLimited || conflictingPrimaryIdentity) {
                 flush()
                 if (!toolRound) {
-                    stopReason = if (failed != null || !completed || outputLimited) {
+                    stopReason = if (failed != null || !completed || outputLimited || emptyPrimaryCandidate) {
                         "GENERATION_INCOMPLETE"
                     } else if (policy.reviewPasses == 0) {
                         "CHECK_NOT_REQUIRED"

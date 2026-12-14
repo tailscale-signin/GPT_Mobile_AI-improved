@@ -120,6 +120,31 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun blankPrimaryOutputCannotAuthorizeAdvisoryReview() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"))) {
+                val fixture = Fixture(effort)
+                fixture.primary = {
+                    flow {
+                        parts.forEach { emit(ProviderEvent.TextDelta(it, OutputLineage(OutputOrigin.MODEL_TEXT, "primary-call"))) }
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(parts, events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                assertEquals("GENERATION_INCOMPLETE", session.receipt().stopReason)
+                assertEquals("NOT_PERFORMED", session.receipt().reviewStatus)
+                assertTrue("PRIMARY_OUTPUT_EMPTY" in session.receipt().unresolvedReasons)
+                assertEquals(0, session.receipt().completedChecks)
+                assertFalse(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+                assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
+                assertEquals(ProviderEvent.Completed, events.last())
+            }
+        }
+    }
+
+    @Test
     fun pairedFiveLevelExecutionCanFinishWithoutUnnecessaryExtraReviews() = runBlocking {
         val calls = mutableListOf<Int>()
         for (effort in IntelligenceEffort.entries) {

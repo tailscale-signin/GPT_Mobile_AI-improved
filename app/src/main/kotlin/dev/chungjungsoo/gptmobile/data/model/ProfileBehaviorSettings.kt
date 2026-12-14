@@ -9,6 +9,9 @@ data class ProfileBehaviorSettings(
     val delegationCloudPermission: dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission = dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT,
     val crawlersEnabled: Boolean = false,
     val crawlerToolIds: Set<String> = emptySet(),
+    /** Distinguishes first enablement from an intentionally empty saved reader selection. */
+    @kotlinx.serialization.EncodeDefault
+    val crawlerSelectionInitialized: Boolean = false,
     /** New profiles allow 100 pages; FeatureSettingsJson retains legacy omitted/default ceilings. */
     val maxCrawlPages: Int = 100,
     @kotlinx.serialization.EncodeDefault
@@ -20,6 +23,12 @@ data class ProfileBehaviorSettings(
     val researchEnabledOverride: Boolean? = null,
     val academicSourcesAllowed: Boolean? = null
 ) {
+    fun withCrawlersEnabled(enabled: Boolean, nativeReaderAllowed: Boolean): ProfileBehaviorSettings = copy(
+        crawlersEnabled = enabled,
+        crawlerToolIds = if (enabled && !crawlerSelectionInitialized && crawlerToolIds.isEmpty() && nativeReaderAllowed) setOf(":read_url") else crawlerToolIds,
+        crawlerSelectionInitialized = crawlerSelectionInitialized || enabled
+    )
+
     fun normalized() = copy(
         maxCrawlPages = maxCrawlPages.coerceIn(1, if (crawlerSettingsVersion == 1) 100 else 20),
         crawlerIntelligence = crawlerIntelligence?.normalized()

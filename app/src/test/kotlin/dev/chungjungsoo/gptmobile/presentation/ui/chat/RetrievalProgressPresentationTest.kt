@@ -91,6 +91,22 @@ class RetrievalProgressPresentationTest {
         assertEquals("Verification has not run.", present("verification" to JsonPrimitive("NOT_RUN")).verification)
     }
 
+    @Test
+    fun partialReviewAndOptionalTimeoutKeepTheirDistinctScopes() {
+        val presentation = present(
+            "state" to JsonPrimitive("WORKER_TIMEOUT"),
+            "verification" to JsonPrimitive("PARTIAL_REVIEW"),
+            "workerCountBasis" to JsonPrimitive("COMPLETED_MODEL_RESPONSES"),
+            "completedWorkerCalls" to JsonPrimitive(1),
+            "requestedWorkerStages" to JsonPrimitive(3),
+            "timedOutWorkerStages" to JsonPrimitive(1)
+        )
+        assertTrue(presentation.status.orEmpty().contains("Acquired source evidence was retained"))
+        assertTrue(presentation.verification.contains("Some claims remain unreviewed"))
+        assertTrue(presentation.inference.startsWith("1 completed AI worker calls · 3 requested stages · 1 timed out"))
+        assertTrue(present("verification" to JsonPrimitive("REVIEW_FOUND_ISSUES")).verification.contains("unsupported claims or contradictions"))
+    }
+
     private fun present(vararg changes: Pair<String, kotlinx.serialization.json.JsonElement>): RetrievalProgressPresentation =
         requireNotNull(retrievalProgressPresentation("web_search", "builtin__web_search", envelope(*changes)))
 

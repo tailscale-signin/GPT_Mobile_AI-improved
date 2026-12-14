@@ -51,7 +51,7 @@ internal fun RetrievalIntelligenceSettingsPanel(
     LaunchedEffect(validBudget, differentFallback) { onValidityChange(validBudget && differentFallback) }
     SettingsPanel(title) {
         RetrievalSwitch("Enable retrieval intelligence", settings.enabled) { onChange(settings.copy(enabled = it)) }
-        Text("Prepare evidence with a dedicated AI profile. The active chat profile writes the final reply.", style = MaterialTheme.typography.bodySmall)
+        Text("Prepare evidence with the selected helper when available. Authorized search and page acquisition can still return sources if the helper is unavailable. The active chat profile writes the final reply.", style = MaterialTheme.typography.bodySmall)
         if (privateDocumentEvidence) {
             Text("Document extraction requires an eligible private model connection, such as Gateway or a model on this device. Cloud profiles are unavailable for this work.", style = MaterialTheme.typography.bodySmall)
         }
@@ -86,11 +86,11 @@ internal fun RetrievalIntelligenceSettingsPanel(
             },
             style = MaterialTheme.typography.bodySmall
         )
-        RetrievalSlider("Acquisition workers", settings.acquisitionWorkers, 1..32) { onChange(settings.copy(acquisitionWorkers = it)) }
+        RetrievalSlider("Acquisition workers · maximum", settings.acquisitionWorkers, 1..32) { onChange(settings.copy(acquisitionWorkers = it)) }
         RetrievalSlider("AI inference slots · maximum", settings.inferenceSlots, 1..8) { onChange(settings.copy(inferenceSlots = it)) }
         Text("Actual parallel calls can be lower when memory is limited or interactive chats need capacity.", style = MaterialTheme.typography.bodySmall)
         RetrievalSlider("Maximum pages", settings.maxPages, 1..maxPageLimit) { onChange(settings.copy(maxPages = it)) }
-        Text("Profile and task limits can reduce these ceilings. Research stops when enough evidence is available.", style = MaterialTheme.typography.bodySmall)
+        Text("Everyday adaptive search starts with up to two workers, five sources and two page reads. Explicit deeper work can expand within profile and task ceilings.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = budgetText,
             onValueChange = { value ->
@@ -99,8 +99,8 @@ internal fun RetrievalIntelligenceSettingsPanel(
                 onValidityChange(amount != null && differentFallback)
                 if (amount != null) onChange(settings.copy(cloudBudgetMicros = amount))
             },
-            label = { Text("Shared Retrieval cloud budget · USD per task") },
-            supportingText = { Text(if (validBudget) "0–100 USD. Shared by enabled Retrieval plugins; separate from dedicated crawler Gateway budgets. Zero disables cloud inference for retrieval." else "Enter 0–100 USD with at most six decimal places.") },
+            label = { Text("Retrieval AI helper budget · USD per task") },
+            supportingText = { Text(if (validBudget) "0–100 USD for authorized cloud helper inference only. Search/crawler API fees and the main chat model are separate. A positive budget does not grant cloud permission; zero disables cloud helper inference." else "Enter 0–100 USD with at most six decimal places.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = !validBudget,
             singleLine = true,

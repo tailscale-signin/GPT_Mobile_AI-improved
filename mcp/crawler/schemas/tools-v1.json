@@ -11,7 +11,8 @@
           "url": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 8192
+            "maxLength": 8192,
+            "$comment": "GPTMobileCrawlerPolicy/1 {\"publicDestinations\":true,\"redirectsWithinScope\":true,\"robots\":\"RFC9309_COMPLETE_V1\",\"sourceCooldown\":true,\"userAgent\":\"GPTMobileCrawler/1.0\",\"version\":1}"
           },
           "query": {
             "type": "string",

@@ -44,7 +44,7 @@ internal data class SearchEvidenceContract(
                 task,
                 effort,
                 minOf(policy?.pages ?: 2, usefulLimit),
-                policy?.sources ?: 8,
+                policy?.sources ?: 5,
                 when (effort) {
                     IntelligenceEffort.DEEP -> 2400
                     IntelligenceEffort.PRO -> 3600

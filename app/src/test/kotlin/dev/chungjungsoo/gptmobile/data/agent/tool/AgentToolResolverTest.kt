@@ -67,6 +67,70 @@ class AgentToolResolverTest {
         assertFalse(connection("selected", ToolConnectionType.GITHUB).requiresGitHubRepositoryPreflight("selected"))
     }
 
+    @Test fun explicitlyRequestedSourceAwaitsFreshCatalogAndKeepsOtherConnectionsLazy() = runBlocking {
+        val profile = PlatformV2(uid = "source-profile", name = "Sources", enabled = true)
+        val requested = connection("requested", ToolConnectionType.MCP, authType = ToolConnectionAuthType.NONE)
+        val unrelated = connection("unrelated", ToolConnectionType.MCP, authType = ToolConnectionAuthType.NONE)
+        val dao = ResolverFakeToolConnectionDao().also {
+            it.bind(requested, binding(profile.uid, requested.connectionUid, "web_search"))
+            it.bind(unrelated, binding(profile.uid, unrelated.connectionUid, "web_search"))
+        }
+        val stale = io.modelcontextprotocol.kotlin.sdk.types.Tool("web_search", description = "Retained stale schema", inputSchema = io.modelcontextprotocol.kotlin.sdk.types.ToolSchema())
+        val fresh = stale.copy(description = "Fresh requested schema")
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val manager = mockk<McpClientManager>(relaxed = true)
+        coEvery { manager.peekToolsForConnection(any(), any(), any()) } returns listOf(stale)
+        coEvery { manager.peekToolsForConnection(any(), any(), any(), any()) } returns listOf(stale)
+        io.mockk.every { manager.catalogueDiscovery(any()) } answers {
+            dev.chungjungsoo.gptmobile.data.agent.ToolCatalogConnectionDiscovery(firstArg(), dev.chungjungsoo.gptmobile.data.agent.ToolCatalogDiscoveryState.STALE, "stale", 1)
+        }
+        coEvery { manager.listToolsWithReceipt(any(), false, true, false) } coAnswers {
+            assertEquals(requested.connectionUid, firstArg<McpConnectionConfig>().connectionUid)
+            started.complete(Unit)
+            release.await()
+            McpDiscoveryReceipt(listOf(fresh), McpDiscoverySource.FRESH)
+        }
+        val subject = resolver(dao = dao, settings = ResolverFakeSettingRepository(listOf(profile)), managerOverride = manager)
+        val result = kotlinx.coroutines.CompletableDeferred<List<ResolvedAgentTool>>()
+        val resolving = launch {
+            result.complete(subject.resolve(profile.uid, userMessage = dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(content = "Test Search requested websearch", platformType = null), cachedCataloguesOnly = true))
+        }
+        try {
+            kotlinx.coroutines.withTimeout(2_000) { started.await() }
+            assertFalse("An eligible stale schema must not finish the requested preflight", result.isCompleted)
+            release.complete(Unit)
+            val tools = kotlinx.coroutines.withTimeout(2_000) { result.await() }
+            assertTrue(tools.single { it.connectionUid == requested.connectionUid }.tool.definition.description.contains("Fresh requested schema"))
+            assertTrue(tools.single { it.connectionUid == unrelated.connectionUid }.tool.definition.description.contains("Retained stale schema"))
+            coVerify(exactly = 1) { manager.listToolsWithReceipt(any(), false, true, false) }
+            coVerify(exactly = 0) { manager.peekToolsForConnection(requested.connectionUid, any(), any()) }
+            coVerify(exactly = 0) { manager.listToolsWithReceipt(match { it.connectionUid == unrelated.connectionUid }, any(), any(), any()) }
+        } finally {
+            release.complete(Unit)
+            resolving.cancel()
+            resolving.join()
+        }
+    }
+
+    @Test fun explicitlyRequestedSourceStillHonorsChatExclusionsBeforePreflight() = runBlocking {
+        val profile = PlatformV2(uid = "source-profile", name = "Sources", enabled = true)
+        val requested = connection("requested", ToolConnectionType.MCP, authType = ToolConnectionAuthType.NONE)
+        val dao = ResolverFakeToolConnectionDao().also { it.bind(requested, binding(profile.uid, requested.connectionUid, "web_search")) }
+        val manager = mockk<McpClientManager>(relaxed = true)
+        val subject = resolver(dao = dao, settings = ResolverFakeSettingRepository(listOf(profile)), managerOverride = manager)
+        val tools = subject.resolve(
+            profile.uid,
+            ChatMcpToolConfig(disabledToolIds = setOf(requested.connectionUid)),
+            dev.chungjungsoo.gptmobile.data.database.entity.MessageV2(content = "Test Search requested websearch", platformType = null),
+            cachedCataloguesOnly = true
+        )
+        assertFalse(tools.any { it.connectionUid == requested.connectionUid })
+        coVerify(exactly = 0) { manager.peekToolsForConnection(any(), any(), any()) }
+        coVerify(exactly = 0) { manager.peekToolsForConnection(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { manager.listToolsWithReceipt(any(), any(), any(), any()) }
+    }
+
     @Test fun voiceDiscoversEveryEnabledConnectionOnceAndReleasesThePreparedSchemas() = runBlocking {
         val profile = PlatformV2(uid = "voice", name = "Voice", enabled = true)
         val dao = ResolverFakeToolConnectionDao()

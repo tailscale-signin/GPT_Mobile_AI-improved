@@ -172,7 +172,7 @@ internal class RetrievalTrialReceipt(
                 "verification",
                 when (verification) {
                     "REVIEWED_WITH_CITATION_CHECKS", "passed" -> "passed"
-                    "FAILED", "failed" -> "failed"
+                    "FAILED", "failed", "REVIEW_FOUND_ISSUES" -> "failed"
                     "DISABLED", "disabled" -> "disabled"
                     else -> "unavailable"
                 }
@@ -188,12 +188,16 @@ internal class RetrievalTrialReceipt(
         fun comparisonPolicy(settings: dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings, limits: RetrievalLimits, authority: JsonObject?): JsonObject = buildJsonObject {
             put("effectiveQueries", limits.queries)
             put("effectivePages", limits.pages)
+            put("effectiveSources", limits.sources)
             put("effectiveWorkers", limits.workers)
             put("effectiveRounds", limits.rounds)
             put("effectiveInferenceSlots", limits.slots)
             put("cloudBudgetMicros", settings.cloudBudgetMicros)
             put("caching", settings.caching)
             put("verification", settings.verification)
+            put("cloudBudgetScope", "HELPER_INFERENCE_ONLY")
+            put("externalApiCosts", "NOT_INCLUDED")
+            put("finalWriterCosts", "NOT_INCLUDED")
             put("strategy", settings.strategy.name)
             put("authorityIdentity", authority?.let { JsonPrimitive(hash(it)) } ?: JsonNull)
         }

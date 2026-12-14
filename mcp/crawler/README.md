@@ -28,6 +28,14 @@ Send authenticated JSON-RPC POST requests to `/mcp`. Initialization, discovery a
 - Upgrades check integrity and create a verified SQLite backup before migrating existing schema 1/2/3 databases. Rollback cannot open a newer schema. Cooldowns persist across process restart.
 - Result pagination is snapshot-stable and counts the full JSON-RPC envelope, including compatibility text. Too-small output budgets produce an error with a retained job reference rather than empty success.
 
+## Managed destination-policy contract
+
+`fetch` declares `GPTMobileCrawlerPolicy/1` in the standard `$comment` annotation of its URL schema. This bounded declaration survives MCP schema projection and describes public DNS enforcement, same-scope redirects, complete RFC 9309 robots checks, the `GPTMobileCrawler/1.0` identity, and source cooldowns. Each acquired document carries an `acquisitionPolicy` receipt bound to its requested URL, final URL, accepted hosts, and every checked content redirect. The Android adapter rejects an absent or mismatched receipt and any final URL outside the accepted crawl scope. This is assurance from the selected provider; the phone does not claim to observe the provider's sockets.
+
+Robots policies support complete UTF-8 responses up to 1 MiB, independently of article or model-output limits. Incomplete, oversized, or invalid UTF-8 policies fail closed. Matching normalizes unreserved percent octets and UTF-8 while preserving reserved separators; specific product groups merge, longest matching rules win, and Allow wins equal-length ties. The companion rechecks policy on every content redirect and retains physical metadata/redirect requests and downloaded bytes in the signed grant's accounting.
+
+Managed Android crawling tries the native reader first for every page. A selected older companion or another remote reader without this declaration is rejected before receiving a managed target URL. Upgrade the companion to use the qualified fallback. Explicit direct Jina reads remain separately labeled as having unverified remote policy and require a final URL in the requested source scope.
+
 ## Validation
 
 `python -m unittest discover -s tests -v` exercises the actual SQLite store, coordinator, facade, extraction boundary and metered fake transport. Tests include real loopback HTTP initialization, authentication, origin/protocol rejection, bounded requests, signed fetches and cross-principal cancellation. Tests include an actual scanned-PDF OCR fixture when local tools/data are present. Browser rendering and real phone-to-server/device acceptance remain unqualified. Distribution still requires hash-locked dependencies, upstream notices, a qualified browser build and separately licensed model manifests.

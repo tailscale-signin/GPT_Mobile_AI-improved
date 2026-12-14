@@ -147,8 +147,9 @@ for path in (context / "sources").glob("*.kt"):
 
 for name in [
     "repository/AppAssistedSearch", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/ToolExecutionBudget",
+    "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
-    "agent/ToolBudgetPolicy", "agent/ToolObservationRetention", "agent/ToolResultEnvelope",
+    "agent/ToolBudgetPolicy", "agent/ToolMetadataBudget", "agent/ToolObservationRetention", "agent/ToolResultEnvelope",
     "agent/ToolResultProjection", "agent/ToolContractIdentity", "agent/ToolContractFingerprint",
     "agent/CompiledToolContract", "agent/ToolArgumentNormalization", "agent/GitHubInvocationReceipt",
     "agent/ToolPayloadMetrics", "agent/ReplayUtf8", "agent/ReplayJsonBytes", "agent/IntelligenceEffort",
@@ -272,7 +273,10 @@ class ToolArgumentRepairBudget {
     fun rejection(call: String, definition: AgentToolDefinition, args: JsonObject, errors: List<String>, searchValidationOwner: GitHubSearchValidationEvidence.Owner?, catalog: ProgressiveToolCatalog?): AgentToolResult = error("Invalid schema repairs are outside scope")
 }
 class ToolArgumentRepairScope(val budget: ToolArgumentRepairBudget): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<ToolArgumentRepairScope> }
-class ToolCallBudgetCheckpoint { suspend fun acquire(limit: Int): Int? = error("Durable Android call allowance is outside scope") }
+class ToolCallBudgetCheckpoint {
+    suspend fun acquire(limit: Int): Int? = error("Durable Android call allowance is outside scope")
+    internal suspend fun metadataState(proposed: ToolMetadataBudget.State, now: Long, reserve: Boolean): ToolMetadataBudget.State = error("Durable Android metadata allowance is outside scope")
+}
 class RequiredToolReadinessFailure(val errorCode: String): Exception()
 object ModelCredentialProjection { fun document(value: JsonObject): JsonObject = error("Model serialization is outside scope") }
 """, "No discovery, invalid-schema repair, durable checkpoint, unknown-outcome recovery or model serialization is exercised.")

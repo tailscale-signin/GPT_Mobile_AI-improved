@@ -190,6 +190,9 @@ def tool_definitions():
     tools = []
     for name, (properties, required) in definitions.items():
         schema = {"type": "object", "additionalProperties": False, "properties": properties, "required": required}
+        if name == "fetch":
+            from .robots import POLICY_CONTRACT
+            schema["properties"]["url"] = dict(url, **{"$comment": "GPTMobileCrawlerPolicy/1 " + canonical_json(POLICY_CONTRACT)})
         if name == "start":
             schema["oneOf"] = [{"required": ["seeds"], "not": {"required": ["resumeFromJobId"]}}, {"required": ["resumeFromJobId"], "not": {"required": ["seeds"]}}]
         tools.append({"name": name, "description": f"Crawler {name}. Schema v1. Acquisition is not scientific appraisal; retained evidence and actual work are reported separately.",

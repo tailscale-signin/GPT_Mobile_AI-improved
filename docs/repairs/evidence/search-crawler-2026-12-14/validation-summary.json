@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "audit_items": [
+    "SC01",
+    "SC02",
+    "SC03",
+    "SC04",
+    "SC05",
+    "SC06",
+    "SC07",
+    "SC08",
+    "SC09",
+    "SC10",
+    "SC11",
+    "SC12",
+    "SC13",
+    "SC14",
+    "SC15",
+    "SC16",
+    "SC17",
+    "SC18",
+    "SC19",
+    "SC20",
+    "SC21",
+    "SC22",
+    "SC23",
+    "SC24",
+    "SC25",
+    "SC26",
+    "SC27",
+    "SC28",
+    "SC29",
+    "SC30"
+  ],
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "branch": "feature/windows-native-benchmark-kit",
+  "starting_revision": "ae8cddcb582ab8cd9d17234403a8404e27a418f9",
+  "integrated_parent_revision": "a74c4174e8fffdb88efe44a4b5f6a85994021c17",
+  "source_state": "Final combined working source bytes compared with current executed receipts. Affected scopes were re-executed after concurrent changes; unchanged executed owners retain matching exact-byte receipts. Counts overlap.",
+  "source_sha256": {
+    "app/src/main/assets/diagnostics/app-code-inventory.json": "505c6256b469fde56f173517e7ea443e1c263dc52fef655827acf0d35057a866",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "27ceaa9ca6297f56655f0f4d7ba0f20800219ee1e61b5a40feeac176527eeb19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceipt.kt": "2ba18abda167c9008d0ca1f3b016487d045c30c3549c21e305ed01f2624b350b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/EffectiveSourcePolicy.kt": "06fb398beab85d1099c793727e3877e7951c7666035d4e07c45d2ac167814429",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt": "aa8a378a0a11060882c8d46f68cbd7305ae74578eb4091e50cfd53f3ca94aea1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedSourceCatalog.kt": "fa7217f11071a05ac52eb5fd92eae17d34a7ff4a224fd0e2df01fe491f08188a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedAppFeatures.kt": "2f45cbae514e9b9d7ff9ed7fae433d042e647a4c21307507d722eb47dc27c93b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedFeatureRoutes.kt": "7a5c15ae7a05aa664fc6d2cbc0eb4a835c6119553484e4b76adea7e0ba140ba5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReviewedToolSources.kt": "c6a78caea5e1250daabc9bb3e682dcb6e202a26b9d0cd388b4999415c19b2ff9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceAcquisitionIntent.kt": "97169d3bbcdb64d1eb36bc1787cafbe1819ade95b6b54ffec4482ee2817dea32",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticObservation.kt": "fa1be89a83f690e647efedbd9359e262f409a89a3de06c77496962cc188ee259",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceRetrievalProgress.kt": "a87c7bce26c6ec37369c1c6ffc8e1371fa85bffaf2ad34704fb9de0159978e2d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceToolPolicyIdentity.kt": "bf69748893105fefe832aa4543f8cc49ada1dfeb7192e7978b523e8490670802",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "d8da3c6a24c2ae8eb1720e41650266ce9b9c824f1a2095fb4906c762aeb20679",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt": "987ccaa3e8ac075892580509bd3b50e5a905076388f073a73c143e0163dbad9c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "5153c74a772290f12423cba4fb616578e66e1adba2fdc531292aa9f036cd3db4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt": "b734d3e792dfaf08ae4510835fdfb6cc117c4e9d97cf16b667d9256de0534f04",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt": "4bf572f3362c8c87bd3244b9129f5f15dc68312703294fe5d693357200f5941d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt": "35b9feff3a618c3f8bd65db26160474ce323b4bbc8020a46a813d651115075ac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchMergePolicy.kt": "5d25e76dc4eee174d382c34eef25e257f9ed6a3ae8792499b4c7e0ebc8299d45",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchEngineAdapter.kt": "a3ea63e5ef838431ccc99add1fbdbbad3f8af422e5eb8a95a9fc15d9efbc53c9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResults.kt": "6c09df9a9e7be9ab8e362ab5a67131884748de5736aadda21e19dbbd535c61bc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchTool.kt": "28fc3a15369f3de77021a13fc61f34449275c4fb4968f0a1e35a91f423491925",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "b1fbbbbe432b57287bd71c8544ba7eb2c06adff16337d1a3d165c4a80eb0fa6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlPolicy.kt": "4bb28615ba90a6b0f1bf7ef09f5608204dc8bf6a8d79e8abc94d8ddc99e8f517",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlStore.kt": "a0eeb41ef83df46ee6d5e9d537797fb98a0b97e6548622101807a20fd7dce1cb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerCompanionEvidence.kt": "6f105c1d538f9ca2e1b1ae3f818903629bc585e750c8c44e85376fdc0df50c19",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt": "32889b7633bcd13b620aae812bc5989a8b3c9bb6a128264b874c0538dec2c2e6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRemotePolicy.kt": "2a794e12328c2c8ab5a519954a435006837b71daf2de163e41c8e0f74a075ad2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRequestPolicy.kt": "cc08810500f7e95ab62e03a3036022c7b116c1a353985333f4e61d31a04ea893",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt": "a2d7a9f6dda92678700dff0fd22865a073cdc47118d963c484fb36feb99e2a8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt": "b43eae121d6fd12e5f4432b06836dbed8448b9c47827bb370f7036585ddb8d79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt": "6ac3ba14f1ed572c99488bc81256463418b1a7cdc79b3aabd4bd8d00289890e7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt": "d352a92b8f79e8f587d6e0f1a6d713406ce62f4fc78abbdaf2271443c1184cac",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt": "c8bdfabc73868266f30cce3b05b1a90a666356c3f2d30d853994b4c3ce043e28",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/SearchSafeSearch.kt": "72367a4dec7c3612ab999d20002215d6012ff912c9f658447749fe570074a237",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt": "b437f59d3f5c43ba7e3ea11601085b16670f3315dd593f45dcde527f2fc4b393",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "70955b0a4c075b583e441654ce268ac64c0c55b2d3a4cee552b9a615c9ad512e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeadline.kt": "43f9356d60fefcdb0d49de8ebc32c2d07bf6b4a4bc2bad2d56a0edf2442f0bce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalEvidenceRanker.kt": "1d5ec9f2e710253e2fb2a04a83e295574be47eb38e8b83d58533e207a26cc7b2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalGatewayReadiness.kt": "5c4c48f9467e858464d8c7787f0ab9d505f34f097fa941da2a9057157646039e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt": "5ae9f68b1cdbec8229940b4a702a7a911dca4d2e7e8653b43872bfb682125546",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt": "9d91cc450880569b766ebb0cbd5393d9d7e09f8d5424db12c61f1fbfecfbae6e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt": "cdb23b777c5adee14bddc175c3c3956295b893a77a944696d429d0a55dc54046",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalTrialReceipt.kt": "de44587325a3fb8f6a3ee5e4c01446c06781f17fafa9751f47593db64ea25134",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentation.kt": "bcd8f73a5f7d71c8f6d4b4fcff479eb8bc1eb6948deb8ade7922173ca2df2033",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligenceSettingsPanel.kt": "b7878db06fc38aeff0c7fa74cb22e68b8056f1537304067d00b9516812f7e323",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt": "254194ba2da1298eeb70b4b6dc912f4762b09d772d348f3124fbb8407a45f0bf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginConfigurationDialog.kt": "4b26413b0587422e440b02bb70bf0deb77c2412b7909684aa1bc5a5dfd5274c5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalIntelligenceSettingsPanel.kt": "3a3ebe53ef48307b26e3a7e8d4b26dc055a2be6bd8be492c294c8bf521317aae",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceiptTest.kt": "c76f80896997e13feffe0cddba17c0f82a6f108893de8e60da121397086188aa",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt": "6e8e91b10ecd223b1456f194b558f98ecc81ec33dfafb1283d61ce8285c0a312",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAcquisitionTest.kt": "3165f4fc0f4eb4d9c0f6c2dcd9d31810c2a9866135bae9e689e11cbb4a488095",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt": "fd501125df182f6d6bbb74634a2b46f0a2f687e2cc439e7f0f687b68f6a3f428",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolverTest.kt": "24928436510bab5ec728faaebce3575f19b92dc3cddd772ad5b25e5e4656033d",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpAgentToolAvailabilityTest.kt": "222e6ba1f61b17423d919080f2f335d1294980b9e6c833a3a7137277193190c4",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlCrawlerPolicyTest.kt": "5c153e6b4d953d7e63279a048dd6336655dc095e66d482564f6091b661cef73a",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStageTest.kt": "a71a134a432f9f80386318d2ed72bca9edc2ced5c386bd9e25b93bebea397855",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFilterPolicyTest.kt": "737a7edbabd72f95641cb1a7a43e08c7257f7855647300e49c678b753de115f5",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SourceSharedSearchPolicyTest.kt": "087f34c3afc9b9e98e26655a25e1af42d1bd970351258c9c7958fb1c7edb815b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt": "9ececdf9ca128b7ce11082f3f9c01a12870de04fe5f4b5180d397af4a026d430",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlCacheIsolationTest.kt": "6dc0b34cbbf0b2de3852bcdb9e402e57b0447868e2b1675e7baa2ac24c4b9cd1",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAcquisitionTest.kt": "6392d3c781e058a4e2592d86776f31c364cdc34704a2010e10a697dbe4bd7135",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntelligenceTest.kt": "afeb01a96d6d91fc5f805bd5f963896e7a066434cf964216dfae115b585265f0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerPolicyFixtures.kt": "50eda756a55094678aa7f593b26992ad4153a600ed935cb01990c74ceb8e402b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerPolicySafetyTest.kt": "205a7644032160eadfdb99b5e109fd37d46612d42ed5be58e57d5815b982b809",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTest.kt": "b566c592a9b2367316e92fc255134e7846b808821bb6e41948575fdfbc0af21b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/EverydaySourceDefaultsTest.kt": "3a1895acd7c775444b7c1282e3c83cd947c7bf2b3c1298f0ac23263891453b59",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt": "c801fdb655a59d011662efb88ff6b2d3b036edaf861785ce399e0d6cf684a7f9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt": "bf20dfe9c4fe71f79e33d51c8b67eb438e7200ec6d2e586a98c089863969da69",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeliveryTest.kt": "3f2f5133ac633420c4d1196979ed2c9fef7deeee2a4365274fc89fa8fb3d0455",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceToolTest.kt": "65bc14696f01bd9764d52bc1fe4b3d5f8a83336c6477aa0fe42d9da87e3feb97",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentationTest.kt": "96ffb6df34e03ed9d6e3de5067f287ebd7fc8794dd87c172a485c1177f06cf58",
+    "mcp/crawler/README.md": "01b24130b3e5df460f5277697c4bd98b1d56c21bb10dda1e8874d2a50369b1cd",
+    "mcp/crawler/crawler_server/contracts.py": "6cfabcccd3bed516cc9879242151b86689315755aa01dec708f494d5367577a3",
+    "mcp/crawler/crawler_server/extraction.py": "bc2dd9d61d83226ef8752420275c9dc60a83563f4b299f9eed67096a1761e42e",
+    "mcp/crawler/crawler_server/network.py": "39cbe2a4c245f9c74aefc65ca690440ea5b314bd1dc6f737d2e03dcddc08959f",
+    "mcp/crawler/crawler_server/robots.py": "8cc7a1c1d9c1b6dae9a6cbfef8079bc6a6693eff37c9efe7cb8609f4121fdc94",
+    "mcp/crawler/schemas/tools-v1.json": "2d7d943a971bfa4bf253907e61401b7366023b1a7d130899c3bbc68dfc9a3d83",
+    "mcp/crawler/tests/test_network.py": "8bd086ad7ad1088685314b4cfeaa6430d434451cb310e429f66064caae13e3f5",
+    "mcp/crawler/tests/test_robots_policy.py": "66c0b25b43dcf7a3295e99db9f4c1007c9c3995828f176deeaa8f46ba645bad6",
+    "scripts/validation/app_search_dispatch_host.py": "d6bce794f844bbe39a22c42b015cea95c01b1be1b6648951705966864ab41228",
+    "scripts/validation/crawler_intelligence_host.py": "546f2adbeb0a3220bfb8ac02027010495034bcd58d4e38ad1dc1df50cfd81108",
+    "scripts/validation/crawler_settings_host.py": "287db71026a1dbf2f3ab5b7a3495f7205bdce590cef0915e7c974dbc34172659",
+    "scripts/validation/gateway_answer_delivery_host.py": "100b84fb71178d6e5f6165c13f41b8fb7adfbab02a3dd03b4c4ba94805ba7612",
+    "scripts/validation/instant_pro_search_host.py": "57d5c86893d038562cbfee455e6439d1a17bd144e2945696fb083a8c2f42c59f",
+    "scripts/validation/read_url_crawler_host.py": "bb54fcbcc84049afd67a022c01008fe08a1bcf810d6ac64c96792aeff0c7fd75",
+    "scripts/validation/research_policy_host.py": "78d8e9702fbf4a0ee7a96605c3a56ece4f9aba6c8e423f73fe1b721c492fae06",
+    "scripts/validation/retrieval_intelligence_host.py": "b554828eb835fab8f55b3bf02a991f2c92cd50a5af32a21de218e7de5e37da32",
+    "scripts/validation/source_diagnostics_host.py": "8437fe28936e87ca68dbc096c79430ac2612066477ced49b8b849405c6bc08b4",
+    "scripts/validation/tool_recovery_host.py": "a09e196fe803597afada84f8d90996aa34dbd9c305d82725922ea47fe180e4c8"
+  },
+  "focused_suites": {
+    "settings_migration": {
+      "passed": 40
+    },
+    "source_diagnostics": {
+      "passed": 29
+    },
+    "search_provider_policy": {
+      "passed": 77
+    },
+    "retrieval_intelligence": {
+      "passed": 141
+    },
+    "app_search_dispatch": {
+      "passed": 8
+    },
+    "app_search_reservation": {
+      "passed": 8
+    },
+    "tool_budget_recovery": {
+      "passed": 97
+    },
+    "answer_delivery": {
+      "passed": 52
+    },
+    "crawler_policy": {
+      "passed": 102
+    },
+    "native_reader_http": {
+      "passed": 18
+    },
+    "crawler_companion": {
+      "run": 60,
+      "passed": 59,
+      "skipped": 1
+    },
+    "criterion_incremental": {
+      "passed": 13
+    }
+  },
+  "receipt_bindings": {
+    "settings-migration.json": {
+      "checked_owners": 24,
+      "mismatches": [],
+      "receipt_sha256": "a457f4b3b1974cd7167ab90b3ece180abc4d26cdc38e21abf1dbdc0ce3699a3a"
+    },
+    "source-diagnostics.json": {
+      "checked_owners": 12,
+      "mismatches": [],
+      "receipt_sha256": "101c734f669d96859b58fa3ad277702702481506ccd698592ddee9706abcc1cf"
+    },
+    "search-provider-policy-merged-7b.json": {
+      "checked_owners": 39,
+      "mismatches": [],
+      "receipt_sha256": "cda0c863e22ee6d6a75647fed1bfc657c83d02dc69c488a507c8fcc85c50a533"
+    },
+    "retrieval-intelligence.json": {
+      "checked_owners": 75,
+      "mismatches": [],
+      "receipt_sha256": "453844fb832282bd9da5a0237a481059095392ac5a27e63b91b4a5f2b34722f9"
+    },
+    "app-search-dispatch.json": {
+      "checked_owners": 65,
+      "mismatches": [],
+      "receipt_sha256": "72b07082bbc6648381e6fe35c8859fbe1a0c982700d706ed3a38301a9b530cb7"
+    },
+    "app-search-reservation.json": {
+      "checked_owners": 10,
+      "mismatches": [],
+      "receipt_sha256": "0c59d404ac98e6c460f49a9f3df1b7a73fcddb660e2f409c3057d32ce867cd39"
+    },
+    "tool-budget-recovery-merged-7b.json": {
+      "checked_owners": 85,
+      "mismatches": [],
+      "receipt_sha256": "02f04532b3bff81e1c13be63d97014e093936694fef88aba29c7742d7189b95f"
+    },
+    "answer-delivery-merged-7b.json": {
+      "checked_owners": 50,
+      "mismatches": [],
+      "receipt_sha256": "a68ecca134db2d9f9a2b07fe1dad9934cd84c359d6b753ce0764afb5cbeee058"
+    },
+    "crawler-policy-merged-7b.json": {
+      "checked_owners": 50,
+      "mismatches": [],
+      "receipt_sha256": "9c1938c0afdce9decdf3a240cd6306bb8024de230be0eeaec7d5b29793f3d863"
+    },
+    "native-reader-http-merged-7b.json": {
+      "checked_owners": 29,
+      "mismatches": [],
+      "receipt_sha256": "3153d6f8884f9b294f7072b8e0d91345fa57e669adb48503a6c055c57485f0b2"
+    },
+    "crawler-companion.json": {
+      "checked_owners": 20,
+      "mismatches": [],
+      "receipt_sha256": "0b3855ba987c1f352b45013a04089c934c9e4a798ec2c6ca86a89c692c7e9ff6"
+    },
+    "criterion-merged-7b-receipt.json": {
+      "checked_owners": 33,
+      "mismatches": [],
+      "receipt_sha256": "f0a7e0b8ece99c2b4ccc21bc77d9cff399bb20af3ea4f0e91e4652980249a79a"
+    }
+  },
+  "canonical_fast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exit_code": 0,
+    "status": "PASSED",
+    "tests_run": 1662,
+    "tests_passed": 1652,
+    "tests_skipped": 10,
+    "duration_seconds": 93.71,
+    "log_sha256": "a2b9b626db9a6e9df446e41501bd5061e3c78f2421c66ddf3d501f1ad1dcfa54",
+    "additional_checks": "Policy/architecture/evidence, generated references, dependency/package/secrets checks, literal regex/resources and whitespace passed. Historical public fixtures were restored with exact Git identity checks. Tests and evidence pins were not weakened.",
+    "final_staged_whitespace": "Checked separately after normalizing only extra blank lines at the end of copied test logs.",
+    "source_parent": "a74c4174e8fffdb88efe44a4b5f6a85994021c17"
+  },
+  "kotlin_formatting": {
+    "tool": "ktlint 1.3.1",
+    "changed_files": 72,
+    "status": "PASSED"
+  },
+  "android_compile": {
+    "command": "./gradlew --no-daemon --stacktrace :app:compileDebugKotlin",
+    "status": "FAILED_LOCAL_RESOURCE_LIMIT",
+    "exit_code": 1,
+    "failed_task": ":app:kaptGenerateStubsDebugKotlin",
+    "error": "java.lang.OutOfMemoryError: Java heap space",
+    "memory_settings_changed": false,
+    "analytics_disabled": true,
+    "analytics_configuration": "Official OBX_DISABLE_ANALYTICS=true contract, already used by repository CI; disabled state observed in build output.",
+    "log_sha256": "ab73f8ed3a59dd831914a1213ffca85c0c764d149f53ca70013705eb2065e38c",
+    "redacted_excerpt": "android-compile-resource-limit.txt",
+    "qualification": "The pre-integration attempt exhausted the unchanged local Java heap. The final combined source requires hosted compilation and Android integration tests; no app/APK pass is claimed.",
+    "attempted_preintegration_parent": "c4a0bc99ff4f8fb1664566762ea2ec352a669daa",
+    "final_combined_source_status": "NOT_RUN_LOCALLY_AFTER_RESOURCE_LIMIT"
+  },
+  "android_integration_tests_not_executed_locally": [
+    "AgentToolResolverTest",
+    "ToolCatalogAcquisitionTest",
+    "McpAgentToolAvailabilityTest",
+    "ChatRepositoryImplTest"
+  ],
+  "other_unqualified_scopes": [
+    "Physical Android/Gateway execution",
+    "Live paid-provider credentials and service availability",
+    "UI/device performance",
+    "Signed APK/release publication"
+  ],
+  "optional_skip": {
+    "test": "test_actual_html_worker_preserves_acquisition_identity_and_untrusted_text",
+    "reason": "Pinned HTML extractor not installed",
+    "dependency": "trafilatura==2.3.1"
+  },
+  "publication_status_at_recording": "Prepared for existing draft PR; hosted checks have not qualified this source record.",
+  "test_log_formatting": "test-log-formatting.json",
+  "local_integration_checkpoint": "f2a02214e992c441e6068e88319e27e059d951b2",
+  "preserved_concurrent_revisions": [
+    "6679ffc",
+    "c4a0bc99",
+    "7b93164c",
+    "a4d1ad98",
+    "a74c4174"
+  ],
+  "active_receipts": "active-receipts.json"
+}

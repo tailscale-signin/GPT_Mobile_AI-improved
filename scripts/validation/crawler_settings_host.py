@@ -55,7 +55,7 @@ def main():
         (source / name).write_text(value)
 
     for path in [
-        'data/model/CrawlerIntelligenceSettings.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt',
+        'data/model/SearchSafeSearch.kt', 'data/model/CrawlerIntelligenceSettings.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt',
         'data/model/FeatureSettingsJson.kt', 'data/model/ConversationCombinedSettings.kt',
         'data/backup/PluginBackupPreferences.kt', 'data/workspace/PluginConfiguration.kt',
         'data/database/entity/ToolConnection.kt', 'data/amazon/AmazonProducts.kt',
@@ -102,7 +102,7 @@ annotation class PrimaryKey(val autoGenerate: Boolean = false)
     cases = []
     for path in [
         'data/model/CrawlerIntelligenceSettingsTest.kt', 'data/model/RetrievalIntelligenceSettingsTest.kt',
-        'data/model/RetrievalProfilePageLimitTest.kt', 'data/workspace/CrawlerPluginConfigurationTest.kt',
+        'data/model/RetrievalProfilePageLimitTest.kt', 'data/model/EverydaySourceDefaultsTest.kt', 'data/workspace/CrawlerPluginConfigurationTest.kt',
         'data/backup/CrawlerBackupPreferencesTest.kt', 'presentation/ui/setting/CrawlerIntelligencePresentationTest.kt',
     ]:
         value = read(test + path)

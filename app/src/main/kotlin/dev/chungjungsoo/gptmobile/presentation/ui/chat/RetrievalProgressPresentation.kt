@@ -54,11 +54,16 @@ internal fun retrievalProgressPresentation(toolName: String, modelToolName: Stri
         "MODEL_UNAVAILABLE" -> "The selected AI profile was unavailable. Evidence preparation may be incomplete."
         "POLICY_CHANGED" -> "Retrieval paused because its permissions or settings changed."
         "INVALID_MODEL_OUTPUT" -> "An AI response could not be used. Evidence preparation may be incomplete."
+        "WORKER_TIMEOUT", "OPTIONAL_RETRIEVAL_TIMEOUT" -> "Optional AI preparation timed out. Acquired source evidence was retained; review may be incomplete."
+        "OPTIONAL_RETRIEVAL_FAILED" -> "Optional AI preparation failed. Acquired source evidence was retained; review may be incomplete."
+        "WORKER_INPUT_LIMIT" -> "The AI worker input allowance was reached. Acquired source evidence remains available."
         "CANCELLED", "CANCELED" -> "Retrieval was canceled."
         else -> "Execution status unavailable."
     }
     val verification = when (receipt.string("verification")) {
         "REVIEWED_WITH_CITATION_CHECKS" -> "Quote matches checked; AI review is not independent."
+        "PARTIAL_REVIEW" -> "Some claims remain unreviewed. AI review is not independent."
+        "REVIEW_FOUND_ISSUES" -> "Review found unsupported claims or contradictions. Evidence requires further checking."
         "DISABLED" -> "Verification disabled."
         "UNAVAILABLE" -> "Verification unavailable."
         "NOT_RUN" -> "Verification has not run."
@@ -68,7 +73,11 @@ internal fun retrievalProgressPresentation(toolName: String, modelToolName: Stri
         heading = "Retrieval intelligence · $stage",
         status = status,
         acquisition = "${receipt.count("queries")} queries · $pages · ${receipt.count("uniqueSources")} unique sources",
-        inference = "${receipt.count("workerCalls")} AI worker calls · requested maximum $slots · admitted maximum $admitted · $peak",
+        inference = if (receipt.string("workerCountBasis") == "COMPLETED_MODEL_RESPONSES") {
+            "${receipt.count("completedWorkerCalls")} completed AI worker calls · ${receipt.count("requestedWorkerStages")} requested stages · ${receipt.count("timedOutWorkerStages")} timed out · requested maximum $slots · admitted maximum $admitted · $peak"
+        } else {
+            "${receipt.count("workerCalls")} AI worker calls · requested maximum $slots · admitted maximum $admitted · $peak"
+        },
         cloud = "Cloud reserved: ${receipt.money("cloudReservedMicros")} · Cost: ${receipt.money("cloudCostMicros")}",
         verification = verification,
         measurementNote = if (peakBasis == "CLIENT_INFLIGHT_REQUESTS_NOT_BACKEND_SLOTS") "The observed peak measures client requests. Backend inference concurrency was not measured." else null

@@ -36,7 +36,9 @@ data class AnswerDeliveryReceipt(
     val observedOutcome: kotlinx.serialization.json.JsonObject? = null,
     val outputOwners: List<AnswerOutputOwner> = emptyList(),
     val outputOwnersOmitted: Int = 0,
-    val outputOwnersComplete: Boolean = false
+    val outputOwnersComplete: Boolean = false,
+    /** Application-owned probe observations, separate from response delivery and task acceptance. */
+    val sourceDiagnostics: kotlinx.serialization.json.JsonObject? = null
 ) {
     internal fun matchesPersisted(message: MessageV2, expectedRunId: String, status: String): Boolean =
         version == 1 &&

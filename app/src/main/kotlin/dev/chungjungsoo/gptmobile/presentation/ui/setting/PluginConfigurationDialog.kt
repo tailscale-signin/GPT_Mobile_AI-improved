@@ -138,13 +138,29 @@ internal fun PluginConfigurationDialog(
                 if (id == ToolPluginId.WEB_SEARCH) {
                     SettingsPanel("Search") {
                         PluginSlider("Results per engine", config.searchResults, 1..10) { config = config.copy(searchResults = it) }
-                        Text("Selected engines search concurrently. Returned sources alternate between engines.", style = MaterialTheme.typography.bodySmall)
+                        Text("Search uses only selected, authorized engines. DuckDuckGo HTML and Lite share one provider; a selected independent engine can cover an outage.", style = MaterialTheme.typography.bodySmall)
+                        Text("SafeSearch · ${config.searchSafeSearch.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelLarge)
+                        Row {
+                            dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.entries.forEach { mode ->
+                                TextButton(onClick = { config = config.copy(searchSafeSearch = mode) }, enabled = mode != config.searchSafeSearch) {
+                                    Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
+                                }
+                            }
+                        }
+                        Text("Moderate requests filtering where supported and reports unsupported providers. Strict skips providers without a strict setting. Provider filtering cannot guarantee that every result is suitable.", style = MaterialTheme.typography.bodySmall)
                         PluginSwitch("Combine duplicate URLs", options.deduplicateSearch) { options = options.copy(deduplicateSearch = it) }
                         PluginSwitch("Reuse identical searches", options.reuseSearchRequests) { options = options.copy(reuseSearchRequests = it) }
                         PluginSwitch("Group similar coverage (trial)", options.deduplicateSearchContent) { options = options.copy(deduplicateSearchContent = it) }
                         TextButton(onClick = onConnection) { Text("Manage connections") }
                         Text("Choose engines and crawlers in each model profile.", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS)) {
+                    TextButton(onClick = {
+                        config = config.withEverydaySourceDefaults()
+                        resetGeneration++
+                    }, enabled = config.crawlerIntelligence.isSupported) { Text("Use everyday defaults") }
+                    Text("Gateway helper, no AI fallback, adaptive acquisition, caching and source checks. Keeps disabled features, selected readers and lower saved limits. Cloud permissions remain separate.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
                     if (id == ToolPluginId.CRAWLERS) Text("Retrieval Intelligence is used when dedicated Crawler Intelligence is off for the profile.", style = MaterialTheme.typography.bodySmall)

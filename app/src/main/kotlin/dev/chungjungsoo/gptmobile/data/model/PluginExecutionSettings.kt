@@ -7,6 +7,9 @@ data class PluginExecutionSettings(
     val timeoutSeconds: Int = 45,
     val maxOutputCharacters: Int = 32000,
     val searchResults: Int = 10,
+    val searchSafeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE,
+    @kotlinx.serialization.EncodeDefault
+    val searchDefaultsVersion: Int = 1,
     val decimalPlaces: Int = 8,
     val timeZone: String = "",
     val nearbyPlaces: Boolean = true,
@@ -32,6 +35,35 @@ data class PluginExecutionSettings(
     val amazonDailyRequests: Int = 100,
     val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings()
 ) {
+    /** Explicit preset action only; loading settings never resets saved routes or permissions. */
+    fun withEverydaySourceDefaults(): PluginExecutionSettings = copy(
+        searchResults = minOf(searchResults, 5),
+        searchSafeSearch = if (searchSafeSearch == SearchSafeSearch.STRICT) SearchSafeSearch.STRICT else SearchSafeSearch.MODERATE,
+        searchDefaultsVersion = 1,
+        retrievalIntelligence = retrievalIntelligence.copy(
+            defaultProfile = RetrievalProfileSelection(),
+            fallbackProfile = null,
+            strategy = RetrievalStrategy.ADAPTIVE,
+            acquisitionWorkers = minOf(retrievalIntelligence.acquisitionWorkers, 8),
+            inferenceSlots = minOf(retrievalIntelligence.inferenceSlots, 2),
+            maxPages = minOf(retrievalIntelligence.maxPages, 100),
+            cloudBudgetMicros = minOf(retrievalIntelligence.cloudBudgetMicros, 500_000L),
+            caching = true,
+            verification = true
+        ),
+        crawlerIntelligence = crawlerIntelligence.copy(
+            defaultProfileUid = null,
+            fallbackProfileUid = null,
+            strategy = CrawlerProcessingStrategy.ADAPTIVE,
+            acquisitionWorkers = minOf(crawlerIntelligence.acquisitionWorkers, 8),
+            inferenceSlots = minOf(crawlerIntelligence.inferenceSlots, 2),
+            maxPages = minOf(crawlerIntelligence.maxPages, 100),
+            cloudBudgetMicros = minOf(crawlerIntelligence.cloudBudgetMicros, 500_000L),
+            caching = true,
+            verification = true
+        )
+    ).normalized()
+
     fun crawlerRetrievalIntelligence(): RetrievalIntelligenceSettings =
         retrievalIntelligence.copy(maxPages = minOf(crawlerMaxPages, retrievalIntelligence.maxPages))
 

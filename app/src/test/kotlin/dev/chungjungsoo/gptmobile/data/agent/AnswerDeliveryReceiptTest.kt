@@ -3,6 +3,9 @@ package dev.chungjungsoo.gptmobile.data.agent
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem
 import dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItemType
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +13,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnswerDeliveryReceiptTest {
+    @Test fun aPersistedExplanationRetainsUnexecutedDiagnosticOutcome() {
+        val diagnostics = buildJsonObject {
+            put("schema", "gptmobile.source-diagnostics.v1")
+            put("task_outcome", "NOT_EXECUTED")
+            put("task_verification", "NOT_MEASURED")
+            put("response_delivered", true)
+        }
+        val initial = MessageV2(
+            id = 2,
+            chatId = 1,
+            content = "Search and crawler probes were not executed.",
+            platformType = "p",
+            currentRunId = "run",
+            ownershipFence = 7,
+            timeline = listOf(AssistantTimelineItem(AssistantTimelineItemType.NOTICE, answerDelivery = AnswerDeliveryReceipt(runId = "run", streamCompleted = true, sourceDiagnostics = diagnostics)))
+        )
+        val saved = requireNotNull(initial.withPersistedAnswerDelivery("run", "COMPLETED").timeline.last().answerDelivery)
+        assertEquals("COMPLETED", saved.persistedOutcome)
+        assertEquals(diagnostics, saved.sourceDiagnostics)
+        assertEquals(JsonPrimitive("NOT_EXECUTED"), saved.sourceDiagnostics?.get("task_outcome"))
+        assertNull(saved.providerCompleted)
+    }
+
     @Test fun reasoningAndProgressNeverBecomeAnswerBytesOrRenderProof() {
         val observed = AnswerDeliveryObservation("run")
         observed.reasoning("private thinking")

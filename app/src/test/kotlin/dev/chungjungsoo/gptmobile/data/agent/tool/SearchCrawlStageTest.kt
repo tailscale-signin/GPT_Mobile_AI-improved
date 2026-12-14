@@ -335,8 +335,8 @@ class SearchCrawlStageTest {
             stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
             stage.execute("second", (0 until 100).map { source("https://example.org/second-$it") })
         }
-        assertEquals(10, calls.size)
-        assertEquals(10, policy.usedPages)
+        assertEquals(2, calls.size)
+        assertEquals(2, policy.usedPages)
     }
 
     @Test fun managedMetadataWithoutCapturedResultsNeverBecomesCompletedPageEvidence() = runTest {

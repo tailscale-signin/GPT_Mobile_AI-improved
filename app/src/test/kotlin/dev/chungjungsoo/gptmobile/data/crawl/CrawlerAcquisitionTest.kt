@@ -28,10 +28,10 @@ class CrawlerAcquisitionTest {
             "read_url",
             "Reader",
             buildJsonObject {
-                put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) })
+                put("properties", buildJsonObject { put("url", crawlerPolicyUrlFixture()) })
             }
         )
-        override suspend fun execute(callId: String, arguments: JsonObject) = read((arguments.getValue("url") as JsonPrimitive).content).copy(callId = callId)
+        override suspend fun execute(callId: String, arguments: JsonObject) = crawlerFixtureResult((arguments.getValue("url") as JsonPrimitive).content, read((arguments.getValue("url") as JsonPrimitive).content).copy(callId = callId))
     }
     private fun evidence(url: String) = AgentToolResult(
         "read",
@@ -92,11 +92,11 @@ class CrawlerAcquisitionTest {
         val directory = Files.createTempDirectory("crawler-cache-observations").toFile()
         try {
             val store = CrawlStore(directory)
-            val page = CrawlPage("https://cache-observation.example/page", content = "Retained page evidence", engine = "external")
+            val page = CrawlPage("https://cache-observation.example/page", content = "Retained page evidence", engine = "native")
             val id = crawlHash("cache-observation-source")
-            store.update(id) { CrawlJob(id, scope, listOf("external"), "quick", 1, 0, setOf("cache-observation.example"), emptyList()) }
+            store.update(id) { CrawlJob(id, scope, listOf("native"), "quick", 1, 0, setOf("cache-observation.example"), emptyList()) }
             store.commitPage(id, page) { it.copy(pageIds = listOf(page.sourceId)) }
-            val engine = CrawlEngine("external", "External", reader { error("Fresh evidence must be reused") })
+            val engine = CrawlEngine("native", "Native", reader { error("Fresh evidence must be reused") })
             val crawler = MultiCrawlerTool(store, scope, listOf(engine), robots, 1, 0, { true }, budgetBound = true)
             val arguments = buildJsonObject {
                 put("action", "fetch")
@@ -192,6 +192,7 @@ class CrawlerAcquisitionTest {
                     "pool",
                     buildJsonObject {
                         put("action", "start")
+                        put("mode", "deep")
                         put("seeds", JsonArray((0 until 8).map { JsonPrimitive("https://worker-$it.example.org/page") }))
                     }
                 )

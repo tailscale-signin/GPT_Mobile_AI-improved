@@ -59,6 +59,8 @@ def main():
         (source / name).write_text(text)
         receipt['ports'][name] = {'sha256': digest(text.encode()), 'boundary': boundary}
 
+    whole(base + 'model/SearchSafeSearch.kt')
+
     for name in ['retrieval/RetrievalBudget', 'retrieval/RetrievalDispatchScope', 'retrieval/RetrievalEvidenceRanker',
                  'context/PhysicalAttemptBoundary', 'context/PreparationReplayFence', 'accounting/SpendBudget', 'agent/tool/SearchUrlIdentity']:
         whole(base + name + '.kt')
@@ -122,7 +124,7 @@ class ResearchDispatchScope: AbstractCoroutineContextElement(Key) {
     for name in ['retrieval/RetrievalRuntime', 'retrieval/RetrievalIntelligenceTool', 'retrieval/RetrievalProfileResolver',
                  'retrieval/RetrievalRuntimeFactory', 'retrieval/RetrievalRunStore', 'model/RetrievalIntelligenceSettings', 'model/CrawlerIntelligenceSettings',
                  'model/PluginExecutionSettings', 'model/ProfileBehaviorSettings', 'model/ClientType', 'amazon/AmazonProducts',
-                 'agent/IntelligenceEffort', 'agent/ToolOperationEffect', 'agent/tool/WebSearchResults',
+                 'agent/IntelligenceEffort', 'agent/ToolOperationEffect', 'agent/SourceRetrievalProgress', 'agent/tool/WebSearchResults',
                  'agent/tool/SearchEvidenceOutcome', 'context/ProfileReasoningPreference', 'database/entity/PlatformV2',
                  'pricing/ModelPrice', 'pricing/ProfilePriceResolver']:
         whole(base + name + '.kt')

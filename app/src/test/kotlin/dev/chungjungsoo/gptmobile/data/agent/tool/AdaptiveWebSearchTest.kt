@@ -17,7 +17,7 @@ import org.junit.Test
 
 class AdaptiveWebSearchTest {
     @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
-        val limits = listOf(2 to 3, 3 to 10, 6 to 25, 16 to 50, 128 to 100)
+        val limits = listOf(2 to 2, 3 to 2, 6 to 2, 16 to 50, 128 to 100)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val results = (1..160).map {

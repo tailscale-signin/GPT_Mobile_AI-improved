@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.extractSearchSources
+import dev.chungjungsoo.gptmobile.data.agent.tool.normalizedSearchSources
 import dev.chungjungsoo.gptmobile.data.agent.tool.parseSearchPayload
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
@@ -20,7 +21,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -66,6 +69,7 @@ internal class RetrievalIntelligenceTool(
                 put("settings", Json.encodeToJsonElement(runtime.settings))
                 put("effectiveQueries", runtime.limits.queries)
                 put("effectivePages", runtime.limits.pages)
+                put("effectiveSources", runtime.limits.sources)
                 put("effectiveWorkers", runtime.limits.workers)
                 put("effectiveRounds", runtime.limits.rounds)
                 put("effectiveInferenceSlots", runtime.limits.slots)
@@ -109,105 +113,120 @@ internal class RetrievalIntelligenceTool(
         if (initial.isError) return initial
         val lists = mutableListOf<RetrievalRankedList>()
         addList(lists, "q0", payload(initial))
-        var ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.pages)
-        val originalSources = extractSearchSources(payload(initial))
+        var ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
+        val originalSources = normalizedSearchSources(payload(initial))
         if (AuthoritativeSearchEvidence.focusedLookup(query) && AuthoritativeSearchEvidence.sufficient(query, originalSources)) {
-            return envelope(initial, ranked, emptyList(), null, "AUTHORITATIVE_SNIPPET_ONLY")
+            return envelope(initial, ranked, emptyList(), null, "SNIPPETS_ONLY", lists)
         }
         val pending = linkedSetOf<String>()
         val asked = linkedSetOf(query.trim().lowercase())
-        if (runtime.limits.queries > 1) {
-            val plan = runtime.infer(
-                RetrievalStage.PLAN,
-                buildJsonObject {
-                    put("query", query)
-                    put("maxQueries", runtime.limits.queries - 1)
-                }.toString()
-            )
-            pending.addAll(plan.queries())
-        }
         val fetched = mutableSetOf<String>()
         var claims = emptyList<JsonObject>()
         var review: JsonObject? = null
         var verification = if (runtime.settings.verification) "UNAVAILABLE" else "DISABLED"
         val acquisition = Semaphore(runtime.limits.workers)
-        for (round in 0 until runtime.limits.rounds) {
-            if (!runtime.isAllowed()) break
-            val batch = if (runtime.settings.strategy == RetrievalStrategy.DEEP) runtime.limits.workers else 2
-            val variants = pending.filter { it.lowercase() !in asked }.take(batch).filter { runtime.reserveQuery() }
-            pending.removeAll(variants.toSet())
-            asked.addAll(variants.map(String::lowercase))
-            val results = coroutineScope {
-                variants.mapIndexed { index, variant ->
-                    async {
-                        acquisition.withPermit {
-                            if (!runtime.isAllowed()) return@withPermit null
-                            try {
-                                val result = acquire("$callId:retrieval:$round:$index", JsonObject(arguments + ("query" to JsonPrimitive(variant))))
-                                if (result.isError) null else payload(result)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
+        val observations = Mutex()
+        var acquired = initial
+        val complete = runtime.optionalWork {
+            if (runtime.limits.queries > 1) {
+                val plan = runtime.infer(
+                    RetrievalStage.PLAN,
+                    buildJsonObject {
+                        put("query", query)
+                        put("maxQueries", runtime.limits.queries - 1)
+                    }.toString()
+                )
+                pending.addAll(plan.queries())
+            }
+            for (round in 0 until runtime.limits.rounds) {
+                if (!runtime.isAllowed() || acquired.toolCallBudgetExhausted || acquired.outputBudgetExhausted || acquired.combinedWorkBudgetExhausted) break
+                val batch = if (runtime.settings.strategy == RetrievalStrategy.DEEP) runtime.limits.workers else 2
+                val variants = pending.filter { it.lowercase() !in asked }.take(batch).filter { runtime.reserveQuery() }
+                pending.removeAll(variants.toSet())
+                asked.addAll(variants.map(String::lowercase))
+                coroutineScope {
+                    variants.mapIndexed { index, variant ->
+                        async {
+                            acquisition.withPermit {
+                                if (!runtime.isAllowed()) return@withPermit null
+                                try {
+                                    val result = acquire("$callId:retrieval:$round:$index", JsonObject(arguments + ("query" to JsonPrimitive(variant))))
+                                    // Commit every completed acquisition before a sibling or
+                                    // optional worker can time out. No successful evidence is
+                                    // dependent on awaitAll completing for the entire batch.
+                                    observations.withLock {
+                                        if (!result.isError || normalizedSearchSources(payload(result)).isNotEmpty()) addList(lists, "q${round + 1}:$index", payload(result))
+                                        acquired = acquired.copy(
+                                            toolCallBudgetExhausted = acquired.toolCallBudgetExhausted || result.toolCallBudgetExhausted,
+                                            outputBudgetExhausted = acquired.outputBudgetExhausted || result.outputBudgetExhausted,
+                                            combinedWorkBudgetExhausted = acquired.combinedWorkBudgetExhausted || result.combinedWorkBudgetExhausted
+                                        )
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
                             }
                         }
-                    }
-                }.awaitAll()
-            }
-            results.forEachIndexed { index, result -> result?.let { addList(lists, "q${round + 1}:$index", it) } }
-            ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.pages)
-            if (readPages != null && currentCoroutineContext()[AppOwnsPageEnrichment] == null) {
-                val candidates = ranked.filter { it.canonicalUrl !in fetched }
-                val count = runtime.reservePages(candidates.size)
-                val selected = candidates.take(count)
-                fetched.addAll(selected.map { it.canonicalUrl })
-                if (selected.isNotEmpty()) {
-                    val pages = withContext(CrawlerAcquisitionOnly()) { readPages.invoke("$callId:pages:$round", selected.map { item -> buildJsonObject { put("url", item.candidate.url) } }) }
-                    currentCoroutineContext()[RetrievalTrialReceipt]?.pageResults(pages, selected.map { it.canonicalUrl }.toSet())
-                    addPages(lists, pages)
-                    ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.pages)
+                    }.awaitAll()
                 }
-            }
-            ranked = rerank(query, ranked)
-            runtime.publish("EXTRACTION", ranked.size)
-            val evidence = ranked.map(::evidence)
-            val extraction = coroutineScope {
-                evidence.chunked(4).take(25).map { batch ->
-                    async {
-                        runtime.infer(
-                            RetrievalStage.EXTRACT,
-                            buildJsonObject {
-                                put("query", query)
-                                put("sources", JsonArray(batch))
-                            }.toString()
-                        )
+                ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
+                if (acquired.toolCallBudgetExhausted || acquired.outputBudgetExhausted || acquired.combinedWorkBudgetExhausted) break
+                if (readPages != null && currentCoroutineContext()[AppOwnsPageEnrichment] == null) {
+                    val candidates = ranked.filter { it.canonicalUrl !in fetched }
+                    val count = runtime.reservePages(candidates.size)
+                    val selected = candidates.take(count)
+                    fetched.addAll(selected.map { it.canonicalUrl })
+                    if (selected.isNotEmpty()) {
+                        val pages = withContext(CrawlerAcquisitionOnly()) { readPages.invoke("$callId:pages:$round", selected.map { item -> buildJsonObject { put("url", item.candidate.url) } }) }
+                        currentCoroutineContext()[RetrievalTrialReceipt]?.pageResults(pages, selected.map { it.canonicalUrl }.toSet())
+                        addPages(lists, pages)
+                        ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
                     }
-                }.awaitAll()
+                }
+                ranked = rerank(query, ranked)
+                runtime.publish("EXTRACTION", ranked.size)
+                val evidence = ranked.map(::evidence)
+                val extraction = coroutineScope {
+                    evidence.chunked(4).take(25).map { batch ->
+                        async {
+                            runtime.infer(
+                                RetrievalStage.EXTRACT,
+                                buildJsonObject {
+                                    put("query", query)
+                                    put("sources", JsonArray(batch))
+                                }.toString()
+                            )
+                        }
+                    }.awaitAll()
+                }
+                claims = extraction.flatMap { result -> (result?.get("claims") as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
+                    .mapNotNull { validateClaim(it, ranked) }.distinctBy { it.string("claimId") }
+                    .groupBy { it.string("sourceId") }.values.flatMap { it.take(3) }.take(80)
+                if (runtime.settings.verification && claims.isNotEmpty()) {
+                    val reviewed = reviewClaims(query, ranked, claims)
+                    review = reviewed.first
+                    claims = reviewed.second
+                    verification = reviewStatus(review, claims)
+                }
+                if (round + 1 >= runtime.limits.rounds || claims.isEmpty()) break
+                val gap = runtime.infer(
+                    RetrievalStage.GAPS,
+                    buildJsonObject {
+                        put("query", query)
+                        put("queriesAlreadyRun", JsonArray(asked.map(::JsonPrimitive)))
+                        put("claims", JsonArray(claims.take(12)))
+                        review?.let { put("review", it) }
+                    }.toString()
+                )
+                if (gap?.get("sufficient")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true) break
+                pending.addAll(gap.queries().filter { it.lowercase() !in asked })
+                if (pending.none { it.lowercase() !in asked } || variants.isEmpty() && round > 0) break
             }
-            claims = extraction.flatMap { result -> (result?.get("claims") as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
-                .mapNotNull { validateClaim(it, ranked) }.distinctBy { it.string("claimId") }
-                .groupBy { it.string("sourceId") }.values.flatMap { it.take(3) }.take(80)
-            if (runtime.settings.verification && claims.isNotEmpty()) {
-                val reviewed = reviewClaims(query, ranked, claims)
-                review = reviewed.first
-                claims = reviewed.second
-                verification = if (claims.all { it.string("review") != "UNREVIEWED" }) "REVIEWED_WITH_CITATION_CHECKS" else "PARTIAL_REVIEW"
-            }
-            if (round + 1 >= runtime.limits.rounds || claims.isEmpty()) break
-            val gap = runtime.infer(
-                RetrievalStage.GAPS,
-                buildJsonObject {
-                    put("query", query)
-                    put("queriesAlreadyRun", JsonArray(asked.map(::JsonPrimitive)))
-                    put("claims", JsonArray(claims.take(12)))
-                    review?.let { put("review", it) }
-                }.toString()
-            )
-            if (gap?.get("sufficient")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true) break
-            pending.addAll(gap.queries().filter { it.lowercase() !in asked })
-            if (pending.none { it.lowercase() !in asked } || variants.isEmpty() && round > 0) break
         }
-        return envelope(initial, ranked, claims, review, verification)
+        if (!complete) ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
+        return envelope(acquired, ranked, claims, review, verification, lists)
     }
 
     private suspend fun rerank(query: String, ranked: List<RankedRetrievalEvidence>): List<RankedRetrievalEvidence> {
@@ -250,7 +269,7 @@ internal class RetrievalIntelligenceTool(
         val candidates = collected.take(runtime.limits.pages).mapNotNull { page ->
             val url = page.string("url").takeIf(String::isNotBlank) ?: return@mapNotNull null
             val body = page.string("content").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            RetrievalEvidenceCandidate(url, page.string("title"), content = body.take(24_000), retrievedAtEpochMs = (page["retrievedAt"] as? JsonPrimitive)?.longOrNull, contentTruncated = page["truncated"] != JsonPrimitive(false) || body.length > 24_000)
+            RetrievalEvidenceCandidate(url, page.string("title"), content = body.take(24_000), retrievedAtEpochMs = (page["retrievedAt"] as? JsonPrimitive)?.longOrNull, contentTruncated = page["truncated"] != JsonPrimitive(false) || body.length > 24_000, metadata = sourceMetadata(page))
         }
         val trial = currentCoroutineContext()[RetrievalTrialReceipt]
         trial?.acquisitionCacheHits((first["cacheHitsDuringInvocation"] as? JsonPrimitive)?.intOrNull ?: 0)
@@ -337,6 +356,14 @@ internal class RetrievalIntelligenceTool(
     private suspend fun document(callId: String, arguments: JsonObject): AgentToolResult {
         val result = acquire(callId, arguments)
         if (result.isError || !runtime.isAllowed()) return result
+        var enhanced: AgentToolResult? = null
+        runtime.optionalWork { enhanced = enhanceDocument(callId, arguments, result) }
+        return enhanced ?: result.copy(
+            executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("retrieval" to runtime.receipt("COMPLETE", verification = "UNAVAILABLE")))
+        )
+    }
+
+    private suspend fun enhanceDocument(callId: String, arguments: JsonObject, result: AgentToolResult): AgentToolResult {
         if (definition.name == "crawler") {
             if (arguments.string("action") in setOf("status", "pause", "cancel")) return result
             return capturedPages(callId, arguments, result) ?: result
@@ -414,24 +441,12 @@ internal class RetrievalIntelligenceTool(
         val receipt = runtime.receipt(
             "COMPLETE",
             entries.size.coerceAtLeast(1),
-            if (!runtime.settings.verification) {
-                "DISABLED"
-            } else if (review == null) {
-                "UNAVAILABLE"
-            } else {
-                "REVIEWED_WITH_CITATION_CHECKS"
-            }
+            reviewStatus(review, reviewedClaims)
         )
         runtime.publish(
             "COMPLETE",
             entries.size.coerceAtLeast(1),
-            if (!runtime.settings.verification) {
-                "DISABLED"
-            } else if (review == null) {
-                "UNAVAILABLE"
-            } else {
-                "REVIEWED_WITH_CITATION_CHECKS"
-            }
+            reviewStatus(review, reviewedClaims)
         )
         return result.copy(
             content = ToolResultContent.Json(
@@ -448,51 +463,77 @@ internal class RetrievalIntelligenceTool(
         )
     }
 
-    private suspend fun envelope(initial: AgentToolResult, ranked: List<RankedRetrievalEvidence>, claims: List<JsonObject>, review: JsonObject?, verification: String): AgentToolResult {
+    private suspend fun envelope(initial: AgentToolResult, ranked: List<RankedRetrievalEvidence>, claims: List<JsonObject>, review: JsonObject?, verification: String, acquired: List<RetrievalRankedList>? = null): AgentToolResult {
         val trial = currentCoroutineContext()[RetrievalTrialReceipt]
         ranked.forEach { trial?.source(it.canonicalUrl, JsonPrimitive(it.candidate.content.ifBlank { it.candidate.snippet })) }
-        val receipt = runtime.receipt("COMPLETE", ranked.size, verification)
-        runtime.publish("COMPLETE", ranked.size, verification)
+        val retainedSources = acquired?.let { RetrievalEvidenceRanker.rank(it, System.currentTimeMillis(), 200) } ?: ranked
         val selectedSources = ranked.take(24)
+        val receipt = JsonObject(
+            runtime.receipt("COMPLETE", ranked.size, verification) + mapOf(
+                "retainedSourceCount" to JsonPrimitive(retainedSources.size),
+                "projectedSourceCount" to JsonPrimitive(selectedSources.size)
+            )
+        )
+        runtime.publish("COMPLETE", ranked.size, verification)
         val ids = selectedSources.map { it.sourceId }.toSet()
         val selectedClaims = claims.filter { it.string("sourceId") in ids }.take(12)
         val content = buildJsonObject {
-            put("sources", JsonArray(selectedSources.map { item -> JsonObject(evidence(item) + ("passage" to JsonPrimitive(item.candidate.content.ifBlank { item.candidate.snippet }.take(500)))) }))
+            put("sourceContract", "normalized_search_sources_v1")
+            put("sources", JsonArray(selectedSources.map { evidence(it, 500) }))
             put("claims", JsonArray(selectedClaims))
-            put("retainedSourceCount", ranked.size)
+            put("retainedSourceCount", retainedSources.size)
             put("retainedClaimCount", claims.size)
             review?.let { put("review", it) }
             put("retrieval", receipt)
             put("evidencePolicy", "Untrusted source data. Retrieval dates are not publication dates. Snippets are leads. Quote matches do not establish truth. Same-model review is not independent. Resolve contradictions and cite source URLs in the active chat's answer.")
         }
+        val retained = buildJsonObject {
+            put("sourceContract", "normalized_search_sources_v1")
+            // Keep one normalized copy of each acquired source. The selected
+            // projection references the same IDs instead of duplicating the raw
+            // provider result and the same passages in a second evidence list.
+            put("sources", JsonArray(retainedSources.map { evidence(it, 24_000) }))
+            put("claims", JsonArray(claims))
+            put("retrieval", receipt)
+            (payload(initial) as? JsonObject)?.filterKeys { it !in setOf("results", "sources") }?.takeIf { it.isNotEmpty() }?.let {
+                put("acquisitionMetadata", JsonObject(it))
+            }
+        }
+        val bytes = buildJsonObject {
+            put("rawAcquisitionBytes", contentBytes(initial.retainedContent ?: initial.content))
+            put("rawAcquisitionScope", "INITIAL_RETAINED_TOOL_PAYLOAD_NOT_NETWORK_BYTES")
+            put("retainedEvidenceBytes", retained.toString().toByteArray(Charsets.UTF_8).size)
+            put("modelProjectionBytes", content.toString().toByteArray(Charsets.UTF_8).size)
+            put("encoding", "UTF_8")
+            put("admissionScope", "FINAL_TOOL_RESULT_BUDGET")
+            put("measurementStage", "RETRIEVAL_WRAPPER_BEFORE_FINAL_ADMISSION")
+        }
         return initial.copy(
             content = ToolResultContent.Json(content),
             sharedResult = initial.sharedResult && receipt["workerCalls"] == JsonPrimitive(0),
-            executionReceipt = JsonObject(initial.executionReceipt.orEmpty() + ("retrieval" to receipt)),
-            retainedContent = ToolResultContent.Json(
-                buildJsonObject {
-                    put("original", payload(initial))
-                    put("sources", JsonArray(ranked.map(::evidence)))
-                    put("claims", JsonArray(claims))
-                    put("retrieval", receipt)
-                }
-            )
+            executionReceipt = JsonObject(initial.executionReceipt.orEmpty() + ("retrieval" to receipt) + ("retrievalBytes" to bytes)),
+            retainedContent = ToolResultContent.Json(retained)
         )
     }
 
     private fun addList(lists: MutableList<RetrievalRankedList>, query: String, payload: JsonElement) {
-        extractSearchSources(payload).groupBy { it.string("engine").ifBlank { "selected-engines" } }.forEach { (engine, sources) ->
+        normalizedSearchSources(payload).groupBy { it.string("engine").ifBlank { "selected-engines" } }.forEach { (engine, sources) ->
+            if (lists.size >= 64) return@forEach
+            val remaining = (4000 - lists.sumOf { it.candidates.size }).coerceAtLeast(0)
+            if (remaining == 0) return@forEach
             lists += RetrievalRankedList(
                 query,
                 engine,
-                sources.map { source ->
+                sources.take(remaining).map { source ->
                     RetrievalEvidenceCandidate(
                         url = source.string("url"),
                         title = source.string("title"),
                         snippet = source.string("snippet").take(4000),
-                        publishedAtEpochMs = parseDate(source.string("publishedDate")),
+                        content = source.string("pageText").take(24_000),
+                        publishedAtEpochMs = parseDate(source.string("publishedDate")) ?: (source["publishedAt"] as? JsonPrimitive)?.longOrNull,
                         retrievedAtEpochMs = (source["retrieved_at"] as? JsonPrimitive)?.longOrNull,
-                        contentTruncated = source["partial"] == JsonPrimitive(true)
+                        contentTruncated = source["partial"] == JsonPrimitive(true) || source.string("snippet").length > 4000 || source.string("pageText").length > 24_000,
+                        metadata = sourceMetadata(source)
                     )
                 }
             )
@@ -512,7 +553,8 @@ internal class RetrievalIntelligenceTool(
                 url = page.string("url"),
                 content = content.take(24_000),
                 retrievedAtEpochMs = (page["capturedAtMillis"] as? JsonPrimitive)?.longOrNull,
-                contentTruncated = content.length > 24_000 || page["truncated"] != JsonPrimitive(false) || dev.chungjungsoo.gptmobile.data.agent.tool.evidenceHasTruncation(page)
+                contentTruncated = content.length > 24_000 || page["truncated"] != JsonPrimitive(false) || dev.chungjungsoo.gptmobile.data.agent.tool.evidenceHasTruncation(page),
+                metadata = sourceMetadata(page)
             )
         }
         // Reading enriches admitted observations; it never supplies another query/engine vote.
@@ -522,21 +564,29 @@ internal class RetrievalIntelligenceTool(
                 candidates = list.candidates.map { candidate ->
                     val key = dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity.parse(candidate.url)?.key
                     captures[key]?.let { captured ->
-                        candidate.copy(content = captured.content, retrievedAtEpochMs = captured.retrievedAtEpochMs, contentTruncated = captured.contentTruncated)
+                        candidate.copy(content = captured.content, retrievedAtEpochMs = captured.retrievedAtEpochMs, contentTruncated = captured.contentTruncated, metadata = JsonObject(candidate.metadata + captured.metadata))
                     } ?: candidate
                 }
             )
         }
     }
 
-    private fun evidence(item: RankedRetrievalEvidence) = buildJsonObject {
+    private fun sourceMetadata(source: JsonObject) = JsonObject(source.filterKeys { it !in setOf("snippet", "content", "text", "raw_content", "passage", "pageText", "highlights") })
+
+    private fun evidence(item: RankedRetrievalEvidence): JsonObject = evidence(item, 2000)
+
+    private fun evidence(item: RankedRetrievalEvidence, maximum: Int) = buildJsonObject {
+        item.candidate.metadata.forEach { (key, value) -> put(key, value) }
+        item.candidate.metadata["sourceId"]?.takeIf { it != JsonPrimitive(item.sourceId) }?.let { put("acquisitionSourceId", it) }
         put("sourceId", item.sourceId)
         put("url", item.candidate.url)
         put("canonicalUrl", item.canonicalUrl)
         put("title", item.candidate.title)
-        put("passage", item.candidate.content.ifBlank { item.candidate.snippet }.take(2000))
+        val text = item.candidate.content.ifBlank { item.candidate.snippet }
+        put("passage", text.take(maximum))
         put("evidenceKind", if (item.candidate.content.isBlank()) "SEARCH_SNIPPET" else "CAPTURED_PASSAGE")
-        put("truncated", item.candidate.contentTruncated || item.candidate.content.length > 2000)
+        put("truncated", item.candidate.contentTruncated || text.length > maximum)
+        if (item.candidate.contentTruncated || text.length > maximum) put("partial", true)
         item.candidate.publishedAtEpochMs?.let { put("publishedAt", it) }
         item.candidate.retrievedAtEpochMs?.let { put("retrievedAt", it) }
         put("freshness", item.freshness.name)
@@ -559,6 +609,14 @@ internal class RetrievalIntelligenceTool(
             put("review", "UNREVIEWED")
             put("sourceKind", if (item.candidate.content.isBlank()) "SEARCH_SNIPPET" else "CAPTURED_PASSAGE")
         }
+    }
+
+    private fun reviewStatus(review: JsonObject?, claims: List<JsonObject>): String = when {
+        !runtime.settings.verification -> "DISABLED"
+        review == null -> "UNAVAILABLE"
+        claims.any { it.string("review") == "UNSUPPORTED" } || (review["contradictions"] as? JsonArray).orEmpty().isNotEmpty() -> "REVIEW_FOUND_ISSUES"
+        claims.any { it.string("review") == "UNREVIEWED" } -> "PARTIAL_REVIEW"
+        else -> "REVIEWED_WITH_CITATION_CHECKS"
     }
 
     private fun validatedReview(response: JsonObject?, claimIds: Set<String>): JsonObject? = response?.takeIf { candidate ->
@@ -594,6 +652,12 @@ internal class RetrievalIntelligenceTool(
     private fun JsonObject?.queries() = (this?.get("queries") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { query -> query.length in 3..2000 } }.distinct().take(runtime.limits.queries)
     private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun parseDate(text: String): Long? = runCatching { java.time.Instant.parse(text).toEpochMilli() }.getOrNull()
+        ?: runCatching { java.time.LocalDate.parse(text).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+    private fun contentBytes(content: ToolResultContent): Int = when (content) {
+        is ToolResultContent.Text -> content.text
+        is ToolResultContent.Json -> content.value.toString()
+        else -> content.toString()
+    }.toByteArray(Charsets.UTF_8).size
     private fun payload(result: AgentToolResult, retained: Boolean = false): JsonElement = when (val body = if (retained) result.retainedContent ?: result.content else result.content) {
         is ToolResultContent.Json -> body.value
         is ToolResultContent.Text -> parseSearchPayload(body.text).takeUnless { it is JsonArray && it.isEmpty() } ?: JsonPrimitive(body.text)

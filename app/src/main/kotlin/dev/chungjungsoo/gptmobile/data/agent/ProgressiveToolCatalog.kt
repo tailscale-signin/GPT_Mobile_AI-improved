@@ -373,6 +373,7 @@ class ProgressiveToolCatalog(
                         buildJsonObject {
                             put("type", "string")
                             put("maxLength", 4096)
+                            put("description", "Find capabilities with query alone, for example {\"query\":\"web search crawler\",\"catalog_only\":true}. Do not put an inventory operation such as names in action.")
                         }
                     )
                     if (githubMode) put("repository_hint", RepositoryToolHint.schema)
@@ -388,13 +389,14 @@ class ProgressiveToolCatalog(
                         "action",
                         buildJsonObject {
                             put("type", "string")
+                            put("description", "A tool-specific action from exactly one returned tool's schema. Supply names with exactly that tool; omit action for keyword search or inventory listing.")
                         }
                     )
                     put(
                         "catalog_only",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "No new connections.")
+                            put("description", "True only inspects the current authorized snapshot and starts no connection. If acquisition is pending, use the returned acquisition_call once; false permits authorized schema acquisition, never a tool action.")
                         }
                     )
                     put(
@@ -1501,10 +1503,50 @@ class ProgressiveToolCatalog(
             put("selected_actions", JsonObject(active.mapNotNull { name -> actionSelections[name]?.takeIf { it.first == candidates[name]?.let(::contractFingerprint) }?.let { name to JsonPrimitive(it.second) } }.toMap()))
             put("wire_context_budget_enforced", true)
             put("selection_policy", "Explicitly requested capabilities receive priority; other authorized capabilities remain discoverable. Availability still requires the next request's context admission. Executable permissions are unchanged.")
-            val incompleteDiscovery = acquisitionState?.invoke()?.readinessCode != null
-            put("availability_note", if (incompleteDiscovery) "Some selected connections are pending or unavailable. A name missing from this snapshot is not proof that its server has no such tool. Ready authorized tools remain available; discovery does not grant permissions." else "Unknown names are not in the authorized catalog. Enable/configure the relevant connection or permission before discovery; schema admission alone cannot grant access.")
+            // A deferred native directory has no connection-state callback. Its
+            // own acquisition state still means unknown, not disabled or absent.
+            val readiness = acquisitionReadinessCode()
+            val incompleteDiscovery = readiness != null
+            val acquisitionAvailable = acquireCold != null && arguments["catalog_only"] == JsonPrimitive(true) && readiness in setOf("ACQUISITION_PENDING", "ACQUISITION_TIMED_OUT")
+            readiness?.let { put("acquisition_readiness", it) }
+            put(
+                "availability_note",
+                when (readiness) {
+                    "ACQUISITION_PENDING" -> "The authorized catalog has not finished loading. A missing name is not proof of a disabled permission or absent tool. Ready authorized tools remain usable; discovery does not grant permissions."
+                    "ACQUISITION_TIMED_OUT" -> "Catalog acquisition timed out before availability was established. This is a readiness timeout, not a failed search or crawler execution. Ready authorized tools remain usable."
+                    "ACQUISITION_FAILED" -> "Authorized catalog acquisition failed. Inspect the retained discovery failure and its recovery condition before retrying; ready authorized tools remain usable. A missing name is not proof that the selected server has no such tool."
+                    else -> "Unknown names are not in the authorized catalog. Enable/configure the relevant connection or permission before discovery; schema admission alone cannot grant access."
+                }
+            )
+            if (acquisitionAvailable) {
+                put("acquisition_required", true)
+                put(
+                    "acquisition_call",
+                    buildJsonObject {
+                        put("tool", definition.name)
+                        put(
+                            "arguments",
+                            buildJsonObject {
+                                put("query", query.ifBlank { taskText.take(4096) })
+                                put("catalog_only", false)
+                            }
+                        )
+                    }
+                )
+            }
             put("unknown_names", JsonArray(names.filterNot(candidates::containsKey).map(::JsonPrimitive)))
-            if (names.any { it !in candidates }) put("unknown_name_recovery", if (incompleteDiscovery) "Inspect connection_discovery. Retry after the relevant connection's state changes; do not repeat discovery while the same acquisition or recovery backoff is pending." else "These names are absent from this authorized catalog. Choose exact names from discovery; do not repeat unchanged unknown-name requests. Retry only after the catalog changes.")
+            if (names.any { it !in candidates }) {
+                put(
+                    "unknown_name_recovery",
+                    if (acquisitionAvailable) {
+                        "This was passive inspection. Use acquisition_call once for the authorized lookup; preserve its readiness outcome instead of concluding that the tool is disabled."
+                    } else if (incompleteDiscovery) {
+                        "Inspect the retained acquisition failure or connection_discovery. Retry after the relevant connection's state changes; do not repeat discovery while the same acquisition or recovery backoff is pending."
+                    } else {
+                        "These names are absent from this authorized catalog. Choose exact names from discovery; do not repeat unchanged unknown-name requests. Retry only after the catalog changes."
+                    }
+                )
+            }
             put("authorized_tool_count", candidates.size)
             put("remaining_tool_count", candidates.size - discovered.count { it in candidates })
             put("advertised_tool_count", active.size)
@@ -1512,7 +1554,18 @@ class ProgressiveToolCatalog(
             acquisitionState?.invoke()?.let { put("connection_discovery", it.receipt()) }
             put("catalog_unchanged", unchanged)
             put("newly_advertised", JsonArray(active.filterNot { it in previousActive }.map(::JsonPrimitive)))
-            if (unchanged) put("next_step", "No new schemas became available. Use an advertised tool or produce a partial answer; do not repeat this identical discovery.")
+            if (unchanged) {
+                put(
+                    "next_step",
+                    if (acquisitionAvailable) {
+                        "This was passive catalog inspection. Use acquisition_call once to load the authorized capability; repeating this passive snapshot cannot establish that it is unavailable."
+                    } else if (incompleteDiscovery) {
+                        "Readiness is incomplete. Inspect its retained reason and use ready authorized tools; do not repeat unchanged discovery or claim the missing capability was tested."
+                    } else {
+                        "No new schemas became available. Use an advertised tool or produce a partial answer; do not repeat this identical discovery."
+                    }
+                )
+            }
         }
         AgentToolResult(callId, ToolResultContent.Json(result), false, dispatched = false)
     }

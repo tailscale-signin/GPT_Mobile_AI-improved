@@ -9,6 +9,8 @@ compiled. Android database/message DTOs, the external DNS correlation gate, netw
 provider event DTOs and Gateway HTTP interface are declared ports. Local health/cache policy
 and source-exact endpoint classification execute; no test opens a physical socket. This does not exercise Room transactions,
 WorkManager restart, the full runner, physical HTTP, Android UI rendering or a device.
+The current local tool-outcome predicates and unknown-outcome codes compile from exact
+production declarations; generic tool retryability remains an unexercised fail-fast port.
 """
 import argparse
 import hashlib
@@ -28,7 +30,7 @@ if out.exists() and any(out.iterdir()):
 source = out / 'sources'
 source.mkdir(parents=True)
 base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-receipt = {'scope': __doc__, 'base_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(), 'whole_files': {}, 'declarations': [], 'ports': {}, 'dependencies': {}}
+receipt = {'scope': __doc__, 'base_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(), 'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'whole_files': {}, 'declarations': [], 'ports': {}, 'dependencies': {}}
 sha = lambda value: hashlib.sha256(value).hexdigest()
 header = lambda package: 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
 
@@ -62,6 +64,9 @@ declarations = {
     'PrematureClose.kt': header('network') + 'object ResilientStreamingClient {\n' + part('network/ResilientStreamingClient.kt', '    fun isPrematureConnectionClose(', '\n}') + '\n}',
     'WaitCheckpoint.kt': header('agent') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision\nimport dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig\nimport dev.chungjungsoo.gptmobile.data.research.ResearchDeferredStage\n' + part('agent/ProviderWaitStore.kt', '@Serializable\ninternal enum class ProviderWaitMode', '\ninternal data class ProviderWaitResume'),
     'MemoryToolCheckpoint.kt': header('agent') + part('agent/LocalMemoryWait.kt', '@Serializable\ndata class MemoryToolCheckpoint(', '\n@Serializable\ndata class MemoryOutputCheckpoint'),
+    'ToolResultContent.kt': header('agent') + part('agent/AgentContracts.kt', 'sealed interface ToolResultContent {', '\nenum class AgentRunStatus'),
+    'ToolOutcomeCodes.kt': header('agent') + 'object ToolResultEnvelope {\n' + part('agent/ToolResultEnvelope.kt', '    val unknownOutcomeCodes =', '\n\n') + '\n}\n',
+    'ToolLocalOutcome.kt': header('agent') + 'object ToolFailureMetadata {\n' + part('agent/ToolFailureMetadata.kt', '    fun waitingForUserChoice(', '    private fun causes') + '\nfun retryable(result:AgentToolResult):Boolean=error("Tool recovery is outside this harness")\n}\n',
 }
 for name, body in declarations.items():
     (source / name).write_text(body)
@@ -111,9 +116,7 @@ interface AgentTool
 @Serializable class AgentStageRequest
 @Serializable class LocalMemoryWaitCheckpoint
 interface ApprovedReadOnlyAgentTool { val approvedReadOnly:Boolean }
-data class AgentToolResult(val executionReceipt:JsonObject?=null,val errorCode:String?=null,val isError:Boolean=false,val toolCallBudgetUsed:Int?=null,val toolCallBudgetLimit:Int?=null,val toolResultBudgetUsedBytes:Int?=null,val toolResultBudgetLimitBytes:Int?=null)
-object ToolResultEnvelope { val unknownOutcomeCodes=emptySet<String>() }
-object ToolFailureMetadata { fun retryable(result:AgentToolResult):Boolean=error("Tool recovery is outside this harness") }
+data class AgentToolResult(val executionReceipt:JsonObject?=null,val errorCode:String?=null,val isError:Boolean=false,val toolCallBudgetUsed:Int?=null,val toolCallBudgetLimit:Int?=null,val toolResultBudgetUsedBytes:Int?=null,val toolResultBudgetLimitBytes:Int?=null,val content:ToolResultContent=ToolResultContent.Text(""),val dispatched:Boolean=true)
 class LocalMemoryWaitScope(val runId:String):AbstractCoroutineContextElement(Key) { companion object Key:CoroutineContext.Key<LocalMemoryWaitScope>; var taskDeadlineMillis:Long?=null }
 ''',
     'MessagePorts.kt': header('database.entity') + '''

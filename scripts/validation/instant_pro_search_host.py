@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 
 
 def digest(raw):
@@ -23,6 +24,7 @@ def main():
     parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--dependencies', type=Path, required=True)
+    parser.add_argument('--provider-transport', action='store_true', help='Also execute native provider HTTP owners against loopback servers with pinned Ktor CIO.')
     args = parser.parse_args()
     root, out = args.repo.resolve(), args.out.resolve()
     source = out / 'source'
@@ -34,6 +36,21 @@ def main():
     for jar in jars:
         if digest(jar.read_bytes()) != pins[jar.name]:
             raise SystemExit('Pinned dependency mismatch: ' + jar.name)
+    if args.provider_transport:
+        names = ['kotlinx-io-core-jvm-0.9.1.jar', 'kotlinx-io-bytestring-jvm-0.9.1.jar', 'slf4j-api-2.0.19.jar']
+        names += [name + '-3.6.0.jar' for name in ('ktor-client-core-jvm', 'ktor-client-cio-jvm', 'ktor-client-content-negotiation-jvm',
+                  'ktor-events-jvm', 'ktor-http-jvm', 'ktor-http-cio-jvm', 'ktor-io-jvm', 'ktor-utils-jvm', 'ktor-network-jvm',
+                  'ktor-network-tls-jvm', 'ktor-openapi-schema-jvm', 'ktor-websockets-jvm', 'ktor-websocket-serialization-jvm', 'ktor-serialization-jvm',
+                  'ktor-serialization-kotlinx-jvm', 'ktor-serialization-kotlinx-json-jvm', 'ktor-sse-jvm')]
+        metadata = ET.parse(root / 'gradle/verification-metadata.xml')
+        for name in names:
+            jar = args.dependencies / name
+            actual = digest(jar.read_bytes())
+            approved = {entry.get('value') for entry in metadata.findall(f".//{{*}}artifact[@name='{name}']/{{*}}sha256")}
+            if actual not in approved:
+                raise SystemExit('Repository-pinned transport dependency mismatch: ' + name)
+            jars.append(jar)
+            pins[name] = actual
     receipt = {'scope': __doc__, 'whole_files': {}, 'declaration_slices': {}, 'ports': {}, 'dependencies': pins,
                'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
                'source_state': 'Working-tree hashes identify executed owners.', 'runner_sha256': digest(Path(__file__).read_bytes())}
@@ -54,20 +71,28 @@ def main():
         receipt['declaration_slices'][path + '#' + first] = {'source_sha256': digest(raw), 'compiled_sha256': digest(body.encode()), 'start': first, 'end': last}
         return body
 
-    owners = ['agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
+    owners = ['model/SearchSafeSearch.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
               'repository/AppAssistedSearch.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
               'agent/tool/MultiEngineSearchTool.kt', 'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchResults.kt',
               'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt',
               'agent/tool/SearchServiceHealth.kt', 'agent/tool/SnippetFingerprint.kt', 'agent/tool/BraveSearchParameters.kt', 'agent/tool/WebToolClassification.kt']
+    if args.provider_transport:
+        owners += ['agent/tool/WebSearchTool.kt']
     for path in owners:
         whole(base + path)
-    for path in ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
+    for path in ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchEvidenceContractTest.kt', 'agent/tool/SearchFilterPolicyTest.kt', 'repository/AppSearchAcquisitionCases.kt']:
         whole(testbase + path)
+    if args.provider_transport:
+        whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'ResearchCaching.kt': header('agent') + selected('agent/ResearchAcquisitionContext.kt', 'internal suspend fun researchCaptureCachingAllowed()', '/** Only physical adapters'),
         'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
         'ToolResultEnvelope.kt': header('agent') + 'internal object ToolResultEnvelope {\n' +
             selected('agent/ToolResultEnvelope.kt', '    val unknownOutcomeCodes =', '\n    fun isAuthorizationRejection') + '}\n',
+        'ToolFailureMetadata.kt': header('agent') + 'internal object ToolFailureMetadata {\n' +
+            selected('agent/ToolFailureMetadata.kt', '    fun waitingForUserChoice(', '    private fun causes') +
+            '\nfun retryable(result: AgentToolResult): Boolean = error("Generic failure metadata outside this acquisition fixture")\n}\n',
         'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
         'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
         'ScriptShell.kt': header('agent.tool') + selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun looksLikeConsentOrScriptShell(', '\nprivate data class PageReadAttempt'),
@@ -83,7 +108,6 @@ class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
 class GitHubSearchValidationEvidence { class Owner }
 interface ApprovedReadOnlyAgentTool { val approvedReadOnly: Boolean }
-object ToolFailureMetadata { fun retryable(result: AgentToolResult): Boolean = error("Generic failure metadata outside this acquisition fixture") }
 object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwable, observedStage: String): AgentToolResult = result }
 
 ''',
@@ -131,6 +155,63 @@ object ToolReportDiagnostics { fun reportCode(started: ToolEvent, result: AgentT
 ''',
         'HashPort.kt': header('research') + 'fun researchHash(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }\n'
     }
+    ports['ResearchContextPort.kt'] = header('agent') + '''
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+class ResearchAcquisitionContext : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ResearchAcquisitionContext>
+    val root: HostResearchRoot? get() = error("Research context is not installed in this host fixture")
+    val budget: HostResearchBudget get() = error("Research context is not installed in this host fixture")
+}
+class HostResearchRoot {
+    val policy: HostResearchPolicy get() = error("Research root outside fixture")
+    fun reserveAcquisition(page: Boolean): Unit = error("Research root outside fixture")
+}
+class HostResearchPolicy(val caching: Boolean)
+class HostResearchBudget {
+    fun tryChargeRequests(count: Int, lane: ResearchRunLedger.AcquisitionLane): Boolean = error("Research ledger outside fixture")
+    fun tryChargeDownloadedBytes(count: Int): Boolean = error("Research ledger outside fixture")
+}
+class ResearchRunLedger { enum class AcquisitionLane { SEARCH } }
+suspend fun <T> withResearchAcquisitionPermit(endpoint: String, work: suspend () -> T): T {
+    check(kotlinx.coroutines.currentCoroutineContext()[ResearchAcquisitionContext] == null)
+    return work()
+}
+'''
+    if args.provider_transport:
+        receipt['provider_transport_scope'] = 'Whole WebSearchTool and its tests execute real pinned Ktor CIO HTTP against loopback listeners. NetworkClient construction, live network recovery, Research root scheduling/accounting and Android privacy plugins are explicit unqualified ports.'
+        declarations['Utf8.kt'] = header('agent') + selected('agent/ToolExecutionBudget.kt', 'fun truncateUtf8(', '/**')
+        ports['NetworkPorts.kt'] = header('network') + '''
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngineFactory
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.header
+import io.ktor.serialization.kotlinx.json.json
+class NetworkClient(engine: HttpClientEngineFactory<*>) {
+    companion object { val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
+    private val client = HttpClient(engine) {
+        expectSuccess = false
+        followRedirects = false
+        install(HttpTimeout)
+        install(ContentNegotiation) { json(json) }
+        install(io.ktor.client.plugins.DefaultRequest) { header("Content-Type", "application/json") }
+    }
+    suspend fun searchClient(): HttpClient = client
+    operator fun invoke(): HttpClient = client
+}
+enum class ConnectionHealth { AUTHENTICATION_FAILED, DNS_FAILED, DNS_RECOVERY, CONNECTION_REFUSED, ROUTE_UNAVAILABLE, CONNECT_TIMEOUT, REQUEST_TIMEOUT, STREAM_IDLE_TIMEOUT, STREAM_INTERRUPTED, UNKNOWN }
+object LocalServiceHealth {
+    fun classify(failure: Throwable): ConnectionHealth = ConnectionHealth.UNKNOWN
+    fun checkAgain(endpoint: String) {}
+    fun requireAvailable(endpoint: String) {}
+    fun recordHandshakeSuccess(endpoint: String) {}
+    fun recordFailure(endpoint: String, error: Throwable) {}
+    fun retryAfterMillis(endpoint: String): Long = 0L
+}
+'''
+        for name, body in declarations.items():
+            (source / name).write_text(body)
     methods = re.findall(r'    (?:suspend )?fun ([A-Za-z0-9_]+)\(\)', (root / testbase / 'repository/AppSearchAcquisitionCases.kt').read_text())
     ports['AcquisitionHostTest.kt'] = header('repository') + 'import kotlinx.coroutines.runBlocking\nimport org.junit.Test\nclass AcquisitionHostTest {\n' + '\n'.join(
         '    @Test fun ' + method + '() = runBlocking { AppSearchAcquisitionCases { ToolTraceSession() }.' + method + '() }' for method in methods
@@ -150,7 +231,9 @@ object ToolReportDiagnostics { fun reportCode(started: ToolEvent, result: AgentT
         (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print(compiled.stdout + compiled.stderr)
         return compiled.returncode
-    classes = ['dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    classes = ['dev.chungjungsoo.gptmobile.data.agent.tool.SearchFilterPolicyTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearchTest', 'dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContractTest', 'dev.chungjungsoo.gptmobile.data.repository.AcquisitionHostTest']
+    if args.provider_transport:
+        classes += ['dev.chungjungsoo.gptmobile.data.agent.tool.WebSearchToolTest']
     command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *classes]
     receipt['test_command'] = command
     tested = subprocess.run(command, capture_output=True, text=True, timeout=60)

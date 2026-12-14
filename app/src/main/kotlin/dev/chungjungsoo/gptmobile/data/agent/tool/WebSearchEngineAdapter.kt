@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent.tool
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.catalog.McpPresetCatalog
+import dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch
 import java.time.Clock
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
@@ -19,7 +20,9 @@ internal class WebSearchEngineAdapter private constructor(
     private val schema: JsonObject,
     private val properties: JsonObject,
     private val queryKey: String,
-    private val querySchema: JsonObject
+    private val querySchema: JsonObject,
+    private val configuredSafeSearch: String?,
+    private val nativeSafeSearchModes: Set<String>?
 ) {
     private val searxng = name == "searxng_web_search"
     private val freeSearch = name in setOf("search", "free_search__search") && listOf("engines", "freshness", "use_cache", "max_age_hours").all { it in properties }
@@ -33,6 +36,55 @@ internal class WebSearchEngineAdapter private constructor(
 
     fun supportsRecencyFor(days: Int): Boolean = supportsRecency && (!freeSearch || days <= 365)
 
+    /** Only map published provider fields with a compatible discovered type. */
+    fun safeSearchParameters(mode: SearchSafeSearch): JsonObject {
+        val native = nativeSafeSearchModes
+        if (native != null) {
+            if (configuredSafeSearch != mode.name) throw SafeSearchPolicyChanged()
+            if (mode == SearchSafeSearch.STRICT && mode.name !in native) throw SafeSearchUnsupported()
+            return JsonObject(emptyMap()) // Native transport applies the saved policy itself.
+        }
+        val values = listOf("safesearch", "safe_search", "safeSearch").mapNotNull { key ->
+            val field = properties[key] as? JsonObject ?: return@mapNotNull null
+            val value = when {
+                searxng && field.acceptsType("integer") -> JsonPrimitive(mode.ordinal)
+                field.acceptsType("string") -> JsonPrimitive(mode.name.lowercase(java.util.Locale.ROOT))
+                else -> return@mapNotNull null
+            }
+            val allowed = field["enum"] as? JsonArray
+            if (allowed != null && value !in allowed) null else key to value
+        }.firstOrNull()
+        if (values != null) return JsonObject(mapOf(values))
+        // Boolean moderation is useful, but has no documented strict level.
+        if (mode == SearchSafeSearch.STRICT) throw SafeSearchUnsupported()
+        val booleanKey = when {
+            name == "firecrawl_search" -> "safe"
+            name.contains("exa") -> "moderation"
+            else -> null
+        }
+        return if (booleanKey != null && (properties[booleanKey] as? JsonObject)?.acceptsType("boolean") == true) {
+            JsonObject(mapOf(booleanKey to JsonPrimitive(mode != SearchSafeSearch.OFF)))
+        } else {
+            JsonObject(emptyMap())
+        }
+    }
+
+    fun safeSearchStatus(mode: SearchSafeSearch): String {
+        val native = nativeSafeSearchModes
+        if (native != null) {
+            return when {
+                configuredSafeSearch != mode.name -> "policy_changed"
+                mode.name in native -> "applied_by_native_provider"
+                else -> "unsupported_by_provider"
+            }
+        }
+        return try {
+            if (safeSearchParameters(mode).isNotEmpty()) "applied_to_provider_request" else "unsupported_by_provider"
+        } catch (_: SafeSearchUnsupported) {
+            "unsupported_by_provider"
+        }
+    }
+
     fun effectiveCount(requested: Int): Int {
         val field = countKey?.let { properties[it] as? JsonObject }
         val minimum = (field?.get("minimum") as? JsonPrimitive)?.intOrNull ?: 1
@@ -41,7 +93,7 @@ internal class WebSearchEngineAdapter private constructor(
     }
 
     /** One extra page can fill duplicate slots; never invent unsupported pagination fields. */
-    fun nextPage(request: JsonObject, clock: Clock): JsonObject? {
+    fun nextPage(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE): JsonObject? {
         val key = listOf("pageno", "page", "start", "offset").firstOrNull {
             (properties[it] as? JsonObject)?.let { field -> field.acceptsType("integer") || (searxng && it == "pageno" && field.acceptsType("number")) } == true
         } ?: return null
@@ -54,10 +106,10 @@ internal class WebSearchEngineAdapter private constructor(
         val field = properties[key] as JsonObject
         val maximum = (field["maximum"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE
         if (value > maximum) return null
-        return JsonObject(arguments(request, clock) + (key to JsonPrimitive(value)))
+        return JsonObject(arguments(request, clock, safeSearch) + (key to JsonPrimitive(value)))
     }
 
-    fun arguments(request: JsonObject, clock: Clock): JsonObject {
+    fun arguments(request: JsonObject, clock: Clock, safeSearch: SearchSafeSearch = SearchSafeSearch.MODERATE): JsonObject {
         val query = (request.getValue("query") as JsonPrimitive).content.trim()
         val maxLength = (querySchema["maxLength"] as? JsonPrimitive)?.intOrNull
         require(maxLength == null || query.length <= maxLength) { "Search query exceeds this provider's $maxLength character limit." }
@@ -68,6 +120,7 @@ internal class WebSearchEngineAdapter private constructor(
         val count = (request["maxResults"] as? JsonPrimitive)?.intOrNull ?: 10
         val days = (request["recencyDays"] as? JsonPrimitive)?.intOrNull
         val mapped = buildJsonObject {
+            safeSearchParameters(safeSearch).forEach { (key, value) -> put(key, value) }
             put(queryKey, queryValue(searchQuery, querySchema))
             countKey?.let { key ->
                 put(key, effectiveCount(count))
@@ -145,7 +198,7 @@ internal class WebSearchEngineAdapter private constructor(
         private val INCLUDE_KEYS = listOf("includeDomains", "include_domains")
         private val EXCLUDE_KEYS = listOf("excludeDomains", "exclude_domains")
 
-        fun forTool(realToolName: String, definition: AgentToolDefinition): WebSearchEngineAdapter? {
+        fun forFilterPolicy(realToolName: String, definition: AgentToolDefinition): WebSearchEngineAdapter? {
             val name = realToolName.lowercase()
             if (name == "search" &&
                 !isNamedWebSearch(name, definition.description) &&
@@ -161,6 +214,12 @@ internal class WebSearchEngineAdapter private constructor(
                 return null
             }
             if (name !in marketplaceNames && name !in aliases && !isNamedWebSearch(name, definition.description)) return null
+            return WebSearchEngineAdapter(name, definition.inputSchema, (definition.inputSchema["properties"] as? JsonObject).orEmpty().let(::JsonObject), "query", JsonObject(emptyMap()), definition.searchSafeSearchPolicy, definition.nativeSearchSafeSearchModes)
+        }
+
+        fun forTool(realToolName: String, definition: AgentToolDefinition): WebSearchEngineAdapter? {
+            val safety = forFilterPolicy(realToolName, definition) ?: return null
+            val name = safety.name
             val schema = definition.inputSchema
             val properties = schema["properties"] as? JsonObject ?: return null
             val queryKeys = if (name == "deep_search_exa") listOf("objective") else listOf("query", "q", "search_query", "searchQuery", "queries", "searches", "search_query_batch")
@@ -175,7 +234,7 @@ internal class WebSearchEngineAdapter private constructor(
                     (key == "engine" && name == "search_engine" && (properties[key] as? JsonObject)?.allowsGoogle() == true) ||
                     (properties[key] as? JsonObject)?.containsKey("default") == true
             }
-            return if (requiredSupported) WebSearchEngineAdapter(name, schema, properties, queryKey, querySchema) else null
+            return if (requiredSupported) WebSearchEngineAdapter(name, schema, properties, queryKey, querySchema, definition.searchSafeSearchPolicy, definition.nativeSearchSafeSearchModes) else null
         }
 
         private fun requiredKeys(schema: JsonObject): List<String> = (schema["required"] as? JsonArray).orEmpty()
@@ -217,5 +276,12 @@ internal class WebSearchEngineAdapter private constructor(
         }
     }
 }
+
+internal class SafeSearchUnsupported : IllegalArgumentException("Strict SafeSearch is unavailable for this provider. Select a compatible search engine or explicitly change the saved SafeSearch setting.")
+
+internal class SafeSearchPolicyChanged : IllegalArgumentException("The search filter policy changed. Resolve the authorized search tools again before retrying.")
+
+/** Remote schemas cannot claim that app-owned native transport enforces their filters. */
+internal fun remoteSearchSchema(schema: JsonObject): JsonObject = JsonObject(schema.filterKeys { !it.startsWith("x-gptmobile-safe-search-") })
 
 internal fun ResolvedAgentTool.isWebSearchEngine(): Boolean = WebSearchEngineAdapter.forTool(realToolName, tool.definition) != null

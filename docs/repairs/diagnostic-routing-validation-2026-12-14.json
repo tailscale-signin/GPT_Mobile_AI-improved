@@ -112,7 +112,12 @@
           "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/criterion-junit.log",
           "sha256": "9c70d3d7920bbafe84e6ec722f2713567b1583729b8dac843cda3c4ec7d5d450"
         }
-      ]
+      ],
+      "superseded_by": {
+        "receipt": "docs/repairs/evidence/search-crawler-2026-12-14/criterion-receipt.json",
+        "receipt_sha256": "f1b63304e84a82635804a6d08b9c423650d48aa9b6523682a1359c2254784311",
+        "reason": "Re-executed the unchanged 13-case criterion host suite after ToolResultEnvelope.kt added the SafeSearch precheck error code. Historical source hashes and receipt bytes remain unchanged; current evidence is bound to the fresh execution."
+      }
     },
     {
       "id": "gateway-delivery",

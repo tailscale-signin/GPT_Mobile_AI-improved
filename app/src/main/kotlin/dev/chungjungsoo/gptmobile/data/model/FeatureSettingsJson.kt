@@ -31,9 +31,10 @@ object FeatureSettingsJson {
             normalized["profileBehavior"] = JsonObject(
                 profiles.mapValues { (_, entry) ->
                     val profile = entry as? JsonObject ?: return@mapValues entry
-                    if ("crawlerSettingsVersion" in profile) return@mapValues profile
+                    val selection = if ("crawlerSelectionInitialized" in profile) profile else JsonObject(profile + ("crawlerSelectionInitialized" to JsonPrimitive(true)))
+                    if ("crawlerSettingsVersion" in profile) return@mapValues selection
                     val pages = (profile["maxCrawlPages"] as? JsonPrimitive)?.intOrNull ?: 5
-                    JsonObject(profile + mapOf("crawlerSettingsVersion" to JsonPrimitive(1), "maxCrawlPages" to JsonPrimitive(pages.coerceIn(1, 20))))
+                    JsonObject(selection + mapOf("crawlerSettingsVersion" to JsonPrimitive(1), "maxCrawlPages" to JsonPrimitive(pages.coerceIn(1, 20))))
                 }
             )
         }

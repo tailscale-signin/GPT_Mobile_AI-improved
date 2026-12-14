@@ -128,7 +128,7 @@ class Extractor:
                 "resolvedUrl": response.resolved_url, "canonicalUrl": response.resolved_url,
                 "fetchedAt": response.fetched_at, "httpStatus": response.status, "mimeType": mime, "language": None,
                 "engine": engine, "engineVersion": version, "extractor": engine, "extractorVersion": version,
-                "attemptIds": list(response.attempts), "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
+                "attemptIds": list(response.attempts), "acquisitionPolicy": response.acquisition_policy, "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
                 "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "limitations": limitations},
                 "contentRef": f"crawler:revision:{revision}", "contentHash": content_hash, "title": " ".join(metadata.title).strip(),
                 'httpCache': http_freshness(response.headers, response.fetched_at),

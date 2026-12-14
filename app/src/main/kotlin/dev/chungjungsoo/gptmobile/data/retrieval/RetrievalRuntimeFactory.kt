@@ -80,6 +80,7 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             .map { policy -> RetrievalLimits.forEffort(effort, policy.config).slots }
             .minOrNull() ?: 1
         val sharedInference = kotlinx.coroutines.sync.Semaphore(sharedSlots)
+        val gatewayReadiness = RetrievalGatewayReadiness()
         val privacyMode = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
         val retain = persistent && !privacyMode && !privateTurn
@@ -135,6 +136,9 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                 }
             }
             val routeFailures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val routeStates = java.util.concurrent.ConcurrentHashMap<String, String>()
+            val modelInFlight = java.util.concurrent.atomic.AtomicInteger()
+            val modelPeak = java.util.concurrent.atomic.AtomicInteger()
             val cacheIdentity = dev.chungjungsoo.gptmobile.data.research.researchHash(turnId + plugin + config.toString() + routes.mapNotNull { it.profile?.let(ConfiguredDispatchAuthority::profileRevision) }.joinToString() + ConfiguredDispatchAuthority.profileRevision(active))
             suspend fun allowed(): Boolean {
                 val live = settings.getFeatureSettings()
@@ -157,16 +161,14 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         if (ConfiguredDispatchAuthority.profileRevision(current) != revision) continue
                         val gatewayLocal = target.uid in gateways && target.isPrivateDestination()
                         if (gatewayLocal) {
-                            val capabilities = try {
-                                gateway.getCapabilities(target.engineeringConfig(), forceRefresh = true)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                routeFailures += "RETRIEVAL_GATEWAY_CAPABILITY_UNAVAILABLE"
-                                null
+                            val readiness = gatewayReadiness.observe(revision) {
+                                val capabilities = gateway.getCapabilities(target.engineeringConfig(), forceRefresh = false)
+                                    ?: error("Retrieval capability observation unavailable")
+                                capabilities.features["retrieval_local_only"] == JsonPrimitive(true)
                             }
-                            if (capabilities?.features?.get("retrieval_local_only") != kotlinx.serialization.json.JsonPrimitive(true)) {
-                                routeFailures += "RETRIEVAL_GATEWAY_LOCAL_GUARD_UNAVAILABLE"
+                            routeStates[revision] = readiness.name
+                            if (readiness != RetrievalGatewayState.LOCAL_GUARD_CONFIRMED) {
+                                routeFailures += "RETRIEVAL_GATEWAY_${readiness.name}"
                                 continue
                             }
                         }
@@ -197,23 +199,30 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         }
                         var trialResult: RetrievalModelOutput? = null
                         var trialFailure: Throwable? = null
+                        val inFlight = modelInFlight.incrementAndGet()
+                        modelPeak.updateAndGet { maxOf(it, inFlight) }
                         try {
+                            routeStates[revision] = "DISPATCHING"
                             val result = withContext(scope) { generate(target, stage, prompt, cap) }
                             trialResult = result
+                            routeStates[revision] = "MODEL_RESPONSE_RECEIVED"
                             withContext(NonCancellable) { scope.finish(result.inputTokens, result.outputTokens, result.usageSource) }
                             return@generation result
                         } catch (cancelled: CancellationException) {
                             trialFailure = cancelled
+                            routeStates[revision] = if (scope.observations().isEmpty()) "NOT_DISPATCHED" else "DISPATCH_OUTCOME_UNKNOWN"
                             withContext(NonCancellable) { scope.finish() }
                             throw cancelled
                         } catch (error: Exception) {
                             trialFailure = error
+                            routeStates[revision] = if (scope.observations().isEmpty()) "NOT_DISPATCHED" else "MODEL_ATTEMPT_FAILED"
                             routeFailures += (error as? RetrievalBudgetRejected)?.code
                                 ?: (error as? dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected)?.reason?.takeIf { it.startsWith("RETRIEVAL_") }
                                 ?: "RETRIEVAL_MODEL_UNAVAILABLE"
                             withContext(NonCancellable) { scope.finish() }
                             // Only a separately selected fallback is eligible; reservations remain charged on unknown failures.
                         } finally {
+                            modelInFlight.decrementAndGet()
                             trial?.model(trialRoute, trialResult, scope.observations(), trialFailure, configuredModelIdentity = target.model)
                         }
                     }
@@ -226,7 +235,21 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         put("cloudCostMicros", snapshot.measuredCloudMicros?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
                         put("cloudChargedOrReservedMicros", snapshot.chargedCloudMicros)
                         put("physicalAttempts", snapshot.physicalAttempts)
-                        put("routeStatus", routes.first().reason)
+                        // Capability probes and slot waits are not model invocations.
+                        put("observedPeakInference", modelPeak.get())
+                        put("routeConfigurationStatus", routes.first().reason)
+                        put(
+                            "routeStatus",
+                            if (routeStates.isEmpty()) {
+                                "CONFIGURED_NOT_PROBED"
+                            } else if (routeStates.values.any { it == "MODEL_RESPONSE_RECEIVED" }) {
+                                "MODEL_RESPONSE_RECEIVED"
+                            } else {
+                                "OPTIONAL_ROUTE_UNAVAILABLE"
+                            }
+                        )
+                        put("routeObservations", JsonArray(routeStates.values.toSet().sorted().map(::JsonPrimitive)))
+                        put("capabilityObservationScope", "FRESH_API_CACHE_OR_ONE_FAILED_PROBE_PER_TURN")
                         put("routeBlockReasons", kotlinx.serialization.json.JsonArray(routeFailures.sorted().take(16).map { kotlinx.serialization.json.JsonPrimitive(it) }))
                         put("fallbackConfigured", config.fallbackProfile != null)
                         put("effectiveInferenceRoutes", routes.count { it.available })

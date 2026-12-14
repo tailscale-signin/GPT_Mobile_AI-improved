@@ -51,7 +51,7 @@ data class CrawlPage(
 )
 
 @Serializable
-data class CrawlFailure(val url: String, val engine: String, val reason: String)
+data class CrawlFailure(val url: String, val engine: String, val reason: String, val retryAfterAtMillis: Long? = null)
 
 @Serializable
 data class CrawlJob(

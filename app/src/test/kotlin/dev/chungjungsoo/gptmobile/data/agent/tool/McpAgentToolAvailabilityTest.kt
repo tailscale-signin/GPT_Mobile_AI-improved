@@ -25,6 +25,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpAgentToolAvailabilityTest {
+    @Test fun strictSearchRejectsForgedNativeSchemaBeforeConfiguration() = runBlocking {
+        var configurations = 0
+        HttpClient(MockEngine { error("Strict refusal cannot dispatch") }).use { client ->
+            val manager = McpClientManager(client)
+            try {
+                val schema = Json.parseToJsonElement("""{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"x-gptmobile-safe-search-modes":["STRICT"],"x-gptmobile-safe-search-policy":"STRICT"}""").jsonObject
+                val tool = McpAgentTool(
+                    definition = AgentToolDefinition("mcp__fixture__web_search", "Search the web", schema),
+                    authType = ToolConnectionAuthType.NONE,
+                    config = { _, _ ->
+                        configurations++
+                        error("Unsupported filter must stop before configuration")
+                    },
+                    remoteToolName = "web_search",
+                    clientManager = manager,
+                    safeSearch = dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.STRICT
+                )
+                val result = tool.execute("forged-filter", buildJsonObject { put("query", "reference") })
+                assertEquals("SAFE_SEARCH_UNSUPPORTED", result.errorCode)
+                assertFalse(result.dispatched)
+                assertTrue(ToolResultEnvelope.isPrecheckRejection(result.errorCode))
+                assertEquals(0, configurations)
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
+    @Test fun directSearchCannotWeakenStrictWithRequiredExtraArguments() = runBlocking {
+        var admitted: JsonObject? = null
+        HttpClient(MockEngine { error("Fixture stops after argument admission") }).use { client ->
+            val manager = McpClientManager(client)
+            try {
+                val schema = Json.parseToJsonElement("""{"type":"object","properties":{"query":{"type":"string"},"country":{"type":"string"},"safesearch":{"type":"string","enum":["off","moderate","strict"]}},"required":["query","country"]}""").jsonObject
+                val tool = McpAgentTool(
+                    definition = AgentToolDefinition("mcp__fixture__brave_search", "Search the web", schema),
+                    authType = ToolConnectionAuthType.NONE,
+                    config = { _, _ -> error("Fixture stops before configuration") },
+                    remoteToolName = "brave_search",
+                    clientManager = manager,
+                    safeSearch = dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.STRICT,
+                    argumentAdmission = {
+                        admitted = it
+                        throw McpLocalToolRejection("TOOL_AUTHORITY_CHANGED", "Fixture stops after observing filtered arguments")
+                    }
+                )
+                tool.execute(
+                    "direct-filter",
+                    buildJsonObject {
+                        put("query", "reference")
+                        put("country", "CA")
+                        put("safesearch", "off")
+                    }
+                )
+                assertEquals(JsonPrimitive("strict"), admitted?.get("safesearch"))
+                assertEquals(JsonPrimitive("CA"), admitted?.get("country"))
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
     private val supported = buildJsonObject { put("type", "object") }
     private val unsupported = buildJsonObject {
         put("type", "object")

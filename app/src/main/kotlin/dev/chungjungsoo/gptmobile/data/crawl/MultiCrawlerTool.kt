@@ -12,7 +12,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ internal class MultiCrawlerTool(
     private val acquisitionWorkers = acquisitionWorkers.coerceIn(1, 32)
     override val managesExecutionBudget = true
     override val coordinatesChildWork = true
-    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(robotsReader), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching, intelligence, acquisitionOnly)
+    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(CrawlerPolicyReader(robotsReader)), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching, intelligence, acquisitionOnly)
     override val definition = AgentToolDefinition(
         "crawler",
         "Managed multi-page reading with selected free or connected readers. Use fetch for one page, start for multiple seeds, deep mode to follow same-host links. status/results never fetch. resume continues a paused job explicitly. Committed evidence survives interruption. Unsupported JavaScript/OCR requires a qualified connected reader.",
@@ -181,7 +180,7 @@ internal class MultiCrawlerTool(
         for (sourceId in job.pageIds) {
             val page = store.page(scope, sourceId) ?: return false
             val engine = engines.firstOrNull { it.id == page.engine } ?: return false
-            if (!engine.cacheEnabled || !engine.allowed() || page.truncated || !page.captureId.matches(Regex("[a-f0-9]{64}")) || page.contentHash != crawlHash(page.content) || !CrawlHttpCache.reusable(page, now)) return false
+            if (CrawlPolicy.inScope(page.finalUrl, job.hosts) == null || engine.id != "native" && (page.metadata[CrawlerRemotePolicy.RECEIPT_KEY] as? JsonObject)?.get("assurance") != JsonPrimitive("REMOTE_PROVIDER_ATTESTED") || !engine.cacheEnabled || !engine.allowed() || page.truncated || !page.captureId.matches(Regex("[a-f0-9]{64}")) || page.contentHash != crawlHash(page.content) || !CrawlHttpCache.reusable(page, now)) return false
         }
         return allowed()
     }
@@ -191,20 +190,23 @@ internal class MultiCrawlerTool(
         val urls = seeds.map(CrawlPolicy::url).distinct()
         val mode = if (single) "quick" else (args["mode"] as? JsonPrimitive)?.content ?: "smart"
         require(mode in setOf("quick", "smart", "deep"))
-        val pages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: pageLimit).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
-        val depth = if (mode == "deep") ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: depthLimit).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
+        val pages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: if (mode == "deep") pageLimit else minOf(pageLimit, 10)).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
+        val depth = if (mode == "deep") ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: minOf(depthLimit, 2)).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
+        val workers = effectiveWorkers(mode)
         val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
         require(query.length <= 4000) { "Crawler query is too long" }
         val policy = processingPolicy()
-        val requestKey = crawlHash("${scope.evidenceScope}:${scope.turnId}:$mode:$pages:$depth:$acquisitionWorkers:$caching:${urls.joinToString()}:$query:$policy")
+        val requestKey = crawlHash("${scope.evidenceScope}:${scope.turnId}:$mode:$pages:$depth:$workers:$caching:${urls.joinToString()}:$query:$policy")
         val id = crawlHash("crawler-request:v1:$requestKey:$callId")
         return creationLocks[(requestKey.hashCode() and Int.MAX_VALUE) % creationLocks.size].withLock {
             // An exact call retry observes its original operation, including an older completed capture.
             store.read(id)?.let { return@withLock selectedJob(it, "EXACT_REQUEST_REPLAY") }
-            val previous = store.list(scope).filter { it.requestKey == requestKey || it.id == requestKey }
+            val history = store.list(scope)
+            history.flatMap { it.failures }.forEach { failure -> failure.retryAfterAtMillis?.let { CrawlerOriginCooldown.restore(failure.url, it) } }
+            val previous = history.filter { it.requestKey == requestKey || it.id == requestKey }
             previous.firstOrNull(::unfinished)?.let { return@withLock selectedJob(it, "FRESH_COMPLETED_JOB") }
             previous.firstOrNull { it.state == "COMPLETED" && fresh(it) }?.let { return@withLock CreatedJob(it, "FRESH_COMPLETED_JOB") }
-            CreatedJob(store.update(id) { it ?: CrawlJob(id, scope, engines.map { engine -> engine.id }, mode, pages, depth, urls.map { url -> URI(url).host }.toSet(), urls.take(pages).map(::CrawlTarget), query = query, intelligencePolicy = policy, intelligence = intelligence?.initialProgress ?: CrawlerIntelligenceProgress(), acquisitionWorkers = acquisitionWorkers, caching = caching, requestKey = requestKey) })
+            CreatedJob(store.update(id) { it ?: CrawlJob(id, scope, engines.map { engine -> engine.id }, mode, pages, depth, urls.map { url -> URI(url).host }.toSet(), urls.take(pages).map(::CrawlTarget), query = query, intelligencePolicy = policy, intelligence = intelligence?.initialProgress ?: CrawlerIntelligenceProgress(), acquisitionWorkers = workers, caching = caching, requestKey = requestKey) })
         }
     }
     private suspend fun run(original: CrawlJob, callId: String): CrawlJob {
@@ -214,6 +216,7 @@ internal class MultiCrawlerTool(
     }
     private suspend fun runInOriginalScope(original: CrawlJob, callId: String): CrawlJob {
         requireCurrentPolicy(original)
+        original.failures.forEach { failure -> failure.retryAfterAtMillis?.let { CrawlerOriginCooldown.restore(failure.url, it) } }
         if (original.state in setOf("COMPLETED", "CANCELLED")) return original
         if (!active.add(original.id)) return requireNotNull(store.read(original.id))
         pauses.remove(original.id)
@@ -241,7 +244,7 @@ internal class MultiCrawlerTool(
                             break
                         }
                         val failures = job.failures.takeLast(4).size
-                        val configuredWorkers = minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers)
+                        val configuredWorkers = minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers, effectiveWorkers(job.mode))
                         val runtime = Runtime.getRuntime()
                         val lowMemory = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()) < 32L * 1024 * 1024
                         val workerLimit = if (lowMemory) 1 else (configuredWorkers - failures).coerceAtLeast(1)
@@ -290,11 +293,12 @@ internal class MultiCrawlerTool(
             pauses.remove(original.id)
         }
     }
+    private fun effectiveWorkers(mode: String): Int = if (mode == "deep") acquisitionWorkers else minOf(acquisitionWorkers, 2)
     private fun processingPolicy(): String = if (acquisitionOnly) "acquisition-only:v1" else intelligence?.policyIdentity.orEmpty()
     private fun requireCurrentPolicy(job: CrawlJob) {
         require(job.engineIds == engines.map { it.id }) { "Selected readers changed; start a new job to use a different engine set" }
         require(job.intelligencePolicy == processingPolicy()) { "Crawler AI settings or processing owner changed; start a new job under the new policy" }
-        require(job.acquisitionWorkers == acquisitionWorkers && job.caching == caching && job.maxPages <= pageLimit && job.maxDepth <= depthLimit) { "Crawler limits changed; start a new job with the current settings" }
+        require(job.acquisitionWorkers in 1..acquisitionWorkers && job.caching == caching && job.maxPages <= pageLimit && job.maxDepth <= depthLimit) { "Crawler limits changed; start a new job with the current settings" }
     }
     private fun allowedSnapshot(job: CrawlJob): Boolean = job.engineIds == engines.map { it.id }
     private suspend fun acquire(job: CrawlJob, target: CrawlTarget, callId: String, cancelled: AtomicBoolean) {
@@ -302,28 +306,35 @@ internal class MultiCrawlerTool(
         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
         val reuse = caching && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed() && intelligence?.settings?.caching != false
         val reusableEngines = if (reuse) engines.filter { it.cacheEnabled && it.allowed() }.mapTo(mutableSetOf()) { it.id } else emptySet()
-        var page: CrawlPage? = if (reuse) store.cached(scope, target.url, engineIds = reusableEngines) else null
+        var page: CrawlPage? = if (reuse) store.cached(scope, target.url, engineIds = reusableEngines)?.takeIf { CrawlPolicy.inScope(it.finalUrl, job.hosts) != null && (it.engine == "native" || (it.metadata[CrawlerRemotePolicy.RECEIPT_KEY] as? JsonObject)?.get("assurance") == JsonPrimitive("REMOTE_PROVIDER_ATTESTED")) } else null
         val cacheHit = page != null
         if (page == null) {
             try {
                 check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-                check(robots(target.url, "$callId:robots")) { "ROBOTS_DENIED_OR_UNAVAILABLE" }
-                val order = engines.indices.map { engines[(it + job.visited.size) % engines.size] }
-                for (engine in order) {
-                    check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-                    try {
-                        domainTurn(URI(target.url).host)
-                        page = CrawlerResourcePool.acquire(URI(target.url).host, minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers)) {
-                            check(allowed() && !cancelled.get()) { "Crawler permission changed" }
+                val policy = CrawlerRequestPolicy(
+                    job.hosts,
+                    minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers, effectiveWorkers(job.mode)),
+                    allowed = { allowed() && !cancelled.get() },
+                    allowSeedCanonicalRedirect = target.depth == 0,
+                    robots = { destination -> robots(destination, "$callId:robots") }
+                )
+                withContext(policy) {
+                    policy.validate(target.url)
+                    // Selected remote readers are fallbacks; page count never rotates away from native.
+                    val order = engines.sortedBy { if (it.id == "native") 0 else 1 }
+                    for (engine in order) {
+                        check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
+                        try {
+                            CrawlerOriginCooldown.requireAvailable(target.url)
                             store.update(job.id) { requireNotNull(it).let { value -> value.copy(readerAttempts = value.readerAttempts + 1) } }
-                            engine.read("$callId:${engine.id.take(32)}", target.url)
+                            page = engine.read("$callId:${engine.id.take(32)}", target.url)
+                            break
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            failure = "${engine.name}: ${error.message.orEmpty().take(200)}"
+                            if (error is CrawlerContentRefused || failure.contains("BUDGET_EXHAUSTED") || failure.contains("permission", true) || Regex("(?i)HTTP (401|403|429)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(failure)) break
                         }
-                        break
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        failure = "${engine.name}: ${error.message.orEmpty().take(200)}"
-                        if (failure.contains("BUDGET_EXHAUSTED") || failure.contains("permission", true) || Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(failure)) break
                     }
                 }
             } catch (cancel: CancellationException) {
@@ -344,12 +355,14 @@ internal class MultiCrawlerTool(
                 } else if (captured == null && failure.contains("BUDGET_EXHAUSTED")) {
                     previous.copy(state = "PAUSED", inFlight = previous.inFlight - target.url, notice = "Reader budget exhausted; committed evidence retained")
                 } else {
-                    val links = if (previous.mode == "deep" && target.depth < previous.maxDepth) captured?.links.orEmpty().mapNotNull { CrawlPolicy.inScope(it, previous.hosts) }.filter { it !in previous.visited }.map { CrawlTarget(it, target.depth + 1) } else emptyList()
+                    val capturedHosts = previous.hosts + listOfNotNull(captured?.finalUrl?.let { URI(it).host })
+                    val links = if (previous.mode == "deep" && target.depth < previous.maxDepth) captured?.links.orEmpty().mapNotNull { CrawlPolicy.inScope(it, capturedHosts) }.filter { it !in previous.visited }.map { CrawlTarget(it, target.depth + 1) } else emptyList()
                     previous.copy(
+                        hosts = capturedHosts,
                         visited = previous.visited + target.url,
                         inFlight = previous.inFlight - target.url,
                         pageIds = (previous.pageIds + listOfNotNull(captured?.sourceId)).distinct(),
-                        failures = if (captured == null) (previous.failures + CrawlFailure(target.url, "selected readers", failure)).takeLast(100) else previous.failures,
+                        failures = if (captured == null) (previous.failures + CrawlFailure(target.url, "selected readers", failure, CrawlerOriginCooldown.deadline(target.url))).takeLast(100) else previous.failures,
                         frontier = (previous.frontier + links).distinctBy { it.url }.take(500),
                         pendingAnalysis = if (captured != null && intelligence != null) previous.pendingAnalysis + captured.sourceId else previous.pendingAnalysis,
                         intelligence = previous.intelligence.copy(cacheHits = previous.intelligence.cacheHits + if (cacheHit && captured != null) 1 else 0),
@@ -409,33 +422,39 @@ internal class MultiCrawlerTool(
         val uri = URI(url)
         val origin = "${uri.scheme}://${uri.rawAuthority}"
         val key = "${scope.evidenceScope}:$origin"
-        val text = robotsLocks[(key.hashCode() and Int.MAX_VALUE) % robotsLocks.size].withLock {
+        val policy = robotsLocks[(key.hashCode() and Int.MAX_VALUE) % robotsLocks.size].withLock {
             check(allowed()) { "Crawler permission changed" }
+            CrawlerOriginCooldown.requireAvailable(url)
             val now = System.currentTimeMillis()
             val saved = synchronized(robotsCache) { robotsCache[key]?.takeIf { now >= it.first && now - it.first < 300_000 } }
             saved?.second ?: run {
-                domainTurn(uri.host)
-                val result = CrawlerResourcePool.acquire(uri.host, minOf(acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: acquisitionWorkers)) {
-                    check(allowed()) { "Crawler permission changed" }
-                    robotsReader.execute(callId, buildJsonObject { put("url", "$origin/robots.txt") })
+                val acquisition = CrawlerRobotsRequest("$origin/robots.txt")
+                val result = withContext(acquisition) {
+                    robotsReader.execute(callId, buildJsonObject { put("url", acquisition.url) })
                 }
                 check(allowed()) { "Crawler permission changed" }
                 if (result.isError) {
                     if (result.errorCode == "PAGE_EFFORT_EXHAUSTED") error("BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED")
                     if (result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.errorCode?.contains("BUDGET_EXHAUSTED") == true) error("BUDGET_EXHAUSTED")
-                    if (!result.content.toString().contains("HTTP 404")) return false
-                    ""
+                    val status = ((result.executionReceipt?.get("sourceHttpStatus") ?: result.executionReceipt?.get("httpStatus")) as? JsonPrimitive)?.intOrNull
+                    if (status !in setOf(404, 410)) return false
+                    CrawlPolicy.parseRobots(byteArrayOf())
                 } else {
-                    (result.content as? ToolResultContent.Text)?.text ?: return false
+                    // Success text is only a receipt; a display excerpt cannot authorize acquisition.
+                    acquisition.policy ?: return false
                 }
             }.also {
                 synchronized(robotsCache) {
-                    if (key !in robotsCache && robotsCache.size >= 256) robotsCache.remove(robotsCache.keys.first())
-                    robotsCache[key] = System.currentTimeMillis() to it
+                    // A complete policy is much larger than a model excerpt; cap aggregate cache memory.
+                    if (it.estimatedBytes <= MAX_ROBOTS_CACHE_BYTES) {
+                        robotsCache.remove(key)
+                        while (robotsCache.isNotEmpty() && (robotsCache.size >= 64 || robotsCache.values.sumOf { entry -> entry.second.estimatedBytes } + it.estimatedBytes > MAX_ROBOTS_CACHE_BYTES)) robotsCache.remove(robotsCache.keys.first())
+                        robotsCache[key] = System.currentTimeMillis() to it
+                    }
                 }
             }
         }
-        return CrawlPolicy.robotsAllows(text, url)
+        return policy.allows(url)
     }
     private fun result(job: CrawlJob, pages: List<CrawlPage>, cursor: Int, full: Boolean): JsonObject = buildJsonObject {
         put("jobId", job.id)
@@ -513,19 +532,8 @@ internal class MultiCrawlerTool(
         }
         fun isRunning(id: String): Boolean = id in active
         private val cancellations = ConcurrentHashMap<String, AtomicBoolean>()
-        private val robotsCache = LinkedHashMap<String, Pair<Long, String>>()
+        private const val MAX_ROBOTS_CACHE_BYTES = 8 * 1024 * 1024
+        private val robotsCache = LinkedHashMap<String, Pair<Long, CrawlPolicy.RobotsPolicy>>()
         private val robotsLocks = Array(64) { Mutex() }
-        private val domainLocks = Array(64) { Mutex() }
-        private val lastDomainRequest = LongArray(domainLocks.size)
-        private suspend fun domainTurn(host: String) {
-            val index = (host.hashCode() and Int.MAX_VALUE) % domainLocks.size
-            domainLocks[index].withLock {
-                val now = System.nanoTime() / 1_000_000
-                val delayMs = if (lastDomainRequest[index] == 0L) 0 else lastDomainRequest[index] + 1000 - now
-                if (delayMs > 0) delay(delayMs)
-                // Hash collisions share a stricter interval, keeping state bounded without forgetting active hosts.
-                lastDomainRequest[index] = System.nanoTime() / 1_000_000
-            }
-        }
     }
 }

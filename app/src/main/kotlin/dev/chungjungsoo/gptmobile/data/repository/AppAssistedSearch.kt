@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
@@ -12,10 +13,14 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTransportFailure
 import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
 import dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell
+import dev.chungjungsoo.gptmobile.data.agent.tool.normalizedSearchSources
+import dev.chungjungsoo.gptmobile.data.agent.tool.parseSearchPayload
+import dev.chungjungsoo.gptmobile.data.agent.tool.searchProviderPayload
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes
 import dev.chungjungsoo.gptmobile.data.diagnostics.ToolReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -160,13 +165,13 @@ internal object AppAssistedSearch {
         }
     }
 
-    private fun searchSources(result: AgentToolResult): List<JsonObject> =
-        (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("results") as? JsonArray).orEmpty()
-            .filterIsInstance<JsonObject>().filter { source ->
-                (source["url"] as? JsonPrimitive)?.content?.let {
-                    runCatching { java.net.URI(it).let { uri -> uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null } }.getOrDefault(false)
-                } == true
-            }
+    private fun searchPayload(result: AgentToolResult) = when (val content = result.content) {
+        is ToolResultContent.Json -> content.value
+        is ToolResultContent.Text -> parseSearchPayload(content.text)
+        else -> null
+    }
+
+    private fun searchSources(result: AgentToolResult): List<JsonObject> = normalizedSearchSources(searchPayload(result))
 
     private val offlineRequest = Regex("(?i)\\b(?:do not|don't|dont|without|no)\\s+(?:use\\s+)?(?:search(?:ing)?|brows(?:e|ing)|web|internet|online)\\b")
     fun offline(text: String): Boolean = offlineRequest.containsMatchIn(text) ||
@@ -198,10 +203,16 @@ internal object AppAssistedSearch {
         val current = messages.lastOrNull()?.content.orEmpty().trim()
         return !offline(current) && !offline(question(messages)) && (requested(current) || followUp.matches(current) && requested(question(messages)))
     }
-    fun requested(text: String): Boolean = !offline(text) && (explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(text))
+    fun requested(text: String): Boolean {
+        val intent = SourceAcquisitionIntent.from(text)
+        // A diagnostic task receives authorized tools and its own execution
+        // instructions; its sentence is not substituted for a factual query.
+        return !offline(text) && !intent.diagnostics && (intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(text))
+    }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {
         val current = messages.lastOrNull()?.content.orEmpty().trim()
+        if (SourceAcquisitionIntent.from(current).selfContainedDiagnostic(current)) return current
         val vague = Regex("(?i)^(?:please )?(?:search (?:online|the web|the internet)(?: and find out)?|look (?:it|this|that) up|verify (?:it|this|that)(?: online)?)[.!?]*$").matches(current)
         return if (vague || followUp.matches(current)) {
             messages.dropLast(1).takeLast(6).lastOrNull {
@@ -290,7 +301,7 @@ internal object AppAssistedSearch {
         val arguments = buildJsonObject {
             put("query", task.take(1400))
             put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))
-            put("totalResults", policy?.sources ?: 8)
+            put("totalResults", policy?.sources ?: 5)
         }
         val call = ProviderEvent.ToolCall("$runId:app-search", search.modelToolName, arguments)
         emit(ApiState.Notice("Search assisted by app · checking this profile's authorized engines.", true))
@@ -302,7 +313,7 @@ internal object AppAssistedSearch {
                 beforeSearchDispatch()
                 withContext(AppOwnsPageEnrichment()) { search.tool.execute(call.callId, arguments) }
             } else {
-                withContext(policy + AppOwnsPageEnrichment()) {
+                withContext(policy + AppOwnsPageEnrichment() + RetrievalDeadline.after(policy.timeoutMillis)) {
                     withTimeoutOrNull(policy.timeoutMillis) {
                         executeWithEvidenceCache(cacheAccess, task, call.callId) {
                             // Cached or shared evidence bypasses physical-dispatch admission.
@@ -363,9 +374,24 @@ internal object AppAssistedSearch {
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
         if (usable.isEmpty()) {
-            observed(usable, if (result.isError) "SEARCH_FAILED" else "NO_USABLE_SOURCES")
+            val malformed = !result.isError &&
+                searchProviderPayload(searchPayload(result))?.let { payload ->
+                    ((payload["sources"] ?: payload["results"]) as? JsonArray)?.isNotEmpty() != false
+                } != false
+            observed(
+                usable,
+                if (result.isError) {
+                    "SEARCH_FAILED"
+                } else if (malformed) {
+                    "RESULT_CONTRACT_INVALID"
+                } else {
+                    "NO_RESULTS"
+                }
+            )
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
             val dns = code == "DNS_RESOLUTION_FAILED"
+            val timeout = result.errorCode == "TIMEOUT" || code in setOf("NETWORK_TIMEOUT", "CONNECTION_TIMEOUT", "READ_TIMEOUT")
+            val permission = result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED") || code in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")
             val resultBudget = result.outputBudgetExhausted
             val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
             val message = when {
@@ -373,32 +399,54 @@ internal object AppAssistedSearch {
                 budgetOnly && !result.dispatched -> "This turn's tool-result budget is exhausted. No search was sent. Start a new turn or adjust the tool-result allowance."
                 budgetOnly -> "The search was sent, but this turn's tool-result budget prevented delivery of usable sources. Review the retained tool result before starting another turn."
                 resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
-                else -> "Web search returned no usable sources. Check the search result for engine errors before retrying."
+                timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
+                permission -> "Web search was blocked by the selected tool's authorization. Review this chat's approved search connection and permissions, then retry."
+                malformed -> "The search service returned a response that could not be read as usable source records. The response is retained in the tool trace; review the engine or result format before retrying."
+                !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
+                else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
             }
             emit(
                 ApiState.Error(
                     message,
-                    errorCode = if (budgetOnly) "TOOL_BUDGET_EXHAUSTED" else code ?: "SOURCE_UNAVAILABLE",
+                    errorCode = if (budgetOnly) {
+                        "TOOL_BUDGET_EXHAUSTED"
+                    } else if (malformed) {
+                        "OUTPUT_PROTOCOL_INVALID"
+                    } else {
+                        code ?: "SOURCE_UNAVAILABLE"
+                    },
                     failureDetails = buildJsonObject {
                         val stage = when {
                             dns && result.errorCode == "DNS_RECOVERY" -> "connection_preflight"
                             dns -> "dns_resolution"
+                            timeout -> "search_deadline"
+                            permission -> "tool_authorization"
+                            malformed -> "result_normalization"
+                            !result.isError -> "source_selection"
                             result.dispatched -> "tool_execution"
                             else -> "tool_precheck"
                         }
                         put("failed_stage", stage)
                         put("operation", "web_search")
+                        put(
+                            "failure_kind",
+                            if (malformed) {
+                                "RESULT_CONTRACT_INVALID"
+                            } else if (!result.isError) {
+                                "NO_RESULTS"
+                            } else {
+                                result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) } ?: "ENGINE_FAILED"
+                            }
+                        )
+                        put("retry_scope", "NEW_TURN")
+                        put("automatic_retry", false)
+                        put("retryable", !resultBudget && (dns || timeout || result.errorCode in setOf("RATE_LIMITED", "CONNECTION_FAILED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE")))
                         if (!result.dispatched || resultBudget) put("dispatched", result.dispatched)
                         if (resultBudget) {
                             put("tool_budget_kind", "RESULT_BYTES")
                             put("tool_budget_phase", if (result.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH")
                             result.toolResultBudgetUsedBytes?.let { put("tool_result_bytes_used", it) }
                             result.toolResultBudgetLimitBytes?.let { put("tool_result_bytes_limit", it) }
-                        }
-                        if (dns) {
-                            put("retryable", true)
-                        } else if (resultBudget) {
-                            put("retryable", false)
                         }
                     }
                 )
@@ -466,7 +514,18 @@ internal object AppAssistedSearch {
                         else -> ""
                     }
                     if (text.isNotBlank() && !looksLikeConsentOrScriptShell(text)) {
-                        enriched[index] = JsonObject(source + ("pageText" to JsonPrimitive(pageExcerpt(task, text, contract.pageExcerptCharacters))))
+                        val capture = (page.content as? ToolResultContent.Json)?.value as? JsonObject
+                        val excerpt = pageExcerpt(task, text, contract.pageExcerptCharacters)
+                        val partial = text.length > excerpt.length || capture?.get("truncated") == JsonPrimitive(true) || capture?.get("partial") == JsonPrimitive(true)
+                        enriched[index] = JsonObject(
+                            source + buildJsonObject {
+                                put("pageText", excerpt)
+                                put("readStatus", "READ")
+                                put("pagePartial", partial)
+                                if (partial) put("partial", true)
+                                capture?.filterKeys { it !in setOf("text", "content", "snippet", "pageText") }?.let { put("pageCapture", JsonObject(it)) }
+                            }
+                        )
                     } else {
                         stopReason = if (text.isBlank()) "PAGE_EVIDENCE_EMPTY" else "PAGE_ACCESS_CHALLENGE"
                     }
@@ -517,7 +576,7 @@ internal object AppAssistedSearch {
             emit(ApiState.ToolCall(trace.start(call).sequence))
             val result = try {
                 attempts++
-                withContext(policy + AppOwnsPageEnrichment()) {
+                withContext(policy + AppOwnsPageEnrichment() + RetrievalDeadline.after(policy.timeoutMillis)) {
                     withTimeoutOrNull(policy.timeoutMillis) { search.tool.execute(call.callId, request) }
                 } ?: AgentToolResult(call.callId, ToolResultContent.Text("Verification timed out."), true, errorCode = "TIMEOUT")
             } catch (cancelled: CancellationException) {
@@ -564,7 +623,8 @@ internal object AppAssistedSearch {
             val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
             val title = (source["title"] as? JsonPrimitive)?.content.orEmpty().take(100)
             val snippet = (source["pageText"] as? JsonPrimitive)?.content?.take(pageLimit)?.let { "Page excerpt: $it" } ?: (source["snippet"] as? JsonPrimitive)?.content.orEmpty().take(snippetLimit)
-            val text = "[S${index + 1}] $title\n$url\nPublisher group: ${SearchEvidenceContract.publisher(source) ?: "unknown"}\n${if (snippet.isBlank()) "Title only; page not read." else snippet}\n"
+            val partial = source["partial"] == JsonPrimitive(true) || source["truncated"] == JsonPrimitive(true)
+            val text = "[S${index + 1}] $title\n$url\nPublisher group: ${SearchEvidenceContract.publisher(source) ?: "unknown"}\n${if (partial) "Partial evidence; source text is incomplete.\n" else ""}${if (snippet.isBlank()) "Title only; page not read." else snippet}\n"
             if (used + text.length + 1 > remaining) null else text.also { used += it.length + 1 }
         }
         check(records.isNotEmpty()) { "The response context cannot fit even one complete source. Increase context capacity; search evidence remains in the tool trace." }

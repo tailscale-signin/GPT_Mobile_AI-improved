@@ -370,6 +370,117 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         }
     }
 
+    suspend fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() {
+        val sources = (1..5).map { index ->
+            buildJsonObject {
+                put("url", "https://publisher$index.example/observed")
+                put("title", "Project observations")
+                put("passage", "The acquired project source documents the requested evidence.")
+                put("captureId", "capture-$index")
+                put("partial", index == 1)
+                if (index == 1) put("pageText", "The actual captured page passage supports the requested project evidence.")
+            }
+        }
+        val search = tool("web_search", "web_search") { id, _ ->
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("sources", JsonArray(sources))
+                        put("claims", JsonArray(emptyList()))
+                    }
+                ),
+                false
+            )
+        }
+        val state = AppSearchContext()
+        val events = mutableListOf<ApiState>()
+        val evidence = withContext(state) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = "Search the web for project evidence")), listOf(search), trace(), "normalized-envelope", 8_000, { events += it })
+        }
+        assertEquals(5, state.sourceCount)
+        assertEquals(1, state.evidenceReceipt?.pagesRead)
+        assertTrue(requireNotNull(evidence).contains("actual captured page passage"))
+        assertFalse(events.any { it is ApiState.Error })
+    }
+
+    suspend fun timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() {
+        val responses = listOf(
+            AgentToolResult("call", ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT"),
+            result("call", emptyList()),
+            AgentToolResult(
+                "call",
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put(
+                            "sources",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("url", "file:///invalid")
+                                        put("passage", "not a web source")
+                                    }
+                                )
+                            )
+                        )
+                    }
+                ),
+                false
+            )
+        )
+        val failures = responses.mapIndexed { index, response ->
+            val events = mutableListOf<ApiState>()
+            val search = tool("web_search", "web_search") { id, _ -> response.copy(callId = id) }
+            val evidence = AppAssistedSearch.prepare(listOf(MessageV2(content = "Search the web for project evidence")), listOf(search), trace(), "failure-$index", 8_000, { events += it })
+            assertEquals(null, evidence)
+            events.filterIsInstance<ApiState.Error>().single()
+        }
+        assertTrue(failures[0].message.contains("time limit"))
+        assertEquals(JsonPrimitive("search_deadline"), failures[0].failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive("NEW_TURN"), failures[0].failureDetails?.get("retry_scope"))
+        assertEquals(JsonPrimitive(true), failures[0].failureDetails?.get("retryable"))
+        assertEquals(JsonPrimitive(false), failures[0].failureDetails?.get("automatic_retry"))
+        assertEquals(JsonPrimitive("NO_RESULTS"), failures[1].failureDetails?.get("failure_kind"))
+        assertEquals("OUTPUT_PROTOCOL_INVALID", failures[2].errorCode)
+        assertEquals(JsonPrimitive("result_normalization"), failures[2].failureDetails?.get("failed_stage"))
+    }
+
+    suspend fun normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() {
+        var dispatches = 0
+        val sources = listOf("apnews.com", "reuters.com").map { host ->
+            buildJsonObject {
+                put("url", "https://$host/orion")
+                put("title", "Orion Example has died")
+                put("passage", "Orion Example has died at age 71, according to his family.")
+                put("publishedDate", "2026-12-14T12:00:00Z")
+                put("date_source", "publisher_metadata")
+            }
+        }
+        val search = tool("web_search", "web_search") { id, _ ->
+            dispatches++
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(sources)) }), false)
+        }
+        val cache = AppAssistedSearch.CacheAccess("normalized-contract-${System.nanoTime()}") { true }
+        repeat(2) { index ->
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            // The synthetic aggregate coordinates its owned acquisition, matching
+            // the real retrieval wrapper used by the Instant path.
+            val aggregate = search.copy(
+                tool = object : AgentTool by search.tool {
+                    override val coordinatesChildWork = true
+                }
+            )
+            val state = AppSearchContext()
+            val evidence = withContext(state + policy) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = "Is Orion Example dead?")), listOf(aggregate), trace(), "cache-$index", 8_000, {}, policy, cache)
+            }
+            assertTrue(requireNotNull(evidence).contains("Orion Example has died"))
+            assertEquals(2, state.sourceCount)
+            assertEquals(index, policy.cacheHits)
+        }
+        assertEquals(1, dispatches)
+    }
+
     private fun aggregateSearch(name: String, sources: List<JsonObject>): ResolvedAgentTool {
         val aggregate = MultiEngineSearchTool(listOf(tool(name, "web_search") { id, _ -> result(id, sources) }), policy = SearchMergePolicy(reuseIdenticalRequests = false))
         return ResolvedAgentTool(aggregate, null, "Aggregate", "web_search", "web_search")

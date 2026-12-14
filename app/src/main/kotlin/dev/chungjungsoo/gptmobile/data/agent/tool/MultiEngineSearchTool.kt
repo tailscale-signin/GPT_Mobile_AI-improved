@@ -26,7 +26,6 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -68,6 +67,10 @@ class MultiEngineSearchTool(
 
     private val enginePermits = Semaphore(3)
     private val selected = engines.distinctBy { it.selectionId() }.toList()
+    private val safeSearch = policy.safeSearch ?: selected.mapNotNull { engine ->
+        val mode = engine.tool.definition.searchSafeSearchPolicy
+        dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.entries.firstOrNull { it.name == mode }
+    }.maxByOrNull { it.ordinal } ?: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.MODERATE
 
     // The typed resolver effect is independent of sharing. A legacy callback
     // approval supplies only the default; an explicit typed effect takes precedence.
@@ -89,6 +92,7 @@ class MultiEngineSearchTool(
         "web_search",
         "Search all selected compatible engines concurrently with shared permissions/budgets. Sources are interleaved in selected-engine order and retain attribution. maxResults is the per-engine contribution cap (1–10). totalResults is the final source count (1–50); request 20 for a new search. If omitted, the legacy per-engine ceiling applies. Slow or failed engines do not discard sibling evidence.",
         capabilities = setOf(dev.chungjungsoo.gptmobile.data.agent.AgentToolCapability.WEB_SEARCH),
+        searchSafeSearchPolicy = safeSearch.name,
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -114,13 +118,15 @@ class MultiEngineSearchTool(
                             }
                         )
                     }
-                    put(
-                        "recencyDays",
-                        buildJsonObject {
-                            put("type", "integer")
-                            put("minimum", 0)
-                        }
-                    )
+                    if (selected.any { WebSearchEngineAdapter.forTool(it.realToolName, it.tool.definition)?.supportsRecency == true }) {
+                        put(
+                            "recencyDays",
+                            buildJsonObject {
+                                put("type", "integer")
+                                put("minimum", 0)
+                            }
+                        )
+                    }
                 }
             )
             put("required", JsonArray(listOf(JsonPrimitive("query"))))
@@ -293,12 +299,16 @@ class MultiEngineSearchTool(
             if (unavailable != null) return Prepared({ unavailable.result }, 0)
             return try {
                 val adapter = requireNotNull(WebSearchEngineAdapter.forTool(engine.realToolName, engine.tool.definition))
-                val mapped = if (refill) requireNotNull(adapter.nextPage(request, clock)) else adapter.arguments(request, clock)
+                val mapped = if (refill) requireNotNull(adapter.nextPage(request, clock, safeSearch)) else adapter.arguments(request, clock, safeSearch)
                 val count = adapter.effectiveCount(fetchCount)
                 val invoke: suspend () -> AgentToolResult = (engine.tool as? PreparableAgentTool)?.prepareExecution(id, mapped) ?: { engine.tool.execute(id, mapped) }
                 Prepared(invoke, count)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (unsupported: SafeSearchUnsupported) {
+                Prepared({ failure(id, "policy_unsupported", unsupported.message.orEmpty(), code = "SAFE_SEARCH_UNSUPPORTED").result }, 0)
+            } catch (changed: SafeSearchPolicyChanged) {
+                Prepared({ failure(id, "policy_changed", changed.message.orEmpty(), code = "TOOL_AUTHORITY_CHANGED").result }, 0)
             } catch (invalid: IllegalArgumentException) {
                 Prepared({ dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence.attach(failure(id, "invalid_request", invalid.message ?: "Provider request is invalid.").result, invalid, "search_precheck") }, 0)
             } catch (error: Exception) {
@@ -311,7 +321,28 @@ class MultiEngineSearchTool(
         val collectionReserve = if (effort?.instant == true) 200L else 0L
         val engineDurations = java.util.concurrent.ConcurrentHashMap<String, Long>()
         val engineQueueWaits = java.util.concurrent.ConcurrentHashMap<String, Long>()
-        fun remainingMillis() = (minOf(searchTimeoutMillis, effort?.timeoutMillis ?: searchTimeoutMillis) - collectionReserve - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
+        val callerDeadline = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDeadline]
+        fun remainingMillis() = minOf(
+            callerDeadline?.optionalMillis() ?: Long.MAX_VALUE,
+            (minOf(searchTimeoutMillis, effort?.timeoutMillis ?: searchTimeoutMillis) - collectionReserve - (nanoTime() - started) / 1_000_000L).coerceAtLeast(0)
+        )
+        suspend fun prepareOptional(index: Int, refill: Boolean, recovery: Boolean = false): Prepared? {
+            var completed = false
+            val ready = withTimeoutOrNull(remainingMillis()) {
+                val prepared = if (configurationRevision() != revision || recovery && selected[index].canReuseResult?.invoke() == false) {
+                    null
+                } else {
+                    prepare(index, fetchRequest, refill, recovery)
+                }
+                completed = true
+                prepared
+            }
+            if (completed) return ready
+            return Prepared(
+                { failure(attemptId(index, refill, recovery), "timeout", "Optional search preparation reached the deadline; acquired sources were preserved.").result },
+                0
+            )
+        }
         suspend fun attempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false): Response {
             currentCoroutineContext().ensureActive()
             val id = attemptId(index, refill, recovery)
@@ -394,9 +425,21 @@ class MultiEngineSearchTool(
         }
         suspend fun queuedAttempt(index: Int, ready: Prepared, refill: Boolean, recovery: Boolean = false): Response {
             val queuedAt = nanoTime()
-            return enginePermits.withPermit {
-                val elapsed = ((nanoTime() - queuedAt) / 1_000_000L).coerceAtLeast(0L)
-                attempt(index, ready, refill, recovery).also { engineQueueWaits[it.result.callId] = elapsed }
+            val id = attemptId(index, refill, recovery)
+            var acquired = false
+            try {
+                val admitted = withTimeoutOrNull(remainingMillis()) {
+                    enginePermits.acquire()
+                    acquired = true
+                    true
+                } == true
+                engineQueueWaits[id] = ((nanoTime() - queuedAt) / 1_000_000L).coerceAtLeast(0L)
+                if (!admitted) return failure(id, "timeout", "Search queue reached the deadline before dispatch; acquired sources were preserved.")
+                return attempt(index, ready, refill, recovery)
+            } finally {
+                // Cancellation can arrive after acquisition but before the timeout
+                // scope returns. Release exactly the permit this attempt acquired.
+                if (acquired) enginePermits.release()
             }
         }
         fun skipped(index: Int) = failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
@@ -487,17 +530,16 @@ class MultiEngineSearchTool(
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
         // budget. Successful siblings and the original failed receipt remain.
-        if (policy.recoverTransientReadMembers && !focused && operationEffect == ToolOperationEffect.READ_ONLY && configurationRevision() == revision) {
+        if (policy.recoverTransientReadMembers && !focused && operationEffect == ToolOperationEffect.READ_ONLY) {
             for (index in selected.indices) {
                 val prior = initial[index]
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
                 if (readRecoveryBlocked(prior.result)) continue
                 if (prior.result.outputBudgetExhausted || prior.result.toolCallBudgetExhausted || prior.result.combinedWorkBudgetExhausted || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
-                if (remainingMillis() <= 0 || !canExecute() || remainingBytes() < 1024 || configurationRevision() != revision) break
-                if (selected[index].canReuseResult?.invoke() == false) continue
+                if (remainingMillis() <= 0 || !canExecute() || remainingBytes() < 1024) break
                 val retryAt = (providerPayload(prior.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
                 if (retryAt > clock.millis()) continue
-                val ready = prepare(index, fetchRequest, false, recovery = true)
+                val ready = prepareOptional(index, false, recovery = true) ?: continue
                 val retried = queuedAttempt(index, ready, false, recovery = true)
                 allAttempts += retried
                 recoveredAttempts[index] = prior
@@ -536,7 +578,7 @@ class MultiEngineSearchTool(
                     WebSearchEngineAdapter.forTool(selected[index].realToolName, selected[index].tool.definition)?.nextPage(fetchRequest, clock) != null
             }
             val refillLimit = effort?.let { (it.dispatches - allAttempts.count { response -> response.result.dispatched }).coerceAtLeast(0) } ?: Int.MAX_VALUE
-            val next = eligible.take(refillLimit).map { index -> index to prepare(index, fetchRequest, true) }
+            val next = eligible.take(refillLimit).mapNotNull { index -> prepareOptional(index, true)?.let { index to it } }
             next.map { (index, ready) -> async { index to queuedAttempt(index, ready, true) } }.awaitAll().forEach { (index, response) ->
                 refillResponses[index] = response
                 allAttempts += response
@@ -580,7 +622,17 @@ class MultiEngineSearchTool(
                 val partial = response.result.outputBudgetExhausted || evidenceHasTruncation(resultPayload(response.result))
                 val normalized = evidenceOutcome(response.outcome, buckets[index].isNotEmpty(), partial)
                 put("evidenceOutcome", normalized.name)
-                put("transportCompleted", providerPayload(response.result)?.get("bodyReceived") ?: JsonPrimitive(false))
+                put("transportCompleted", response.result.executionReceipt?.get("bodyReceived") ?: providerPayload(response.result)?.get("bodyReceived") ?: kotlinx.serialization.json.JsonNull)
+                put("safeSearchRequested", safeSearch.name)
+                put(
+                    "safeSearchStatus",
+                    when {
+                        response.result.errorCode == "TOOL_AUTHORITY_CHANGED" -> "policy_changed"
+                        response.result.sharedResult || index in previousEngines -> "retained_under_same_policy"
+                        !response.result.dispatched -> "not_dispatched"
+                        else -> WebSearchEngineAdapter.forTool(selected[index].realToolName, selected[index].tool.definition)?.safeSearchStatus(safeSearch) ?: "unsupported_by_provider"
+                    }
+                )
                 put("parsedSources", buckets[index].size)
                 put("partial", normalized == SearchEvidenceOutcome.PARTIAL)
                 if (normalized == SearchEvidenceOutcome.AUTH_REQUIRED) put("remedy", "Open Manage connection and reconnect or update the credential.")
@@ -618,7 +670,7 @@ class MultiEngineSearchTool(
         val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
         val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
             try {
-                withTimeoutOrNull(30_000L) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
+                withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 crawlUnavailable("Page enrichment timed out; search results were preserved.")

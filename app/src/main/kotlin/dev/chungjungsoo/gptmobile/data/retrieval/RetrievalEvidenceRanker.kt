@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.retrieval
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
 import java.security.MessageDigest
+import kotlinx.serialization.json.JsonObject
 
 internal enum class RetrievalSourceAuthority { UNKNOWN, SECONDARY, PRIMARY }
 
@@ -17,7 +18,8 @@ internal data class RetrievalEvidenceCandidate(
     val retrievedAtEpochMs: Long? = null,
     val authority: RetrievalSourceAuthority = RetrievalSourceAuthority.UNKNOWN,
     val authorityEvidence: String? = null,
-    val contentTruncated: Boolean = false
+    val contentTruncated: Boolean = false,
+    val metadata: JsonObject = JsonObject(emptyMap())
 )
 
 internal data class RetrievalRankedList(val queryId: String, val engineId: String, val candidates: List<RetrievalEvidenceCandidate>)

@@ -173,7 +173,11 @@ data class AppFeatureSettings(
 
     fun withProfileToolPluginEnabled(profileUid: String, pluginId: String, enabled: Boolean): AppFeatureSettings {
         val previous = profileBehavior[profileUid] ?: ProfileBehaviorSettings()
-        val behavior = if (pluginId == ToolPluginId.CRAWLERS) previous.copy(crawlersEnabled = enabled, crawlerToolIds = if (enabled && previous.crawlerToolIds.isEmpty()) setOf(":read_url") else previous.crawlerToolIds) else previous
+        val behavior = if (pluginId == ToolPluginId.CRAWLERS) {
+            previous.withCrawlersEnabled(enabled, (pluginExecution[ToolPluginId.CRAWLERS]?.crawlerNative != false) && isToolPluginEnabled(ToolPluginId.CRAWLERS) && isToolPluginEnabledForProfile(profileUid, ToolPluginId.READ_URL))
+        } else {
+            previous
+        }
         return copy(profileBehavior = profileBehavior + (profileUid to behavior.copy(toolPluginStates = behavior.toolPluginStates + (pluginId to enabled))))
     }
 

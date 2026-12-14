@@ -182,7 +182,7 @@ internal fun CrawlerIntelligenceSettingsPanel(
             CrawlerSettingSlider("Acquisition workers", current.acquisitionWorkers.coerceAtMost(maxWorkers), maxWorkers, editable) { onChange(draft.copy(acquisitionWorkers = it)) }
             CrawlerSettingSlider("Inference slots", current.inferenceSlots.coerceAtMost(maxSlots), maxSlots, editable) { onChange(draft.copy(inferenceSlots = it)) }
             CrawlerSettingSlider("Maximum pages", current.maxPages.coerceAtMost(maxPages), maxPages, editable) { onChange(draft.copy(maxPages = it)) }
-            Text("Jobs share these worker and inference limits. Profile permissions may lower the page ceiling.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("These are shared ceilings. Routine reads default to two workers and ten selected pages. Explicit deep crawling follows links within saved permissions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CrawlerSettingSwitch("Stop when evidence is sufficient", "The page limit is a ceiling; useful coverage can finish earlier.", current.adaptiveEarlyStopping, editable) { onChange(draft.copy(adaptiveEarlyStopping = it)) }
         }
         SettingsPanel("Budget and evidence") {
@@ -195,8 +195,8 @@ internal fun CrawlerIntelligenceSettingsPanel(
                         onChange(draft.copy(cloudBudgetMicros = it))
                     }
                 },
-                label = { Text("Dedicated crawler cloud budget · USD per research request") },
-                supportingText = { Text(if (validBudget) "Shared by dedicated crawler jobs on this Gateway, including pending reservations. Separate from Retrieval Intelligence budgets." else "Enter an amount from 0 to ${crawlerUsd(limits?.cloudBudgetMicros ?: 500_000)}.") },
+                label = { Text("Crawler AI helper budget · USD per research request") },
+                supportingText = { Text(if (validBudget) "Shared helper inference and pending reservations on this Gateway. Search/crawler API fees, the main chat model and Retrieval Intelligence budgets are separate. Cloud processing also requires permission." else "Enter an amount from 0 to ${crawlerUsd(limits?.cloudBudgetMicros ?: 500_000)}.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 enabled = editable,

@@ -3099,6 +3099,7 @@ class ChatRepositoryImpl(
                         } == true
                         if (appSearchRequested) {
                             AppAssistedSearch.configurationBlock(chatToolConfig?.allToolsDisabled == true, platform.disableAllTools)?.let {
+                                emit(ApiState.Success(it.message, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
                                 emit(it)
                                 return@preparedDispatch
                             }
@@ -3282,7 +3283,16 @@ class ChatRepositoryImpl(
                                     chatToolConfig?.intelligenceEffort,
                                     if (acquisitionBudget.snapshot().resultBytesLimit == 0) dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservation.bytes(contextPlan, limits) else contextPlan.toolResultBytes
                                 ),
-                                ::emit,
+                                { state ->
+                                    if (state is ApiState.Error) {
+                                        // The failure card and the durable assistant
+                                        // answer have separate projections. Retain a
+                                        // useful explanation even when preparation
+                                        // ends before the writer opens a session.
+                                        emit(ApiState.Success(state.message, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+                                    }
+                                    emit(state)
+                                },
                                 adaptiveSearch,
                                 evidenceCache,
                                 beforeSearchDispatch = {
@@ -3548,6 +3558,7 @@ class ChatRepositoryImpl(
                                 remainingToolCalls = toolBudget::remainingCalls,
                                 verificationBudgetChanged = toolBudget::updateVerificationBudget,
                                 executionCallLimit = toolBudget.snapshot().callsLimit,
+                                executionResultByteLimit = toolBudget.snapshot().let { it.resultBytesLimit ?: it.remainingOutputBytes },
                                 githubProgress = githubProgress,
                                 retryUndispatchedBudgetFailures = taskRecovery?.retryUndispatchedBudgetFailures == true && chatToolConfig?.combined == null && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null,
                                 resumeToolBudget = taskRecovery?.renewsToolBudget == true && preparationInput.githubTask && chatToolConfig?.combined == null && kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null,
@@ -4143,10 +4154,7 @@ class ChatRepositoryImpl(
         return dev.chungjungsoo.gptmobile.data.retrieval.RetrievalModelOutput(text, target.uid, target.model, invocationId, observed?.observedInputTokens.takeIf { source != null }, observed?.observedOutputTokens.takeIf { source != null }, source, observed?.actualRuntime)
     }
 
-    private fun retrievalProgressText(receipt: JsonObject): String {
-        fun field(key: String) = (receipt[key] as? JsonPrimitive)?.content.orEmpty()
-        return "Retrieval · ${field("stage").lowercase(java.util.Locale.ROOT)} · ${field("queries")} queries · ${field("uniqueSources")} sources · ${field("workerCalls")} worker calls · peak ${field("observedPeakInference")} requests in flight"
-    }
+    private fun retrievalProgressText(receipt: JsonObject): String = dev.chungjungsoo.gptmobile.data.agent.SourceRetrievalProgress.text(receipt)
 
     /** Advisory only: do not cancel a primary or already dispatched helper request. */
     private fun optionalAssistPowerConstrained(): Boolean {
@@ -4180,7 +4188,8 @@ class ChatRepositoryImpl(
         val offlineEvidence = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(acceptedText)
         val requiredIntent = !offlineEvidence &&
             (
-                Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
+                dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(acceptedText).required ||
+                    Regex("(?iu)\\b(search|research|browse|look up|remember|forget|recall|previous conversation|my saved|my memory|github|repository|calendar|email|airbnb|pubmed|scholar)\\b").containsMatchIn(acceptedText) ||
                     dev.chungjungsoo.gptmobile.data.research.ResearchImplementationArtifact.requested(acceptedText) ||
                     dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(acceptedText, chatToolConfig?.github != null).repository
                 )
@@ -4394,6 +4403,58 @@ class ChatRepositoryImpl(
         val explicitResearch: Boolean,
         val acquisitionBudget: ToolExecutionBudget
     )
+
+    /** Capture the admitted settings before app-assisted acquisition can succeed or fail. */
+    private suspend fun recordEffectiveSourcePolicy(
+        input: PrimaryPreparationInput,
+        features: AppFeatureSettings,
+        tools: List<ResolvedAgentTool>,
+        limits: dev.chungjungsoo.gptmobile.data.agent.AgentRunLimits
+    ) {
+        val user = input.effectiveUserMessages.lastOrNull() ?: return
+        if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null || agentPersistenceDao.getChatRoom(user.chatId)?.isTemporary != false) return
+        val sourceNames = tools.filter { it.isWebSearchEngine() || dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation.category(it.realToolName) != null }.map { it.modelToolName }
+        if (sourceNames.isEmpty() && !dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(user.content).required) return
+        val searchId = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH
+        val crawlerId = dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val search = (features.pluginExecution[searchId] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
+        val crawler = (features.pluginExecution[crawlerId] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
+        val policy = dev.chungjungsoo.gptmobile.data.agent.EffectiveSourcePolicy.capture(
+            input.runId,
+            input.platform.compatibleType.name,
+            json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings.serializer(), search) as JsonObject,
+            json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings.serializer(), crawler) as JsonObject,
+            json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.CrawlerIntelligenceSettings.serializer(), features.crawlerIntelligenceFor(input.platform.uid)) as JsonObject,
+            features.profileBehavior[input.platform.uid]?.normalized()?.let { json.encodeToJsonElement(dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings.serializer(), it) as JsonObject },
+            kotlinx.serialization.json.buildJsonObject {
+                dev.chungjungsoo.gptmobile.data.agent.EffectiveSourcePolicy.transportAuthorization(
+                    profileToolsAllowed = !input.platform.disableAllTools,
+                    profileRemoteToolsAllowed = !input.platform.disableRemoteTools,
+                    chatToolsDisabled = input.chatToolConfig?.allToolsDisabled == true,
+                    translationOnly = input.chatToolConfig?.voiceResponsePolicy?.translationOnly == true
+                ).forEach { (key, value) -> put(key, value) }
+                put("searchServiceEnabled", features.isToolPluginEnabled(searchId))
+                put("searchProfileSelected", features.isToolPluginSelected(input.platform.uid, searchId))
+                put("crawlerServiceEnabled", features.isToolPluginEnabled(crawlerId))
+                put("crawlerProfileSelected", features.isToolPluginSelected(input.platform.uid, crawlerId))
+                put("chatAllowAllByDefault", input.chatToolConfig?.allowAllByDefault != false)
+            },
+            features.pluginExecution.containsKey(searchId),
+            features.pluginExecution.containsKey(crawlerId),
+            sourceNames,
+            ToolBudgetPolicy.executionLimit(limits),
+            limits.maxToolOutputBytes
+        )
+        AppLogRecorder.recordEvent("Search", "EFFECTIVE_SOURCE_POLICY", mapOf("runId" to input.runId, "policy" to policy.toString()))
+        try {
+            workspace?.saveProtectedSynthesisCheckpoint("source-policy:${input.runId}", user.chatId, input.runId, policy, appendOnly = true, expectedRunFence = agentPersistenceDao.recoveryRun(input.runId)?.ownershipFence)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            AppLogRecorder.record("Search", "SOURCE_POLICY_CHECKPOINT_UNAVAILABLE · run=${input.runId}", "W")
+        }
+    }
 
     private data class PrimaryDispatchPreparation(
         val processingOwnership: Int,
@@ -4862,6 +4923,7 @@ class ChatRepositoryImpl(
             previouslyDispatched = priorCalls
         ) ?: 0
         val toolBudget = ToolExecutionBudget(toolBudgetLimits, statistics = toolStatistics.takeIf { researchPersistent }, statisticsProfile = platform.uid, statisticsRoot = chatToolConfig?.combined?.rootBudgetId ?: runId, combined = chatToolConfig?.combined, combinedBudgets = combinedBudgets, initialCalls = initialCalls, durableCalls = durableCalls)
+        recordEffectiveSourcePolicy(input, runFeatures, toolPreparation.resolvedTools, toolBudgetLimits)
         val explicitResearchSelection = chatToolConfig?.research
         val researchBlocked = explicitResearchSelection?.takeIf { it.researchToggle }?.let {
             dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason(it, runFeatures, platform.uid, !platform.disableAllTools && !platform.disableRemoteTools)
@@ -5792,7 +5854,8 @@ class ChatRepositoryImpl(
         val searchPolicy = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy(
             reuseIdenticalRequests = runFeatures.reuseSearchRequests,
             dedupeUrls = runFeatures.deduplicateSearch,
-            contentMode = if (runFeatures.deduplicateSearchContent) dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.ENABLED else dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.SHADOW
+            contentMode = if (runFeatures.deduplicateSearchContent) dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.ENABLED else dev.chungjungsoo.gptmobile.data.agent.tool.SearchContentMode.SHADOW,
+            safeSearch = runFeatures.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH]?.searchSafeSearch ?: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch.MODERATE
         )
         val behavior = runFeatures.profileBehavior[platform.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
         val budgetSettings = runFeatures.tokenBudget.normalized()
@@ -5966,7 +6029,7 @@ class ChatRepositoryImpl(
                 !platform.disableRemoteTools
         } == true ||
             !synthesisRun &&
-            (AppAssistedSearch.requested(effectiveUserMessages) || AppAssistedSearch.inventoryRequest(effectiveUserMessages.lastOrNull()?.content.orEmpty()))
+            (dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty()).required || AppAssistedSearch.requested(effectiveUserMessages) || AppAssistedSearch.inventoryRequest(effectiveUserMessages.lastOrNull()?.content.orEmpty()))
         val supportsTools = when (platform.compatibleType) {
             ClientType.FREE -> !FreeAiProvider.requireFor(platform).isRetired
             ClientType.LITERT_LM -> localModelSupportsTools(platform)
@@ -6199,6 +6262,7 @@ class ChatRepositoryImpl(
         }
         val prompt = buildString {
             append(core)
+            dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(task).instruction().takeIf(String::isNotBlank)?.let { append("\n").append(it) }
             config?.answerDetail?.preferenceInstruction(task)?.takeIf(String::isNotBlank)?.let { append("\n").append(it) }
             if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.offlineEvidence(task)) {
                 append("\n").append(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.OFFLINE_EVIDENCE_INSTRUCTION)
@@ -7263,6 +7327,7 @@ class ChatRepositoryImpl(
         followUps: dev.chungjungsoo.gptmobile.data.queue.FollowUpInbox?,
         remainingToolCalls: () -> Int?,
         executionCallLimit: Int?,
+        executionResultByteLimit: Int? = null,
         verificationBudgetChanged: (Int, Int) -> Unit = { _, _ -> },
         githubProgress: dev.chungjungsoo.gptmobile.data.github.GitHubChatProgress? = null,
         retryUndispatchedBudgetFailures: Boolean = false,
@@ -7306,6 +7371,36 @@ class ChatRepositoryImpl(
             else -> dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY
         }
         val ordinaryIntelligenceAccounting = intelligenceOwner == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY && chatToolConfig?.intelligenceEffort != null
+        val sourceIntent = dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent.from(originalUserRequest)
+        val sourceDiagnostics = sourceIntent.takeIf { it.diagnostics && intelligenceOwner == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.ORDINARY }
+        val currentRequestTurns = if (sourceDiagnostics?.selfContainedDiagnostic(originalUserRequest) == true) contextPlan.turns.filter { it.isCurrentTurn }.ifEmpty { contextPlan.turns } else contextPlan.turns
+        val sourceReadinessNames = effectiveTools.map { if (it.isWebSearchEngine()) "web_search" else it.realToolName }
+        val sourceReadinessMissing = sourceDiagnostics?.let { dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation.readinessMissing(it, sourceReadinessNames) }.orEmpty()
+        val sourceAcquisitionPending = effectiveTools.any { it.progressiveCatalog?.acquisitionReadinessCode() != null }
+        val lastReasoningProgress = AtomicReference<String?>(null)
+        if (sourceDiagnostics != null && sourceReadinessMissing.size == listOf(sourceDiagnostics.search, sourceDiagnostics.crawl).count { it } && !sourceAcquisitionPending) {
+            // Resolve known readiness blockers before optional planning/review or
+            // provider inference. The delivered explanation is not a passed test.
+            val report = dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation.blockedReport(sourceReadinessMissing)
+            val receipt = dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation(sourceDiagnostics).receipt(responseDelivered = true, blocked = true)
+            send(ApiState.Success(report, dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)))
+            send(ApiState.Notice("", answerDelivery = dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt(runId = runId, streamCompleted = true, bufferFlushed = true, sourceDiagnostics = receipt)))
+            send(
+                ApiState.Error(
+                    "Search/crawler tests are blocked by capability readiness. The diagnostic explanation has been retained.",
+                    errorCode = "SOURCE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE",
+                    taskOutcome = "BLOCKED",
+                    failureDetails = kotlinx.serialization.json.buildJsonObject {
+                        put("failed_stage", "tool_readiness")
+                        put("dispatched", false)
+                        put("retryable", false)
+                        put("response_delivered", true)
+                        put("source_diagnostics", receipt)
+                    }
+                )
+            )
+            return@channelFlow
+        }
         val acceptedObjective = dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage.accepted(turnKey, acceptanceRequest, runId)
         val acceptedObjectiveScope = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope]
             ?.forObjective(acceptedObjective, acceptanceRequest)
@@ -7512,7 +7607,8 @@ class ChatRepositoryImpl(
                                 receipt != null -> "reasoning control not transmitted"
                                 else -> "reasoning control not observed"
                             }
-                            send(ApiState.ProgressCheckpoint("${chatToolConfig?.intelligenceEffort?.title} requested · $applied · output cap ${event.serializedOutputTokens ?: event.effectiveOutputTokens ?: resolvedOutputCap}. Provider reasoning use is measured separately."))
+                            val notice = "${chatToolConfig?.intelligenceEffort?.title} requested · $applied · output cap ${event.serializedOutputTokens ?: event.effectiveOutputTokens ?: resolvedOutputCap}. Provider reasoning use is measured separately."
+                            if (lastReasoningProgress.getAndSet(notice) != notice) send(ApiState.ProgressCheckpoint(notice))
                         }
                         if (chatToolConfig?.github != null && kind in setOf("primary", "github-output-continuation", "github-visible-output-continuation", "github-task-resume", "github-execution-continuation")) {
                             val observed = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.receipts?.lastOrNull()?.contextTokens
@@ -7604,7 +7700,7 @@ class ChatRepositoryImpl(
                     factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
                 }
             )
-        } ?: openPrimarySession(contextPlan.turns)
+        } ?: openPrimarySession(currentRequestTurns)
         suspend fun recordRecovery(
             first: AgentProviderSession,
             snapshot: dev.chungjungsoo.gptmobile.data.agent.CombinedInputSnapshot,
@@ -7741,7 +7837,13 @@ class ChatRepositoryImpl(
         val acceptedPreference = requestConstraints.profileReasoningPreference?.let { "${it.mode}:${it.origin}" }
             ?: "LEGACY_PROFILE:${platform.reasoning}"
         var actualIntelligenceToolLimit: Int? = null
-        val intelligenceAdvisoryLimit = if (invocationLedger != null && (workspace != null || privateIntelligence)) 4 else 0
+        val intelligenceAdvisoryLimit = if (sourceDiagnostics != null && (sourceReadinessMissing.isNotEmpty() || sourceAcquisitionPending)) {
+            0
+        } else if (invocationLedger != null && (workspace != null || privateIntelligence)) {
+            4
+        } else {
+            0
+        }
         val bufferIntelligenceAnswer = dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.shouldBufferAnswer(
             acceptanceRequest,
             chatToolConfig?.intelligenceEffort,
@@ -7786,8 +7888,8 @@ class ChatRepositoryImpl(
                     check(workspace.protectedSynthesisCheckpoint(key) == value) { "The accepted intelligence policy changed." }
                 }
             },
-            open = { role, instruction, cap -> openPrimarySession(contextPlan.turns, role, textOnly = true, passOutputTokens = cap, extraInstruction = instruction) },
-            continueWith = { instruction -> prepareContinuedSession(openPrimarySession(contextPlan.turns, "primary", extraInstruction = instruction)) },
+            open = { role, instruction, cap -> openPrimarySession(currentRequestTurns, role, textOnly = true, passOutputTokens = cap, extraInstruction = instruction) },
+            continueWith = { instruction -> prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = instruction)) },
             admit = { _, inputCharacters, outputTokens ->
                 dispatchAuthority.validate()
                 val ledger = invocationLedger
@@ -7803,7 +7905,7 @@ class ChatRepositoryImpl(
             evidence = { documentContext + "\n" + searchContext?.preparedEvidence.orEmpty() },
             observePolicy = { policy ->
                 AppLogRecorder.recordEvent("Intelligence", "ACCEPTED_WORK_POLICY", mapOf("runId" to runId, "policy" to policy.receipt().toString()))
-                if (ordinaryIntelligenceAccounting) send(ApiState.ProgressCheckpoint("${policy.effort.title} · tool allowance ${policy.effectiveToolCalls} · ${if (policy.planningEnabled) "planning enabled" else "direct response"} · up to ${policy.reviewPasses} answer checks"))
+                if (ordinaryIntelligenceAccounting) send(ApiState.ProgressCheckpoint("${policy.effort.title} · tool allowance ${policy.effectiveToolCalls.takeUnless { it == Int.MAX_VALUE } ?: "unlimited"}${executionResultByteLimit?.takeUnless { it == Int.MAX_VALUE }?.let { " · tool-result allowance $it bytes" }.orEmpty()} · ${if (policy.planningEnabled) "planning enabled" else "direct response"} · up to ${policy.reviewPasses} answer checks"))
             },
             observeWork = { receipt ->
                 AppLogRecorder.recordEvent("Intelligence", "OBSERVED_WORK", mapOf("runId" to runId, "receipt" to receipt.json().toString()))
@@ -9078,11 +9180,14 @@ class ChatRepositoryImpl(
                     requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
                         .saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, policy, appendOnly = true)
                 }
-                actualIntelligenceToolLimit = runner.limits.maxToolCalls
+                actualIntelligenceToolLimit = minOf(runner.limits.maxToolCalls, executionCallLimit ?: runner.limits.maxToolCalls)
                 val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
                 val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
                 try {
-                    streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress).collect { send(it) }
+                    streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress, sourceDiagnostics = sourceDiagnostics, sourceProbeName = { name ->
+                        (effectiveTools + effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }).firstOrNull { it.modelToolName == name }
+                            ?.let { if (it.isWebSearchEngine()) "web_search" else it.realToolName } ?: name
+                    }).collect { send(it) }
                 } finally {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                         invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
@@ -9218,7 +9323,9 @@ class ChatRepositoryImpl(
         dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
         githubChat: Boolean = false,
         githubProgress: dev.chungjungsoo.gptmobile.data.github.GitHubChatProgress? = null,
-        sourceTranslation: Boolean = false
+        sourceTranslation: Boolean = false,
+        sourceDiagnostics: dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent? = null,
+        sourceProbeName: (String) -> String = { it }
     ): Flow<ApiState> = flow {
         val editorialPass = runId.startsWith("combined-synthesis:")
         val capKey = dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.key(platform)
@@ -9226,6 +9333,7 @@ class ChatRepositoryImpl(
         var resolvedOutputCap = outputAllowance
         dev.chungjungsoo.gptmobile.data.diagnostics.FrameTimingRecorder.phase(runId, "streaming")
         val answerDelivery = dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryObservation(runId)
+        val sourceDiagnosticObservation = sourceDiagnostics?.let { dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation(it) }
         val progressTracker = dev.chungjungsoo.gptmobile.data.agent.ToolProgressTracker()
         val progressParser = dev.chungjungsoo.gptmobile.data.agent.PublicProgressParser()
         val progressLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
@@ -9380,7 +9488,7 @@ class ChatRepositoryImpl(
                         emit(ApiState.CombinedAnswer(providerEvent.text, providerEvent.report, providerEvent.formatVersion))
                     }
                     is ProviderEvent.Failed -> {
-                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = false, bufferFlushed = false)))
+                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = false, bufferFlushed = false).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted))))
                         terminalFailureEmitted = true
                         val recovery = if (runId.startsWith("combined-synthesis:")) dev.chungjungsoo.gptmobile.data.agent.CombinedRecoveryFailure.from(providerEvent) else null
                         recovery?.let { dev.chungjungsoo.gptmobile.data.agent.CombinedWriterObservations.recordFailure(observationKey, it.category) }
@@ -9507,7 +9615,7 @@ class ChatRepositoryImpl(
                     is ProviderEvent.ToolResult -> Unit
                     ProviderEvent.Completed -> {
                         flushPublicProgress()
-                        emit(ApiState.Notice("", answerDelivery = answerDelivery.receipt(completed = true, bufferFlushed = true)))
+                        emit(ApiState.Notice(sourceDiagnosticObservation?.summary().orEmpty(), persistent = sourceDiagnosticObservation != null, answerDelivery = answerDelivery.receipt(completed = true, bufferFlushed = true).copy(sourceDiagnostics = sourceDiagnosticObservation?.receipt(visibleAnswerEmitted))))
                         if (!visibleAnswerEmitted && !terminalFailureEmitted) {
                             // A provider can end a turn after thinking and tool
                             // progress without ever delivering an answer. Report
@@ -9546,6 +9654,7 @@ class ChatRepositoryImpl(
                 }
 
                 is AgentRunEvent.ToolFinished -> {
+                    sourceDiagnosticObservation?.observe(runEvent.call.callId, sourceProbeName(runEvent.call.name), runEvent.result.dispatched, runEvent.result.isError, runEvent.result.sharedResult, runEvent.result.errorCode)
                     val waitingForChoice = runEvent.call.name == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.NAME &&
                         runEvent.call.callId == runEvent.result.callId &&
                         runEvent.result.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
@@ -9638,11 +9747,12 @@ class ChatRepositoryImpl(
         return "chat:${latestUserMessage.chatId}:turn:${latestUserMessage.id}"
     }
 
-    private fun buildSharedToolIdentity(tool: ResolvedAgentTool): String = buildString {
-        append(tool.connectionUid ?: "builtin")
-        append(':')
-        append(tool.realToolName)
-    }
+    private fun buildSharedToolIdentity(tool: ResolvedAgentTool): String = dev.chungjungsoo.gptmobile.data.agent.SourceToolPolicyIdentity.build(
+        tool.connectionUid,
+        tool.realToolName,
+        tool.tool.definition.searchSafeSearchPolicy,
+        tool.tool.definition.nativeSearchSafeSearchModes
+    )
 
     override suspend fun prepareCombinedWriterContext(
         history: List<MessageV2>,
@@ -10386,7 +10496,26 @@ class ChatRepositoryImpl(
             val observedFailure = message.timeline.asReversed().firstNotNullOfOrNull { it.profileFailure }
                 ?: terminalError?.let { dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(it) }
             val failure = dev.chungjungsoo.gptmobile.data.agent.AgentFailureEvidence.reconcile(observedFailure, runId, observedFailure?.invocationId?.let { invocationLedger?.dao?.byId(it) })
-            val terminal = dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnostics.from(status, failure, acceptance, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.lastObservedStage(runId))
+            val sourceDiagnostics = message.timeline.asReversed().firstNotNullOfOrNull { item ->
+                item.answerDelivery?.takeIf { it.runId == runId }?.sourceDiagnostics?.let(dev.chungjungsoo.gptmobile.data.agent.SourceDiagnosticObservation::acceptedReceipt)
+            }
+            val terminal = dev.chungjungsoo.gptmobile.data.agent.AgentRunTerminalDiagnostics.from(status, failure, acceptance, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.lastObservedStage(runId)).let { terminal ->
+                if (sourceDiagnostics == null) {
+                    terminal
+                } else {
+                    terminal.copy(
+                        taskOutcome = (sourceDiagnostics["task_outcome"] as JsonPrimitive).content,
+                        taskVerification = (sourceDiagnostics["task_verification"] as JsonPrimitive).content,
+                        executionState = when ((sourceDiagnostics["task_outcome"] as JsonPrimitive).content) {
+                            "BLOCKED" -> "PRECHECK_REJECTED"
+                            "NOT_EXECUTED" -> "NO_SOURCE_PROBES_EXECUTED"
+                            "PARTIAL" -> "PARTIAL_PROBE_EXECUTION"
+                            else -> "SOURCE_PROBES_EXECUTED"
+                        },
+                        recoveryAction = if (sourceDiagnostics["task_outcome"] == JsonPrimitive("PROBES_EXECUTED")) "REVIEW_OBSERVED_PROBE_COVERAGE" else "RESOLVE_READINESS_AND_RUN_MISSING_PROBES"
+                    )
+                }
+            }
             AppLogRecorder.recordEvent(
                 "Agent",
                 "RUN_TERMINAL",
@@ -10416,6 +10545,8 @@ class ChatRepositoryImpl(
                         "RUN_FAILURE"
                     },
                     "taskVerification" to terminal.taskVerification,
+                    "responseDelivered" to message.content.isNotBlank(),
+                    "sourceDiagnostics" to sourceDiagnostics?.toString(),
                     "acceptanceEvidence" to acceptance?.evidenceId,
                     "verifiedCriteria" to acceptance?.verifiedCriteria,
                     "requiredCriteria" to acceptance?.requiredCriteria,

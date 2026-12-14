@@ -50,7 +50,7 @@ def main():
     for path in [
         'data/model/ResearchIntelligenceSettings.kt', 'data/model/ResearchIntelligenceSettingsSerializer.kt',
         'data/model/FeatureSettingsJson.kt', 'data/model/RetrievalIntelligenceSettings.kt', 'data/model/ConversationCombinedSettings.kt',
-        'data/model/CrawlerIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt', 'data/model/ProfileBehaviorSettings.kt',
+        'data/model/CrawlerIntelligenceSettings.kt', 'data/model/PluginExecutionSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/model/ProfileBehaviorSettings.kt',
         'data/model/MultiSearchResearchSelection.kt', 'data/model/DeepResearchSettings.kt', 'data/model/ResearchUserLimits.kt', 'data/model/ResearchReportDetail.kt',
         'data/model/ClientType.kt', 'data/model/FreeAiProvider.kt', 'data/amazon/AmazonProducts.kt',
         'data/database/entity/PlatformV2.kt', 'data/retrieval/RetrievalProfileResolver.kt',

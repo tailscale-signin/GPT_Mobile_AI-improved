@@ -2533,7 +2533,12 @@
       "terms": [
         "read this url",
         "open this link",
-        "read this webpage"
+        "read this webpage",
+        "crawl this site",
+        "robots policy",
+        "crawler redirect scope",
+        "source cooldown",
+        "native reader first"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
@@ -2548,7 +2553,15 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkScheduler.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntime.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntimeStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRequestPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRemotePolicy.kt",
+        "mcp/crawler/crawler_server/network.py",
+        "mcp/crawler/crawler_server/contracts.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlDocumentContinuationTest.kt",
@@ -2559,15 +2572,24 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntelligenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkSchedulerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntimeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerPolicySafetyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlCrawlerPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlCacheIsolationTest.kt",
+        "mcp/crawler/tests/test_robots_policy.py",
+        "mcp/crawler/tests/test_network.py"
       ],
       "commands": [],
       "documents": [
-        "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md"
+        "docs/repairs/diagnostic-intelligence-2026-12-14-1435.md",
+        "docs/architecture/retrieval-intelligence.md"
       ],
       "invariants": [
-        "Cache denials by exact scheme, hostname and effective port; distinct origins remain independently observable.",
-        "Crawler profiles and source scopes remain explicit; shared 8/2 pools, original operation IDs and integer budget reservations survive recovery. Source matches and model comparisons never establish factual truth."
+        "Refusals bind exact origins. Profile/source scopes, shared 8/2 pools, operation IDs and integer reservations survive recovery; model comparisons never establish truth.",
+        "Complete robots policy uses request identity independently of excerpts; missing, unavailable and oversized outcomes remain distinct.",
+        "Check public DNS, scope and robots at every redirect. Only an observed seed permits its exact bare/www alias; do not forward cookies.",
+        "Charge all robots/redirect requests and bytes but one content-page admission per document. Origin Retry-After survives readers, jobs and recovery.",
+        "Prefer authorized native reads. Remote policy/redirect attestation is not device socket evidence. Cache identity binds scope/policy; disabled caching bypasses reuse. First enablement preserves explicit reader choices."
       ],
       "routing": {
         "role": "evidence",
@@ -2594,68 +2616,52 @@
     },
     {
       "id": "web-academic-research",
-      "title": "Web and academic research",
+      "title": "Web search, source diagnostics and academic research",
       "terms": [
         "search the web",
         "search for papers",
         "academic papers",
         "review the literature",
         "research to implementation",
-        "retained research findings"
+        "retained research findings",
+        "websearch",
+        "search and crawler diagnostics",
+        "safe search defaults",
+        "SafeSearch",
+        "partial search evidence"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifact.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidence.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAttempt.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceManifest.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceRequirement.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteering.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifest.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibility.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceDiversity.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourceMetadata.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePolicy.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndex.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStore.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchPlanScopeDialog.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCard.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRecoveryLoader.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchCorpus.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPrompt.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionIndex.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeViewModel.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeScreen.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceAcquisitionIntent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedSourceCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceRetrievalProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/EffectiveSourcePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceToolPolicyIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeadline.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalGatewayReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/SearchSafeSearch.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchEngineAdapter.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchResults.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceAdmissionRegressionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchImplementationArtifactTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/DirectResearchModelFactoryTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRecoveryEvidenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchBudgetTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflowTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchPlanSteeringStoreTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchReplayManifestTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSchemaCompatibilityTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSourcePlanningTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskStoreTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchArtifactIndexTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedgerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchDeferredResumeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStoreTest.kt",
-        "scripts/validation/retrieval_intelligence_host.py"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SourceSharedSearchPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/EverydaySourceDefaultsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFilterPolicyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeliveryTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -2663,28 +2669,34 @@
         "docs/architecture/retrieval-intelligence.md"
       ],
       "invariants": [
-        "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",
-        "Historical research remains untrusted evidence. Its finding IDs do not replace the numbered recommendations in the actual conversation, and it cannot authorize repository changes.",
-        "An authoritative shared Combined-work refusal stops optional page opening while retaining prior search summaries; unread pages cannot become inspected evidence.",
-        "Paused question narrowing requires the reviewed attempt and plan digest. Newer schemas preserve original bytes and cannot resume through legacy fallback. Live-source freshness is revalidated before completion.",
-        "Preserved newer-format records without a known conversation appear on Home without acquiring a guessed owner or execution control. Historical metadata pages retain source-owner and manifest-digest checks.",
-        "Accepted Intelligence Effort binds once to the original Research ledger and narrows optional gap-planning and concurrent reader lanes only. Required source targets, queued required reads, protected reserves and hard limits remain authoritative; restart and legacy migration cannot refill optional allowance."
+        "Research reuse requires the same conversation, source versions, passages and exact quotes. Findings cannot replace conversation recommendation IDs or authorize repository edits.",
+        "Combined refusal stops optional reads but retains summaries. Paused narrowing binds the reviewed attempt/plan; newer schemas preserve bytes and forbid legacy fallback. Recheck live-source freshness.",
+        "Unknown conversation ownership stays unknown; history retains owner/digest checks. Effort binds once to the original ledger: restart cannot refill optional work or reduce required targets, reserves or hard limits.",
+        "Intent grants no authority. Diagnostics keep their current subject; discovery, explanation, reuse and page reads cannot certify an explicit crawler probe.",
+        "Moderate defaults and bounded routine work preserve saved choices and lower limits. Strict rejects unsupported providers; remote schemas cannot forge native enforcement. Cache identity binds filter policy/capabilities.",
+        "Normalized sources retain capture, publication, origin and partial metadata. Raw, retained and projected byte scopes differ; final result admission stays authoritative.",
+        "Optional deadlines preserve completed sources; parent cancellation propagates. Gateway guards stay fresh, failures are shared, fallback explicit and unknown costs reserved.",
+        "Review issues cannot pass; missing metrics stay unknown. Probe execution, text support, page reads, independent verification and retry scopes remain distinct.",
+        "Helper budgets exclude source API/final-writer costs and grant no cloud access. Routine two-worker/two-page targets remain separate from source counts and Deep/Pro ceilings."
       ],
       "routing": {
         "role": "evidence",
-        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
-        "proof": "Distinct underlying sources, passages and claim coverage",
-        "admission": "Search scope, admitted engines and research budget",
-        "decline": "Treat listings as discovery until a passage has actually been read",
-        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DeepResearchAcquisitionTest.kt#maximumAcquisitionReachesThreeHundredWithoutAModelOrLegacyToolCeilings",
+        "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+        "proof": "Authorized source acquisitions, captured passages and scoped diagnostic execution receipts",
+        "admission": "Current chat/profile grants, selected engines, saved filter policy and source budgets",
+        "decline": "Retain acquired sources and report unavailable or unexecuted acquisition without claiming verification",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt#successfulProbesDoNotCertifyExhaustiveOrIndependentVerification",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceAdmissionRegressionTest.kt#successfulDownloadsNeedPositiveStructuredBodyProofForFullText",
         "plugins": [
           "web_search",
-          "deep_research"
+          "deep_research",
+          "read_url",
+          "crawlers"
         ],
         "tools": [
           "web_search",
-          "deep_research_search_papers"
+          "deep_research_search_papers",
+          "read_url"
         ],
         "decline_terms": [
           "without web search",

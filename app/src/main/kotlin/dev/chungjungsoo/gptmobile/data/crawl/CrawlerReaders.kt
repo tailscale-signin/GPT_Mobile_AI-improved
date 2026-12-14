@@ -40,38 +40,97 @@ internal fun crawlerEngineIdentity(selectionId: String, connectionUid: String?, 
     return crawlHash("crawler-engine:v1:$selectionId:$authorizationIdentity")
 }
 
+/** Recognized source gates are terminal for managed fallback, even when HTTP returned success. */
+internal enum class CrawlerContentRefusal(val code: String, val detail: String) {
+    ACCESS_CHALLENGE("SOURCE_ACCESS_CHALLENGE", "The source requires an access challenge; managed reader fallback stopped."),
+    CONSENT_REQUIRED("SOURCE_CONSENT_REQUIRED", "The source requires consent; managed reader fallback stopped."),
+    ACCESS_BLOCKED("SOURCE_ACCESS_BLOCKED", "The source requires access or browser state; managed reader fallback stopped."),
+    JAVASCRIPT_REQUIRED("SOURCE_JAVASCRIPT_REQUIRED", "The source requires JavaScript; select a supported acquisition route explicitly."),
+    SCRIPT_SHELL("SOURCE_SCRIPT_SHELL", "The reader returned a script shell without usable evidence; select a supported acquisition route explicitly.");
+
+    companion object {
+        fun fromCode(code: String?): CrawlerContentRefusal? = entries.firstOrNull { it.code == code } ?: when (code) {
+            "CHALLENGE", "CAPTCHA" -> ACCESS_CHALLENGE
+            "CONSENT_REQUIRED" -> CONSENT_REQUIRED
+            "AUTH_REQUIRED", "SOURCE_FORBIDDEN" -> ACCESS_BLOCKED
+            "JAVASCRIPT_REQUIRED", "JS_REQUIRED" -> JAVASCRIPT_REQUIRED
+            "SCRIPT_SHELL" -> SCRIPT_SHELL
+            else -> null
+        }
+    }
+}
+
+internal class CrawlerContentRefused(val refusal: CrawlerContentRefusal) : IllegalStateException("${refusal.code}: ${refusal.detail}")
+
+/** Keep the existing bounded detector; classify its refusal without publishing the source body. */
+internal fun crawlerContentRefusal(text: String): CrawlerContentRefusal? {
+    if (!dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell(text)) return null
+    val normalized = text.lowercase(java.util.Locale.ROOT)
+    return when {
+        listOf("verify you are human", "checking your browser", "complete the captcha", "performing security verification").any { it in normalized } -> CrawlerContentRefusal.ACCESS_CHALLENGE
+        listOf("onetrust", "cookie preferences", "privacy choices", "consent manager", "manage preferences", "accept all cookies", "do not sell").any { it in normalized } -> CrawlerContentRefusal.CONSENT_REQUIRED
+        listOf("enable javascript and cookies to continue", "please enable cookies", "cookies must be enabled", "cookies are disabled", "enable cookies in your browser", "your browser does not support cookies", "enable cookies to continue", "browser will redirect to your requested content").any { it in normalized } -> CrawlerContentRefusal.ACCESS_BLOCKED
+        "enable javascript" in normalized || "please turn javascript on" in normalized -> CrawlerContentRefusal.JAVASCRIPT_REQUIRED
+        else -> CrawlerContentRefusal.SCRIPT_SHELL
+    }
+}
+
 internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
     suspend fun read(callId: String, url: String): CrawlPage {
         check(allowed()) { "Crawler engine permission changed" }
+        CrawlerOriginCooldown.requireAvailable(url)
+        val requestPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
+        if (id != "native") check(CrawlerRemotePolicy.supports(tool.definition)) { "CRAWLER_POLICY_UNVERIFIED: this reader does not declare complete robots, redirect, public-destination and source-cooldown enforcement" }
         val arguments = requireNotNull(crawlerArguments(tool.definition, url)) { "Reader has no compatible URL schema" }
         val properties = tool.definition.inputSchema["properties"] as? JsonObject
         val bounded = JsonObject(arguments + if (properties?.containsKey("includeLinks") == true) mapOf("includeLinks" to JsonPrimitive(true)) else emptyMap())
-        val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(java.net.URI(url).host))))) else bounded
+        val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(if (id == "native") java.net.URI(url).host.removePrefix("www.") else java.net.URI(url).host))))) else bounded
         if (id !in setOf("native", "jina")) {
             check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ResearchAcquisitionContext]?.root == null) { "RESEARCH_REMOTE_BUDGET_CONTRACT_UNAVAILABLE: This reader cannot enforce the accepted root request limit." }
             check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.reservePage() != false) { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
             check(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) { "BUDGET_EXHAUSTED:RETRIEVAL_PAGE_BUDGET_EXHAUSTED" }
         }
-        val result = withContext(CrawlerAcquisitionOnly()) { tool.execute(callId, scoped) }
+        val result = withContext(CrawlerAcquisitionOnly()) {
+            if (id == "native") {
+                tool.execute(callId, scoped)
+            } else if (requestPolicy != null) {
+                requestPolicy.acquire(url) { tool.execute(callId, scoped) }
+            } else {
+                CrawlerResourcePool.acquire(java.net.URI(url).host) { tool.execute(callId, scoped) }
+            }
+        }
+        val until = (result.executionReceipt?.get("retryAfterAtMillis") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        if (result.errorCode == "RATE_LIMITED" || result.executionReceipt?.get("httpStatus") == JsonPrimitive(429) || until != null) {
+            val seconds = until?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0) + 999) / 1000 }
+            CrawlerOriginCooldown.defer(url, seconds?.toString())
+            error("RATE_LIMITED: source cooldown applies to every selected reader")
+        }
         check(allowed()) { "Crawler engine permission changed" }
         check(result.errorCode != "PAGE_EFFORT_EXHAUSTED") { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
+        if (result.isError) CrawlerContentRefusal.fromCode(result.errorCode)?.let { throw CrawlerContentRefused(it) }
         check(!result.isError) { "${result.errorCode.orEmpty()} ${result.content.toString().take(240)}" }
         val content = result.retainedContent ?: result.content
         val payload = CrawlerCompanionEvidence.normalize(content.researchPayload(), url)
         val text = pageText(payload).ifBlank { if (payload is JsonPrimitive && payload.isString) payload.content else "" }
-        check(text.isNotBlank() && !dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell(text)) { "Reader returned no usable evidence" }
+        check(text.isNotBlank()) { "Reader returned no usable evidence" }
+        crawlerContentRefusal(text)?.let { throw CrawlerContentRefused(it) }
         val body = text.take(60_000)
         val objectValue = payload as? JsonObject
+        val finalUrl = (objectValue?.get("url") as? JsonPrimitive)?.contentOrNull ?: if (id == "native") url else error("CRAWLER_POLICY_UNVERIFIED: remote final URL missing")
+        val hosts = requestPolicy?.hosts ?: setOf(java.net.URI(url).host)
+        check(CrawlPolicy.inScope(finalUrl, hosts) != null) { "Crawler final URL is outside allowed domain scope" }
+        val assurance = if (id == "native") buildJsonObject { put("assurance", "NATIVE_ENFORCED") } else CrawlerRemotePolicy.verify(objectValue, url, finalUrl, hosts)
+        val metadata = JsonObject((objectValue?.get("citationMetadata") as? JsonObject).orEmpty() + (CrawlerRemotePolicy.RECEIPT_KEY to assurance))
         val links = (objectValue?.get("links") as? JsonArray).orEmpty().mapNotNull { link ->
             (link as? JsonPrimitive)?.contentOrNull ?: ((link as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
         }
-        return CrawlPage(url, (objectValue?.get("url") as? JsonPrimitive)?.contentOrNull ?: url, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = objectValue?.get("citationMetadata") as? JsonObject ?: JsonObject(emptyMap()), retrievedAt = (objectValue?.get("retrievedAt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = objectValue?.get("httpCache") as? JsonObject)
+        return CrawlPage(url, finalUrl, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = metadata, retrievedAt = (objectValue?.get("retrievedAt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = objectValue?.get("httpCache") as? JsonObject)
     }
 }
 
 /** Optional proxy route: sends only an explicitly selected public URL, never cookies or chat history. */
-internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool()) : AgentTool {
+internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool(preserveLineBreaks = true)) : AgentTool {
     override val definition = AgentToolDefinition(
         "jina_crawler_fetch",
         "Read a public URL through the optional anonymous Jina Reader service. Shared anonymous limits apply; no page challenge bypass is attempted.",
@@ -84,6 +143,8 @@ internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool()) 
     )
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
         val url = CrawlPolicy.url((arguments["url"] as? JsonPrimitive)?.content.orEmpty())
+        CrawlerOriginCooldown.requireAvailable(url)
+        if (kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy] != null) return AgentToolResult(callId, ToolResultContent.Text("Jina does not attest per-source robots and redirect enforcement for managed crawling. Select the native reader or a qualified companion."), true, errorCode = "CRAWLER_POLICY_UNVERIFIED", dispatched = false)
         withContext(Dispatchers.IO) {
             val addresses = java.net.InetAddress.getAllByName(java.net.URI(url).host)
             require(addresses.isNotEmpty() && addresses.none(SpecialUseAddress::isSpecialUse)) { "Jina cannot read private destinations" }
@@ -97,13 +158,15 @@ internal class JinaCrawlerReader(private val reader: AgentTool = ReadUrlTool()) 
             }
         )
         if (result.isError) {
-            if (result.content.toString().contains("HTTP 429")) synchronized(requests) { blockedUntil = System.currentTimeMillis() + 60_000 }
+            if (result.errorCode == "RATE_LIMITED" || result.executionReceipt?.get("httpStatus") == JsonPrimitive(429)) synchronized(requests) { blockedUntil = CrawlerOriginCooldown.defer(url) }
             return result
         }
         val original = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return result
         val body = (original["content"] as? JsonPrimitive)?.content.orEmpty()
+        val finalUrl = Regex("(?im)^URL Source:\\s*(https?://\\S+)\\s*$").find(body)?.groupValues?.get(1)?.let { CrawlPolicy.inScope(it, setOf(java.net.URI(url).host)) }
+            ?: return AgentToolResult(callId, ToolResultContent.Text("Jina did not return a verifiable final URL within the requested source scope."), true, errorCode = "CRAWLER_POLICY_UNVERIFIED", dispatched = true)
         val links = Regex("\\]\\((https?://[^\\s)]+)\\)").findAll(body).mapNotNull { match -> runCatching { CrawlPolicy.url(match.groupValues[1]) }.getOrNull() }.distinct().take(100).toList()
-        return result.copy(content = ToolResultContent.Json(JsonObject(original + mapOf("url" to JsonPrimitive(url), "reader" to JsonPrimitive("Jina Reader"), "links" to JsonArray(links.map(::JsonPrimitive))))), retainedContent = null)
+        return result.copy(content = ToolResultContent.Json(JsonObject(original + mapOf("url" to JsonPrimitive(finalUrl), "reader" to JsonPrimitive("Jina Reader"), "policyAssurance" to JsonPrimitive("UNVERIFIED_REMOTE_POLICY"), "links" to JsonArray(links.map(::JsonPrimitive))))), retainedContent = null)
     }
     companion object {
         private val requests = java.util.ArrayDeque<Long>()

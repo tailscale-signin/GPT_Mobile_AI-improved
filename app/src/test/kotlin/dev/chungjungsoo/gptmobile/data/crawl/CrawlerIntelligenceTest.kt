@@ -438,14 +438,14 @@ class CrawlerIntelligenceTest {
                 "Read source",
                 buildJsonObject {
                     put("type", "object")
-                    put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) })
+                    put("properties", buildJsonObject { put("url", crawlerPolicyUrlFixture()) })
                 }
             )
             override suspend fun execute(callId: String, arguments: JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult {
                 observedAcquisition = kotlinx.coroutines.currentCoroutineContext()[CrawlerAcquisitionOnly] != null
                 val policy = CrawlerCompanionGrant.intelligence(settings, selection, acquisitionOnly = observedAcquisition)
                 assertEquals(kotlinx.serialization.json.JsonPrimitive(true), policy["deterministicOnly"])
-                return dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(callId, dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(buildJsonObject { put("content", "Retained source evidence.") }), false)
+                return crawlerFixtureResult("https://example.org/source", dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(callId, dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(buildJsonObject { put("content", "Retained source evidence.") }), false))
             }
         }
         assertEquals("Retained source evidence.", CrawlEngine("companion", "Companion", reader).read("read", "https://example.org/source").content)
@@ -739,9 +739,9 @@ class CrawlerIntelligenceTest {
             "Retained test source",
             buildJsonObject {
                 put("type", "object")
-                put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) })
+                put("properties", buildJsonObject { put("url", crawlerPolicyUrlFixture()) })
             }
         )
-        override suspend fun execute(callId: String, arguments: JsonObject) = read(callId, arguments)
+        override suspend fun execute(callId: String, arguments: JsonObject) = crawlerFixtureResult((arguments.getValue("url") as kotlinx.serialization.json.JsonPrimitive).content, read(callId, arguments))
     }
 }

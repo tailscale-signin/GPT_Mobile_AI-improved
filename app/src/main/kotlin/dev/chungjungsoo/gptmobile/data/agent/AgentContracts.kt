@@ -144,7 +144,11 @@ data class AgentToolDefinition(
     val githubSelectedRef: String? = null,
     val normalizeMcpScalars: Boolean = false,
     /** App-owned scheduling policy for nested AgentRunner batches. Never parsed from provider schemas. */
-    val schedulesChildBatches: Boolean = false
+    val schedulesChildBatches: Boolean = false,
+    /** App-owned filter policy. Never decoded from a provider's JSON schema. */
+    val searchSafeSearchPolicy: String? = null,
+    /** Non-null only for an app-owned native search transport. */
+    val nativeSearchSafeSearchModes: Set<String>? = null
 ) {
     /** A later schema replacement invalidates the projection instead of hiding a real contract change. */
     val contractSchema: JsonObject get() = schemaProjection?.takeIf { it.wire == inputSchema }?.contract ?: inputSchema

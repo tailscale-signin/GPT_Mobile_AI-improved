@@ -34,6 +34,12 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun offlineRequestCannotReachAggregateOrReader() = runBlocking { cases().offlineRequestCannotReachAggregateOrReader() }
 
+    @Test fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() = runBlocking { cases().normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() }
+
+    @Test fun timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() = runBlocking { cases().timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() }
+
+    @Test fun normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() = runBlocking { cases().normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() }
+
     @Test fun contextFittingUsesRequestedSourceLimitAndDeeperPassages() {
         cases().contextFittingUsesRequestedSourceLimitAndDeeperPassages()
     }

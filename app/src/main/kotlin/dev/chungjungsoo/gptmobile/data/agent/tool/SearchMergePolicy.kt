@@ -14,7 +14,8 @@ data class SearchMergePolicy(
     val maxCandidates: Int = 1000,
     val maxContentComparisons: Int = 20_000,
     // Captured for this aggregate; a rollback creates a new policy, never new allowance.
-    val recoverTransientReadMembers: Boolean = true
+    val recoverTransientReadMembers: Boolean = true,
+    val safeSearch: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch? = null
 ) {
     init {
         require(version > 0 && fetchLimitPerEngine in 1..10)

@@ -470,9 +470,9 @@ class CrawlCacheIsolationTest {
             "read_url",
             "Retained source reader",
             buildJsonObject {
-                put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) })
+                put("properties", buildJsonObject { put("url", crawlerPolicyUrlFixture()) })
             }
         )
-        override suspend fun execute(callId: String, arguments: JsonObject) = read(callId, arguments)
+        override suspend fun execute(callId: String, arguments: JsonObject) = crawlerFixtureResult((arguments.getValue("url") as JsonPrimitive).content, read(callId, arguments))
     }
 }

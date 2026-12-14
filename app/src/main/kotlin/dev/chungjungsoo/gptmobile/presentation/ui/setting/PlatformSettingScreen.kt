@@ -893,6 +893,7 @@ private fun SearchBackendDialog(
         var crawlerEnabled by remember(behavior.crawlersEnabled) { mutableStateOf(behavior.crawlersEnabled) }
         var crawlPages by remember(behavior.maxCrawlPages) { mutableStateOf(behavior.maxCrawlPages.toFloat()) }
         var crawlerIds by remember(behavior.crawlerToolIds) { mutableStateOf(behavior.crawlerToolIds) }
+        var crawlerSelectionInitialized by remember(behavior.crawlerSelectionInitialized) { mutableStateOf(behavior.crawlerSelectionInitialized) }
         var crawlerIntelligence by remember(behavior.crawlerIntelligence) { mutableStateOf(behavior.crawlerIntelligence) }
         var validCrawlerBudget by remember { mutableStateOf(true) }
         val crawlerService = features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()
@@ -926,7 +927,7 @@ private fun SearchBackendDialog(
                     PreferenceListSwitch(
                         title = "Built-In Web Search",
                         icon = dev.chungjungsoo.gptmobile.presentation.ui.chat.toolActivityIcon("web_search"),
-                        description = "Default · Always Available",
+                        description = "Built in · availability depends on network and provider health",
                         enabled = true,
                         isChecked = true,
                         onCheckedChange = {}
@@ -988,7 +989,13 @@ private fun SearchBackendDialog(
                     androidx.compose.material3.HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ui_v2_crawlers), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(crawlerEnabled, { crawlerEnabled = it })
+                        Switch(crawlerEnabled, { enabled ->
+                            val allowed = crawlerService.crawlerNative && features.isToolPluginEnabled(dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS) && features.isToolPluginEnabledForProfile(settingViewModel.platformUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.READ_URL)
+                            val changed = behavior.copy(crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized).withCrawlersEnabled(enabled, allowed)
+                            crawlerEnabled = changed.crawlersEnabled
+                            crawlerIds = changed.crawlerToolIds
+                            crawlerSelectionInitialized = changed.crawlerSelectionInitialized
+                        })
                     }
                     if (crawlerEnabled) {
                         val retrievalPageLimit = if (crawlerService.retrievalIntelligence.enabled) crawlerService.crawlerRetrievalIntelligence().maxPages else crawlerService.crawlerMaxPages
@@ -1015,9 +1022,13 @@ private fun SearchBackendDialog(
                         } ?: Text("Uses the Crawler Intelligence profile and strategy from Plugins & Tools. Your page permission above still applies.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.ui_v2_built_in_page_reader), Modifier.weight(1f))
-                            Switch(":read_url" in crawlerIds, { checked -> crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url" })
+                            Switch(":read_url" in crawlerIds, { checked ->
+                                crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url"
+                                crawlerSelectionInitialized = true
+                            })
                         }
-                        Text("Enable the Crawlers service in Plugins & Tools. Selected readers are shared by search enrichment and managed crawl jobs.", style = MaterialTheme.typography.bodySmall)
+                        Text("Native reading is tried first when selected. Other readers require their own selection and permissions. Existing empty selections stay unchanged.", style = MaterialTheme.typography.bodySmall)
+                        if (crawlerIds.isEmpty()) Text("Choose a reader to acquire pages. Search snippets can still be returned without page reading.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         if (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS]?.crawlerJina == true) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Jina Reader · shares selected public URLs", Modifier.weight(1f))
@@ -1059,7 +1070,7 @@ private fun SearchBackendDialog(
             onDismissRequest = settingViewModel::closeSearchBackendDialog,
             confirmButton = {
                 TextButton(enabled = crawlerIntelligence == null || validCrawlerBudget, onClick = {
-                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, maxCrawlPages = crawlPages.toInt(), crawlerSettingsVersion = 1, crawlerIntelligence = crawlerIntelligence) }
+                    settingViewModel.updateProfileBehavior { it.copy(crawlersEnabled = crawlerEnabled, crawlerToolIds = crawlerIds, crawlerSelectionInitialized = crawlerSelectionInitialized, maxCrawlPages = crawlPages.toInt(), crawlerSettingsVersion = 1, crawlerIntelligence = crawlerIntelligence) }
                     if (":read_url" in crawlerIds && crawlerEnabled) settingViewModel.toggleReadUrl(true)
                     settingViewModel.selectSearchBackends(selected, selectedTools)
                 }) { Text(stringResource(R.string.ui_v2_save_engines)) }

@@ -37,6 +37,8 @@ def imports(s):
 for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolMetadataBudget','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
     add(base+'agent/'+n+'.kt')
 add(base+'permissions/ScopedToolGrant.kt')
+add(base+'model/SearchSafeSearch.kt')
+add(base+'retrieval/RetrievalDeadline.kt')
 for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
     add(test+'agent/'+n+'.kt')
 

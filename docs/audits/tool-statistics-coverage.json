@@ -331,6 +331,15 @@
       "configuration": "Crawlers plugin and per-profile selected reader settings; saved jobs and shared ToolStatisticsPanel"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRequestPolicy.kt",
+      "canonicalOwner": "Delegated native read_url identity; CrawlerPolicyReader preserves the reader definition and creates no separate tool subject",
+      "capture": "MultiCrawlerTool binds the robots reader wrapper through ToolExecutionBudget; managesExecutionBudget avoids a nested tool semaphore while retaining admitted child statistics and the delegated result",
+      "outcome": "The wrapper forwards native results and exceptions unchanged; dispatch, cache provenance, typed refusals and uncertain outcomes remain the delegated reader's observations",
+      "probe": "No discovery or status probe; robots reads occur only as policy children of admitted crawls, including redirect destinations, and scoped policy cache hits do not fetch",
+      "configuration": "Internal wrapper with no independent setting; inherits the Crawlers plugin, profile/source authorization, crawler scope and shared tool statistics collection policy",
+      "upstreamAttempts": "The wrapper sends no requests itself; delegated native Ktor sends retain the inherited statistics context and physical request/byte accounting. Trusted robots metadata skips content-page admission only"
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
       "canonicalOwner": "Managed crawler job plus distinct selected reader children",
       "capture": "ToolExecutionBudget binds every child, including robots reads; coordinator does not hold a child semaphore",

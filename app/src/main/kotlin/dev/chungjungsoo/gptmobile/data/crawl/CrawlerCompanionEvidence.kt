@@ -49,6 +49,7 @@ internal object CrawlerCompanionEvidence {
             put("sourceId", source ?: JsonPrimitive(""))
             put("documentRevision", revision ?: JsonPrimitive(""))
             first["httpCache"]?.let { put("httpCache", it) }
+            first[CrawlerRemotePolicy.RECEIPT_KEY]?.let { put(CrawlerRemotePolicy.RECEIPT_KEY, it) }
             (first["fetchedAt"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { put("retrievedAt", (it * 1000).toLong()) }
             put(
                 "citationMetadata",

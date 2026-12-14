@@ -488,6 +488,10 @@ class AgentToolResolver @Inject constructor(
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(it, selectedRepository = chatToolConfig?.github != null).repository &&
                 !dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.reportOnly(it)
         } == true
+        val requestedCatalogs = mcpGroups.filter { group ->
+            val connection = requireNotNull(group.first().connection)
+            dev.chungjungsoo.gptmobile.data.agent.explicitlyRequestedCatalog(userMessage?.content.orEmpty(), connection.name, connection.marketplaceProviderId, group.mapTo(mutableSetOf()) { it.binding.toolName })
+        }.take(4).mapTo(mutableSetOf()) { requireNotNull(it.first().connection).connectionUid }
         val profileSources = if (!inventoryNativeOnly &&
             chatToolConfig?.github?.mainProfileUid == profileUid &&
             (userMessage == null || factVault?.scopeForChat(userMessage.chatId)?.isTemporary == false)
@@ -503,7 +507,16 @@ class AgentToolResolver @Inject constructor(
                         val connection = requireNotNull(mcpBindings.first().connection)
                         try {
                             val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
-                            resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cachedCataloguesOnly && !livePreflight, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel) to null
+                            val requestedPreflight = cachedCataloguesOnly && connection.connectionUid in requestedCatalogs
+                            suspend fun load(cached: Boolean, awaitRequestedSource: Boolean = false) = resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cached, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel, awaitRequestedSource = awaitRequestedSource)
+                            val tools = if (requestedPreflight && !livePreflight) {
+                                // The manager retains its application-owned producer;
+                                // this interactive wait cannot stall ready native tools.
+                                kotlinx.coroutines.withTimeoutOrNull(8_000L) { load(false, awaitRequestedSource = true) } ?: load(true)
+                            } else {
+                                load(cachedCataloguesOnly && !livePreflight)
+                            }
+                            tools to null
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: DispatchPolicyChangedException) {
@@ -1148,7 +1161,8 @@ class AgentToolResolver @Inject constructor(
                     provider = WebSearchProvider.AUTO,
                     bearerToken = "",
                     endpointUrl = "",
-                    allowLocalSearch = false
+                    allowLocalSearch = false,
+                    safeSearch = (featureSettings.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
                 ),
                 networkClient = networkClient
             )
@@ -1548,7 +1562,7 @@ class AgentToolResolver @Inject constructor(
     }
 
     private suspend fun resolveBinding(binding: AgentToolBindingWithConnection, featureSettings: AppFeatureSettings, profileUid: String, userMessage: MessageV2?): ResolvedAgentTool? = when (binding.binding.toolName) {
-        WEB_SEARCH_TOOL -> resolveWebSearch(binding.connection)
+        WEB_SEARCH_TOOL -> resolveWebSearch(binding.connection, safeSearch = (featureSettings.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch)
 
         BuiltInAgentTool.READ_URL -> if (binding.binding.connectionUid == null) {
             ReadUrlTool(documentContext = documentContext).resolved(null, null, BuiltInAgentTool.READ_URL)
@@ -1629,7 +1643,8 @@ class AgentToolResolver @Inject constructor(
         requireNotNull(publicAirbnb),
         { pluginMediaAllowed(profileUid, ToolPluginId.AIRBNB) },
         { query ->
-            val tool = observedChild(WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", ""), networkClient))
+            val searchSafety = (settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
+            val tool = observedChild(WebSearchTool(WebSearchProviderConfig(WebSearchProvider.AUTO, "", "", safeSearch = searchSafety), networkClient))
             val arguments = kotlinx.serialization.json.buildJsonObject {
                 put("query", kotlinx.serialization.json.JsonPrimitive(query))
                 put("maxResults", kotlinx.serialization.json.JsonPrimitive(10))
@@ -2350,13 +2365,14 @@ class AgentToolResolver @Inject constructor(
             }
     }
 
-    private suspend fun resolveWebSearch(connection: ToolConnection?, resetAccess: Boolean = false): ResolvedAgentTool? {
+    private suspend fun resolveWebSearch(connection: ToolConnection?, resetAccess: Boolean = false, safeSearch: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch? = null): ResolvedAgentTool? {
         val actualConnection = connection ?: return null
+        val searchSafety = safeSearch ?: (settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
         val provider = SEARCH_PROVIDERS[actualConnection.type] ?: return null
         val endpointUrl = provider.defaultEndpointUrl
         val modelToolName = "web_search_" + actualConnection.connectionUid.replace("-", "_")
         val definition = WebSearchTool(
-            config = WebSearchProviderConfig(provider.provider, "", endpointUrl),
+            config = WebSearchProviderConfig(provider.provider, "", endpointUrl, safeSearch = searchSafety),
             modelToolName = modelToolName,
             networkClient = networkClient
         ).definition
@@ -2374,7 +2390,8 @@ class AgentToolResolver @Inject constructor(
                             provider = provider.provider,
                             bearerToken = token,
                             endpointUrl = endpointUrl,
-                            connectionUid = actualConnection.connectionUid
+                            connectionUid = actualConnection.connectionUid,
+                            safeSearch = searchSafety
                         ),
                         modelToolName = modelToolName,
                         networkClient = networkClient
@@ -2427,7 +2444,8 @@ class AgentToolResolver @Inject constructor(
         repositoryRead: GitHubMcpRepositoryRead? = null,
         sessionMetadata: Boolean = false,
         inventorySource: ProfileInventorySource? = null,
-        inventoryModel: String? = null
+        inventoryModel: String? = null,
+        awaitRequestedSource: Boolean = false
     ): List<ResolvedAgentTool> {
         suspend fun inventoryCurrent() = inventorySource == null || profileIntelligence?.current(inventorySource, inventoryModel) == true
         if (!inventoryCurrent()) return emptyList()
@@ -2461,7 +2479,10 @@ class AgentToolResolver @Inject constructor(
                 cachedOnly = cachedOnly || inventoryOnly,
                 repositoryRead = repositoryRead,
                 cached = { mcpClientManager.peekToolsForConnection(connection.connectionUid, connection.endpointUrl, connection.allowCleartext, sessionMetadata).orEmpty() },
-                discover = { awaitCompletion -> discoverMcpTools(connection, awaitCompletion = awaitCompletion, passiveBackoff = !awaitCompletion) }
+                discover = { awaitCompletion ->
+                    val awaitCatalog = awaitCompletion || awaitRequestedSource
+                    discoverMcpTools(connection, forceRefresh = false, awaitCompletion = awaitCatalog, passiveBackoff = !awaitCatalog)
+                }
             )
         }
         val missing = selectedNames - remoteTools.map { it.name }.toSet()
@@ -2499,7 +2520,10 @@ class AgentToolResolver @Inject constructor(
                 }
                 val mapped = mcpToolDefinition(connection.alias, remoteTool)
                 val input = records[remoteTool.name]?.input
-                val definition = if (input != null) mapped.copy(inputSchema = JsonObject(input + mapped.inputSchema)) else mapped
+                val sourceDefinition = mapped.copy(inputSchema = remoteSearchSchema(JsonObject(input.orEmpty() + mapped.inputSchema)))
+                val searchSafety = (features.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch
+                val searchAdapter = WebSearchEngineAdapter.forFilterPolicy(remoteTool.name, sourceDefinition)
+                val definition = if (searchAdapter == null) sourceDefinition else sourceDefinition.copy(searchSafeSearchPolicy = searchSafety.name)
                 val tool = McpAgentTool(
                     definition = GitHubProviderPolicy.definition(connection, definition).copy(
                         normalizeMcpScalars = inventorySource?.settings?.correctToolArgumentTypes == true,
@@ -2572,7 +2596,11 @@ class AgentToolResolver @Inject constructor(
                     remoteToolName = remoteTool.name,
                     outputSchema = remoteTool.outputSchema,
                     approvedReadOnly = approvedReadOnly,
+                    safeSearch = searchSafety.takeIf { searchAdapter != null },
                     argumentAdmission = { arguments ->
+                        if (searchAdapter != null && (settingRepository.getFeatureSettings().pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch != searchSafety) {
+                            throw McpLocalToolRejection("TOOL_AUTHORITY_CHANGED", "Search filtering changed. Resolve the tool again.")
+                        }
                         if (inventorySource != null) {
                             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext)
                             val current = settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }
@@ -2764,6 +2792,7 @@ internal class McpAgentTool(
     private val metadata: (suspend () -> JsonObject)? = null,
     private val connectionUid: String? = null,
     private val argumentAdmission: (suspend (JsonObject) -> Unit)? = null,
+    private val safeSearch: dev.chungjungsoo.gptmobile.data.model.SearchSafeSearch? = null,
     private val expectedTool: Tool? = null,
     private val expectedDeclaration: JsonObject? = null,
     private val catalogUnavailableReason: String? = null,
@@ -2798,10 +2827,17 @@ internal class McpAgentTool(
             null
         }
 
+        val safeSearchArguments = try {
+            safeSearch?.let { WebSearchEngineAdapter.forFilterPolicy(remoteToolName, definition)?.safeSearchParameters(it) }.orEmpty()
+        } catch (_: SafeSearchUnsupported) {
+            return localRejection(callId, McpLocalToolRejection("SAFE_SEARCH_UNSUPPORTED", SafeSearchUnsupported().message.orEmpty()), connectionUid)
+        } catch (_: SafeSearchPolicyChanged) {
+            return localRejection(callId, McpLocalToolRejection("TOOL_AUTHORITY_CHANGED", SafeSearchPolicyChanged().message.orEmpty()), connectionUid)
+        }
         val remoteArguments = if (isFileTool && (startLine != null || endLine != null)) {
             JsonObject(arguments.filterKeys { it != "start_line" && it != "end_line" })
         } else {
-            arguments
+            JsonObject(arguments + safeSearchArguments)
         }
 
         val beforeDispatch: (suspend () -> Unit)? = argumentAdmission?.let { admission -> { admission(remoteArguments) } }

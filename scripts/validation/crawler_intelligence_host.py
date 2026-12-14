@@ -26,7 +26,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--compile-only', action='store_true')
-    parser.add_argument('--suite', choices=('managed', 'acquisition'), default='managed')
+    parser.add_argument('--suite', choices=('managed', 'acquisition', 'all'), default='managed')
     args = parser.parse_args()
     root, out = args.repo.resolve(), args.out.resolve()
     source = out / 'source'
@@ -76,7 +76,7 @@ def main():
         return body
 
     owners = [
-        'crawl/CrawlPolicy.kt', 'crawl/CrawlStore.kt', 'crawl/CrawlHttpCache.kt', 'crawl/MultiCrawlerTool.kt',
+        'crawl/CrawlPolicy.kt', 'crawl/CrawlerRequestPolicy.kt', 'crawl/CrawlerRemotePolicy.kt', 'crawl/CrawlStore.kt', 'crawl/CrawlHttpCache.kt', 'crawl/MultiCrawlerTool.kt',
         'crawl/CrawlerReaders.kt', 'crawl/CachedPageReader.kt', 'crawl/CrawlerCompanionEvidence.kt', 'crawl/CrawlerCompanionGrant.kt',
         'crawl/CrawlerIntelligenceEvidence.kt', 'crawl/CrawlerResourcePool.kt',
         'crawl/CrawlerIntelligenceController.kt', 'crawl/CrawlerProfileResolver.kt',
@@ -86,16 +86,21 @@ def main():
         'agent/tool/WebToolClassification.kt', 'agent/tool/WebSearchResults.kt',
         'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchUrlIdentity.kt',
         'agent/tool/SearchCrawlStage.kt', 'agent/tool/AdaptiveWebSearch.kt',
-        'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt',
+        'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt', 'agent/CompiledToolContract.kt', 'agent/ReplayJsonBytes.kt',
         'context/ProfileReasoningPreference.kt',
         'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
     ]
     for path in owners:
         whole(base + path)
+    whole(testbase + 'crawl/CrawlerPolicyFixtures.kt')
     classes = []
     tests = ['crawl/CrawlerIntelligenceTest.kt', 'crawl/CrawlerCompanionTest.kt', 'crawl/CrawlerProfileResolverTest.kt', 'crawl/CrawlCacheIsolationTest.kt', 'agent/tool/SearchCrawlStageTest.kt']
+    acquisition_tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt', 'crawl/CrawlCacheIsolationTest.kt']
     if args.suite == 'acquisition':
-        tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt', 'crawl/CrawlCacheIsolationTest.kt']
+        tests = acquisition_tests
+    elif args.suite == 'all':
+        tests = list(dict.fromkeys(tests + acquisition_tests))
+    tests.append('crawl/CrawlerPolicySafetyTest.kt')
     for path in tests:
         if (root / testbase / path).exists():
             whole(testbase + path)
@@ -140,6 +145,13 @@ data class ModelDelegationSettings(
 
     ports = {
         'AgentPorts.kt': header('agent') + '''
+internal class ResearchAcquisitionContext(val root: Any? = null) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ResearchAcquisitionContext>
+}
+internal suspend fun researchCaptureCachingAllowed(): Boolean = true
+internal class ToolOutputAllowance(val bytes: Int) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ToolOutputAllowance>
+}
 class ToolPayloadMetrics
 class ToolRepeatAdmissionEvidence
 class ToolInventoryPaginationEvidence
@@ -194,7 +206,7 @@ data class ResolvedAgentTool(
     val canReuseResult: (suspend () -> Boolean)? = null,
     val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN
 )
-class ReadUrlTool : AgentTool {
+class ReadUrlTool(private val preserveLineBreaks: Boolean = false) : AgentTool {
     override val definition: AgentToolDefinition get() = error("Android reader transport is outside the crawler host scope")
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Android reader transport is outside the crawler host scope")
 }

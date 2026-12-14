@@ -116,5 +116,14 @@
     "Web Search Retrieval obtains raw captures through trusted acquisition-only context, retains its own planning/extraction/review, and cannot invoke the dedicated semantic pipeline on the same acquisition.",
     "Persisted processing-owner namespaces prevent completed raw jobs from being reused as dedicated analysis; later resumes retain original research identity and current permissions.",
     "Dedicated Gateway crawler and client Retrieval budgets retain their separate configured scopes; no universal combined monetary ceiling is claimed."
-  ]
+  ],
+  "delivery": {
+    "method": "authenticated GitHub Git-data connector; expected-head non-forced branch update",
+    "validated_local_commit": "5a748a1b5ff22bf7ced97bf4d74a9ae86499e0c9",
+    "validated_tree": "8432f300864eeba40fa3d48cd24015b91808a19b",
+    "uploaded_integration_commit": "3191d74adcd789e0304151c3f6aa5a12b41b4ab3",
+    "uploaded_tree_matches_local": true,
+    "preserved_remote_parent": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "gateway_source_binding": "The uploaded integration commit contains the identical Gateway files qualified locally; the manifest is bound to that remote commit before branch publication."
+  }
 }

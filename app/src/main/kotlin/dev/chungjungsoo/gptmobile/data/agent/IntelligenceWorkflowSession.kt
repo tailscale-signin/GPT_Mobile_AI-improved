@@ -353,6 +353,7 @@ internal class IntelligenceWorkflowSession(
     )
 
     private suspend fun persistStatus() {
+        if (!stateUsable) return
         try {
             persist()
             currentCoroutineContext().ensureActive()
@@ -449,6 +450,10 @@ internal class IntelligenceWorkflowSession(
     private data class PrivateResult(val text: String, val lineage: OutputLineage)
 
     private suspend fun FlowCollector<ProviderEvent>.privatePass(role: String, key: String, instruction: String, characterLimit: Int): PrivateResult? {
+        if (!stateUsable) {
+            reasons += "CHECKPOINT_UNAVAILABLE"
+            return null
+        }
         stages.firstOrNull { it.text("key") == key }?.let { retained ->
             if (retained.text("status") != "COMPLETED") {
                 reasons += "ADVISORY_OUTCOME_UNAVAILABLE"
@@ -456,7 +461,7 @@ internal class IntelligenceWorkflowSession(
             }
             return PrivateResult(retained.text("output"), OutputLineage(OutputOrigin.RETAINED_CONTENT, retained.text("invocationId").ifBlank { null }))
         }
-        if (!stateUsable || stages.size >= policy.maxAdvisoryCalls) {
+        if (stages.size >= policy.maxAdvisoryCalls) {
             reasons += "ADVISORY_CALL_LIMIT"
             return null
         }

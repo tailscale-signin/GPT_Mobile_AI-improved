@@ -628,12 +628,41 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    @Test
+    fun uncertainReviewWriteCannotBeRetriedByStatusPersistence() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (status in listOf("STARTED", "COMPLETED")) {
+                for (committed in listOf(false, true)) {
+                    val fixture = Fixture(effort)
+                    fixture.failReviewSaveStatus = status
+                    fixture.commitFailedReviewSave = committed
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    assertTrue(fixture.reviewSaveFailed)
+                    assertEquals(0, fixture.writesAfterReviewFailure)
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                    val checkpoint = fixture.saved
+                    val trace = fixture.trace.toList()
+                    session.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(trace + "primary", fixture.trace)
+                    assertEquals(checkpoint, fixture.saved)
+                    assertEquals(0, fixture.writesAfterReviewFailure)
+                }
+            }
+        }
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling") {
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
         var now = 1_000L
         var saved: JsonObject? = null
         var allowed = true
         var failSave = false
+        var failReviewSaveStatus: String? = null
+        var commitFailedReviewSave = false
+        var reviewSaveFailed = false
+        var writesAfterReviewFailure = 0
         var cancelLoad = false
         var cancelSaveStatus: String? = null
         var commitCanceledSave = false
@@ -681,7 +710,16 @@ class IntelligenceWorkflowSessionTest {
             },
             save = {
                 if (failSave) error("unavailable")
-                val status = (it["stages"] as? JsonArray)?.lastOrNull()?.jsonObject?.text("status")
+                val last = (it["stages"] as? JsonArray)?.lastOrNull()?.jsonObject
+                val status = last?.text("status")
+                if (reviewSaveFailed) writesAfterReviewFailure++
+                if (!reviewSaveFailed && failReviewSaveStatus != null && status == failReviewSaveStatus &&
+                    last?.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE
+                ) {
+                    reviewSaveFailed = true
+                    if (commitFailedReviewSave) saved = it
+                    error("review checkpoint write outcome unknown")
+                }
                 if (cancelSaveStatus != null && status == cancelSaveStatus) {
                     if (commitCanceledSave) saved = it
                     throw CancellationException("checkpoint write outcome unknown")

@@ -122,6 +122,14 @@ class StructuredTaskVerificationTest {
         }
     }
 
+    @Test fun nestedArraysRestoreTheParentKeySetAndIgnoreQuotedDelimiters() {
+        val request = "one: What is 2 + 3?\ntwo: What is 8 - 1?\n$typed"
+        val answer = """{"one":[{"name":"}][{"},[{"name":"ok"}]],"one":5,"two":7}"""
+        val result = StructuredTaskVerification.assess(request, answer)
+        assertNull(result.correctedAnswer)
+        assertTrue("STRUCTURED_JSON_FORMAT" in result.failures)
+    }
+
     @Test fun escapedAndQuotedKeyNamesBindExactlyAndSourceOffsetsSurviveCrLf() {
         val request = "\"invoice:total\": What is 9 + 4?\r\n\"room\\\"label\": What is 8 + 1?\r\n$named"
         val result = StructuredTaskVerification.assess(request, "{\"room\\\"label\":2,\"invoice:total\":3}")

@@ -9,8 +9,13 @@ beyond the existing decoded-artifact budget.
 from .jvm_hierarchy import MAX_CLASSES, MAX_INVOCATIONS, MAX_PARENTS, method_key, numbered, type_name
 from .jvm_index_limits import JSON_LIMIT
 
-MAX_METHODS = 350000
-MAX_SYMBOLS = MAX_METHODS + MAX_INVOCATIONS
+# PR 2651 produced 383,969 methods and 685,497 invocations. Compact indexes
+# may use spare invocation capacity for methods. Keep the original combined
+# row, symbol, decoded byte and archive budgets, including during repacking.
+LEGACY_MAX_METHODS = 350_000
+MAX_METHODS = 450_000
+MAX_SOURCE_ROWS = LEGACY_MAX_METHODS + MAX_INVOCATIONS
+MAX_SYMBOLS = MAX_SOURCE_ROWS
 TABLES = {'symbol_owners', 'symbol_signatures', 'symbols'}
 
 
@@ -26,8 +31,12 @@ class IndexBoundsError(ValueError):
 
 
 def _table_bounds(data, phase):
+    invocations = data.get('invocations')
+    method_limit = MAX_METHODS
+    if isinstance(invocations, list) and len(invocations) <= MAX_INVOCATIONS:
+        method_limit = min(method_limit, MAX_SOURCE_ROWS - len(invocations))
     limits = {'symbol_owners': MAX_CLASSES + MAX_PARENTS, 'symbol_signatures': MAX_SYMBOLS,
-              'symbols': MAX_SYMBOLS, 'methods': MAX_METHODS,
+              'symbols': MAX_SYMBOLS, 'methods': method_limit,
               'invocations': MAX_INVOCATIONS, 'classes': MAX_CLASSES}
     tables = {}
     for name, maximum in limits.items():

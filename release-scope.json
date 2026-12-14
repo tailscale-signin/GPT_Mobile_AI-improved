@@ -589,7 +589,8 @@
     "Reconcile the thirty-two exact source, test, benchmark, design and historical evidence paths introduced by the already authorized startup-screen commit 39a5dfdaa65fe62572723a5ecf5ea5d938aa4304. This scope enumeration does not qualify Room, ViewModel, Compose, render benchmarks or full Android; their existing unexecuted boundaries remain.",
     "Preserve concurrent startup acceptance and performance-suite wiring from c13d16f5, including its exact CI receipt and behavioral regression paths. This scope reconciliation does not change release qualification, required workflows or declared limitations.",
     "Add bounded diagnostic processing and explicit privacy authority, trusted read-member recovery, original/current attempt lineage, fenced Gateway capability waits, scoped answer-delivery recovery, typed microphone recovery, recurrence observations and matched qualification manifests.",
-    "Preserve structured final answers from internally handled tool rounds; keep pure report rendering independent of optional publisher signing imports; verify exact public historical metadata with complete scanner controls and retain unresolved history findings as release blockers."
+    "Preserve structured final answers from internally handled tool rounds; keep pure report rendering independent of optional publisher signing imports; verify exact public historical metadata with complete scanner controls and retain unresolved history findings as release blockers.",
+    "Repair chat startup selection, streaming method sizes, search validation and Android 12–14 structured verification. Share the compact JVM row budget across methods and invocations. Stage offline native libraries before APK assembly, retain timeout evidence and supply commit history to the UI and post-merge checks."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -721,6 +722,7 @@
     ".github/workflows/ktlint.yml",
     ".github/workflows/marketplace-contracts.yml",
     ".github/workflows/native-memory-smoke.yml",
+    ".github/workflows/post-merge-validation.yml",
     ".github/workflows/pr-validation.yml",
     ".github/workflows/release-0950-acceptance.yml",
     ".github/workflows/release-build.yml",
@@ -6687,6 +6689,7 @@
     "gateway/requirements.txt",
     "gateway/tests/fixture_mcp_server.py",
     "gateway/tests/fixtures/gateway-progress-v2.json",
+    "gateway/tests/prepared_environment_smoke.py",
     "gateway/tests/repository_validation_smoke.py",
     "gateway/tests/test_gateway_acceptance_dependencies.py",
     "gateway/tests/test_gateway_acceptance_discovery.py",

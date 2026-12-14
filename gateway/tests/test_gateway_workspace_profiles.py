@@ -1,4 +1,6 @@
 import json
+import hashlib
+import runpy
 from pathlib import Path
 import os
 import shutil
@@ -14,6 +16,31 @@ from v14.engineering_validation import validate_policy_entry
 
 
 class PreparedProfileTests(TestCase):
+    def test_native_merge_precedes_required_apk_and_timeouts_retain_the_last_task(self):
+        smoke = runpy.run_path(str(Path(__file__).with_name('prepared_environment_smoke.py')))
+        _, commands = smoke['inputs'](profiles.ANDROID, None)
+        self.assertEqual(['gateway-gradle', ':app:testDebugUnitTest', '--tests',
+                          'dev.chungjungsoo.gptmobile.data.github.GatewayGraphTest'], commands[0])
+        self.assertEqual([['gateway-gradle', ':app:mergeDebugNativeLibs'],
+                          ['gateway-gradle', ':app:assembleDebug']], commands[1:])
+        receipt = {'commands': []}
+        output = b'> Task :app:mergeDebugNativeLibs'
+
+        def expire(argv, *, stdout, stderr, timeout):
+            self.assertEqual(2400, timeout)
+            stdout.write(output)
+            raise subprocess.TimeoutExpired(argv, timeout)
+
+        with patch('subprocess.run', side_effect=expire), patch('builtins.print') as printed:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                smoke['run_logged'](['docker', 'run'], commands[1], 'pinned_checkout', receipt)
+        printed.assert_called_once_with(output.decode(), flush=True)
+        row, = receipt['commands']
+        self.assertTrue(row['timed_out'])
+        self.assertIsNone(row['exit_code'])
+        self.assertEqual(commands[1], row['argv'])
+        self.assertEqual(hashlib.sha256(output).hexdigest(), row['output_sha256'])
+
     def test_android_profile_seeds_every_kokoro_archive_for_offline_native_builds(self):
         expected = {
             'sherpa-onnx-38016c6e0622e90bf417c35e8b47e0eb805af417.tar.gz':

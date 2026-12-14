@@ -39,6 +39,36 @@ def snapshot(data):
 
 
 class CompactIndexTest(unittest.TestCase):
+    def test_recorded_pr_shape_fits_without_increasing_the_total_row_budget(self):
+        # The diagnostic for run 49194773417 contains counts only. Check them
+        # before key allocation, without manufacturing a compiler receipt.
+        rows = dict(methods=[None] * 383969, invocations=[None] * 685497, classes=[None] * 52163)
+        jvm_index_wire._table_bounds(rows, 'SOURCE_ROWS')
+        self.assertEqual(1550000, jvm_index_wire.MAX_SOURCE_ROWS)
+        self.assertEqual(1550000, jvm_index_wire.MAX_SYMBOLS)
+        for methods, invocations, limit in ((450001, 0, 450000), (350001, 1200000, 350000)):
+            with self.subTest(methods=methods), self.assertRaises(IndexBoundsError) as rejected:
+                encode_index(dict(schema=2, methods=[None] * methods, invocations=[None] * invocations, classes=[]))
+            self.assertEqual(['methods'], rejected.exception.failing_tables)
+            self.assertEqual(limit, rejected.exception.tables['methods']['bound'])
+
+    def test_compact_row_budget_survives_repacking_and_gateway_admission(self):
+        data = fixture()
+        with patch.object(jvm_index_wire, 'MAX_SOURCE_ROWS', 3), \
+                patch('v14.code_graph.jvm_impact.LEGACY_MAX_METHODS', 1):
+            packed = encode_index(data)
+            self.assertEqual(packed, encode_index(decode_index(packed)))
+            self.assertEqual(data['methods'], Index(packed, snapshot(data)).methods)
+            with self.assertRaisesRegex(Unavailable, 'INVALID_INDEX_BOUNDS'):
+                Index(data, snapshot(data))
+            packed['invocations'] *= 2
+            with self.assertRaises(IndexBoundsError) as rejected:
+                decode_index(packed)
+            self.assertEqual('COMPACT_TABLES', rejected.exception.phase)
+            self.assertEqual(1, rejected.exception.tables['methods']['bound'])
+            with self.assertRaisesRegex(Unavailable, 'INVALID_INDEX_WIRE'):
+                Index(packed, snapshot(data))
+
     def test_each_table_bound_reports_its_exact_count_without_inspecting_rows(self):
         names = ('symbol_owners', 'symbol_signatures', 'symbols', 'methods', 'invocations', 'classes')
         limits = dict(MAX_CLASSES=1, MAX_PARENTS=0, MAX_SYMBOLS=1, MAX_METHODS=1, MAX_INVOCATIONS=1)

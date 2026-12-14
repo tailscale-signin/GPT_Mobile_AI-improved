@@ -9,7 +9,7 @@ import zipfile
 
 from .source_roles import is_test
 from .jvm_index_limits import ARCHIVE_LIMIT, JSON_LIMIT
-from .jvm_index_wire import decode_index
+from .jvm_index_wire import LEGACY_MAX_METHODS, MAX_METHODS, decode_index
 from .jvm_hierarchy import Hierarchy, SearchLimit, INTERFACE, PRIVATE, STATIC, PUBLIC, PROTECTED
 
 SHA = re.compile(r'[0-9a-f]{40}')
@@ -69,8 +69,10 @@ class Index:
         except (ValueError, TypeError, KeyError, IndexError) as error:
             raise Unavailable('INVALID_INDEX_WIRE') from error
         files, methods, calls = (data[key] for key in ('files', 'methods', 'calls'))
+        # Only schema 3 has passed the shared compact row and expansion checks.
+        method_limit = MAX_METHODS if schema == 3 else LEGACY_MAX_METHODS
         if (type(data['schema']) is not int or data['schema'] not in {1, 2} or not isinstance(files, list) or len(files) > 16000
-                or not isinstance(methods, list) or len(methods) > 350000 or not isinstance(calls, list) or len(calls) > 1200000):
+                or not isinstance(methods, list) or len(methods) > method_limit or not isinstance(calls, list) or len(calls) > 1200000):
             raise Unavailable('INVALID_INDEX_BOUNDS')
         self.files = files
         self.methods = methods

@@ -335,7 +335,8 @@ internal object StructuredTaskVerification {
             when (text[cursor]) {
                 '{' -> objects.add(mutableSetOf())
                 '[' -> objects.add(null)
-                '}', ']' -> objects.removeLast()
+                // MutableList.removeLast resolves to java.util.List on API 35+ SDKs.
+                '}', ']' -> objects.removeAt(objects.lastIndex)
                 '"' -> {
                     val start = cursor++
                     while (cursor < text.length && text[cursor] != '"') cursor += if (text[cursor] == '\\') 2 else 1

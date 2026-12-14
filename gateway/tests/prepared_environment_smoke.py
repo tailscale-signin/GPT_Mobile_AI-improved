@@ -25,6 +25,9 @@ def inputs(profile, root):
     if profile == profiles.ANDROID:
         return GATEWAY.parent, [['gateway-gradle', ':app:testDebugUnitTest', '--tests',
                                  'dev.chungjungsoo.gptmobile.data.github.GatewayGraphTest'],
+                                # Build both native runtimes in the same offline checkout before
+                                # assembly. The APK task still verifies and packages their outputs.
+                                ['gateway-gradle', ':app:mergeDebugNativeLibs'],
                                 ['gateway-gradle', ':app:assembleDebug']]
     repo = root / 'fixture'
     repo.mkdir()
@@ -39,6 +42,29 @@ def inputs(profile, root):
     git(repo, 'add', '.')
     git(repo, '-c', 'user.name=Qualification', '-c', 'user.email=qualification@localhost', 'commit', '-qm', 'Profile fixture')
     return repo, [['python3','-m','pytest','-q']] if profile == profiles.PYTHON else [['gateway-node','test']]
+
+
+def run_logged(invocation, command, phase, receipt):
+    # Keep the last task and log digest on deadline expiry. A timeout must
+    # propagate even for the candidate whose assertion is expected to fail.
+    row = dict(phase=phase, argv=command, exit_code=None)
+    started = time.monotonic()
+    with tempfile.TemporaryFile() as log:
+        try:
+            result = subprocess.run(invocation, stdout=log, stderr=subprocess.STDOUT, timeout=2400)
+            row['exit_code'] = result.returncode
+            return result
+        except subprocess.TimeoutExpired:
+            row['timed_out'] = True
+            raise
+        finally:
+            length = log.seek(0, 2)
+            log.seek(0)
+            row['output_sha256'] = hashlib.file_digest(log, 'sha256').hexdigest()
+            row['elapsed_seconds'] = round(time.monotonic() - started, 3)
+            receipt['commands'].append(row)
+            log.seek(max(0, length - 8000))
+            print(log.read().decode(errors='replace'), flush=True)
 
 
 def build_smoke_image(arguments, *, cancel, timeout, label):
@@ -67,18 +93,11 @@ def run(profile, report):
             for path in [checkout, *checkout.rglob('*')]:
                 path.chmod(0o777 if path.is_dir() or path.stat().st_mode & 0o111 else 0o666)
             def execute(command, phase):
-                with tempfile.TemporaryFile() as log:
-                    result = subprocess.run(['docker', 'run', '--rm', '--network=none', '--cap-drop=ALL', '--read-only',
-                        '--security-opt=no-new-privileges', '--user=' + checkout_container_user(), '--env=HOME=/tmp', '--env=GITHUB_SHA=' + head,
-                        '--tmpfs=/tmp:rw,nosuid,nodev,size=3g', '--mount=type=bind,source='+str(checkout)+',target=/workspace',
-                        '--workdir=/workspace', prepared['image_id'], *command], stdout=log, stderr=subprocess.STDOUT, timeout=2400)
-                    length = log.tell()
-                    log.seek(0)
-                    digest = hashlib.file_digest(log, 'sha256').hexdigest()
-                    log.seek(max(0, length-8000))
-                    print(log.read().decode(errors='replace'), flush=True)
-                receipt['commands'].append(dict(phase=phase, argv=command, exit_code=result.returncode, output_sha256=digest))
-                return result
+                invocation = ['docker', 'run', '--rm', '--network=none', '--cap-drop=ALL', '--read-only',
+                              '--security-opt=no-new-privileges', '--user=' + checkout_container_user(), '--env=HOME=/tmp', '--env=GITHUB_SHA=' + head,
+                              '--tmpfs=/tmp:rw,nosuid,nodev,size=3g', '--mount=type=bind,source='+str(checkout)+',target=/workspace',
+                              '--workdir=/workspace', prepared['image_id'], *command]
+                return run_logged(invocation, command, phase, receipt)
 
             if profile == profiles.ANDROID:
                 # A deterministic regression in a disposable two-file Kotlin candidate. An unrelated compilation

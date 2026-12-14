@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4286971b18c73ea25049de06cf8252ffebe5b0711504239b8f4ee2bdbeb99762",
+  "source_digest": "11c946e139a4dbfe50cef019f0c4ba39507eceb8912bc389e59d9f5b113a8197",
   "file_count": 3921,
-  "indexed_line_count": 697696,
+  "indexed_line_count": 697708,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 343,
-      "indexed_line_count": 66420
+      "indexed_line_count": 66421
     },
     {
       "id": "agent_tools",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 379,
-      "indexed_line_count": 136528
+      "indexed_line_count": 136539
     },
     {
       "id": "authentication_service",
@@ -2610,8 +2610,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerification.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "4083e5bbffada6fa04f4e6eae59c1aa11fd750d292e119925b4c87eb69298405",
-      "indexed_lines": 359
+      "sha256": "8810a3ae70c2d2465ea57247df24efb48b0c73ee4644b1cfab86c343676d5ef1",
+      "indexed_lines": 360
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt",
@@ -25815,8 +25815,8 @@
       "path": "gateway/v14/code_graph/jvm_impact.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "082535e9890174172b1386f0dc9fd481577ed2c0d5dd4ee352c07afcc405beb0",
-      "indexed_lines": 594
+      "sha256": "00bb3531112a2a40e85109f13dc6149eba79614cf4226ffa8e11ed8a2b891ca6",
+      "indexed_lines": 596
     },
     {
       "path": "gateway/v14/code_graph/jvm_index_limits.py",
@@ -25829,8 +25829,8 @@
       "path": "gateway/v14/code_graph/jvm_index_wire.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "9e03fef752070dcbbb3f8c5de3a441da7d5b034d269e600c04434768eaea042e",
-      "indexed_lines": 149
+      "sha256": "2db7ddd629bbe5c65ad570b5d6ce59257d14cd39c6b8bca635d67003b256b95b",
+      "indexed_lines": 158
     },
     {
       "path": "gateway/v14/code_graph/jvm_origin.py",

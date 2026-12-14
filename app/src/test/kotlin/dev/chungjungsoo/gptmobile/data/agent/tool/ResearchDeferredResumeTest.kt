@@ -292,6 +292,7 @@ class ResearchDeferredResumeTest {
                             put("rationale", "The exact source passage states this qualification.")
                         }.toString()
                         ResearchModelStage.FIND_GAPS -> """{"missing":[],"queries":[]}"""
+                        ResearchModelStage.REPORT -> error("Report generation is outside the extraction-resume fixture")
                     }
                     ResearchModelReply(result, "small", "inv-$stage-$extractionCalls")
                 }

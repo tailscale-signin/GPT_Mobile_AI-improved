@@ -151,6 +151,26 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(plan(created, sent, ready, verified))
         val foreign = event("foreign", "status", "session.start producer=copilot-agent; worker=READY; session_id=other", "owned")
         assertNull(plan(created, ready, sent, foreign, verified))
+        assertNull(plan(created, ready, sent, verified, poll))
+        val rejectedPoll = poll.copy(results = listOf(poll.results.single().copy(dispatched = false)))
+        assertEquals("TASK_VERIFIED", plan(created, ready, sent, verified, rejectedPoll)?.observation)
+    }
+
+    @Test fun dispatchedWriteErrorsCannotReopenAdvisoryHandshake() {
+        val created = event("created", "create", "session_id=owned; worker=STARTING")
+        val ready = event("ready", "status", "session.start producer=copilot-agent; worker=READY", "owned")
+        val sent = event("sent", "send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=owned", "owned")
+        val retry = event("retry", "send", "SIMULATED_COPILOT_TASK_ACCEPTED; session_id=owned", "owned")
+        val poll = event("poll", "status", "session.start producer=copilot-agent; worker=READY", "owned")
+        fun failed(row: AgentToolExchange) = row.copy(
+            results = listOf(row.results.single().copy(isError = true, errorCode = "TRANSPORT_FAILURE"))
+        )
+        fun plan(vararg rows: AgentToolExchange) = benchmarkPublicWorkflowPlan(tool, rows.toList())
+        assertNull(plan(created, ready, failed(sent), poll))
+        assertNull(plan(created, ready, failed(sent), retry))
+        assertNull(plan(failed(created), event("second", "create", "session_id=owned; worker=STARTING")))
+        val undispatched = failed(sent).let { it.copy(results = listOf(it.results.single().copy(dispatched = false))) }
+        assertEquals("result", plan(created, ready, undispatched, retry)?.preferredAction)
     }
 
     @Test fun uncertainDispatchCannotBeReplayedOrSkipReconciliation() {
@@ -174,6 +194,14 @@ class BenchmarkPublicWorkflowPlanTest {
         assertNull(plan(unknown("missing", "DISPATCH_OUTCOME_UNKNOWN"), repeated, reconciled, verified))
         val rejected = reconciled.copy(results = listOf(reconciled.results.single().copy(isError = true, errorCode = "TEMPORARY")))
         assertEquals("reconcile", plan(dispatch, rejected)?.preferredAction)
+        val foreign = rejected.copy(
+            calls = listOf(call.copy(arguments = JsonObject(call.arguments + ("job_id" to JsonPrimitive("foreign")))))
+        )
+        assertNull(plan(dispatch, foreign))
+        assertNull(plan(dispatch, foreign, reconciled, verified))
+        val unclassified = dispatch.copy(results = listOf(dispatch.results.single().copy(errorCode = "TRANSPORT_FAILURE")))
+        assertNull(plan(unclassified, repeated, reconciled, verified))
+        assertNull(plan(dispatch, reconciled, verified, event("after", "verify", "SIMULATED_RECONCILED; FIXTURE_CODE=opaque")))
     }
 
     @Test fun paginationPlanningRequiresAnIssuedContinuation() {

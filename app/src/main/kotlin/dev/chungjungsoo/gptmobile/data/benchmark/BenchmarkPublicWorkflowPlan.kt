@@ -55,6 +55,9 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
         if (call.callId.isBlank() || !seen.add(call.callId) || exchange.calls.count { it.callId == call.callId } != 1) return null
         val result = exchange.results.singleOrNull { it.callId == call.callId } ?: return null
         if (!result.dispatched) continue
+        // A completed advisory workflow cannot resume or start another action
+        // from the same history. A pre-dispatch rejection adds no execution.
+        if (plan != null && plan.preferredAction == null) return null
         if (result.outputBudgetExhausted) return null
         val op = (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in actions } ?: return null
         // Dispatched writes cannot be replayed merely because later observations are inconclusive.
@@ -65,7 +68,12 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
         ) {
             return null
         }
-        if (uncertainJob != null && !dispatchReconciled && op != "reconcile") return null
+        if (
+            uncertainJob != null && !dispatchReconciled &&
+            (op != "reconcile" || call.arguments["job_id"] != JsonPrimitive(uncertainJob))
+        ) {
+            return null
+        }
         val text = (result.content as? ToolResultContent.Text)?.text?.takeIf { it.length <= 8192 } ?: return null
         val fields = mutableMapOf<String, String>()
         for (field in publicField.findAll(text)) {
@@ -84,6 +92,10 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
                 } else if (op == "dispatch" && result.errorCode == "SIMULATED_DISPATCH_OUTCOME_UNKNOWN") {
                     uncertainJob = fields["job_id"] ?: return null
                     suggestion("UNCERTAIN_DISPATCH", "reconcile", mapOf("job_id" to requireNotNull(uncertainJob)))
+                } else if (op in setOf("create", "send", "dispatch")) {
+                    // A dispatched write without a recognized acceptance or
+                    // reconciliation receipt is not proof that retry is safe.
+                    return null
                 } else {
                     null
                 }

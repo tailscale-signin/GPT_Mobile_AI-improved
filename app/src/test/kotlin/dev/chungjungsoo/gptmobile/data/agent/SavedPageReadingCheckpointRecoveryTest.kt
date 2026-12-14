@@ -47,7 +47,7 @@ class SavedPageReadingCheckpointRecoveryTest {
         val invalid = SavedPageReading.append(null, sources, "界".repeat(600))
         val changed = JsonObject(before + ("savedPageReading" to invalid))
         file.writeText(changed.toString())
-        return changed to providerProof
+        return changed to requireNotNull(providerProof) { "Fixture must retain a provider journal digest" }
     }
 
     @Test fun oversizedNotesArePrivatelyQuarantinedWithoutResettingReceiptsOrReplayingCalls() = runBlocking {

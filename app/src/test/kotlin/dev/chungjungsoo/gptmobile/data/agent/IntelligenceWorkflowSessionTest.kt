@@ -492,6 +492,52 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun laterUsageCannotEraseAnEarlierPrimaryOrAdvisoryOutputLimit() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (limit in listOf("length", "max_tokens", "output_limit", "content_filter")) {
+                for (reversed in listOf(false, true)) {
+                    val codes = if (reversed) listOf("stop", limit) else listOf(limit, "stop")
+                    val fixture = Fixture(effort)
+                    fixture.primary = {
+                        flow {
+                            emit(ProviderEvent.TextDelta("partial"))
+                            codes.forEach { emit(ProviderEvent.Usage(finishReason = it)) }
+                            emit(ProviderEvent.Completed)
+                        }
+                    }
+                    val primary = fixture.session()
+                    val primaryEvents = primary.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(listOf("partial"), primaryEvents.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertFalse(IntelligenceWorkflowSession.REVIEW_ROLE in fixture.trace)
+                    assertEquals("GENERATION_INCOMPLETE", primary.receipt().stopReason)
+                    assertEquals(0, primary.receipt().completedChecks)
+
+                    val reviewFixture = Fixture(effort)
+                    reviewFixture.response = { role, instruction ->
+                        if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                            answer(PLAN)
+                        } else {
+                            flow {
+                                emit(ProviderEvent.TextDelta(verdict(instruction)))
+                                codes.forEach { emit(ProviderEvent.Usage(finishReason = it)) }
+                                emit(ProviderEvent.Completed)
+                            }
+                        }
+                    }
+                    val review = reviewFixture.session()
+                    val reviewEvents = review.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(listOf("draft answer"), reviewEvents.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(0, review.receipt().completedChecks)
+                    val stages = reviewFixture.saved?.get("stages") as JsonArray
+                    val retained = stages.map { it.jsonObject }.single { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
+                    assertEquals("FAILED", retained.text("status"))
+                    assertFalse("output" in retained)
+                }
+            }
+        }
+    }
+
+    @Test
     fun mixedLineageAndOversizedCandidatesPreserveOriginalEvents() = runBlocking {
         for (overflow in listOf(false, true)) {
             val fixture = Fixture(effort = IntelligenceEffort.BALANCED)

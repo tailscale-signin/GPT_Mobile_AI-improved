@@ -132,7 +132,7 @@ internal class IntelligenceWorkflowSession(
             var toolRound = false
             var completed = false
             var failed: ProviderEvent.Failed? = null
-            var finishReason: String? = null
+            var outputLimited = false
             suspend fun flush() {
                 chunks.forEach { emit(it) }
                 chunks.clear()
@@ -171,16 +171,16 @@ internal class IntelligenceWorkflowSession(
                     ProviderEvent.Completed -> completed = true
                     is ProviderEvent.Failed -> failed = event
                     is ProviderEvent.Usage -> {
-                        if (event.advisoryRole == null) finishReason = event.finishReason ?: finishReason
+                        if (event.advisoryRole == null && event.finishReason?.lowercase() in LIMITED_FINISHES) outputLimited = true
                         emit(event)
                     }
                     else -> emit(event)
                 }
             }
-            if (toolRound || passthrough || !completed || failed != null || chunks.isEmpty() || finishReason?.lowercase() in LIMITED_FINISHES) {
+            if (toolRound || passthrough || !completed || failed != null || chunks.isEmpty() || outputLimited) {
                 flush()
                 if (!toolRound) {
-                    stopReason = if (failed != null || !completed) {
+                    stopReason = if (failed != null || !completed || outputLimited) {
                         "GENERATION_INCOMPLETE"
                     } else if (policy.reviewPasses == 0) {
                         "CHECK_NOT_REQUIRED"
@@ -496,7 +496,7 @@ internal class IntelligenceWorkflowSession(
         val text = StringBuilder()
         var completed = false
         var failed = false
-        var finish: String? = null
+        var outputLimited = false
         var lineage = OutputLineage(OutputOrigin.UNKNOWN)
         var invocationId: String? = null
         try {
@@ -521,7 +521,7 @@ internal class IntelligenceWorkflowSession(
                                 }
                             }
                             is ProviderEvent.Usage -> {
-                                finish = event.finishReason ?: finish
+                                if (event.finishReason?.lowercase() in LIMITED_FINISHES) outputLimited = true
                                 event.invocationId?.let { observedId ->
                                     if (invocationId != null && invocationId != observedId) {
                                         failed = true
@@ -553,7 +553,7 @@ internal class IntelligenceWorkflowSession(
             reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
         }
         val resolvedInvocationId = lineage.invocationId ?: invocationId
-        val usable = completed && !failed && text.isNotBlank() && finish?.lowercase() !in LIMITED_FINISHES
+        val usable = completed && !failed && text.isNotBlank() && !outputLimited
         stages[index] = buildJsonObject {
             put("key", key)
             put("role", role)

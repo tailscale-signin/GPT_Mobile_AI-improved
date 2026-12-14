@@ -106,7 +106,8 @@ def output_cutoff_observation(sample):
     category = sample.get("failureCategory")
     observed = "OUTPUT_BUDGET_EXHAUSTED" in (code, category)
     uncertain = (failure is not None and not isinstance(failure, dict)
-                 or any(value is not None and not isinstance(value, str) for value in (code, category))
+                 or any(value is not None and (not isinstance(value, str) or not value.strip()
+                                               or value != value.strip()) for value in (code, category))
                  or sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False)
     rounds = sample.get("rounds")
     if rounds is None:
@@ -127,6 +128,7 @@ def output_cutoff_observation(sample):
             continue
         reason = receipt.get("finishReason")
         if isinstance(reason, str):
+            uncertain |= not reason.strip()
             observed |= reason.strip().lower() in {"length", "max_tokens", "output_limit"}
         elif reason is not None:
             uncertain = True
@@ -1657,8 +1659,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     repeat_exclusions = []
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
-            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v4",
-            "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v3",
+            "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v5",
+            "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
@@ -1673,7 +1675,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v4",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v5",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

@@ -259,8 +259,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
     def test_speed_target_requires_actual_streaming_evidence_and_immutable_measurements(self):
         baseline = self.qualify(self.three)
         self.assertEqual("MET", baseline["benchmarkTargetStatus"])
-        self.assertEqual("retained-stream-measurement-v4", baseline["speedEvidencePolicy"])
-        self.assertEqual("retained-output-cutoff-observation-v3", baseline["visibleBudgetEvidencePolicy"])
+        self.assertEqual("retained-stream-measurement-v5", baseline["speedEvidencePolicy"])
+        self.assertEqual("retained-output-cutoff-observation-v4", baseline["visibleBudgetEvidencePolicy"])
         for field, value in (
                 ("firstTextMs", None), ("lastTextMs", None), ("firstTextMs", -1),
                 ("lastTextMs", 10), ("chunks", 1), ("referenceDecodeTokens", 0),
@@ -1343,7 +1343,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertNotEqual(original, qualification.observed_qualification_digest(run))
                 result = self.qualify(reports)
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
-                self.assertEqual("retained-readiness-receipts-v4", result["readinessReceiptEvidencePolicy"])
+                self.assertEqual("retained-readiness-receipts-v5", result["readinessReceiptEvidencePolicy"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
         # Export-local storage references are still excluded from the digest.
         run = copy.deepcopy(self.three[1]["runs"][0])
@@ -2062,6 +2062,38 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample = next(s for s in reports[1]["runs"][0]["samples"] if s["warmup"])
         sample["answerTruncated"] = False
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_blank_finish_and_malformed_failure_codes_withhold_cutoff_qualification(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        invalid = []
+        for value in ("", " ", "\t\n", "\u00a0"):
+            invalid.extend((
+                {"finishReason": value},
+                {"rounds": [{"finishReason": value}]},
+                {"assistedOutcome": {"repair": {"finishReason": value}}},
+                {"failure": {"code": value}},
+                {"failureCategory": value},
+            ))
+        for value in (" OUTPUT_BUDGET_EXHAUSTED", "OUTPUT_BUDGET_EXHAUSTED ", " OTHER "):
+            invalid.extend(({"failure": {"code": value}}, {"failureCategory": value}))
+        for patch in invalid:
+            with self.subTest(patch=patch):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                warmup = next(s for s in run["samples"] if s["warmup"])
+                warmup.update(patch)
+                self.assertIsNone(qualification.output_cutoff_observation(warmup))
+                self.assertIsNone(qualification.visible_budget_failure_count([warmup]))
+                self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["visibleBudgetFailures"])
+                self.assertFalse(qualification.readiness_probe_pass_consistent(warmup))
+                speed = run["samples"][-1]
+                speed.update(patch)
+                self.assertFalse(qualification.qualified_speed_evidence(speed))
+        for reason, expected in ((None, False), ("stop", False), (" response.completed ", False),
+                                 ("length", True), (" MAX_TOKENS ", True)):
+            self.assertIs(expected, qualification.output_cutoff_observation({"finishReason": reason}))
+        self.assertIsTrue(qualification.output_cutoff_observation({
+            "finishReason": "", "rounds": [{"finishReason": "length"}]}))
 
     def test_retained_cutoff_reasons_disqualify_speed_and_repeat_timing_without_regrading(self):
         for fields, expected in (

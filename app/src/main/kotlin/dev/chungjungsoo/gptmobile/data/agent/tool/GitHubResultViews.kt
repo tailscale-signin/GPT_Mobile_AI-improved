@@ -499,6 +499,12 @@ internal class GitHubResultViews(
     private fun sourceIdentity(entry: Entry, initialPage: JsonObject? = null): JsonObject = buildJsonObject {
         entry.sourceSha256?.let { put("saved_view_source_sha256", it) }
         entry.sourceCallId?.let { put("saved_view_source_call_id", it) }
+        val sourceAction = (entry.context["action"] as? JsonPrimitive)?.content.orEmpty().ifBlank { if (entry.operation == "github_read") "read" else "" }
+        if (sourceAction.isNotBlank()) {
+            put("saved_view_source_action", sourceAction)
+            put("saved_view_evidence_kind", dev.chungjungsoo.gptmobile.data.agent.GitHubSavedEvidence.kind(entry.operation, sourceAction).name)
+            put("saved_view_source_arguments", JsonObject(entry.context.filterKeys { it in setOf("action", "owner", "repo", "ref", "branch", "commit_sha", "head_sha", "expected_head_sha", "run_id", "run_attempt", "job_id", "page", "per_page", "start_line", "end_line", "start_offset") } + ("action" to JsonPrimitive(sourceAction))))
+        }
         if (entry.operation == "github_context" &&
             (
                 entry.context["action"] == JsonPrimitive("organization_repositories") ||

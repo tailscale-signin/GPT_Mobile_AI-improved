@@ -32,7 +32,12 @@ internal object GitHubStatusEvidence {
         val complete: Boolean = false,
         val outcomes: Map<String, Int> = emptyMap(),
         val nextPage: Int? = null,
-        val minimumRemainingPageReads: Int? = null
+        val minimumRemainingPageReads: Int? = null,
+        val perPage: Int? = null,
+        val traversalState: String = if (complete) "COMPLETE" else "UNOBSERVED",
+        val checkFeedComplete: Boolean = complete,
+        val legacyStatusFeedComplete: Boolean = complete,
+        val generation: JsonObject? = null
     ) {
         fun row() = buildJsonObject {
             minimumRemainingPageReads?.let { put("minimum_remaining_page_reads", it) }
@@ -42,6 +47,30 @@ internal object GitHubStatusEvidence {
             put("observed_statuses", observedStatuses)
             totalStatuses?.let { put("reported_total_statuses", it) }
             put("complete", complete)
+            put("traversal_state", traversalState)
+            generation?.let { put("traversal_generation", it) }
+            perPage?.let { put("per_page", it) }
+            put(
+                "check_feed_state",
+                if (checkFeedComplete && totalChecks == 0) {
+                    "EMPTY"
+                } else if (checkFeedComplete) {
+                    "COMPLETE"
+                } else {
+                    "INCOMPLETE_OR_UNOBSERVED"
+                }
+            )
+            put(
+                "legacy_status_feed_state",
+                if (legacyStatusFeedComplete && totalStatuses == 0) {
+                    "EMPTY"
+                } else if (legacyStatusFeedComplete) {
+                    "COMPLETE"
+                } else {
+                    "INCOMPLETE_OR_UNOBSERVED"
+                }
+            )
+            put("historical_attempt_coverage", "NOT_REQUESTED")
             put("receipt_ids", JsonArray(receiptIds.sorted().map(::JsonPrimitive)))
             put("counting_method", "Unique captured identities on contiguous pages for the selected immutable commit; upstream totals are reported separately.")
         }
@@ -85,7 +114,6 @@ internal object GitHubStatusEvidence {
         return sha.takeIf {
             (selected == null || selected.content == sha) &&
                 (progress.integer("remote_page") ?: 0) >= 2 &&
-                (progress.integer("duplicate_records_on_page") ?: 0) > 0 &&
                 progress["contiguous_from_first_page"] == JsonPrimitive(true) &&
                 progress["upstream_changed_during_traversal"] == JsonPrimitive(true)
         }
@@ -95,6 +123,9 @@ internal object GitHubStatusEvidence {
         if (!head.matches(Regex("[a-fA-F0-9]{40}"))) return CheckInventory()
         val pages = linkedMapOf<Int, Pair<String, JsonObject>>()
         val pageSizes = linkedMapOf<Int, Int?>()
+        var query: JsonObject? = null
+        var generation: JsonObject? = null
+        var changed = false
         receipts.forEach { (id, receipt) ->
             if (!operation(receipt, "github_context", "checks") || !fresh(receipt, now, epoch)) return@forEach
             val data = data(receipt) ?: return@forEach
@@ -108,6 +139,9 @@ internal object GitHubStatusEvidence {
                 ) {
                     pages.clear()
                     pageSizes.clear()
+                    query = null
+                    generation = null
+                    changed = true
                 }
                 return@forEach
             }
@@ -126,20 +160,44 @@ internal object GitHubStatusEvidence {
             }
             val number = data.integer("page") ?: args?.integer("page") ?: 1
             if (number !in 1..1000 || args?.integer("page")?.let { it != number } == true) return@forEach
+            val actualSize = pageSize(receipt, 100)
+            val observedGeneration = (receipt["execution"] as? JsonObject)?.get("pagination_generation") as? JsonObject
+            val identity = GitHubInventoryQuery.arguments(
+                "github_context",
+                JsonObject(args.orEmpty() + mapOf("action" to JsonPrimitive("checks"), "per_page" to JsonPrimitive(actualSize ?: -1))),
+                JsonPrimitive(head)
+            )
+            if (query != null && query != identity) {
+                // A later page for another size/filter cannot fill this traversal.
+                // Only its first page can establish a new query generation.
+                if (number != 1) return@forEach
+                pages.clear()
+                pageSizes.clear()
+            }
+            if (pages.isNotEmpty() && generation != observedGeneration) {
+                if (number != 1) return@forEach
+                pages.clear()
+                pageSizes.clear()
+            }
+            query = identity
+            generation = observedGeneration
+            if (number == 1) changed = false
             // Mutable check membership can shift even at an immutable commit. A
             // refreshed page invalidates every later offset from the older traversal.
             pages.keys.removeAll { it >= number }
             pageSizes.keys.removeAll { it >= number }
             if (truncated) return@forEach
             pages[number] = id to data
-            pageSizes[number] = pageSize(receipt, 100)
+            pageSizes[number] = actualSize
         }
-        if (pages.isEmpty()) return CheckInventory()
+        if (pages.isEmpty()) return CheckInventory(traversalState = if (changed) "UPSTREAM_CHANGED" else "UNOBSERVED")
         val runs = linkedMapOf<String, JsonObject>()
         val statuses = linkedMapOf<String, JsonObject>()
         val checkTotals = mutableSetOf<Int>()
         val statusTotals = mutableSetOf<Int>()
-        var intact = pageSizes.values.all { it != null } && pageSizes.values.distinct().size == 1
+        val pageIdentityIntact = pageSizes.values.all { it != null } && pageSizes.values.distinct().size == 1
+        var checkIntact = pageIdentityIntact
+        var statusIntact = pageIdentityIntact
         val ids = linkedSetOf<String>()
         pages.toSortedMap().forEach { (page, source) ->
             val (id, data) = source
@@ -150,13 +208,11 @@ internal object GitHubStatusEvidence {
             val statusTotal = data.integer("statuses") ?: statusDetails?.integer("total_count")
             checkTotal?.takeIf { it >= 0 }?.let(checkTotals::add)
             statusTotal?.takeIf { it >= 0 }?.let(statusTotals::add)
-            if (checkTotal == null || statusTotal == null) intact = false
-            if (checkDetails?.integer("total_count")?.let { it != checkTotal } == true || statusDetails?.integer("total_count")?.let { it != statusTotal } == true) intact = false
-            fun collect(rows: JsonArray?, total: Int?, target: MutableMap<String, JsonObject>, check: Boolean) {
-                if (rows == null) {
-                    if (total != 0) intact = false
-                    return
-                }
+            if (checkTotal == null || checkDetails?.integer("total_count")?.let { it != checkTotal } == true) checkIntact = false
+            if (statusTotal == null || statusDetails?.integer("total_count")?.let { it != statusTotal } == true) statusIntact = false
+            fun collect(rows: JsonArray?, total: Int?, target: MutableMap<String, JsonObject>, check: Boolean): Boolean {
+                if (rows == null) return total == 0
+                var intact = true
                 rows.forEachIndexed { index, raw ->
                     val row = raw as? JsonObject
                     if (row == null) {
@@ -171,9 +227,10 @@ internal object GitHubStatusEvidence {
                     if (check && (row.text("status").isBlank() || "conclusion" !in row || row.text("head_sha").let { it.isNotBlank() && it != head })) intact = false
                     if (!check && row.text("state").isBlank()) intact = false
                 }
+                return intact
             }
-            collect(checkDetails?.get("check_runs") as? JsonArray, checkTotal, runs, true)
-            collect(statusDetails?.get("statuses") as? JsonArray, statusTotal, statuses, false)
+            if (!collect(checkDetails?.get("check_runs") as? JsonArray, checkTotal, runs, true)) checkIntact = false
+            if (!collect(statusDetails?.get("statuses") as? JsonArray, statusTotal, statuses, false)) statusIntact = false
         }
         val lastPage = pages.keys.max()
         val contiguous = pages.keys == (1..lastPage).toSet()
@@ -181,13 +238,15 @@ internal object GitHubStatusEvidence {
         val totalChecks = checkTotals.singleOrNull()
         val totalStatuses = statusTotals.singleOrNull()
         val terminal = last["has_more"] != JsonPrimitive(true)
-        val complete = intact && contiguous && terminal && totalChecks == runs.size && totalStatuses == statuses.size
+        val checkFeedComplete = checkIntact && contiguous && totalChecks == runs.size
+        val legacyStatusFeedComplete = statusIntact && contiguous && totalStatuses == statuses.size
+        val complete = terminal && checkFeedComplete && legacyStatusFeedComplete
         val outcomes = if (runs.values.all { it.text("status").isNotBlank() && "conclusion" in it }) {
             runs.values.groupingBy { if (it.text("status") != "completed") "running" else it.text("conclusion").ifBlank { "unknown" } }.eachCount()
         } else {
             emptyMap()
         }
-        val nextPage = (lastPage + 1).takeIf { contiguous && intact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
+        val nextPage = (lastPage + 1).takeIf { contiguous && checkIntact && statusIntact && last["has_more"] == JsonPrimitive(true) && lastPage < 1000 }
         val size = pageSizes[lastPage]
         val minimumReads = if (nextPage != null &&
             size != null &&
@@ -211,8 +270,35 @@ internal object GitHubStatusEvidence {
             complete,
             outcomes,
             nextPage,
-            minimumReads
+            minimumReads,
+            size,
+            when {
+                complete -> "COMPLETE"
+                !checkIntact || !statusIntact || checkTotals.size > 1 || statusTotals.size > 1 -> "INCONSISTENT"
+                !contiguous -> "MISSING_PAGES"
+                else -> "CONTINUATION_REQUIRED"
+            },
+            checkFeedComplete,
+            legacyStatusFeedComplete,
+            generation
         )
+    }
+
+    /** An unavailable collection is not evidence that the selected connection lacks permission. */
+    fun checkBlocker(receipts: Map<String, JsonObject>, head: String, now: Long, epoch: Long?, inventory: CheckInventory): String {
+        if (inventory.complete) return if (inventory.totalChecks == 0 && inventory.totalStatuses == 0) "CHECKS_ABSENT" else "NONE"
+        val latest = receipts.values.lastOrNull { row ->
+            operation(row, "github_context", "checks") &&
+                fresh(row, now, epoch) &&
+                ((row["arguments"] as? JsonObject)?.text("commit_sha") == head || data(row)?.text("commit_sha") == head)
+        }
+        return when {
+            latest?.text("error_code") in setOf("HTTP_401", "HTTP_403", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "AUTHORIZATION_REQUIRED") -> "CHECK_ACCESS_DENIED"
+            inventory.traversalState == "UPSTREAM_CHANGED" -> "CHECK_MEMBERSHIP_CHANGED"
+            latest?.text("error_code") == "GITHUB_PAGINATION_INCOMPLETE" || inventory.traversalState in setOf("INCONSISTENT", "MISSING_PAGES", "CONTINUATION_REQUIRED") -> "CHECK_TRAVERSAL_INCOMPLETE"
+            latest?.get("success") == JsonPrimitive(false) -> "CHECK_READ_FAILED"
+            else -> "CHECK_OBSERVATION_UNAVAILABLE"
+        }
     }
 
     /** Status owns an unfiltered open-PR traversal in the native created/descending order. */

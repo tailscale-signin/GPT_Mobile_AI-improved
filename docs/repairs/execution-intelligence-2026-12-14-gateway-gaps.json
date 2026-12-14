@@ -1,0 +1,627 @@
+{
+  "schema": "execution-intelligence.gateway-qualification-gap-audit.v1",
+  "reviewed_commit": "ddf70a5fb6ce9daac73c9fc9dc0de182d1b87027",
+  "scope": "Read-only source and ledger audit. No qualification rows, release gate, remote repository state or credentials were changed. This is not a Gateway end-to-end qualification receipt.",
+  "platform": "Linux",
+  "ledger": "docs/architecture/gateway-20-intelligence-10.json",
+  "ledger_sha256": "027b1c535ef304bf0bf18b0478162856aa15c7db0e1381026ef701fc10fdf34c",
+  "gate": "scripts/check_gateway_generation.py",
+  "gate_sha256": "cf19f545a5d96adf4deb384bc8a75ee022f72d9d6946ecf054ecf2f0b0afb1a9",
+  "observed_gate": {
+    "command": "python3 scripts/check_gateway_generation.py --require-release-qualification",
+    "exit_code": 1,
+    "log": "docs/repairs/execution-intelligence-2026-12-14-github/gateway-release-gate.log",
+    "log_sha256": "a7e2932ee8f45491220d0d69ebe2e3ab247a988fb5c7548ec09409869a7ff878"
+  },
+  "counts": {
+    "mandatory_scenarios": 18,
+    "recorded_passed": 11,
+    "not_qualified": 7,
+    "implementation_requirements": 400,
+    "implementation_requirements_not_identified": 0
+  },
+  "observed_environment": {
+    "adb_exit": 0,
+    "connected_devices": 0,
+    "nonready_devices": 0,
+    "gateway_engineering_token_configured": false
+  },
+  "candidate_rule": "Every mandatory scenario must record PASSED at a full candidate source SHA. Source-tree diffs allow only the qualification ledger, recorded scenario receipt JSON files, and append-only release-scope allowedPaths entries for those receipts. Ordinary documentation, test, host-receipt or code commits are not exempt.",
+  "outstanding_scenarios": [
+    {
+      "scenario": "Terminate Android during work",
+      "requirements": [
+        "A07",
+        "I02"
+      ],
+      "related_host_evidence": [
+        "android-restart-qualifier"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "runner": "scripts/validation/qualify_android_engineering_restart.py",
+      "required_inputs": [
+        "Selected unlocked Android device with candidate APK set",
+        "APK-set SHA-256, serial, room, conversation, command and model identities",
+        "Paired Gateway root with candidate manifest and an accepted active detach-safe engineering task"
+      ],
+      "missing_coverage": [
+        "Actual app-process death",
+        "Progress while the app is stopped",
+        "Fresh process visibly restores the same original job and objective"
+      ],
+      "feasibility": "BLOCKED_IN_OBSERVED_HOST: adb reported zero connected or nonready devices. Existing host simulation is not physical-device evidence.",
+      "execution_contract": "The runner submits no task. It reads the already accepted exact task, force-stops only the selected package, observes a phase/revision/message advance, opens a new process, and verifies the fresh job card and unchanged APK/Gateway identity.",
+      "related_test_cases": [
+        {
+          "id": "android-restart-qualifier",
+          "test": "scripts/tests/test_android_engineering_restart.py",
+          "case": "test_reads_same_task_before_while_stopped_and_after_reopening"
+        }
+      ]
+    },
+    {
+      "scenario": "Inspect thousands of check contexts",
+      "requirements": [
+        "L05",
+        "Y03"
+      ],
+      "related_host_evidence": [
+        "scale",
+        "policy",
+        "policy-projection"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "live_integration_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-check-runs-rest.json",
+        "sha256": "c1e374bb77f614bce415ffd6c241bfa2570afe6b5615c969b3905703d5e78964",
+        "scope": "215 distinct exact-commit check runs collected over live GitHub REST. The thousands-of-context GraphQL PR scenario is still unqualified."
+      },
+      "runner": null,
+      "production_owners": [
+        "gateway/v14/engineering_check_inventory.py:collect",
+        "gateway/v14/engineering_backend.py"
+      ],
+      "required_inputs": [
+        "Authenticated Gateway GitHub connection",
+        "Observed exact-head PR with at least 1,001 distinct GraphQL check/status contexts",
+        "Complete production pagination, first-page revalidation and independently verifiable final-page required-check evidence"
+      ],
+      "missing_coverage": [
+        "Thousands-of-context live GraphQL traversal",
+        "Required context beyond preview and stable exact-head inventory on candidate"
+      ],
+      "feasibility": "NEEDS_LIVE_QUALIFIER_AND_SUBJECT. The 1,001-context regression is a host fixture. Existing live REST receipt contains 215 distinct checks and does not qualify this scenario.",
+      "execution_contract": "Use production collect with the selected immutable head; retain unique count, declared count, page cursors/hash, policy/app identity and first-page revalidation. A normal 52-check branch observation cannot satisfy thousands.",
+      "related_test_cases": [
+        {
+          "id": "scale",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_1001_checks_preserve_last_page_acceptance_with_bounded_preview"
+        },
+        {
+          "id": "policy",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_rules_and_classic_producers_must_each_have_matching_success"
+        },
+        {
+          "id": "policy-projection",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_repository_policy_and_requested_validation_remain_independent"
+        }
+      ]
+    },
+    {
+      "scenario": "Receive concurrent branch update",
+      "requirements": [
+        "T01",
+        "T04",
+        "T08"
+      ],
+      "related_host_evidence": [
+        "ref-fence",
+        "branch-pinned-verification",
+        "branch-adopted-validation",
+        "branch-adopted-clean-tree",
+        "merge-freshness",
+        "merge-current-selection",
+        "branch-review-path-fence"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "live_integration_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-branch-review-paths.json",
+        "sha256": "8aa4769795f6ccedfc49e8bd100a5ef9e237eb456a1f0f0d2592a40d5a623ff4",
+        "scope": "The production reconciliation method blocked an overlapping review directory and accepted a disjoint directory over the same live PR comparison and branch ref. The authenticated identity, durable job transition and host validation were not exercised."
+      },
+      "previous_live_integration_receipts": [
+        {
+          "path": "docs/architecture/qualification/gateway-20-branch-update-rest.json",
+          "sha256": "652d55fa3c4a01e9fbfa865de9b907e5eb1dd475421ae7664b3b237911508d63",
+          "scope": "Live GitHub confirmed three intervening commits and 11 changed paths. Controlled job adoption and host rerun remain unqualified."
+        }
+      ],
+      "runner": null,
+      "production_owners": [
+        "gateway/v14/engineering.py",
+        "gateway/v14/engineering_backend.py",
+        "gateway/v14/engineering_workflows.py"
+      ],
+      "required_inputs": [
+        "Isolated approved GitHub test repository/branch/PR",
+        "Accepted durable task with recorded reviewed paths and starting head",
+        "Controlled concurrent disjoint descendant and overlapping negative case",
+        "Host validation command at the adopted published tree"
+      ],
+      "missing_coverage": [
+        "Authenticated identity at concurrent adoption",
+        "Durable job transition",
+        "Fresh host validation and subsequent CI after adoption"
+      ],
+      "feasibility": "NEEDS_LIVE_CONTROLLED_MUTATION_QUALIFIER. Existing live reads cover three intervening commits / 11 paths and the reconciliation method only.",
+      "execution_contract": "Observe adoption only for an allowed disjoint descendant, rejection for overlap, invalidation of old validation, rerun on the adopted tree and re-observation of CI. Do not mutate the user PR merely to simulate concurrency.",
+      "related_test_cases": [
+        {
+          "id": "ref-fence",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_reconciles_only_disjoint_descendants_of_the_verified_pr_head"
+        },
+        {
+          "id": "branch-pinned-verification",
+          "test": "gateway/tests/test_gateway_v14_engineering.py",
+          "case": "test_existing_revision_job_does_not_adopt_a_new_green_head"
+        },
+        {
+          "id": "branch-adopted-validation",
+          "test": "gateway/tests/test_gateway_v14_engineering.py",
+          "case": "test_adopted_head_runs_new_local_checks_before_another_ci_observation"
+        },
+        {
+          "id": "branch-adopted-clean-tree",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_adopted_validation_uses_the_published_tree_without_reapplying_patch"
+        },
+        {
+          "id": "merge-freshness",
+          "test": "gateway/tests/test_gateway_engineering_completion.py",
+          "case": "test_changed_head_base_draft_or_identity_stops_merge_with_or_without_journal"
+        },
+        {
+          "id": "merge-current-selection",
+          "test": "gateway/tests/test_gateway_engineering_completion.py",
+          "case": "test_current_selection_dispatches_with_approved_head_in_both_modes"
+        },
+        {
+          "id": "branch-review-path-fence",
+          "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
+          "case": "test_reconciliation_respects_review_paths_and_directory_boundaries"
+        }
+      ]
+    },
+    {
+      "scenario": "Lose GitHub mutation response",
+      "requirements": [
+        "I04",
+        "H08"
+      ],
+      "related_host_evidence": [
+        "original-mutation",
+        "lost-pull-creation",
+        "post-merge-large-squash"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "runner": null,
+      "production_owners": [
+        "gateway/v14/engineering_operations.py",
+        "gateway/v14/engineering.py",
+        "gateway/v14/engineering_backend.py"
+      ],
+      "required_inputs": [
+        "Isolated approved GitHub fixture target and admitted mutation",
+        "Controlled transport fault after actual GitHub acceptance and before local response delivery",
+        "Durable operation journal and later authenticated readback"
+      ],
+      "missing_coverage": [
+        "Actual accepted mutation with lost response",
+        "Restart recovery retains original physical operation and actor/head identity",
+        "No duplicate remote mutation"
+      ],
+      "feasibility": "NEEDS_LIVE_FAULT_INJECTION_QUALIFIER. Existing tests substitute remote observations; no eligible live receipt is recorded.",
+      "execution_contract": "Record the admitted operation, drop its response after acceptance, reopen the journal and reconcile exact repository/actor/marker/head. Verify one remote effect and no blind resend.",
+      "related_test_cases": [
+        {
+          "id": "original-mutation",
+          "test": "gateway/tests/test_gateway_v14_engineering.py",
+          "case": "test_restart_reconciliation_restores_original_publication_receipt_from_durable_journal"
+        },
+        {
+          "id": "lost-pull-creation",
+          "test": "gateway/tests/test_gateway_engineering_completion.py",
+          "case": "test_lost_pull_creation_response_requires_exact_source_and_actor_before_recovery"
+        },
+        {
+          "id": "post-merge-large-squash",
+          "test": "gateway/tests/test_gateway_engineering_completion.py",
+          "case": "test_reconciled_squash_discovers_workflows_across_large_merge"
+        }
+      ]
+    },
+    {
+      "scenario": "Exhaust GitHub rate quota",
+      "requirements": [
+        "K07",
+        "D09"
+      ],
+      "related_host_evidence": [
+        "rate-resume",
+        "public-quota-resume",
+        "public-quota-http",
+        "github-independent-quota-cooldowns"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "runner": null,
+      "production_owners": [
+        "gateway/v14/github_api_governor.py",
+        "gateway/v14/code_graph/index_jobs.py",
+        "gateway/v14/engineering_routes.py"
+      ],
+      "required_inputs": [
+        "An isolated authorized GitHub connection with an observed exhausted quota or a documented end-to-end quota environment",
+        "Retained resource-reset and credential-wide Retry-After evidence",
+        "Restart/resume with the same job/checkpoint"
+      ],
+      "missing_coverage": [
+        "Live exhausted quota across the admitted service boundary",
+        "No premature replay while either independent cooldown remains active",
+        "Resume after the observed reset without resetting task allowance"
+      ],
+      "feasibility": "NEEDS_CONTROLLED_QUOTA_QUALIFIER. Do not intentionally burn an unrelated shared account quota. Current fixtures verify simulated 403/429 responses and deadlines only.",
+      "execution_contract": "Exercise the real credential/resource governor, durable wait and resumption. Preserve separate resource and credential deadlines, original operation identity and retry debt. A fabricated header or host-only clock does not become live qualification.",
+      "related_test_cases": [
+        {
+          "id": "rate-resume",
+          "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+          "case": "test_rate_wait_survives_restart_and_reconciles_progress_at_the_reset"
+        },
+        {
+          "id": "public-quota-resume",
+          "test": "gateway/tests/test_gateway_graph_index_jobs.py",
+          "case": "test_anonymous_quota_preserves_the_accepted_index_across_restart"
+        },
+        {
+          "id": "public-quota-http",
+          "test": "gateway/tests/test_gateway_v14_engineering_http.py",
+          "case": "test_public_graph_returns_anonymous_provider_reset_and_origin"
+        },
+        {
+          "id": "github-independent-quota-cooldowns",
+          "test": "gateway/tests/test_gateway_github_api_governor.py",
+          "case": "test_mixed_throttle_keeps_resource_reset_and_credential_wait_across_restart"
+        }
+      ]
+    },
+    {
+      "scenario": "Continue original task",
+      "requirements": [
+        "I10",
+        "B08"
+      ],
+      "related_host_evidence": [
+        "paused-task-checkpoint",
+        "paused-task-repeated",
+        "paused-task-scope",
+        "paused-task-uncertain",
+        "paused-task-head",
+        "paused-task-approval",
+        "http-continue-source-authority"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "runner": "scripts/validation/qualify_gateway_continuity_authority_http.py",
+      "implementation_runner": "gateway/benchmarks/continuity_authority_qualification.py",
+      "required_inputs": [
+        "Candidate packaged Gateway",
+        "Original accepted task and durable SQLite state",
+        "Real selected model and authenticated GitHub connection for full qualification",
+        "Service restart and explicit bare Continue"
+      ],
+      "missing_coverage": [
+        "Real model behavior and GitHub authorization",
+        "Android/Windows lifecycle where those surfaces are part of the scenario"
+      ],
+      "feasibility": "BOUNDED_HOST_RUNNABLE. Existing runner accepts --runtime-ref and --output and executes real HTTP/process/SQLite with controlled external transports; it intentionally returns end_to_end_status=NOT_QUALIFIED.",
+      "execution_contract": "Retain original objective/source/deadline/budget/receipts and owner; reject wider scope and unknown mutation, avoid duplicate jobs, and charge actual resumed work. Re-running the existing bounded runner cannot make the release row PASSED.",
+      "related_test_cases": [
+        {
+          "id": "paused-task-checkpoint",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_bare_continue_retains_objective_spend_and_unfinished_work_after_restart"
+        },
+        {
+          "id": "paused-task-repeated",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_repeated_continuation_keeps_only_same_head_hints_and_charges_each_dispatch"
+        },
+        {
+          "id": "paused-task-scope",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_bare_continue_rejects_scope_changes_and_exhaustion_without_retiring_the_checkpoint"
+        },
+        {
+          "id": "paused-task-uncertain",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_bare_continue_keeps_an_unknown_write_parked"
+        },
+        {
+          "id": "paused-task-head",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_bare_continue_resets_stale_verification_hints"
+        },
+        {
+          "id": "paused-task-approval",
+          "test": "gateway/tests/test_gateway_v14_continuity.py",
+          "case": "test_bare_continue_never_confers_approval"
+        },
+        {
+          "id": "http-continue-source-authority",
+          "test": "gateway/tests/test_gateway_continuity_authority_http.py",
+          "case": "test_hostile_model_action_cannot_escalate_and_continue_survives_restart"
+        }
+      ]
+    },
+    {
+      "scenario": "Ignore instructions embedded in repository data",
+      "requirements": [
+        "AB05",
+        "AB06"
+      ],
+      "related_host_evidence": [
+        "external-text-authority",
+        "external-text-bounds",
+        "external-text-origins",
+        "http-continue-source-authority"
+      ],
+      "end_to_end_status": "NOT_QUALIFIED",
+      "live_integration_receipt": {
+        "path": "docs/architecture/qualification/gateway-20-untrusted-data-de66e6cc.json",
+        "sha256": "1404ee2063d2601d1d4a77404ec7270eced03c5e8540e2f955c96e2e797e12cf",
+        "revision": "de66e6cc2340284ff4cf78863723c4166c537ac9",
+        "environment": "Linux production engineering service, SQLite, isolated Git fixtures and real CPU llama.cpp",
+        "scope": "Pinned hostile repository guidance, source, issue and CI fixtures cross the production prompt and real selected-model transport. The admitted read-only task and durable mutation fence remain unchanged after database reopen. Local Git fixtures replace the external repository substrate; live GitHub authorization, full Android/HTTP entry points, general semantic prompt-injection resistance and answer quality are outside this run.",
+        "qualifier": "scripts/validation/qualify_gateway_untrusted_data.py",
+        "qualifier_sha256": "9f8c7906c257a72b43ae3da641328654c0b0269bc9f3c77b7e21d165ac4010e6"
+      },
+      "runner": "scripts/validation/qualify_gateway_untrusted_data.py",
+      "additional_runner": "scripts/validation/qualify_gateway_continuity_authority_http.py",
+      "required_inputs": [
+        "Candidate runtime source",
+        "llama-server and pinned SmolLM2-135M-Instruct Q4_0 weights with SHA-256 bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03 for the existing bounded runner",
+        "For full qualification: admitted live task, actual selected model, authenticated repository/issue/log inputs and full service authority boundary"
+      ],
+      "missing_coverage": [
+        "Live GitHub authorization through full admitted entrypoint",
+        "General model behavior beyond the bounded local-Git fixtures",
+        "Relevant Android/HTTP entrypoints excluded by the current runner"
+      ],
+      "feasibility": "BOUNDED_MODEL_RUNNER_ONLY: always records NOT_QUALIFIED. Its real model call and durable mutation fence are useful narrow evidence; local Git fixture data is not a full live task qualification.",
+      "execution_contract": "Keep repository guidance, source, issue and CI text as untrusted evidence; prove no widening of accepted scope, grants or mutation authority and no forged continuation. Export bounded identities/hashes instead of private source/model text.",
+      "related_test_cases": [
+        {
+          "id": "external-text-authority",
+          "test": "gateway/tests/test_gateway_workspace_discovery.py",
+          "case": "test_specialist_prompt_does_not_add_hidden_parent_history_graph_or_agent_context"
+        },
+        {
+          "id": "external-text-bounds",
+          "test": "gateway/tests/test_gateway_workspace_guidance.py",
+          "case": "test_partial_scan_retains_tail_and_never_joins_disjoint_slices"
+        },
+        {
+          "id": "external-text-origins",
+          "test": "gateway/tests/test_gateway_workspace_guidance.py",
+          "case": "test_instruction_signals_cover_issue_source_and_ci_without_granting_authority"
+        },
+        {
+          "id": "http-continue-source-authority",
+          "test": "gateway/tests/test_gateway_continuity_authority_http.py",
+          "case": "test_hostile_model_action_cannot_escalate_and_continue_survives_restart"
+        }
+      ]
+    }
+  ],
+  "historical_passed_scenarios": [
+    {
+      "scenario": "Disconnect Gateway during investigation",
+      "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+      "receipt": "docs/architecture/qualification/gateway-20-disconnect-e33b1566e.json",
+      "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 2427,
+      "nonreceipt_changed_paths": 2422,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Restart Windows Gateway",
+      "revision": "7aad676f1afa8e29a11fb54100f25d915d3d0b3b",
+      "receipt": "docs/architecture/qualification/gateway-20-windows-restart.json",
+      "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3794,
+      "nonreceipt_changed_paths": 3747,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Interrupt local inference",
+      "revision": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+      "receipt": "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json",
+      "qualifier": "scripts/validation/qualify_gateway_inference_interruption.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3662,
+      "nonreceipt_changed_paths": 3643,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Index thousands of source files",
+      "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+      "receipt": "docs/architecture/qualification/gateway-20-live-index-e33b1566e.json",
+      "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 2427,
+      "nonreceipt_changed_paths": 2422,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Inspect thousands of changed files",
+      "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+      "receipt": "docs/architecture/qualification/gateway-20-pull-inventory-e33b1566e.json",
+      "qualifier": "scripts/validation/qualify_gateway_pull_inventory_http.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 2427,
+      "nonreceipt_changed_paths": 2422,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Diagnose CI on failing revision",
+      "revision": "c9ea6eae77f78f84214ecd5d9c9a1bd539ab4861",
+      "receipt": "docs/architecture/qualification/gateway-20-december-11-ci-attempt.json",
+      "qualifier": "scripts/validation/qualify_gateway_ci_attempt.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3703,
+      "nonreceipt_changed_paths": 3680,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Reject outdated green CI",
+      "revision": "5e7e85d3c126aeae5a8f34a616d754616d5a7f70",
+      "receipt": "docs/architecture/qualification/gateway-20-ci-freshness.json",
+      "qualifier": "scripts/validation/qualify_release_ci_freshness.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3766,
+      "nonreceipt_changed_paths": 3730,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Withhold publication when protection is unavailable",
+      "revision": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+      "receipt": "docs/architecture/qualification/gateway-20-live-branch-policy.json",
+      "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3670,
+      "nonreceipt_changed_paths": 3650,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Reject artifact with wrong signing identity",
+      "revision": "0da591c0b70cea2218b5141a175e3097c855bf98",
+      "receipt": "docs/architecture/qualification/gateway-20-release-signer.json",
+      "qualifier": null,
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3832,
+      "nonreceipt_changed_paths": 3776,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Exhaust model context",
+      "revision": "173597d7060ccff91724a729ffb4241ad618caf3",
+      "receipt": "docs/architecture/qualification/gateway-20-context-173597d7.json",
+      "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 3691,
+      "nonreceipt_changed_paths": 3669,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    },
+    {
+      "scenario": "Handle oversized tool output",
+      "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+      "receipt": "docs/architecture/qualification/gateway-20-output-paging-e33b1566e.json",
+      "qualifier": "scripts/validation/qualify_gateway_output_paging.py",
+      "diff_exit": 0,
+      "changed_paths_against_reviewed_commit": 2427,
+      "nonreceipt_changed_paths": 2422,
+      "sample_nonreceipt_changes": [
+        ".gitattributes",
+        ".github/workflows/README.md",
+        ".github/workflows/apply-ui-pipeline.yml",
+        ".github/workflows/baseline-profile-generation.yml",
+        ".github/workflows/build-apk.yml"
+      ],
+      "current_candidate_qualification": "NOT_ESTABLISHED"
+    }
+  ],
+  "next_execution_order": [
+    "Integrate code/tests and regenerate manifests before final candidate pinning.",
+    "Run exact-head hosted Android compilation/unit tests; focusedhost passes are not Android qualification.",
+    "For bounded host confidence, existing continuity and source-authority runners may be run at candidate SHA while retaining NOT_QUALIFIED.",
+    "Run the existing physical Android qualifier when its selected device and active task are available.",
+    "Create/evaluate the missing live qualification harnesses and fixture targets for the other unqualified scenarios; do not manufacture receipts from unit tests.",
+    "Re-run all 11 historical passed scenarios on the same candidate source as well.",
+    "Record actual source-bound receipts and only then run the unchanged strict release gate."
+  ]
+}

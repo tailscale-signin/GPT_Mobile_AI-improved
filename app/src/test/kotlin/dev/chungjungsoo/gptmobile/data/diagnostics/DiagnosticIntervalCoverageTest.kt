@@ -5,6 +5,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticIntervalCoverageTest {
@@ -65,5 +67,31 @@ class DiagnosticIntervalCoverageTest {
         assertEquals(2L, result.getValue("invalidSpans").jsonPrimitive.long)
         assertEquals(0L, result.getValue("observedUnionNanos").jsonPrimitive.long)
         assertEquals(50L, result.getValue("unattributedOrOmittedNanos").jsonPrimitive.long)
+    }
+
+    @Test fun durationReceiptsUseTheExistingUnionWithoutDroppingNestedOrAdjacentWork() {
+        val coverage = DiagnosticIntervalCoverage(50)
+        coverage.observeDuration(100, 100)
+        coverage.observeDuration(125, 25)
+        coverage.observeDuration(150, 100)
+        coverage.observeDuration(50, 75)
+        assertEquals(200L, coverage.observedNanos)
+        assertTrue(coverage.complete)
+        coverage.observeDuration(250, 20)
+        coverage.observeDuration(500, 30)
+        assertEquals(250L, coverage.observedNanos)
+    }
+
+    @Test fun durationOverflowNeverProducesAnInventedCompleteUnion() {
+        val coverage = DiagnosticIntervalCoverage(0, maximumIntervals = 2)
+        coverage.observeDuration(0, 10)
+        coverage.observeDuration(20, 10)
+        coverage.observeDuration(40, 10)
+        assertFalse(coverage.complete)
+        assertEquals(20L, coverage.observedNanos)
+        val overflow = DiagnosticIntervalCoverage(Long.MAX_VALUE - 2)
+        overflow.observeDuration(Long.MAX_VALUE - 2, 10)
+        assertFalse(overflow.complete)
+        assertEquals(0L, overflow.observedNanos)
     }
 }

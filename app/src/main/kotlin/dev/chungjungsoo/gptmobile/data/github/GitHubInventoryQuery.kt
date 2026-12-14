@@ -82,8 +82,9 @@ internal object GitHubInventoryQuery {
         }
         if (checks) {
             normalized["action"] = JsonPrimitive("get_commit_status_summary")
-            // Both status endpoints always request 100 records per page.
-            normalized["per_page"] = JsonPrimitive(100)
+            // Match dispatch, including an explicitly requested smaller page. A
+            // continuation at a different size addresses different offsets.
+            normalized.putIfAbsent("per_page", JsonPrimitive(100))
             val selector = listOf("commit_sha", "ref", "branch").firstNotNullOfOrNull { key ->
                 (arguments[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }
             }

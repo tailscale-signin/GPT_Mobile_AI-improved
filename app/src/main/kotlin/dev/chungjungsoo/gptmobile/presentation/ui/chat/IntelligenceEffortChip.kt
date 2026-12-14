@@ -87,7 +87,8 @@ internal fun IntelligenceEffortControls(
     onDeepenLastAnswer: (() -> Unit)? = null,
     answerDetail: ResponseDetail = ResponseDetail.NORMAL,
     onApplySettings: ((IntelligenceEffort, ResponseDetail) -> Unit)? = null,
-    appliedReasoningSummary: String? = null
+    appliedReasoningSummary: String? = null,
+    onOpenProfileSettings: (() -> Unit)? = null
 ) {
     // Reopening, receiving a committed preference, or losing admission discards edits.
     // The caller additionally keys this control to the conversation owner.
@@ -154,6 +155,9 @@ internal fun IntelligenceEffortControls(
                         style = MaterialTheme.typography.bodySmall
                     )
                     appliedReasoningSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    onOpenProfileSettings?.let { openSettings ->
+                        TextButton(onClick = openSettings, enabled = enabled) { Text("Profile settings") }
+                    }
                     Text("Answer length", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ResponseDetail.entries.forEach { detail ->

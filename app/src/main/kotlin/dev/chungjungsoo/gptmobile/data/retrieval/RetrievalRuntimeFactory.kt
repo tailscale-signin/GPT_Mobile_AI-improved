@@ -30,6 +30,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -45,6 +46,9 @@ internal data class RetrievalPolicySnapshot(
     val remoteMcpConnections: Boolean,
     val remoteWorkersAllowed: Boolean
 )
+
+/** A failed authority read is blocking; comparison/benchmark metadata never grants execution. */
+internal class RetrievalAuthorityUnavailable(val stage: String, cause: Exception) : IllegalStateException("RETRIEVAL_AUTHORITY_UNAVAILABLE: $stage", cause)
 
 @Singleton
 class RetrievalRuntimeFactory @Inject internal constructor(
@@ -69,10 +73,10 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         authorityTools: List<ResolvedAgentTool> = tools,
         chatToolPolicy: JsonObject? = null
     ): List<ResolvedAgentTool> {
-        val captured = settings.getFeatureSettings()
+        val captured = authority("FEATURE_POLICY") { settings.getFeatureSettings() }
         val policies = configuredPolicies(captured, active.uid, tools)
         if (policies.isEmpty()) return tools
-        val profiles = settings.fetchPlatformV2s()
+        val profiles = authority("PROFILE_BINDINGS") { settings.fetchPlatformV2s() }
         val capturedActive = profiles.singleOrNull { it.uid == active.uid }
         val gateways = profiles.filter { it.enabled && it.compatibleType == ClientType.LLAMA && GatewayChatProfilePolicy.configured(it) && knownGateways.remembered(it) }.map { it.uid }.toSet()
         val runtimes = mutableMapOf<String, RetrievalRuntime>()
@@ -84,12 +88,8 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         val privacyMode = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
         val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
         val retain = persistent && !privacyMode && !privateTurn
-        val providerPermission = try {
+        val providerPermission = authority("PROVIDER_PERMISSION") {
             settings.providerPermissionRevision(active).takeIf { it.isNotBlank() && it != "legacy" }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
         }
         // Missing connection authority is explicitly incomparable. The callable
         // still retains its own live authorization; this snapshot grants nothing.
@@ -101,50 +101,80 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
             val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
             val routes = RetrievalProfileResolver.routes(config.defaultProfile, config.fallbackProfile, active.uid, profiles, gateways)
+            var comparisonStatus = "SOURCE_GRANTS_CAPTURED"
             val comparisonAuthority = if (!completeAuthority) {
+                comparisonStatus = "UNKNOWN_AUTHORITY_COMPARISON_UNAVAILABLE"
                 null
             } else {
-                buildJsonObject {
-                    put("sourceProfileUid", active.uid)
-                    put("chatId", chatId)
-                    put("providerPermissionRevision", providerPermission)
-                    put("privacyMode", privacyMode)
-                    put("privateTurn", privateTurn)
-                    put("retained", retain)
-                    put("plugin", plugin)
-                    put("toolPluginStates", Json.encodeToJsonElement(captured.toolPluginStates.toSortedMap()))
-                    put("profileGrants", Json.encodeToJsonElement(captured.profileBehavior[active.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()))
-                    put("remoteMcpConnections", captured.remoteMcpConnections)
-                    put("remoteWorkersAllowed", captured.delegationFor(active.uid).remoteWorkersAllowed())
-                    put("disableAllTools", active.disableAllTools)
-                    put("disableRemoteTools", active.disableRemoteTools)
-                    put("disableLocalTools", active.disableLocalTools)
-                    put("chatToolPolicy", requireNotNull(chatToolPolicy))
-                    put("acquisitionPolicy", JsonObject((Json.encodeToJsonElement(pluginSettings) as JsonObject) - "retrievalIntelligence"))
-                    put(
-                        "resolvedAuthorities",
-                        JsonArray(
-                            authorityTools.map { item ->
-                                buildJsonObject {
-                                    put("connection", item.connectionUid)
-                                    put("tool", item.realToolName)
-                                    put("authorization", item.authorizationIdentity)
-                                }
-                            }.sortedBy { it.toString() }
-                        )
+                try {
+                    canonicalAuthority(
+                        buildJsonObject {
+                            put("sourceProfileUid", active.uid)
+                            put("chatId", chatId)
+                            put("providerPermissionRevision", providerPermission)
+                            put("privacyMode", privacyMode)
+                            put("privateTurn", privateTurn)
+                            put("retained", retain)
+                            put("plugin", plugin)
+                            put("toolPluginStates", Json.encodeToJsonElement<Map<String, Boolean>>(captured.toolPluginStates.toSortedMap()))
+                            put("profileGrants", Json.encodeToJsonElement(captured.profileBehavior[active.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()))
+                            put("remoteMcpConnections", captured.remoteMcpConnections)
+                            put("remoteWorkersAllowed", captured.delegationFor(active.uid).remoteWorkersAllowed())
+                            put("disableAllTools", active.disableAllTools)
+                            put("disableRemoteTools", active.disableRemoteTools)
+                            put("disableLocalTools", active.disableLocalTools)
+                            put("chatToolPolicy", requireNotNull(chatToolPolicy))
+                            put("acquisitionPolicy", JsonObject((Json.encodeToJsonElement(pluginSettings) as JsonObject) - "retrievalIntelligence"))
+                            put(
+                                "resolvedAuthorities",
+                                JsonArray(
+                                    authorityTools.map { item ->
+                                        buildJsonObject {
+                                            put("connection", item.connectionUid)
+                                            put("tool", item.realToolName)
+                                            put("authorization", item.authorizationIdentity)
+                                        }
+                                    }.sortedBy { it.toString() }
+                                )
+                            )
+                        }
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Optional comparison serialization is outside the authority boundary.
+                    // The live guards below and the original source callable remain mandatory.
+                    comparisonStatus = "COMPARISON_SNAPSHOT_UNAVAILABLE"
+                    null
                 }
             }
             val routeFailures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
             val routeStates = java.util.concurrent.ConcurrentHashMap<String, String>()
             val modelInFlight = java.util.concurrent.atomic.AtomicInteger()
             val modelPeak = java.util.concurrent.atomic.AtomicInteger()
-            val cacheIdentity = dev.chungjungsoo.gptmobile.data.research.researchHash(turnId + plugin + config.toString() + routes.mapNotNull { it.profile?.let(ConfiguredDispatchAuthority::profileRevision) }.joinToString() + ConfiguredDispatchAuthority.profileRevision(active))
-            suspend fun allowed(): Boolean {
+            // Reuse binds to captured permissions as well as model configuration. An
+            // unavailable comparison snapshot gets no shared/persisted evidence identity.
+            val cacheIdentity = comparisonAuthority?.let { snapshot ->
+                dev.chungjungsoo.gptmobile.data.research.researchHash(
+                    buildJsonObject {
+                        put("turnId", turnId)
+                        put("plugin", plugin)
+                        put("config", Json.encodeToJsonElement(config))
+                        put("routes", JsonArray(routes.mapNotNull { it.profile?.let(ConfiguredDispatchAuthority::profileRevision) }.map(::JsonPrimitive)))
+                        put("active", ConfiguredDispatchAuthority.profileRevision(active))
+                        put("authority", snapshot)
+                    }.toString()
+                )
+            }
+            suspend fun allowed(): Boolean = authority("LIVE_RETRIEVAL_POLICY") {
+                if (!completeAuthority || providerPermission == null) return@authority false
                 val live = settings.getFeatureSettings()
                 val currentProfiles = settings.fetchPlatformV2s()
-                return effectivePolicy(live, active.uid, plugin) == policy &&
+                effectivePolicy(live, active.uid, plugin) == policy &&
+                    settings.providerPermissionRevision(active) == providerPermission &&
+                    authorityTools.all { it.canReuseResult?.invoke() != false } &&
                     capturedActive != null &&
+                    !capturedActive.disableAllTools &&
                     currentProfiles.singleOrNull { it.uid == active.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(capturedActive) } == true &&
                     routes.mapNotNull { it.profile }.all { selected ->
                         currentProfiles.singleOrNull { it.uid == selected.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(selected) } == true
@@ -231,6 +261,9 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                 cost = {
                     val snapshot = budget.snapshot()
                     buildJsonObject {
+                        put("comparisonStatus", comparisonStatus)
+                        put("comparisonAvailable", comparisonAuthority != null)
+                        put("cacheReuseAvailable", cacheIdentity != null)
                         put("cloudReservedMicros", snapshot.reservedCloudMicros)
                         put("cloudCostMicros", snapshot.measuredCloudMicros?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
                         put("cloudChargedOrReservedMicros", snapshot.chargedCloudMicros)
@@ -256,13 +289,18 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         put("distinctFallbackAvailable", routes.drop(1).any { it.available })
                     }
                 }, progress = progress, budget = budget, sharedInference = sharedInference,
-                loadCached = { store.loadCached(chatId, cacheIdentity, it, retain) },
-                saveCached = { key, value -> store.saveCached(chatId, cacheIdentity, key, value, retain) },
+                loadCached = { key -> cacheIdentity?.takeIf { allowed() }?.let { store.loadCached(chatId, it, key, retain) } },
+                saveCached = { key, value ->
+                    cacheIdentity?.takeIf { allowed() }?.let { store.saveCached(chatId, it, key, value, retain) }
+                    Unit
+                },
                 trialAuthority = comparisonAuthority,
                 trialConfiguration = buildJsonObject {
                     put("activeProfileRevision", ConfiguredDispatchAuthority.profileRevision(active))
                     put("selectedProfileRevisions", JsonArray(routes.map { it.profile?.let(ConfiguredDispatchAuthority::profileRevision)?.let(::JsonPrimitive) ?: JsonNull }))
-                    put("authorityStatus", if (completeAuthority) "SOURCE_GRANTS_CAPTURED" else "UNKNOWN_AUTHORITY_COMPARISON_UNAVAILABLE")
+                    put("authorityStatus", comparisonStatus)
+                    put("comparisonAvailable", comparisonAuthority != null)
+                    put("cacheReuseAvailable", cacheIdentity != null)
                 }
             )
             runtimes[plugin] = runtime
@@ -274,7 +312,26 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         }
     }
 
+    private suspend fun <T> authority(stage: String, read: suspend () -> T): T = try {
+        read()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: RetrievalAuthorityUnavailable) {
+        throw error
+    } catch (error: Exception) {
+        throw RetrievalAuthorityUnavailable(stage, error)
+    }
+
     companion object {
+        internal fun canonicalAuthority(value: JsonObject): JsonObject {
+            fun canonical(element: JsonElement): JsonElement = when (element) {
+                is JsonObject -> JsonObject(element.toSortedMap().mapValues { canonical(it.value) })
+                is JsonArray -> JsonArray(element.map(::canonical))
+                else -> element
+            }
+            return canonical(value) as JsonObject
+        }
+
         internal fun configuredPolicies(features: AppFeatureSettings, profileUid: String, tools: List<ResolvedAgentTool>): Map<String, RetrievalPolicySnapshot> =
             tools.mapNotNull(::plugin).distinct().mapNotNull { id -> effectivePolicy(features, profileUid, id)?.let { id to it } }.toMap()
 

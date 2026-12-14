@@ -1405,11 +1405,20 @@ internal class GitHubEvidenceBook(
 
     private fun claimBatchKey() = "claim_extraction_current_" + digest(binding).take(24)
 
-    suspend fun retainedClaimExtraction(context: String? = null): JsonObject? {
+    suspend fun retainedClaimExtraction(context: String? = null, requireCurrentTask: Boolean = false): JsonObject? {
+        val contract = if (requireCurrentTask) taskContract ?: taskJournal.read() else null
         val saved = load(claimBatchKey())?.takeIf { saved ->
             saved["binding"] == JsonPrimitive(binding) &&
                 (context == null || saved["context"] == JsonPrimitive(context)) &&
-                saved["authorization"] == (authorizationDigest?.let(::JsonPrimitive) ?: JsonNull)
+                saved["authorization"] == (authorizationDigest?.let(::JsonPrimitive) ?: JsonNull) &&
+                (
+                    !requireCurrentTask ||
+                        contract != null &&
+                        saved["claim_scope_version"] == JsonPrimitive(1) &&
+                        saved["accepted_request_digest"] == contract["request_digest"] &&
+                        saved["semantic_criteria_digest"] == JsonPrimitive(digest((contract["semantic_criteria"] ?: JsonNull).toString())) &&
+                        saved["evidence_epoch"] == JsonPrimitive(epoch)
+                    )
         } ?: return null
         return GitHubClaimWindows.restore(saved, load)
     }
@@ -1428,8 +1437,13 @@ internal class GitHubEvidenceBook(
         require(batches.size == requirementIds.size)
         require(batchRepairs.size == batches.size && batchRepairs.indices.all { batches[it] == null || batchRepairs[it] == null })
         require(draft.length <= 1_048_576) { "Claim extraction draft exceeds the accepted session bound" }
+        val accepted = taskContract ?: taskJournal.read()
         val metadata = buildJsonObject {
             put("binding", binding)
+            put("claim_scope_version", 1)
+            put("accepted_request_digest", accepted?.get("request_digest") ?: JsonNull)
+            put("semantic_criteria_digest", digest((accepted?.get("semantic_criteria") ?: JsonNull).toString()))
+            put("evidence_epoch", epoch)
             put("context", context)
             put("plan", plan)
             put("authorization", authorizationDigest)

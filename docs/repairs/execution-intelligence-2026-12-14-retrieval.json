@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "scope": "RT01\u2013RT05 and LG01\u2013LG07 execution intelligence repair",
+  "repository": "GPT-Mobile-AI",
+  "base_branch": "latest PR branch",
+  "base_sha": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
+  "working_branch": "work/execution-retrieval-20261214",
+  "intent": "Repair attachment serialization without granting authority; retain safe original CI evidence through paging and verification.",
+  "requirements": [
+    {
+      "id": "RT01",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Serialize permissions through explicit Map<String, Boolean>, preserving deterministic sorted keys.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#originalSortedMapExpressionFailsWhileCompleteAuthorityAttachesEmptyOneAndManyMaps"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "RT02",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Execute actual factory attach and wrapped acquisition with captured provider, conversation, and tool authority.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#originalSortedMapExpressionFailsWhileCompleteAuthorityAttachesEmptyOneAndManyMaps"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "RT03",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Retain native source authority, recheck provider permission revision, live profile and tool reuse authority, and deny optional helper work when authority is missing or changed.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#unknownComparisonAuthorityDoesNotGrantHelpersOrBypassTheSourceGuard",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#liveProviderProfileAndToolRevocationStopOptionalExecution"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "RT04",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Isolate comparison-only serialization failure and disable shared cache identity; propagate cancellation and typed failures from security-critical authority reads.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#optionalSnapshotFailureRetainsAuthorizedAcquisitionButDisablesComparisonAndCache",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#authorityReadFailureRemainsTypedBlockingAndCancellationPropagates"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "RT05",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Bind persisted worker cache and comparison identity to canonical captured authority, preserving insertion-order independence and invalidating on changed grants.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRunStore.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#sortedPermissionIdentitySurvivesRestorationAndChangedGrantsCannotReuseEvidence",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#originalSortedMapExpressionFailsWhileCompleteAuthorityAttachesEmptyOneAndManyMaps"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG01",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Use the dedicated bounded CI credential sanitizer in both native logs and CI failure digest; preserve GitHub commands and unrelated text.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#longWorkerIdAndShortControlsPreserveFailureCommandsAndSourceCoordinates"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG02",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Mask in place without deleting lines or UTF-16 characters; all excerpt offsets refer to the immutable original source.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#maskingPreservesOriginalLineAndCharacterOffsetsAfterPrivateMaterial",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#unicodePaginationReassemblesSanitizedSourceAtOriginalOffsets"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG03",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Distinguish transport, captured source, redaction, and prepared model-view coverage; report omitted source tail, view byte counts, and unconfirmed provider delivery.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#transportCaptureRedactionAndModelViewCoverageHaveSeparateTruthValues",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#omittedSourceTailIsExplicitAndNeverBecomesACompleteCachedSource"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG04",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Select signals in observed failed-step time bounds before unrelated earlier errors; first bound log page can carry failure excerpts beyond its sequential range.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#observedFailedStepSignalsBeyondFirstPageBeatEarlierUnrelatedErrors"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG05",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Overlapping bounded prefix windows and exact credential scanning mask values across boundaries, with original newlines retained.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#knownAndRecognizedCredentialsCannotLeakAtAnyAdjacentScanBoundary",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizerTest.kt#multilinePrivateKeysAreMaskedWithoutRemovingFollowingFailureOrLines"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG06",
+      "status": "implemented_host_verified_pending_integrated_ci",
+      "change": "Retain one raw source of up to 4 MiB with its byte count, digest, acquisition time, permission/source binding and five-minute retention; sanitize separate views and reauthorize cache access.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubResponseCache.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#completeSourceAboveGenericCacheLimitDownloadsOnceAndKeepsOriginalDigest",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#sourceBindingCredentialCacheClearAndExpiryEachRequireTheirOwnAcquisition",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#revokedAuthorityBlocksCachedSourceAndRevocationDuringDownloadCannotPopulateCache",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#rejectedAuthenticationCannotReuseACompleteLog",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#redirectedSourceKeepsItsExactBytesAndNeverForwardsCredentialsToStorage",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#aJoinedReaderMustRecheckItsOwnAuthorityAfterWaiting"
+      ],
+      "evidence_receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "pending_gates": [
+        "Integrated full Android unit/required CI"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false
+    },
+    {
+      "id": "LG07",
+      "status": "implemented_integration_test_pending_canonical_ci",
+      "change": "Production GitHubTool download/sanitizer/page to saved result restoration, verification catalogue projection and qualified cited final diagnosis.",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubResultViews.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSanitizer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogPage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceExcerpts.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCatalog.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogIntegrationTest.kt#nativeFailureSurvivesSavedRestorationAndTheActualVerifierProjection"
+      ],
+      "evidence_receipt": null,
+      "pending_gates": [
+        "Run GitHubCiLogIntegrationTest through canonical Android unit CI on the integrated revision",
+        "Full required CI on the integrated revision"
+      ],
+      "device_qualified": false,
+      "live_provider_qualified": false,
+      "dependencies": {
+        "evidence_projection": "c838917f",
+        "saved_evidence_kind": "241d5cac6"
+      },
+      "execution_status": "NOT_EXECUTED_LOCALLY: parent full Gradle attempts ended during KAPT before a source/test verdict; focused pipeline hosts do not compile the complete native tool and final renderer chain.",
+      "test_scope": "Actual Ktor MockEngine download through native GitHubTool and GitHubOperationTool, dedicated sanitizer and page, persisted saved query and advancing local fragments with fresh view and evidence-book owners, native CI_LOG type inheritance, actual verifier catalog/reservation and exact excerpt verification/final rendering. Physical provider delivery and encrypted Android storage are not exercised.",
+      "negative_controls": [
+        "Retained saved CI log cannot satisfy the SOURCE-code evidence slot",
+        "Revoked saved-view access returns SAVED_VIEW_AUTHORIZATION_CHANGED without evidence or new download",
+        "A mismatched requested head cannot download the job log",
+        "Incomplete prepared model-view coverage and unexecuted repair stay explicitly unverified"
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "runner": "scripts/validation/retrieval_intelligence_host.py",
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json",
+      "scope": "Actual factory attachment, wrappers, policy/cache identity and complete retrieval owners. Explicit mocked Android privacy/gateway identity/transport boundaries; durable store uses in-memory SecretVault fixture.",
+      "tests_run": 147,
+      "compile_exit": 0,
+      "test_exit": 0,
+      "receipt_sha256": "558197002b27820629f0bfe0c3c443852981fea8589e0cae88b3d6140675d10f",
+      "inputs_unchanged": true
+    },
+    {
+      "runner": "scripts/validation/ci_log_pipeline_host.py",
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json",
+      "scope": "Actual Ktor reader, scheduler/retry/origin validation, source cache, sanitizer, paginator. Synthetic MockEngine responses; accounting, Android admission, artifact archive and full orchestration are excluded. Includes all existing GitHubRequestCircuitTest methods and six unchanged GitHubReadRetryTest policy methods; native Tool/Workspace methods remain canonical app CI.",
+      "tests_run": 39,
+      "compile_exit": 0,
+      "test_exit": 0,
+      "receipt_sha256": "5a537a2334ca21acc8790b0694d0a0dc60af0223796595d82ab8135d2557573a",
+      "inputs_unchanged": true
+    }
+  ],
+  "controls": [
+    {
+      "kind": "runtime_negative",
+      "evidence": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#originalSortedMapExpressionFailsWhileCompleteAuthorityAttachesEmptyOneAndManyMaps",
+      "result": "Original concrete SortedMap serializer inference throws SerializationException; actual fixed factory completes under the same complete-authority condition."
+    },
+    {
+      "kind": "authority_negative",
+      "evidence": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryAttachmentTest.kt#unknownComparisonAuthorityDoesNotGrantHelpersOrBypassTheSourceGuard",
+      "result": "Missing provider/conversation/tool authority cannot start helpers; the original source guard still rejects revoked acquisition."
+    },
+    {
+      "kind": "coverage_negative",
+      "evidence": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiLogSourceTest.kt#omittedSourceTailIsExplicitAndNeverBecomesACompleteCachedSource",
+      "result": "Ingestion-limited source never reports complete model coverage and is not cached as a complete source."
+    }
+  ],
+  "pending_gates": [
+    "Run the complete LG07 native tool/saved-view/verifier integration JUnit on the integrated revision",
+    "Full Android compilation and canonical required CI on integrated revision",
+    "No device or physical-provider qualification claimed"
+  ],
+  "implementation_notes": [
+    "log_complete and truncated retain their legacy source-capture semantics; separate explicit coverage fields prevent equating capture with delivered excerpts.",
+    "model_delivery_complete describes coverage of the prepared tool result only; provider_delivery_confirmed remains false until downstream dispatch evidence exists.",
+    "Source locators use UTF-16 characters and retain original line numbers. Credential values are masked in place rather than removed.",
+    "CI source retention is one bounded slot in the existing response cache, cleared by the existing credential/lifecycle clear path and expired after five minutes. Generic cache limits remain unchanged.",
+    "Recognized privacy forms include active exact credentials, sensitive key assignments, authorization/cookie headers, URL query values and user-info, common token prefixes, and private-key blocks. Arbitrary unidentified secret strings cannot be inferred.",
+    "LG07 canonical integration uses real native production owners and Ktor MockEngine only at the network boundary; evidence persistence callbacks are in-memory fixtures. Its canonical test is authored, not locally executed, and is not included in the 147/39 host counts."
+  ]
+}

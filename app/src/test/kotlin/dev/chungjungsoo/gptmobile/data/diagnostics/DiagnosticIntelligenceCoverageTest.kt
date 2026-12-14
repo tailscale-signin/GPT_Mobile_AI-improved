@@ -228,6 +228,11 @@ class DiagnosticIntelligenceCoverageTest {
         val aggregate = output.single { it.first == "DiagnosticPhase" }
         val fields = requireNotNull(parseStructuredDiagnosticEvent(aggregate.second)).fields
         assertEquals(JsonPrimitive(99), fields["aggregatedOccurrences"])
+        assertEquals(JsonPrimitive(249_000_000L), fields["durationTotalNs"])
+        assertEquals(JsonPrimitive(4_000_098L), fields["durationUnionNs"])
+        assertEquals(JsonPrimitive(244_999_902L), fields["durationOverlapNs"])
+        assertEquals(JsonPrimitive(true), fields["intervalCoverageComplete"])
+        assertEquals(JsonPrimitive("SUPPRESSED_SAME_PHASE_INTERVALS_ONLY"), fields["timingScope"])
         val histogram = fields.getValue("durationHistogram").jsonObject
         assertEquals(99, histogram.values.sumOf { (it as JsonPrimitive).content.toInt() })
         assertTrue(output.any { it.second.contains("\"duration_ns\":100000000") })

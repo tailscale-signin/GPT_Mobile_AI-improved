@@ -48,6 +48,8 @@ internal data class GitHubWorkMeasurement(val state: String, val passing: Int, v
             val state = when {
                 complete -> "COMPLETED"
                 "REJECTED" in markers || "APPROVAL_REJECTED" in markers -> "REJECTED"
+                markers.any { it in setOf("PAUSED_USER_CANCELLED", "GITHUB_USER_STOP") } -> "PAUSED_USER_CANCELLED"
+                "WAITING_FOR_USER" in markers -> "WAITING_FOR_USER"
                 "ACCEPTED_TASK_DEADLINE_REACHED" in markers || "PAUSED" in markers -> "PAUSED"
                 "WAITING_FOR_APPROVAL" in markers -> "WAITING_FOR_APPROVAL"
                 markers.any { it in setOf("WAITING_PROVIDER_LIMIT", "WAITING_FOR_PROVIDER", "WAITING_REMOTE_JOB") } -> "WAITING_FOR_PROVIDER"

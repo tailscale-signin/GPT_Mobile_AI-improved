@@ -1,9 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /** Source locations guide a new authorized read; neither search previews nor map nodes prove review. */
 internal object GitHubReviewSourceHints {
@@ -18,6 +21,62 @@ internal object GitHubReviewSourceHints {
     data class Index(val files: Map<File, List<Location>>, val receipts: Int, val bounded: Boolean) {
         fun locations(revision: String, path: String): List<Location> = files[File(revision.lowercase(), path)].orEmpty()
         fun score(revision: String, path: String): Int = locations(revision, path).maxOfOrNull { it.score } ?: 0
+    }
+
+    /**
+     * Literal locations in an already authorized CI observation are direct read
+     * candidates even when the phone index has no source. The caller supplies and
+     * validates the repository/head; a location is neither source nor cause proof.
+     */
+    fun exactSourceLocations(result: JsonObject): List<JsonObject> {
+        val extensions = "(?:kt|kts|java|py|js|jsx|ts|tsx|rs|go|c|cc|cpp|h|hpp|swift|sh|bash|yml|yaml|toml|json|gradle)"
+        val literal = Regex("(?<![A-Za-z0-9_./:~\\\\-])(?:\\./)?([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.$-]+)+\\.$extensions)(?:[:(]([1-9][0-9]{0,8}))?")
+        val rootScript = Regex("(?:^|\\s)(?:python[23]?|bash|sh|node|ruby)\\s+(?:\\./)?([A-Za-z0-9_.$-]+\\.$extensions)(?=\\s|$)")
+        val locations = linkedMapOf<String, Int>()
+        var visited = 0
+        var inspectedCharacters = 0
+        fun add(path: String, line: Int = 1) {
+            if (locations.size >= 16 ||
+                path.length > 1024 ||
+                path.startsWith('/') ||
+                '\\' in path ||
+                path.any(Char::isISOControl) ||
+                path.split('/').any { it in setOf("", ".", "..", ".git") } ||
+                !Regex("(?i)\\.$extensions$").containsMatchIn(path)
+            ) {
+                return
+            }
+            locations.putIfAbsent(path, (line - 8).coerceAtLeast(1))
+        }
+        fun walk(value: JsonElement, depth: Int) {
+            if (depth > 12 || visited++ >= 2048 || locations.size >= 16 || inspectedCharacters >= 64 * 1024) return
+            when (value) {
+                is JsonObject -> {
+                    val line = value.number("start_line") ?: value.number("line") ?: 1
+                    for (key in listOf("source_path", "path", "filename")) value.text(key).takeIf(String::isNotBlank)?.let { add(it, line) }
+                    for ((key, child) in value) {
+                        if (child is JsonObject || child is JsonArray) {
+                            walk(child, depth + 1)
+                        } else if (key in setOf("text", "excerpt", "command", "command_line", "run", "script", "message") && child is JsonPrimitive && child.isString) {
+                            val text = child.content.take(minOf(8192, 64 * 1024 - inspectedCharacters))
+                            inspectedCharacters += text.length
+                            literal.findAll(text).take(16).forEach { add(it.groupValues[1], it.groupValues[2].toIntOrNull() ?: 1) }
+                            if (key in setOf("command", "command_line", "run", "script")) rootScript.findAll(text).take(4).forEach { add(it.groupValues[1]) }
+                        }
+                    }
+                }
+                is JsonArray -> value.take(256).forEach { walk(it, depth + 1) }
+                else -> Unit
+            }
+        }
+        walk(result, 0)
+        return locations.map { (path, start) ->
+            buildJsonObject {
+                put("path", path)
+                put("start_line", start)
+                put("end_line", (start.toLong() + 159).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            }
+        }
     }
 
     fun collect(

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.put
 /** Authorized candidates and currently executable schemas are different inventories. */
 internal object GitHubChecklistSchedule {
     data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject)
+    private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
     fun select(
         authorized: List<AgentToolDefinition>,
@@ -27,7 +28,7 @@ internal object GitHubChecklistSchedule {
         acquisitionAllowed: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
         acquisitionCalls: Int? = null
-    ): Plan {
+    ): Plan = phases.measureBlocking(GitHubEvidencePhase.Kind.SCHEDULER_PLANNING) {
         fun authorizedCall(call: ProviderEvent.ToolCall) = authorized.any { tool ->
             tool.modelVisible &&
                 tool.name == call.name &&
@@ -428,7 +429,7 @@ internal object GitHubChecklistSchedule {
                 )
             )
         }
-        return Plan(next, snapshot)
+        Plan(next, snapshot)
     }
 
     fun receiptSetDigest(receipts: Map<String, JsonObject>): String = GitHubReceiptLedger.digest(receipts)

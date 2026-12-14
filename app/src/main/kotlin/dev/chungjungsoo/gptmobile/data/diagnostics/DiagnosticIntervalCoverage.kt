@@ -35,6 +35,23 @@ internal class DiagnosticIntervalCoverage(private val originNanos: Long, private
         if (merged.size <= maximumIntervals) spans = merged else omittedSpans++
     }
 
+    /** Duration input from the existing phase receipt uses the same bounded union. */
+    @Synchronized
+    fun observeDuration(startNanos: Long, durationNanos: Long) {
+        if (durationNanos < 0) {
+            invalidSpans++
+            return
+        }
+        val end = runCatching { Math.addExact(startNanos, durationNanos) }.getOrNull()
+        if (end == null) invalidSpans++ else observe(startNanos, end)
+    }
+
+    val observedNanos: Long
+        @Synchronized get() = spans.sumOf { it.second - it.first }
+
+    val complete: Boolean
+        @Synchronized get() = invalidSpans == 0L && omittedSpans == 0L
+
     @Synchronized
     fun json(nowNanos: Long): JsonObject {
         val elapsed = (nowNanos - originNanos).takeIf { it >= 0 && spans.all { span -> span.second <= it } }

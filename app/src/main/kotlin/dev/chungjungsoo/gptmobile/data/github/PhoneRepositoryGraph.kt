@@ -27,10 +27,13 @@ internal object PhoneRepositoryGraph {
     )
     private val sourceExtensions = listOf("kt", "kts", "java", "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "c", "cc", "cpp", "h", "hpp", "cs", "rs", "go", "swift")
     private const val LIMITATIONS = "Tree containment is observed. Symbols, package/import names and call relationships are bounded source candidates, without compiler resolution. Overloads, inheritance, generated, dynamic and unscanned references remain unknown. No executed tests are implied."
+    private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
     fun sourceIndex(path: String, text: String, checkpoint: () -> Unit = {}): JsonObject = PhoneRepositorySourceIndex.build(path, text, checkpoint)
 
-    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, snapshotOutput: ((String) -> Unit)? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject {
+    fun execute(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology? = null, snapshotOutput: ((String) -> Unit)? = null, capture: ((PhoneMapTopology) -> Unit)? = null): JsonObject = phases.measureBlocking(GitHubEvidencePhase.Kind.GRAPH_PREPARATION) { executeObserved(context, tree, cached, status, arguments, restored, snapshotOutput, capture) }
+
+    private fun executeObserved(context: GitHubTaskSnapshot, tree: JsonObject, cached: Map<String, JsonObject>, status: JsonObject, arguments: JsonObject, restored: PhoneMapTopology?, snapshotOutput: ((String) -> Unit)?, capture: ((PhoneMapTopology) -> Unit)?): JsonObject {
         val action = arguments.text("action").ifBlank { "status" }
         if (action !in actions) fail("PHONE_GRAPH_OPERATION_UNSUPPORTED", "This analysis is available through the optional Gateway. The phone map supports files, symbols, import/call candidates, paths and impact.", "SELECT_GATEWAY_ANALYSIS")
         require(context.commitSha.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}"))) { "The phone map requires an immutable commit." }
@@ -72,6 +75,20 @@ internal object PhoneRepositoryGraph {
             put("cached_files", if (statusOnly) status.number("indexed_blobs", shards.size) else shards.size)
             put("inventory_files", entries.count { it.text("type") == "blob" })
             put("coverage_scope", "SUPPORTED_SOURCE_CANDIDATES")
+            put(
+                "coverage_dimensions",
+                buildJsonObject {
+                    put("tree_discovery", if (treeIncomplete) "PARTIAL" else "COMPLETE")
+                    put("tree_files_observed", entries.count { it.text("type") == "blob" })
+                    put("source_files_indexed", scanned)
+                    put("supported_source_files", eligible)
+                    put("source_index_complete", fullCoverage && !graphTruncated)
+                    put("compiler_resolution", "NOT_PERFORMED")
+                    put("selected_source_delivery", "NOT_MEASURED_BY_INDEX")
+                    put("tests_executed", "NOT_MEASURED_BY_INDEX")
+                    put("scope", "Tree discovery and source indexing do not establish model delivery, compiler resolution, test execution or exhaustive correctness review.")
+                }
+            )
             listOf("qualification_scope", "qualification_paths", "qualification_expected_files", "qualification_complete", "index_order_version").forEach { field ->
                 status[field]?.let { put(field, it) }
             }

@@ -54,7 +54,7 @@ def main():
         return selected
 
     owners = [
-        'context/ProfileReasoningPreference', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
+        'github/GitHubStageBudget', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
         'agent/provider/OpenRouterTurnReasoning', 'agent/provider/GeminiAdaptiveEffort',
@@ -68,7 +68,7 @@ def main():
     for name in owners:
         whole(base + name + '.kt')
     tests = [
-        'context/ProfileReasoningPreferenceTest', 'agent/provider/OpenRouterTurnReasoningTest',
+        'github/GitHubMechanicalStageBudgetTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
         'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
@@ -79,6 +79,9 @@ def main():
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     declarations = {
+        'StageAdmission.kt': header('context') + 'internal object RequestAdmission {\n' + declaration('context/RequestAdmission.kt', '    fun estimateSafety(', '\n}') + '\n}\n',
+        'ReviewCompatibility.kt': header('github') + 'internal object GitHubReviewCompatibility {\n' + declaration('github/GitHubReviewCompatibility.kt', '        const val OUTPUT_TOKENS =', '        fun isPreflightRole(') + '\n}\n',
+        'ReviewSchema.kt': header('github') + 'internal object GitHubReviewSchema {\n' + declaration('github/GitHubReviewSchema.kt', '    const val OUTPUT_TOKENS =', '\n\n') + '\n}\n',
         'OutputAllowance.kt': header('network') + declaration('network/ModelOutputPreparation.kt', 'internal fun applyOutputAllowance('),
         'GeminiBudgetAdmission.kt': header('network') + 'import dev.chungjungsoo.gptmobile.data.context.ReasoningMode\n' + declaration('network/ModelRequestPreparation.kt', 'internal fun requireExplicitGeminiThinkingBudget(', '\nprivate fun kotlin.coroutines'),
         'GoogleGeneration.kt': header('dto.google.request') + declaration('dto/google/request/GenerateContentRequest.kt', '@OptIn(ExperimentalSerializationApi::class)\n@Serializable\ndata class GenerationConfig(', '\n@Serializable\ndata class GoogleToolConfig('),
@@ -92,8 +95,6 @@ def main():
 enum class GitHubIntelligenceLevel { INSTANT, INTELLIGENT, DEEP_ENGINEERING, MAXIMUM_INTELLIGENCE }
 enum class GitHubReasoningEffort(val wire: String) { LOW("low"), MEDIUM("medium"), HIGH("high"), MAXIMUM("high") }
 class GitHubSamplingSettings
-object GitHubStageBudget { const val CONTINUATION_ROLE="github-output-continuation"; const val VISIBLE_OUTPUT_REPAIR_ROLE="github-visible-output-repair"; fun visibleOutputReserve(tokens:Int, role:String?):Int=0 }
-object GitHubReviewCompatibility { const val PREFLIGHT_ROLE="preflight"; const val OUTPUT_TOKENS=512; const val OUTPUT_RETRY_ROLE="retry"; const val OUTPUT_RETRY_TOKENS=1024 }
 fun String.githubOperationFamily() = this
 ''',
         'ContextPorts.kt': header('context') + '''
@@ -114,7 +115,7 @@ data class AgentToolDefinition(val name:String, val description:String="", val i
 interface AgentTool { val definition:AgentToolDefinition }
 sealed interface ToolResultContent { data class Json(val value:JsonElement):ToolResultContent }
 data class AgentToolResult(val callId:String, val content:ToolResultContent, val isError:Boolean=false, val executionReceipt:JsonObject?=null)
-sealed interface ProviderEvent { data class ToolCall(val callId:String,val name:String,val arguments:JsonObject):ProviderEvent }
+sealed interface ProviderEvent { data class ToolCall(val callId:String,val name:String,val arguments:JsonObject):ProviderEvent; data class Failed(val errorCode:String?=null,val failureDetails:JsonObject?=null):ProviderEvent }
 data class AgentToolExchange(val calls:List<ProviderEvent.ToolCall>,val results:List<AgentToolResult>)
 interface AgentProviderSession { val handlesToolsInternally:Boolean get()=false; val supportsIntelligenceRunControl:Boolean get()=false; val supportsAnswerOnlySynthesis:Boolean get()=false; val handlesToolResultRecovery:Boolean get()=false; fun streamRound(tools:List<AgentToolDefinition>,exchanges:List<AgentToolExchange>):Flow<ProviderEvent> }
 class CombinedExecutionContext(val plan:Plan?=null,val role:String="") { class Plan { fun outputTokens(role:String):Int=4096 } }

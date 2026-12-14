@@ -15,8 +15,12 @@ import kotlinx.serialization.json.put
 /** Discovery pages establish the denominator. Explicit-name schema acquisition is a separate operation. */
 internal object GitHubAuthorizedCatalog {
     const val TOOL = "discover_available_tools"
+    private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
-    fun snapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject {
+    fun snapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject =
+        phases.measureBlocking(GitHubEvidencePhase.Kind.CATALOG_PLANNING) { observedSnapshot(receipts, tools) }
+
+    private fun observedSnapshot(receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>): JsonObject {
         val observations = receipts.values.filter {
             it.text("tool") == TOOL &&
                 it["trusted"] == JsonPrimitive(true) &&

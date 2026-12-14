@@ -151,11 +151,8 @@ class GitHubReviewContinuationTest {
         }
         val retained = rows + ("failed" to native)
         val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
-        val next = requireNotNull(plan.nextCall)
-        assertEquals(context.name, next.name)
-        assertEquals(JsonPrimitive("changes"), next.arguments["action"])
-        assertEquals(JsonPrimitive(base), next.arguments["base_sha"])
-        assertEquals(JsonPrimitive(head), next.arguments["commit_sha"])
+        assertNull(plan.nextCall)
+        assertEquals(JsonPrimitive("TARGETED_SOURCE_REQUIRED"), plan.checkpoint["state"])
         assertEquals(JsonPrimitive(false), plan.checkpoint["comparison_verified"])
         assertTrue(plan.checkpoint.toString().contains("exceeds REST"))
         val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
@@ -166,6 +163,16 @@ class GitHubReviewContinuationTest {
         assertEquals(JsonPrimitive(4156), limit["observed_changed_files_total"])
         assertEquals(JsonPrimitive(1156), limit["outside_rest_limit"])
         assertNull(limit["rest_prefix_files_verified"])
+        val exactSource = receipt(
+            ProviderEvent.ToolCall("ci-observation", "github_ci__selected", json("""{"action":"logs","job_id":7,"expected_head_sha":"$head"}""")),
+            json("""{"head_sha":"$head","excerpt":"python3 scripts/audit_locked_dependencies.py failed"}""")
+        )
+        val targeted = requireNotNull(GitHubReviewComparison.plan(task, tools, retained + ("ci-source" to exactSource)))
+        assertEquals(JsonPrimitive("TARGETED_SOURCE_REVIEW"), targeted.checkpoint["state"])
+        assertEquals(reader.name, targeted.nextCall?.name)
+        assertTrue(targeted.nextCall?.arguments.toString().contains("scripts/audit_locked_dependencies.py"))
+        assertTrue(targeted.nextCall?.arguments?.get("commit_sha") in setOf(JsonPrimitive(base), JsonPrimitive(head)))
+        assertEquals(JsonPrimitive(false), targeted.checkpoint["comparison_verified"])
     }
 
     @Test fun terminalPinnedPrFilePageAlsoSuppressesRestInventoryReplayAndReportsTheGap() {
@@ -222,9 +229,8 @@ class GitHubReviewContinuationTest {
         }
         val retained = rows + ("terminal" to native)
         val plan = requireNotNull(GitHubReviewComparison.plan(task, tools, retained))
-        assertEquals(context.name, plan.nextCall?.name)
-        assertEquals(JsonPrimitive(base), plan.nextCall?.arguments?.get("base_sha"))
-        assertEquals(JsonPrimitive(head), plan.nextCall?.arguments?.get("commit_sha"))
+        assertNull(plan.nextCall)
+        assertEquals(JsonPrimitive("TARGETED_SOURCE_REQUIRED"), plan.checkpoint["state"])
         val unavailable = requireNotNull(GitHubReviewComparison.plan(task, listOf(pull, reader), retained))
         assertNull(unavailable.nextCall)
         assertEquals(JsonPrimitive(false), unavailable.checkpoint["comparison_verified"])

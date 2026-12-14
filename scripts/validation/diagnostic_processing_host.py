@@ -74,12 +74,12 @@ def main() -> int:
               'DiagnosticExportMemory', 'IntelligenceMemoryPressure', 'BoundedDiagnosticPendingQueue', 'BoundedDiagnosticLogStore',
               'BoundedDiagnosticIdentityWindow', 'DiagnosticCoalescer', 'ParsedMetadataObservation',
               'DiagnosticEventEnvelope', 'DiagnosticReceiptProjection', 'DiagnosticExportSummary',
-              'DiagnosticOperationCounts', 'DiagnosticIncidentTracker', 'DiagnosticCrashCorrelation', 'DiagnosticPhaseAggregation', 'DiagnosticSnapshotMetadata', 'DiagnosticCriticalPersistence']
+              'DiagnosticOperationCounts', 'DiagnosticIncidentTracker', 'DiagnosticCrashCorrelation', 'DiagnosticPhaseAggregation', 'DiagnosticIntervalCoverage', 'DiagnosticCaptureTimings', 'DiagnosticSnapshotMetadata', 'DiagnosticCriticalPersistence']
     tests = {
         'diagnostics': ['DiagnosticProcessingBudgetTest', 'DiagnosticRecordingBudgetTest', 'DiagnosticResourcePressureTest',
                         'DiagnosticSafePrefixTest', 'DiagnosticFatalFailureHandlerTest', 'DiagnosticPrivacyTest',
                         'StructuredDiagnosticEventTest', 'DiagnosticCaptureMemoryPolicyTest', 'BoundedDiagnosticPendingQueueTest', 'IntelligenceMemoryPressureTest', 'BoundedDiagnosticLoggingTest',
-                        'StructuredDiagnosticExportTest', 'DiagnosticExportSummaryTest', 'DiagnosticIncidentTrackerTest', 'DiagnosticIntelligenceCoverageTest'],
+                        'StructuredDiagnosticExportTest', 'DiagnosticExportSummaryTest', 'DiagnosticIncidentTrackerTest', 'DiagnosticIntelligenceCoverageTest', 'DiagnosticIntervalCoverageTest'],
         'privacy': ['ConversationPrivacyAuthorityTest', 'ConversationPrivacyContextTest', 'ConversationPrivacyBoundaryTest'],
         'security': ['EndpointSecretsTest'],
         'network': ['ConversationPrivacyAuthorityHttpTest'],

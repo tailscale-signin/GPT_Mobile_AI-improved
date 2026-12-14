@@ -67,6 +67,55 @@ internal object GitHubReviewSourceQueue {
     data class Work(val recipes: List<JsonObject>, val checkpoint: JsonObject)
     private data class Window(val revision: String, val path: String, val start: Int, val lines: Int, val selection: String)
 
+    /** Exact requested/observed paths remain readable when a REST diff cannot be exhaustive. */
+    fun targeted(task: String, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?): Work {
+        val locations = GitHubReviewSourceHints.exactSourceLocations(buildJsonObject { put("text", task) }).toMutableList()
+        for (row in receipts.values.toList().takeLast(128)) {
+            if (row["trusted"] != JsonPrimitive(true) ||
+                row["success"] != JsonPrimitive(true) ||
+                row["verification_eligible"] == JsonPrimitive(false) ||
+                row["repository_role"] == JsonPrimitive("READ_SOURCE") ||
+                !row.text("repository").equals(repository, true) ||
+                binding != null &&
+                row.text("binding") != binding
+            ) {
+                continue
+            }
+            val result = data(row)
+            val revision = result.text("commit_sha").ifBlank { result.text("head_sha") }
+            if (!revision.equals(head, true)) continue
+            locations += GitHubReviewSourceHints.exactSourceLocations(result)
+        }
+        val paths = locations.distinctBy { it.text("path") }.take(16)
+        val targets = buildJsonObject {
+            put(
+                "files",
+                JsonArray(
+                    paths.map { location ->
+                        buildJsonObject {
+                            put("filename", location.getValue("path"))
+                            put("status", "inspection_target")
+                            val start = (location["start_line"] as? JsonPrimitive)?.intOrNull ?: 1
+                            put("hunk_preview", "@@ -$start,1 +$start,1 @@")
+                        }
+                    }
+                )
+            )
+        }
+        val work = plan(task, mapOf("targeted-paths" to buildJsonObject { put("result", targets) }), receipts, base, head, repository, binding)
+        return work.copy(
+            checkpoint = JsonObject(
+                work.checkpoint + buildJsonObject {
+                    put("policy", "TARGETED_SOURCE_WITHOUT_COMPLETE_DIFF")
+                    put("inventory_complete", false)
+                    put("changed_file_membership_verified", false)
+                    put("exact_paths_available", paths.size)
+                    put("scope", "Only requested or revision-bound observed source paths. These candidates do not establish changed-file membership or exhaustive PR/repository coverage. Each read still requires current authorization.")
+                }
+            )
+        )
+    }
+
     fun plan(task: String, comparison: Map<String, JsonObject>, receipts: Map<String, JsonObject>, base: String, head: String, repository: String, binding: String?, preview: Boolean = false): Work {
         val windowLines = if (preview) PREVIEW_LINES else WINDOW_LINES
         val maxWindows = if (preview) PREVIEW_WINDOWS else MAX_WINDOWS

@@ -108,6 +108,9 @@ class GitHubReviewBaselineTest {
         val original = requireNotNull(plan().nextCall)
         save(original, true)
         assertNull(plan().nextCall)
+        assertEquals(JsonPrimitive("PAUSED_USER_CANCELLED"), plan().checkpoint["state"])
+        assertEquals("PAUSED", GitHubReviewComparison.blockedFailure(plan()).taskOutcome)
+        assertEquals(JsonPrimitive(false), GitHubReviewComparison.blockedFailure(plan()).failureDetails?.get("automatic_retry_allowed"))
         val reopened = requireNotNull(plan("12:45").nextCall)
         assertEquals(original.arguments, reopened.arguments)
         assertFalse(original.callId == reopened.callId)
@@ -121,6 +124,16 @@ class GitHubReviewBaselineTest {
             assertEquals(JsonPrimitive(base), compare.arguments["base_sha"])
             assertEquals(JsonPrimitive(head), compare.arguments["commit_sha"])
         }
+    }
+
+    @Test fun explicitCurrentSourceAuditDoesNotInventADiffBaseline() {
+        for (task in listOf("Review current source on this branch for correctness findings with file/line references", "Audit existing implementation on main", "Inspect the source snapshot on the current branch")) {
+            assertTrue(task, GitHubReviewComparison.snapshotRequested(task))
+            assertFalse(task, GitHubReviewComparison.requiresComparison(task))
+            assertNull(GitHubReviewComparison.plan(task, tools, mapOf("status" to context())))
+        }
+        assertTrue(GitHubReviewComparison.requiresComparison("Review current source on this branch against release/stable"))
+        assertTrue(GitHubReviewComparison.requiresComparison("Review current source based on the latest PR"))
     }
 
     @Test fun inlineFirstParentDecisionContinuesTheSameReviewAtPinnedRevisions() {

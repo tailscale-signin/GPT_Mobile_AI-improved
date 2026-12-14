@@ -195,13 +195,14 @@ internal class GitHubClaimRepair(
         val details = failure.providerFailure.failureDetails
         kind = (details?.get("claim_extraction_failure_kind") as? JsonPrimitive)?.content?.takeIf(GitHubClaimBatches.invalidKinds::contains)
         stage = (details?.get("claim_extraction_validation_stage") as? JsonPrimitive)?.content?.takeIf(GitHubClaimBatches.validationStages::contains)
-        if (schemaRepairs >= MAX_SCHEMA_REPAIRS || limit == 1 && correction) {
+        if (schemaRepairs >= MAX_SCHEMA_REPAIRS) {
             exhausted = true
             attemptState = "READY"
             return false
         }
         schemaRepairs++
-        limit = maxOf(1, limit / 2)
+        // A complete malformed response needs a format correction, not narrower
+        // task coverage. Valid cardinality overflow is already repaired locally.
         correction = true
         attemptState = "READY"
         return true
@@ -287,10 +288,10 @@ internal class GitHubClaimRepair(
 
     companion object {
         private const val SCHEMA = "github.claim-repair.v1"
-        private const val MAX_SCHEMA_REPAIRS = 3
+        private const val MAX_SCHEMA_REPAIRS = 1
 
         fun identity(request: GitHubClaimBatches.Request): String = GitHubEvidenceBook.digest(
-            "$SCHEMA|${GitHubClaimBatches.responseSchemaJson()}|${request.maxClaims}|${request.requirementIds.sorted()}|${request.payload}"
+            "$SCHEMA|${GitHubClaimBatches.responseSchemaJson(request.maxClaims)}|${request.maxClaims}|${request.requirementIds.sorted()}|${request.payload}"
         )
 
         /** A damaged checkpoint for an unchanged plan cannot renew its repair allowance. */

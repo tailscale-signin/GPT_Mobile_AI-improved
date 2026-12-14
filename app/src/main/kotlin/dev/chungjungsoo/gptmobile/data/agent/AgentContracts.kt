@@ -25,7 +25,9 @@ sealed interface ProviderEvent {
         val originalInvocation: ProviderToolInvocation? = null,
         /** Present only when this provider response supplied a model identifier. */
         val reportedModelId: String? = null,
-        val wireEvidence: ProviderWireEvidence? = null
+        val wireEvidence: ProviderWireEvidence? = null,
+        /** Closed native recovery decision; never accepted from model arguments or used as authority. */
+        val localReadReason: String? = null
     ) : ProviderEvent
     data class ToolResult(val call: ToolCall, val result: AgentToolResult) : ProviderEvent
     data class Failed(val message: String, val progressDeadline: ProgressDeadlineOutcome? = null, val errorCode: String? = null, val transportComplete: Boolean = false, val providerLimit: dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision? = null, val taskOutcome: String? = null, val failureDetails: JsonObject? = null, val invocationId: String? = null) : ProviderEvent
@@ -328,6 +330,9 @@ interface AgentProviderSession {
 
     /** A bounded logical continuation gate; never dispatches a model request or replays a tool. */
     suspend fun awaitRecoveryReady(maxWaitMillis: Long): Boolean = true
+
+    /** A client guard refused this exact proposal before dispatch; this is not a provider failure or tool execution. */
+    suspend fun observeRefusedProposal(call: ProviderEvent.ToolCall, failure: ProviderEvent.Failed) = Unit
 
     /** Called only after runner recovery ends, with no pending calls. Must not dispatch operations. */
     fun retainedFailureResponse(failure: ProviderEvent.Failed): Flow<ProviderEvent> = kotlinx.coroutines.flow.flowOf(failure)

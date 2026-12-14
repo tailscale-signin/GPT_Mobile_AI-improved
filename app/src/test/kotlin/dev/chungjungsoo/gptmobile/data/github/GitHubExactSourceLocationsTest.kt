@@ -1,0 +1,36 @@
+package dev.chungjungsoo.gptmobile.data.github
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GitHubExactSourceLocationsTest {
+    private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+
+    @Test fun failedStepCommandsSupplyExactPinnedReadCandidatesWithoutAnIndex() {
+        val locations = GitHubReviewSourceHints.exactSourceLocations(json("""{"steps":[{"name":"Dependency audit","conclusion":"failure","command":"python3 scripts/audit_locked_dependencies.py --locked"}],"annotations":[{"source_path":"app/src/Runner.kt","start_line":120}]}"""))
+        assertEquals(listOf("scripts/audit_locked_dependencies.py", "app/src/Runner.kt").map(::JsonPrimitive), locations.map { it["path"] })
+    }
+
+    @Test fun directSourceLocationsAreNotRepositoryExistenceOrRootCauseClaims() {
+        val locations = GitHubReviewSourceHints.exactSourceLocations(json("""{"excerpt":"scripts/audit_locked_dependencies.py:42 exited with code 1; Failed.kt:8; https://other.example/scripts/remote.py","path":"../outside.py"}"""))
+        assertEquals(1, locations.size)
+        assertEquals(JsonPrimitive("scripts/audit_locked_dependencies.py"), locations.single()["path"])
+        assertEquals(JsonPrimitive(34), locations.single()["start_line"])
+        assertEquals(JsonPrimitive(193), locations.single()["end_line"])
+        assertFalse("root_cause" in locations.single())
+    }
+
+    @Test fun directSourceReadsStillRequireAnImmutableHeadAndValidatedPath() {
+        val location = GitHubReviewSourceHints.exactSourceLocations(json("""{"command":"python3 scripts/audit_locked_dependencies.py"}""")).single()
+        val head = "a".repeat(40)
+        val candidate = kotlinx.serialization.json.JsonObject(location + ("commit_sha" to JsonPrimitive(head)))
+        val read = requireNotNull(GitHubReviewSourceQueue.hydrationRecipe("github_read", "owner", "repo", candidate))
+        assertEquals(JsonPrimitive(head), read.getValue("arguments").jsonObject["commit_sha"])
+        assertTrue(GitHubReviewSourceQueue.hydrationRecipe("github_read", "owner", "repo", kotlinx.serialization.json.JsonObject(candidate + ("commit_sha" to JsonPrimitive("main")))) == null)
+    }
+}

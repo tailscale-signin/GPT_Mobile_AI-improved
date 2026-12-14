@@ -1502,6 +1502,11 @@ private fun ChatScreenContent(
                         chatRoom.isTemporary
                     )
                     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+                    val configuredProfiles = remember(
+                        chatRoom, appAllPlatforms, activePlatformUids, disabledPlatformUids, chatPlatformModels,
+                        nextMessageProfileUid, chatToolConfig, featureSettings, groupedMessages.userMessages,
+                        chatViewModel.question.text.toString()
+                    ) { chatViewModel.configuredComposerProfiles() }
                     val deeperTarget = if (effortEnabled &&
                         isIdle &&
                         !chatRoom.isTemporary &&
@@ -1577,26 +1582,25 @@ private fun ChatScreenContent(
                                     answerDetail = chatToolConfig.answerDetail ?: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.NORMAL,
                                     onApplySettings = { effort, detail -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort, detail) },
                                     appliedReasoningSummary = run {
-                                        val profiles = appAllPlatforms.filter { it.uid in activePlatformUids && it.uid !in disabledPlatformUids }
-                                        val off = profiles.count { profile ->
-                                            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
-                                                profile.reasoning,
-                                                featureSettings.profileReasoningPreferences[profile.uid],
-                                                featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
-                                            )
-                                            dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.resolve(
-                                                preference,
-                                                chatToolConfig.reasoning?.let { if (it) dev.chungjungsoo.gptmobile.data.context.ReasoningMode.ON else dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF },
-                                                chatToolConfig.reasoning != false
-                                            ).mode == dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF
-                                        }
-                                        when {
-                                            profiles.isEmpty() -> "Select a profile to see its reasoning permission."
-                                            off == profiles.size -> "Reasoning is off for the selected profiles. Search and checking can still vary. Choose Follow slider in profile settings to permit reasoning."
-                                            off > 0 -> "Reasoning is off for $off of ${profiles.size} profiles. Other profiles can follow effort where the route supports it."
-                                            else -> "Reasoning is permitted. The selected route determines which effort controls it supports."
+                                        if (configuredProfiles.isEmpty()) {
+                                            "No available profile configuration for this message. Review the selected profiles and Combined settings."
+                                        } else {
+                                            "Configured profile settings\n" + configuredProfiles.joinToString("\n\n") { profile ->
+                                                val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                                                    profile.reasoning,
+                                                    featureSettings.profileReasoningPreferences[profile.uid],
+                                                    featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
+                                                )
+                                                profile.name + "\n" + dev.chungjungsoo.gptmobile.presentation.ui.setting.effectiveProfileSettings(
+                                                    profile,
+                                                    preference,
+                                                    chatToolConfig.intelligenceEffort,
+                                                    chatToolConfig.reasoning
+                                                ).summary
+                                            }
                                         }
                                     },
+                                    onOpenProfileSettings = configuredProfiles.firstOrNull()?.let { profile -> { onProfileSettings(profile.uid) } },
                                     enabled = effortEnabled,
                                     leadingActions = leadingActions,
                                     trailingActions = trailingActions,

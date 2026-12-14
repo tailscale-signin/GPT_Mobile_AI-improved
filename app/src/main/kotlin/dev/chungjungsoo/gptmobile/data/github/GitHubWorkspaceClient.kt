@@ -340,7 +340,7 @@ class GitHubWorkspaceClient(
 
         val page = field("page").ifBlank { "1" }.toInt()
         require(page in 1..1000) { "Page must be between 1 and 1000." }
-        val perPage = args["per_page"]?.jsonPrimitive?.intOrNull ?: 30
+        val perPage = args["per_page"]?.jsonPrimitive?.intOrNull ?: if (action == "get_commit_status_summary") 100 else 30
         require(perPage in 1..100) { "per_page must be between 1 and 100." }
         val pagination = "per_page=$perPage&page=$page"
         if (action == "get_account") return request("/user", authenticated = true)
@@ -557,6 +557,26 @@ class GitHubWorkspaceClient(
                     put("statuses", status["total_count"] ?: JsonNull)
                     put("observed_checks", (checks["check_runs"] as? JsonArray)?.size ?: 0)
                     put("observed_statuses", (status["statuses"] as? JsonArray)?.size ?: 0)
+                    put(
+                        "check_feed_state",
+                        if (checks["total_count"] == JsonPrimitive(0)) {
+                            "EMPTY"
+                        } else if (checks["total_count"] == null) {
+                            "UNKNOWN"
+                        } else {
+                            "OBSERVED"
+                        }
+                    )
+                    put(
+                        "legacy_status_feed_state",
+                        if (status["total_count"] == JsonPrimitive(0)) {
+                            "EMPTY"
+                        } else if (status["total_count"] == null) {
+                            "UNKNOWN"
+                        } else {
+                            "OBSERVED"
+                        }
+                    )
                     put("commit_sha", target)
                     put("check_details", checks)
                     put("has_more", hasMore)
@@ -2600,13 +2620,32 @@ class GitHubWorkspaceClient(
         require(expectedHead == null || expectedHead.equals(head, true)) { "CI evidence belongs to a different commit." }
         require(resolvedJob["head_sha"]?.jsonPrimitive?.content?.let { it.equals(head, true) } != false) { "CI job belongs to a different commit." }
         val credential = requestCredential()
-        val logReader = GitHubCiLogReader(client, credential.token, scheduler, responseCache, requestPriority, credential.authenticationRejected, apiOrigins)
-        val log = logReader.read("$root/actions/jobs/$resolvedJobId/logs", resolvedJob["status"]?.jsonPrimitive?.content == "completed")
-        val safeLog = dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage(log.text).let { if (credential.token.isNotBlank()) it.replace(credential.token, "[REDACTED]") else it }
-        val lines = safeLog.split('\n')
+        val logReader = GitHubCiLogReader(
+            client,
+            credential.token,
+            scheduler,
+            responseCache,
+            requestPriority,
+            credential.authenticationRejected,
+            apiOrigins,
+            authorizeRead = {
+                refreshCredential()
+                val current = requestCredential()
+                check(current.token == credential.token && !current.authenticationRejected.get()) { "CI_LOG_AUTHORITY_CHANGED: Reacquire the log with current repository authorization." }
+            }
+        )
+        val log = logReader.read(
+            "$root/actions/jobs/$resolvedJobId/logs",
+            resolvedJob["status"]?.jsonPrimitive?.content == "completed",
+            sourceBinding = "$root|$runId|$verifiedAttempt|$resolvedJobId|$head"
+        )
+        val safeLog = GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
+        val lines = safeLog.lines
         val failure = Regex("error|failed|failure|exception|fatal|traceback|exit code", RegexOption.IGNORE_CASE)
         val allPositions = lines.indices.filter { failure.containsMatchIn(lines[it]) || GitHubCiLogPage.lockedDependencyAdvisory.matches(lines[it]) }
-        val positions = (allPositions.take(40) + allPositions.takeLast(20)).distinct().sorted()
+        val failedSteps = GitHubCiLogPage.failedStepRanges(lines, resolvedJob)
+        val failedStepPositions = allPositions.filter { position -> failedSteps.any { position + 1 in it } }
+        val positions = (failedStepPositions.take(40) + allPositions.take(20) + allPositions.takeLast(20)).distinct().sorted()
         val requestedStart = args["start_line"]?.jsonPrimitive?.content?.toIntOrNull()
         val requestedEnd = args["end_line"]?.jsonPrimitive?.content?.toIntOrNull()
         if (requestedStart != null) require(requestedStart >= 1 && (requestedEnd ?: requestedStart + 99) >= requestedStart && (requestedEnd ?: requestedStart + 99) - requestedStart < 2000)
@@ -2623,18 +2662,16 @@ class GitHubWorkspaceClient(
             positions.flatMap { at -> ((at - 2).coerceAtLeast(0)..(at + 3).coerceAtMost(lines.lastIndex)).toList() }.toSet().ifEmpty { ((lines.size - 40).coerceAtLeast(0)..lines.lastIndex).toSet() }
         }
         var remaining = 24 * 1024
-        val excerpts = selected.sorted().mapNotNull { index ->
+        val orderedSelection = if (requestedStart != null) selected.sorted() else selected.sortedWith(compareBy<Int> { index -> if (failedSteps.any { index + 1 in it }) 0 else 1 }.thenBy { it })
+        val excerpts = orderedSelection.mapNotNull { index ->
             if (remaining <= 0 || index !in lines.indices) {
                 null
             } else {
                 val text = GitHubRepositorySession.utf8Prefix(lines[index], minOf(remaining, 1200))
                 remaining -= text.encodeToByteArray().size
-                buildJsonObject {
-                    put("line", index + 1)
-                    put("text", text)
-                }
+                safeLog.excerpt(index + 1, 0, text)
             }
-        }
+        }.sortedBy { it["line"]!!.jsonPrimitive.content.toInt() }
         val changedPaths = try {
             if (head.matches(Regex("[a-fA-F0-9]{40}"))) (request("$root/commits/$head?per_page=100").jsonObject["files"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("filename")?.jsonPrimitive?.content }.toSet() else emptySet()
         } catch (cancelled: CancellationException) {
@@ -2701,6 +2738,12 @@ class GitHubWorkspaceClient(
             JsonObject(row + ("source_url" to JsonPrimitive(url)))
         }
         return buildJsonObject {
+            val fullViewDelivered = selected.size == lines.size &&
+                excerpts.size == selected.size &&
+                excerpts.all { row ->
+                    row["text"]!!.jsonPrimitive.content.length == lines[row["line"]!!.jsonPrimitive.content.toInt() - 1].length
+                }
+            safeLog.coverage(excerpts, fullViewDelivered).forEach { (key, value) -> put(key, value) }
             sizeGate?.let { put("apk_size_failure", it) }
             put("diagnosis", JsonArray(located + GitHubCiDiagnosis.group(excerpts, changedPaths, identity)))
             put("annotation_evidence", annotations.first)

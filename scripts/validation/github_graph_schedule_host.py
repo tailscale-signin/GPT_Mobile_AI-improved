@@ -49,7 +49,7 @@ def digest(value):
 base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/"
 owners = [base + name + ".kt" for name in (
     "GitHubChecklistSchedule", "GitHubTransportRecovery", "GitHubReceiptLedger",
-    "GitHubConformanceAdmissionDiagnostics"
+    "GitHubConformanceAdmissionDiagnostics", "GitHubEvidencePhase"
 )] + ["app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/" + name + ".kt" for name in (
     "GitHubChecklistGraphScheduleTest", "GitHubChecklistScheduleTest"
 )]
@@ -101,6 +101,15 @@ manifest["boundary_ports"] = {
     "GitHubTestChecklist.kt": {"sha256": digest(checklist.read_bytes()), "scope": "Exact retained transport requirement declarations plus guarded no-pagination port"},
     "GitHubChecklistBudget.kt": {"sha256": digest(budget_port.encode()), "scope": "Guarded no-fixture cleanup reserve port"}
 }
+log_port = """package dev.chungjungsoo.gptmobile.data.diagnostics
+internal object AppLogRecorder {
+    fun record(tag: String, message: String) {
+        check(tag == "GitHubEvidencePhase" && message.contains("github.evidence-phase.v1"))
+    }
+}
+"""
+(source / "AppLogRecorder.kt").write_text(log_port)
+manifest["boundary_ports"]["AppLogRecorder.kt"] = {"sha256": digest(log_port.encode()), "scope": "Validates phase schema/tag; Android diagnostic persistence is not exercised"}
 existing_cases = [
     "anotherSelectorCanReacquireAnEvictedActionOnlyAfterAnObservedRead",
     "completedDifferentReadCanReopenAPreviouslyDisplacedPullRequestAction",

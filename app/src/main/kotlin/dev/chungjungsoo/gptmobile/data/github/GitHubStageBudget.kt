@@ -35,7 +35,7 @@ internal object GitHubStageBudget {
             role.endsWith("-preflight") -> GitHubReviewCompatibility.OUTPUT_TOKENS
             role.endsWith("-output-retry") -> 4096
             role == "github-claim-extraction" -> 8192
-            role == CONTINUATION_ROLE -> 8192
+            role == CONTINUATION_ROLE -> 1024
             role == VISIBLE_OUTPUT_REPAIR_ROLE -> 16_384
             role.endsWith("-repair") -> 4096
             else -> GitHubReviewSchema.OUTPUT_TOKENS
@@ -53,6 +53,9 @@ internal object GitHubStageBudget {
             val serialized = middle + 1536
             if (serialized + RequestAdmission.estimateSafety(serialized) <= available) lower = middle else upper = middle - 1
         }
-        return Allowance(lower.toInt(), output, visibleOutputReserve(output, role))
+        // Cursor selection carries a small action envelope. Substantive answers
+        // and evidence verification retain their separate, larger allocations.
+        val input = if (role == CONTINUATION_ROLE) minOf(lower.toInt(), 8192) else lower.toInt()
+        return Allowance(input, output, visibleOutputReserve(output, role))
     }
 }

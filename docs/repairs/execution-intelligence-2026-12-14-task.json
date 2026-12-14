@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "local_integration_branch": "work/execution-intelligence-20261214",
+  "starting_head": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
+  "parent_pr": 2651,
+  "intent": "Implement all 72 accepted execution-intelligence requirements, push the draft PR, qualify current checks, merge to main, qualify main and publish the release. Preserve concurrent changes.",
+  "authorization": {
+    "implementation": true,
+    "draft_push": true,
+    "merge_after_green": true,
+    "publish_after_main_green": true,
+    "source": "Explicit user instruction in this conversation on 2026-12-14"
+  },
+  "concurrency": "Inspect remote before commits/push/merge, integrate new commits without force push, rerun invalidated checks.",
+  "requirements": {
+    "RT01": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Serialize permissions as Map",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "RT02": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Exercise actual factory attachment",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "RT03": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Preserve authority semantics",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "RT04": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Isolate optional comparison failures",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "RT05": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Qualify providers and persisted identity",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG01": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Create a dedicated CI log redaction path",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG02": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Preserve source locations",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG03": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Separate completeness dimensions",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG04": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Select the failed-step evidence first",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG05": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Retain privacy across chunk boundaries",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG06": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Keep immutable raw evidence and sanitized views distinct",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "LG07": {
+      "owner": "retrieval",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Test production log-to-model wiring",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-retrieval.json"
+    },
+    "SV01": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Follow exact cursors mechanically",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "SV02": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Bind continuation to evidence kind",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "SV03": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Record covered ranges and replay reason",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "SV04": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Unify live and saved-page progress",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "SV05": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Batch bounded saved fragments",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "SV06": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Handle a refused proposal without erasing work",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "CI01": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Set page size at the actual dispatch boundary",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI02": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Preserve true query identity",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI03": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Recover from changing check membership",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI04": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Choose current workflow attempts accurately",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI05": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Separate status scope from exhaustive history",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI06": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Treat an empty legacy status feed explicitly",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI07": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Explain the actual blocker",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "CI08": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Read exact failed-step sources before broad searches",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "EV01": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Project compact evidence for the model",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV02": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Reserve essential evidence per requested item",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV03": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Preserve recommendation blocks",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV04": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Make claim limits consistent",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV05": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Use evidence types suited to the task",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV06": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Make partial answer delivery durable",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "EV07": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Bound repair without narrowing requested coverage",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "ST01": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Reuse one authorized catalog snapshot",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "ST02": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Schedule prerequisite reads first",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "ST03": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Report separate capability states",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "ST04": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Keep writes in an explicitly authorized fixture scope",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "ST05": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Measure self-test overhead and publish useful progress",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "MP01": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Prefer exact source locations",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "MP02": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Keep coverage dimensions independent",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "MP03": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Reuse immutable blobs and prioritize affected routes",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "MP04": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Route oversized PRs to authorized Git or tree comparison",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "BG01": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Separate retained source from model replay bytes",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "BG02": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Reserve useful answer and verification capacity",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "BG03": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Allocate by stage purpose",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "BG04": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Bound repairs without renewing debt",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "BG05": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Verify metadata budgeting integration",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "BG06": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Trigger replanning on semantic stagnation",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "RV01": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Separate snapshot audit from change comparison",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "RV02": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Resolve latest PR deterministically when requested",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "RV03": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Refresh moving source before publication",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "RV04": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Render user waiting and cancellation accurately",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "RV05": {
+      "owner": "github",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Reuse decisions only in their original scope",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-github.json"
+    },
+    "UX01": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Display the effective settings together",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "UX02": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Keep reasoning choices explicit",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "UX03": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Resolve streaming conflicts visibly",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "UX04": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Measure capacity and dispatch stages",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "UX05": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Keep Gateway fallback policy and route identity intact",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "DG01": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Qualify typed emergency records",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "DG02": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Distinguish capture completion from evidence coverage",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "DG03": {
+      "owner": "evidence",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Retain rejected operation provenance",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-evidence.json"
+    },
+    "DG04": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Measure overhead without double-counting",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "DG05": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Group incidents by episode and source revision",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "TR01": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Make readiness failures actionable",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "TR02": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Preserve bounded circuit recovery",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "TR03": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Restore changed policy through explicit new admission",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "TR04": {
+      "owner": "integration",
+      "state": "IMPLEMENTED_PENDING_INTEGRATED_QUALIFICATION",
+      "title": "Expose per-engine acquisition failures",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "QA01": {
+      "owner": "integration",
+      "state": "SCOPED_REPLAY_PASSED_NATIVE_INTEGRATION_PENDING",
+      "title": "Add a complete diagnostic replay scenario",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "QA02": {
+      "owner": "integration",
+      "state": "NEGATIVE_CONTROLS_PASSED_NATIVE_INTEGRATION_PENDING",
+      "title": "Test all evidence boundaries together",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "QA03": {
+      "owner": "integration",
+      "state": "PENDING_COMPLETE_QUALIFICATION",
+      "title": "Qualify the actual release candidate",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "QA04": {
+      "owner": "integration",
+      "state": "PENDING_COMPLETE_QUALIFICATION",
+      "title": "Measure answer quality and efficiency against the archive",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    },
+    "QA05": {
+      "owner": "integration",
+      "state": "PENDING_COMPLETE_QUALIFICATION",
+      "title": "Verify handset and Gateway behavior after installation",
+      "implementation_record": "docs/repairs/execution-intelligence-2026-12-14-integration.json"
+    }
+  },
+  "validation": {
+    "scope": "Whole-source owners and exact-declaration host scopes retain explicit ports and exclusions in immutable receipts. Overlapping test populations are not additive.",
+    "host_evidence": "docs/repairs/evidence/execution-intelligence-2026-12-14/",
+    "composed_replay": "docs/repairs/execution-intelligence-2026-12-14-qa-replay.json",
+    "full_android": "PENDING_HOSTED_CI_LOCAL_KAPT_RESOURCE_EXHAUSTED",
+    "matched_quality_benchmark": "NOT_RUN",
+    "physical_device_gateway": "NOT_RUN_NO_CONNECTED_DEVICE_OR_SELECTED_RUNTIME",
+    "gateway_release_gaps": "docs/repairs/execution-intelligence-2026-12-14-gateway-gaps.json",
+    "draft_push": "PENDING",
+    "exact_candidate_checks": "PENDING",
+    "merge": "PENDING",
+    "main_checks": "PENDING",
+    "publication": "PENDING",
+    "canonical_fast": {
+      "result": "PASS",
+      "tests_run": 1663,
+      "skipped": 10,
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/validation-summary.json"
+    },
+    "kotlin_format": {
+      "result": "PASS",
+      "files": 95
+    },
+    "release_scope": "PASS_SCOPED",
+    "whitespace": "PASS"
+  },
+  "concurrent_remote_preserved": "3bbddeca77a461d5e3f5be155092074eabaab468"
+}

@@ -221,7 +221,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 class GitHubPlanningContext
 object GatewayChatProfilePolicy { fun configured(profile: PlatformV2): Boolean = error("Gateway configuration integration outside host") }
 class GatewayKnownProfileStore { suspend fun remembered(profile: PlatformV2): Boolean = error("Verified gateway identity store outside host") }
-''', 'Gateway identity/configuration verification is not simulated as passing. Factory is compiled but not qualified against real gateway identity.')
+''', 'Gateway identity/configuration verification is not simulated as passing. Factory attachment executes with explicit mocked gateway identity boundaries; real gateway identity is not qualified.')
     port('GatewayApiPort.kt', 'network.gateway', '''
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
 import kotlinx.serialization.json.JsonElement
@@ -249,11 +249,11 @@ class ProviderPricingRepository {
     port('PrivacyPorts.kt', 'privacy', '''
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-object PrivacyModeStore { fun active(): Boolean = error("Conversation privacy integration outside host") }
+class PrivacyModeStore { companion object { fun active(): Boolean = error("Conversation privacy integration outside host") } }
 class PrivateTurn: AbstractCoroutineContextElement(Key) {
     companion object Key: CoroutineContext.Key<PrivateTurn>
 }
-''', 'Privacy context is an unexercised fail-closed port; actual private-chat integration requires Android tests.')
+''', 'Factory tests explicitly mock this privacy boundary; the default port fails closed. Actual private-chat integration requires Android tests.')
     for name, text, boundary in [
         ('ParcelablePort.kt', 'package android.os\ninterface Parcelable\n', 'PlatformV2 remains a whole source; Parcelable transport is absent.'),
         ('RoomAnnotationPorts.kt', 'package androidx.room\nannotation class Entity(val tableName: String)\nannotation class PrimaryKey(val autoGenerate: Boolean = false)\nannotation class ColumnInfo(val name: String = "", val defaultValue: String = "")\n', 'Room annotation declarations only; no database.'),
@@ -338,7 +338,10 @@ class ToolExecutionBudget {
              'kotlin-script-runtime-2.4.20.jar', 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar',
              'kotlinx-coroutines-core-jvm-1.11.0.jar', 'kotlinx-coroutines-test-jvm-1.11.0.jar',
              'kotlinx-serialization-core-jvm-1.11.0.jar', 'kotlinx-serialization-json-jvm-1.11.0.jar',
-             'annotations-23.0.0.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar']
+             'annotations-23.0.0.jar', 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar',
+             'mockk-core-jvm-1.14.11.jar', 'mockk-agent-api-jvm-1.14.11.jar', 'mockk-dsl-jvm-1.14.11.jar',
+             'mockk-jvm-1.14.11.jar', 'mockk-agent-jvm-1.14.11.jar', 'byte-buddy-1.18.2.jar',
+             'byte-buddy-agent-1.18.2.jar', 'objenesis-3.4.jar']
     jars = [dependencies / name for name in names]
     for jar in jars:
         if digest(jar.read_bytes()) not in pins.get(jar.name, set()):
@@ -355,7 +358,7 @@ class ToolExecutionBudget {
     receipt['compile_exit'] = compiled.returncode
     code = compiled.returncode
     if code == 0:
-        command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *test_classes]
+        command = ['java', '-javaagent:' + str(dependencies / 'byte-buddy-agent-1.18.2.jar'), '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *test_classes]
         receipt['test_command'] = command
         tested = subprocess.run(command, text=True, capture_output=True, timeout=90)
         log = tested.stdout + tested.stderr

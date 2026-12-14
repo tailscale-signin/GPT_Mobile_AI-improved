@@ -32,8 +32,9 @@ class GitHubStageBudgetTest {
     @Test fun visibleRecoveryReservesOutputWithinCapsAndRetainsUsefulEvidenceCapacity() {
         val normal = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.CONTINUATION_ROLE)
         val repair = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE)
-        assertEquals(8192, normal.output)
-        assertEquals(2048, normal.visibleOutput)
+        assertEquals(1024, normal.output)
+        assertEquals(512, normal.visibleOutput)
+        assertEquals(8192, normal.input)
         assertEquals(16384, repair.output)
         assertEquals(4096, repair.visibleOutput)
         assertTrue(repair.input > 32768)
@@ -48,7 +49,8 @@ class GitHubStageBudgetTest {
                     val measurement = RequestMeasurement(finalPrompt, RequestAdmission.estimateSafety(finalPrompt), TokenMeasurementKind.UTF8_ESTIMATE)
                     val prepared = RequestAdmission.prepare("bounded visible-output request", role, CapacitySnapshot(runtime(), context.toLong()), measurement, allowance.output.toLong(), "accepted")
                     assertTrue(prepared.receipt.capacityChecked)
-                    if (context >= 32768) assertTrue(allowance.input > 16000)
+                    if (context >= 32768 && role == GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE) assertTrue(allowance.input > 16000)
+                    if (role == GitHubStageBudget.CONTINUATION_ROLE) assertTrue(allowance.input <= 8192)
                 }
             }
         }

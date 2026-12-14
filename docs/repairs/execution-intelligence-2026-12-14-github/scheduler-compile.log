@@ -1,0 +1,9 @@
+/workspace/scratch/332f52a7820b/analysis/implementation-github-scheduler/sources/GitHubChecklistSchedule.kt:273:72: warning: condition is always 'true'.
+        val urgentDiscovery = urgentHidden?.takeIf { supportsAction && discovery != null }?.let { candidate ->
+                                                                       ^^^^^^^^^^^^^^^^^
+/workspace/scratch/332f52a7820b/analysis/implementation-github-scheduler/sources/GitHubChecklistSchedule.kt:420:117: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.ToolCall'.
+                                    (next?.arguments?.get("action") == null || candidate.arguments["action"] == next?.arguments?.get("action"))
+                                                                                                                    ^^
+/workspace/scratch/332f52a7820b/analysis/implementation-github-scheduler/sources/GitHubInventoryObservation.kt:97:64: warning: unnecessary safe call on a non-null receiver of type 'JsonObject'.
+        val revision = GitHubInventoryQuery.commitSha(inventory?.get("commit_sha"))
+                                                               ^^

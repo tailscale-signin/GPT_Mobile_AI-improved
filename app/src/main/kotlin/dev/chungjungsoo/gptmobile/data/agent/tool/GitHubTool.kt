@@ -1548,10 +1548,25 @@ class GitHubTool(
                 )
             }
             val credential = requestCredential()
-            val log = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogReader(httpClient, credential.token, scheduler, responseCache, authenticationRejected = credential.authenticationRejected, apiOrigins = apiOrigins)
-                .read("/repos/$owner/$repo/actions/jobs/$jobId/logs", immutable = true)
-            val safe = dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage(log.text).let { if (credential.token.isNotBlank()) it.replace(credential.token, "[REDACTED]") else it }
-            val page = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPage.render(log.copy(text = safe), arguments)
+            val log = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogReader(
+                httpClient,
+                credential.token,
+                scheduler,
+                responseCache,
+                authenticationRejected = credential.authenticationRejected,
+                apiOrigins = apiOrigins,
+                authorizeRead = {
+                    refreshCredential()
+                    val current = requestCredential()
+                    check(current.token == credential.token && !current.authenticationRejected.get()) { "CI_LOG_AUTHORITY_CHANGED: Reacquire the log with current repository authorization." }
+                }
+            ).read(
+                "/repos/$owner/$repo/actions/jobs/$jobId/logs",
+                immutable = true,
+                sourceBinding = JsonObject(job.filterKeys { it in setOf("id", "run_id", "run_attempt", "head_sha") }.toSortedMap()).toString()
+            )
+            val safe = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogSanitizer.sanitize(log, listOf(credential.token))
+            val page = dev.chungjungsoo.gptmobile.data.github.GitHubCiLogPage.render(safe, arguments, job = job)
             return successResult(callId, JsonObject(page + job.filterKeys { it in setOf("run_id", "head_sha", "head_branch", "run_attempt") } + ("job_status" to JsonPrimitive("completed"))).toString())
         }
         if (action == "dispatch_workflow" && arguments["workflow_id"]?.jsonPrimitive?.content.isNullOrBlank()) {

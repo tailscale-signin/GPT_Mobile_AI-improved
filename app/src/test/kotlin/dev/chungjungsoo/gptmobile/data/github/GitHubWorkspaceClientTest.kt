@@ -30,6 +30,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun defaultChecksDispatchOneHundredRowsToBothIndependentFeeds() = runTest {
+        val head = "a".repeat(40)
+        var feeds = 0
+        val http = HttpClient(
+            MockEngine { request ->
+                when (request.url.encodedPath) {
+                    "/repos/o/r/commits/main" -> respond("""{"sha":"$head"}""")
+                    "/repos/o/r/commits/$head/check-runs" -> {
+                        feeds++
+                        assertEquals("100", request.url.parameters["per_page"])
+                        respond("""{"total_count":101,"check_runs":[]}""")
+                    }
+                    "/repos/o/r/commits/$head/status" -> {
+                        feeds++
+                        assertEquals("100", request.url.parameters["per_page"])
+                        respond("""{"state":"pending","total_count":0,"statuses":[]}""")
+                    }
+                    else -> error("Unexpected endpoint ${request.url.encodedPath}")
+                }
+            }
+        )
+        try {
+            val result = GitHubWorkspaceClient("fixture-token", http, conditionalReads = false).execute(
+                "get_commit_status_summary",
+                buildJsonObject {
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("ref", "main")
+                }
+            ).jsonObject
+            assertEquals(2, feeds)
+            assertEquals(JsonPrimitive(100), result["per_page"])
+            assertEquals(JsonPrimitive(100), result.getValue("continuation").jsonObject["per_page"])
+            assertEquals(JsonPrimitive(head), result.getValue("continuation").jsonObject["commit_sha"])
+            assertEquals(JsonPrimitive("EMPTY"), result["legacy_status_feed_state"])
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun checkSummaryKeepsTheRequestedPageSizeAndImmutableRevisionAcrossBothFeeds() = runTest {
         val head = "a".repeat(40)
         val seen = mutableListOf<String>()

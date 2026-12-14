@@ -17,7 +17,34 @@ internal class GitHubEvidencePhase(
     private val trace: (Kind) -> (() -> Unit)? = { null },
     private val observe: (JsonObject) -> Unit
 ) {
-    enum class Kind { RECEIPT_SNAPSHOT, APPROVAL_RESOLUTION, CHECKLIST_EVALUATION, PROTECTED_LOAD, QUALIFICATION, LEDGER_PROJECTION, CHECKPOINT_SERIALIZATION, CHECKPOINT_VAULT_WRITE, CHECKPOINT_PUBLICATION, CHECKPOINT_PERSISTENCE }
+    enum class Kind { RECEIPT_SNAPSHOT, APPROVAL_RESOLUTION, CHECKLIST_EVALUATION, PROTECTED_LOAD, QUALIFICATION, LEDGER_PROJECTION, CHECKPOINT_SERIALIZATION, CHECKPOINT_VAULT_WRITE, CHECKPOINT_PUBLICATION, CHECKPOINT_PERSISTENCE, CATALOG_PLANNING, SCHEDULER_PLANNING, GRAPH_PREPARATION }
+
+    fun <T> measureBlocking(kind: Kind, block: () -> T): T {
+        val started = clock()
+        var completed = false
+        return try {
+            block().also { completed = true }
+        } finally {
+            try {
+                observe(
+                    buildJsonObject {
+                        put("schema", "github.evidence-phase.v1")
+                        put("phase", kind.name)
+                        put("started_monotonic_ns", started)
+                        put("duration_ns", (clock() - started).coerceAtLeast(0))
+                        put("completed", completed)
+                        put("cache_hit", false)
+                        put("duration_scope", "INCLUSIVE_PHASE_WALL_TIME")
+                        put("authority", "OBSERVATION_ONLY")
+                    }
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Diagnostics cannot change the planner's result or authorize work.
+            }
+        }
+    }
 
     suspend fun <T> measure(kind: Kind, cached: Boolean = false, observedCacheHit: (() -> Boolean)? = null, block: suspend () -> T): T {
         val started = clock()

@@ -649,6 +649,11 @@ fun PlatformSettingScreen(
                             features.llamaReasoningModes[platformData.uid].takeIf { platformData.compatibleType == ClientType.LLAMA }
                         )
                         ProfileReasoningPreferenceControl(reasoningPreference, platformData.enabled, settingViewModel::setProfileReasoningMode)
+                        EffectiveProfileSettingsPanel(
+                            effectiveProfileSettings(platformData, reasoningPreference),
+                            platformData.enabled,
+                            (settingViewModel::openOpenRouterSettingsDialog).takeIf { platformData.compatibleType == ClientType.OPENROUTER }
+                        )
                         if (platformData.compatibleType == ClientType.LLAMA) {
                             ReasoningCapabilityContent(
                                 reasoningPreference.mode,

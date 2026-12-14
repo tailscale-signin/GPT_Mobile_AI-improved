@@ -1777,33 +1777,38 @@ internal class GitHubVerifiedSession(
 
     private fun draftEvents(session: AgentProviderSession, tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): Flow<ProviderEvent> {
         if (!readOnlyEvidenceRecovery) return session.streamRound(tools, exchanges)
-        val blocked = ProviderEvent.Failed(
-            "This evidence recovery permits only client-dispatched repository reads. The requested operation was withheld.",
-            errorCode = "GITHUB_OPERATION_BLOCKED",
-            taskOutcome = "BLOCKED"
-        )
-        if (session.handlesToolsInternally) return flowOf(blocked)
+        if (session.handlesToolsInternally) return flowOf(GitHubProposalRefusal.failure(GitHubProposalRefusal.Reason.INTERNAL_TOOL_EXECUTOR))
         val readTools = readOnlyEvidenceTools(tools)
+        var invocationId: String? = null
         return session.streamRound(readTools, exchanges).transformWhile { event ->
-            val admitted = when (event) {
-                is ProviderEvent.ToolResult -> false
+            if (event is ProviderEvent.RequestConfigured) invocationId = event.invocationId ?: invocationId
+            if (event is ProviderEvent.Usage) invocationId = event.invocationId ?: invocationId
+            val reason = when (event) {
+                is ProviderEvent.ToolResult -> GitHubProposalRefusal.Reason.UNEXPECTED_TOOL_RESULT
                 is ProviderEvent.ToolCall -> {
                     val tool = readTools.singleOrNull { it.name == event.name }
                     val args = event.arguments
-                    tool != null &&
-                        ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty() &&
-                        ("view_cursor" !in args || args.keys == setOf("view_cursor")) &&
-                        (
-                            tool.name == GitHubAuthorizedCatalog.TOOL ||
-                                GitHubAuthorizationBoundary.isReplayableRead(tool.name, args) &&
-                                !GitHubAuthorizationBoundary.isBranchSelection(tool.name, args) &&
-                                !(tool.name == "github" && args["action"] == JsonPrimitive("build_index"))
-                            )
+                    when {
+                        tool == null -> GitHubProposalRefusal.Reason.UNADVERTISED_TOOL
+                        ToolArgumentValidator.errors(args, tool.inputSchema).isNotEmpty() -> GitHubProposalRefusal.Reason.INVALID_ARGUMENTS
+                        "view_cursor" in args && args.keys != setOf("view_cursor") -> GitHubProposalRefusal.Reason.MIXED_CURSOR_ARGUMENTS
+                        tool.name == GitHubAuthorizedCatalog.TOOL -> null
+                        GitHubAuthorizationBoundary.isBranchSelection(tool.name, args) -> GitHubProposalRefusal.Reason.BRANCH_SELECTION
+                        tool.name == "github" && args["action"] == JsonPrimitive("build_index") -> GitHubProposalRefusal.Reason.REMOTE_INDEX_MUTATION
+                        !GitHubAuthorizationBoundary.isReplayableRead(tool.name, args) -> GitHubProposalRefusal.Reason.NON_READ_OPERATION
+                        else -> null
+                    }
                 }
-                else -> true
+                else -> null
             }
-            emit(if (admitted) event else blocked)
-            admitted
+            if (reason == null) {
+                emit(event)
+            } else {
+                val refused = GitHubProposalRefusal.failure(reason, (event as? ProviderEvent.ToolCall) ?: (event as? ProviderEvent.ToolResult)?.call, invocationId)
+                if (event is ProviderEvent.ToolCall) session.observeRefusedProposal(event, refused)
+                emit(refused)
+            }
+            reason == null
         }
     }
 
@@ -3083,7 +3088,17 @@ internal class GitHubVerifiedSession(
         val budget = evidence.stageBudget(receipts, remainingToolCalls(), GitHubSelfTestFixtures.minimumCalls(authorizedTools))
         val remaining = (budget["remaining_calls"] as? JsonPrimitive)?.intOrNull
         val preflight = fixturePreflight ?: if (GitHubTestChecklist.integration(task)) evidence.fixtureApprovalPreflight() else null
-        GitHubEvidencePolicy.partial(receipts, now(), epoch, task, failureCode, authorizedTools, remaining, budget, evidence.acceptedPromptContract(), preflight, inspectExtractorFailure, issueWork = evidence.issueRemediation(task), completedBatches = completedBatches)
+        val savedBatches = if (completedBatches.isNotEmpty()) {
+            completedBatches
+        } else {
+            val saved = evidence.retainedClaimExtraction(requireCurrentTask = true)
+            val allowed = GitHubRequestCompletion.requirements(task, issueWork, evidence.semanticSteps()).map(GitHubRequestCompletion::id).toSet()
+            (saved?.get("batches") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { batch ->
+                runCatching { GitHubClaimBatches.validate(batch, GitHubClaimBatches.Request("{}", allowed)) }.getOrNull()
+                    ?.takeIf { GitHubEvidencePolicy.canReuseExtractionBatch(it, receipts, now(), epoch, task) }
+            }
+        }
+        GitHubEvidencePolicy.partial(receipts, now(), epoch, task, failureCode, authorizedTools, remaining, budget, evidence.acceptedPromptContract(), preflight, inspectExtractorFailure, issueWork = evidence.issueRemediation(task), completedBatches = savedBatches)
     }
 
     private suspend fun claimExtractionContext(receipts: Map<String, JsonObject>, epoch: Long): String = withContext(computationDispatcher) {
@@ -3340,12 +3355,13 @@ internal class GitHubVerifiedSession(
         val criterionContracts = GitHubAcceptanceContract.criteria(task, GitHubRequestCompletion.requirements(task, issueWork, evidence.semanticSteps())).associateBy { it.id }
         val catalog by lazy { JsonArray(GitHubEvidencePolicy.catalog(receipts).reversed()) }
         val review = GitHubReviewComparison.plan(task, emptyList(), receipts)?.checkpoint
-        val mandatory = GitHubVerificationCatalog.mandatory(catalog, review)
         val requests = groups.mapIndexed { index, requirements ->
             // Never replay a history-sized saved report into the extractor. Completed
             // reads remain in the evidence ledger; this bounded excerpt is only context.
             var candidate = draftExcerpt(substantiveDraft, requirements)
             val ids = requirements.map(GitHubRequestCompletion::id)
+            val reservation = GitHubVerificationCatalog.reserve(catalog, requirements, review)
+            val mandatory = reservation.entries
             fun payload(selected: List<kotlinx.serialization.json.JsonElement>, excerpt: String = candidate) = buildJsonObject {
                 put("task", task)
                 put("batch", index + 1)
@@ -3374,6 +3390,7 @@ internal class GitHubVerifiedSession(
                 }
                 put("claim_selection", "Address the listed requirement IDs only. Prioritize the smallest set of evidenced claims needed to answer them.")
                 put("catalog", JsonArray(selected))
+                put("criterion_evidence", reservation.coverage)
                 put("retained_receipts", receipts.size)
                 put("omitted_from_context", receipts.size - selected.size)
                 put("coverage", "Full originals remain in the encrypted ledger. Omitted source is not proof; unresolved claims must remain Not measured.")
@@ -3383,18 +3400,15 @@ internal class GitHubVerifiedSession(
             if (baseTokens > hardLimit && candidate.isNotEmpty() && TextTokenEstimate.estimate(payload(mandatory, "")) <= hardLimit) {
                 // Preserve the entire task and criterion scaffold; fit only the selected draft context.
                 var low = 0
-                var high = candidate.codePointCount(0, candidate.length)
+                var high = candidate.length
                 while (low < high) {
                     val count = (low + high + 1) / 2
-                    val prefix = candidate.substring(0, candidate.offsetByCodePoints(0, count))
+                    val prefix = GitHubCandidateBlocks.select(candidate, requirements, count)
                     if (TextTokenEstimate.estimate(payload(mandatory, prefix)) <= hardLimit) low = count else high = count - 1
                 }
-                val fitted = candidate.substring(0, candidate.offsetByCodePoints(0, low))
-                if (fitted.isNotBlank()) {
-                    candidate = fitted
-                    request = payload(mandatory)
-                    baseTokens = TextTokenEstimate.estimate(request)
-                }
+                candidate = GitHubCandidateBlocks.select(candidate, requirements, low)
+                request = payload(mandatory)
+                baseTokens = TextTokenEstimate.estimate(request)
             }
             if (baseTokens > hardLimit) return VerificationPlan.Rejected(GitHubAcceptancePublicationEvidence.Extraction.PLAN_INPUT_LIMIT, groups.size, baseTokens, hardLimit)
             val limit = minOf(hardLimit, maxOf(6_000, baseTokens + 2_048))
@@ -3427,12 +3441,7 @@ internal class GitHubVerifiedSession(
         return if (admitted) VerificationPlan.Ready(requests) else requireNotNull(rejection)
     }
 
-    private fun draftExcerpt(draft: String, requirements: List<String>): String {
-        val terms = Regex("[A-Za-z0-9_]{4,}").findAll(requirements.joinToString(" ").lowercase()).map { it.value }.toSet()
-        return draft.lineSequence().take(2048).filter(String::isNotBlank).map { it.take(900) }.withIndex()
-            .sortedByDescending { line -> terms.count { term -> line.value.contains(term, ignoreCase = true) } }
-            .take(10).sortedBy { it.index }.joinToString("\n") { it.value }.take(3600)
-    }
+    private fun draftExcerpt(draft: String, requirements: List<String>): String = GitHubCandidateBlocks.select(draft, requirements)
 
     private companion object {
         const val OWNED_DESCENDANT_WAIT_MILLIS = 30_000L

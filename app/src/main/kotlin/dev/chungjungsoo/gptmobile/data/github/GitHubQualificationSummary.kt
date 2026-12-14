@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 /** Capability counts describe the accepted qualification scope, never overall task completion. */
@@ -48,6 +49,30 @@ internal object GitHubQualificationSummary {
             put("counts_basis", "REQUIRED_CAPABILITY_ACCEPTANCE")
             put("task_criteria_are_separate", true)
             put("permissions_changed", false)
+            put("capability_states", capabilityStates(capabilities))
+        }
+    }
+
+    /** Availability, an attempt and verified behavior have different denominators. */
+    fun capabilityStates(capabilities: JsonArray): JsonObject {
+        val rows = capabilities.filterIsInstance<JsonObject>()
+        val terminal = rows.groupingBy { row ->
+            when {
+                row["required"] != JsonPrimitive(true) || row.text("status") in setOf("OUT_OF_SCOPE", "NOT_REQUESTED", "SKIPPED_UNSAFE") -> "policy_skipped"
+                row.text("acceptance_state") == "PASS" -> "verified"
+                row.text("status") in setOf("FAILED", "CLEANUP_FAILED") -> "execution_failed"
+                row.text("status") in setOf("BLOCKED", "CONDITIONAL", "WAITING_FOR_APPROVAL", "PREFLIGHT_REJECTED", "BLOCKED_PREREQUISITE", "NOT_AUTHORIZED") -> "prerequisite_blocked"
+                else -> "not_verified"
+            }
+        }.eachCount()
+        return buildJsonObject {
+            put("catalog_rows_available", rows.size)
+            put("attempted", rows.count { ((it["attempted"] as? JsonPrimitive)?.intOrNull ?: 0) > 0 })
+            for (state in listOf("verified", "policy_skipped", "prerequisite_blocked", "execution_failed", "not_verified")) put(state, terminal.getOrDefault(state, 0))
+            put("terminal_states_disjoint", true)
+            put("attempted_overlaps_terminal_states", true)
+            put("availability_is_execution_proof", false)
+            put("scope", "Authorized catalog rows; policy_skipped includes capabilities outside the accepted sample/read-only scope. Attempts are retained observations and can stop before remote dispatch. Only verified rows satisfy capability acceptance.")
         }
     }
 

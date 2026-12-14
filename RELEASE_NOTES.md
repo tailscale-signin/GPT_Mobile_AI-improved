@@ -1083,3 +1083,13 @@ The December 12 release-qualification repairs have source-bound host, compiled K
 The December 14 diagnostic and selected-profile routing changes have source-bound host and receiver regression evidence. Full resulting-head Android CI, Room/keystore/process-death behavior, actual Compose drawing, physical microphone transitions and candidate phone-to-selected-server inference remain independently required. LiteRT required AI-assisted analysis is unavailable until its native no-tools contract is qualified; Application checks remain available. New silence causes and permission hashes require a receiver advertising C1.
 
 Implementation and exact-source evidence: `docs/repairs/diagnostic-routing-implementation-2026-12-14.md` and `docs/repairs/diagnostic-routing-validation-2026-12-14.json`. These changes retain the existing scoped qualification and required workflows.
+
+## Execution intelligence and shared December 14 fixes
+
+The integrated changes repair deterministic retrieval attachment, preserve bounded CI failure evidence and source coordinates, and bind saved reads to their original evidence kind and authority. Mechanical continuations reuse native cursors, while exact claim limits and semantic answer blocks preserve requested coverage. Qualified partial findings survive local refusal without claiming task completion.
+
+CI health now retains independent check/status feeds, exact page identity and current traversal generations. Source reads use known pinned locations, oversized comparisons retain explicit coverage limits, and user decisions stay bound to the accepted task and revision. Result-budget debt survives restoration. Effective effort, reasoning, streaming and configured route are shown together; diagnostic phase intervals and incident grouping retain observed source identity.
+
+Release inventory includes the exact shared search/crawler and diagnostic-intelligence paths already committed by other workers. The existing authority, memory, secret-scanning, Android, device and release gates are unchanged.
+
+Execution-intelligence implementation and scoped host replays do not qualify the complete Android application, matched live-provider answer quality, physical handset/Gateway behavior or the seven outstanding Gateway 20 end-to-end scenarios. Exact-candidate hosted checks, independent merged-main checks and all mandatory publication gates remain required.

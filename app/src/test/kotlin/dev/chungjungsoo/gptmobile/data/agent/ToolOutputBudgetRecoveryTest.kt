@@ -16,6 +16,63 @@ class ToolOutputBudgetRecoveryTest {
     private val arguments = JsonObject(emptyMap())
     private fun call(id: String) = ProviderEvent.ToolCall(id, "read_source", arguments)
 
+    @Test fun ordinaryResultBytesSurviveRecreationAndCannotBorrowAChangedProfileLimit() = runBlocking {
+        var state: JsonObject? = null
+        var dispatches = 0
+        fun checkpoint() = ToolCallBudgetCheckpoint("ordinary-byte-restart", { state }, { state = it })
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("ordinary_read", "Ordinary result", arguments)
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("e".repeat(256)), false)
+            }
+        }
+        suspend fun restored(limit: Int): ToolExecutionBudget {
+            val owner = checkpoint()
+            return ToolExecutionBudget(AgentRunLimits(maxToolCalls = 8, maxToolOutputBytes = limit), initialCalls = owner.initialize(8), durableCalls = owner)
+        }
+        val first = restored(512)
+        assertFalse(first.bind(tool).execute("first", arguments).isError)
+        assertEquals(256, first.remainingOutputBytes())
+        val second = restored(4096)
+        assertFalse(second.bind(tool).execute("second", arguments).isError)
+        assertEquals(0, second.remainingOutputBytes())
+        val third = restored(8192).bind(tool).execute("third", arguments)
+        assertTrue(third.outputBudgetExhausted)
+        assertFalse(third.dispatched)
+        assertEquals(2, dispatches)
+        assertEquals(2, checkpoint().initialize(64))
+        assertEquals(0, checkpoint().remainingResultBytes(8192))
+    }
+
+    @Test fun byteNarrowingAndMetadataUpdatesCannotRenewEachOthersDebt() = runBlocking {
+        var state: JsonObject? = null
+        val owner = ToolCallBudgetCheckpoint("byte-metadata-debt", { state }, { state = it })
+        owner.initialize(8)
+        owner.withResultAllowance(512) { available ->
+            assertEquals(512, available)
+            Unit to 400
+        }
+        assertEquals(0, owner.remainingResultBytes(256))
+        val metadata = ToolMetadataBudget(2, 1000, owner) { 10 }
+        metadata.reserveRequest()
+        assertEquals(0, owner.remainingResultBytes(4096))
+        assertEquals(1, metadata.snapshot().used)
+        assertEquals(0, owner.initialize(100))
+        assertEquals(0, owner.remainingResultBytes(4096))
+    }
+
+    @Test fun legacyUsedCheckpointDoesNotInventUnspentOrdinaryBytes() = runBlocking {
+        var state: JsonObject? = null
+        val owner = ToolCallBudgetCheckpoint("legacy-byte-debt", { state }, { state = it })
+        owner.initialize(8, previouslyDispatched = 2)
+        assertEquals(0, owner.remainingResultBytes(512))
+        assertEquals(0, owner.remainingResultBytes(4096))
+        assertEquals(2, owner.initialize(8))
+        assertEquals(0, owner.initialize(8, explicitRenewalId = "explicit-new-allowance"))
+        assertEquals(512, owner.remainingResultBytes(512))
+    }
+
     @Test fun pendingBatchRetainsOrdinaryScopeWithoutGrantingCallsOrSourceFunding() = runBlocking {
         val directory = Files.createTempDirectory("ordinary-output-recovery").toFile()
         try {

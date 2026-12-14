@@ -93,4 +93,34 @@ class ToolMetadataBudgetTest {
         assertEquals(1, renewed.snapshot().used)
         assertEquals(3000L, renewed.snapshot().deadlineAtMillis)
     }
+
+    @Test fun resultCounterUpgradeCannotEraseMetadataDebtOrItsInitializationState() = runBlocking {
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("metadata-result-upgrade", { row }, { row = it })
+        checkpoint.initialize(3)
+        val owner = ToolMetadataBudget(2, 10_000, checkpoint) { 1000 }
+        owner.reserveRequest()
+        checkpoint.withResultAllowance(512) { Unit to 200 }
+        assertEquals(JsonPrimitive(3), row!!["version"])
+        assertEquals(1, owner.snapshot().used)
+        assertEquals(312, checkpoint.remainingResultBytes(4096))
+        val valid = row!!
+        row = JsonObject(valid.filterKeys { it != "metadata_requests" })
+        assertTrue(runCatching { ToolMetadataBudget(256, 60_000, checkpoint) { 1000 }.reserveRequest() }.isFailure)
+        assertTrue(runCatching { checkpoint.remainingResultBytes(4096) }.isFailure)
+        row = JsonObject(valid.filterKeys { it != "result_bytes" })
+        assertTrue(runCatching { checkpoint.acquire(3) }.isFailure)
+    }
+
+    @Test fun resultOnlyCheckpointCanInitializeMetadataExactlyOnceWithoutRenewingBytes() = runBlocking {
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("metadata-after-result", { row }, { row = it })
+        checkpoint.initialize(3)
+        checkpoint.withResultAllowance(512) { Unit to 200 }
+        val owner = ToolMetadataBudget(1, 1000, checkpoint) { 1000 }
+        assertEquals(1, owner.reserveRequest().used)
+        assertEquals(312, checkpoint.remainingResultBytes(4096))
+        assertTrue(runCatching { ToolMetadataBudget(256, 60_000, checkpoint) { 1000 }.reserveRequest() }.isFailure)
+        assertEquals(JsonPrimitive(3), row!!["version"])
+    }
 }

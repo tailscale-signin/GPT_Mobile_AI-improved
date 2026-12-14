@@ -89,6 +89,46 @@ internal class GitHubOutputContinuationSession(
 
     override suspend fun awaitRecoveryReady(maxWaitMillis: Long): Boolean = awaitConnectivity(maxWaitMillis)
 
+    override suspend fun observeRefusedProposal(call: ProviderEvent.ToolCall, failure: ProviderEvent.Failed) = checkpointMutex.withLock {
+        val details = failure.failureDetails ?: return@withLock
+        if (failure.errorCode != "GITHUB_OPERATION_BLOCKED" || details["dispatched"] != JsonPrimitive(false) || details["failure_origin"] != JsonPrimitive("APPLICATION")) return@withLock
+        val previous = readCheckpoint() ?: currentCheckpoint ?: return@withLock
+        if (previous["state"] !in GitHubToolHandoff.states || GitHubToolHandoff.bindingChanged(previous, toolCheckpointBinding)) return@withLock
+        // The refusal guard already bounded argument traversal. Re-rendering an
+        // oversized rejected proposal here would undo that protection. A prior
+        // runner-owned witness can still identify it without reading arguments.
+        val fingerprint = call.originalInvocationFingerprint?.takeIf(ToolResultDeliveryProof::valid)
+            ?: if (details["normalized_arguments_state"] == JsonPrimitive("AVAILABLE") && call.name.length <= 256 && call.callId.length <= 256) {
+                ToolHandoffReceipt.fingerprint(call)
+            } else {
+                return@withLock
+            }
+        val pending = GitHubToolHandoff.pending(previous)
+        if (fingerprint !in pending) return@withLock
+        // Refusal settles only admission of this proposal. It must never invent
+        // a tool result, acknowledge source delivery, or settle sibling effects.
+        val remaining = pending - fingerprint
+        val refusal = buildJsonObject {
+            put("invocation_fingerprint", fingerprint)
+            put("decision", details)
+            put("provider_outcome", "PRESERVED_IN_INVOCATION_LEDGER")
+        }
+        val updated = JsonObject(
+            previous + buildJsonObject {
+                put("pending_calls", JsonArray(remaining.map(::JsonPrimitive)))
+                put("rejected_proposals", JsonArray(((previous["rejected_proposals"] as? JsonArray).orEmpty() + refusal).takeLast(32)))
+                put("state", if (remaining.isEmpty()) "LOCAL_PROPOSAL_REFUSED" else "TOOL_HANDOFF")
+                put("resume_allowed", false)
+                put("failure_code", "GITHUB_OPERATION_BLOCKED")
+                put("failure_details", details)
+                put("next_action", if (remaining.isEmpty()) "PUBLISH_RETAINED_EVIDENCE" else "RECONCILE_TOOL_RECEIPTS")
+                put("requires_reconciliation", remaining.isNotEmpty())
+            }
+        )
+        saveCheckpoint(updated)
+        currentCheckpoint = updated
+    }
+
     /** Hydrate a saved turn with one handoff reconciliation and at most one write. */
     suspend fun restoreToolResults(exchanges: List<AgentToolExchange>) = checkpointMutex.withLock {
         val previous = readCheckpoint() ?: currentCheckpoint ?: return@withLock
@@ -233,7 +273,7 @@ internal class GitHubOutputContinuationSession(
         if (sameEvidence &&
             !revised &&
             previous?.get("resume_allowed") == JsonPrimitive(false) &&
-            previous["state"] in setOf(JsonPrimitive("OUTPUT_LIMIT"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("BLOCKED_CONTEXT_CAPACITY"))
+            previous["state"] in setOf(JsonPrimitive("OUTPUT_LIMIT"), JsonPrimitive("INTERRUPTED"), JsonPrimitive("BLOCKED_CONTEXT_CAPACITY"), JsonPrimitive("LOCAL_PROPOSAL_REFUSED"))
         ) {
             emit(
                 ProviderEvent.Failed(
@@ -920,6 +960,7 @@ internal class GitHubOutputContinuationSession(
             noOutputProgress.forEach { (key, value) -> put(key, value) }
             put("context", checkpointContext)
             put("completed_results", waitReceipts?.completed ?: receiptBoundary)
+            currentCheckpoint?.get("rejected_proposals")?.let { put("rejected_proposals", it) }
             waitReceipts?.journalDigest?.let {
                 put("tool_journal_complete", true)
                 put("tool_journal_receipt_count", waitReceipts.completed.size)

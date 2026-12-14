@@ -28,6 +28,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
     private val observations = linkedMapOf<String, Observation>()
     private val historicalObservations = linkedMapOf<String, Observation>()
     private val automaticCalls = linkedSetOf<String>()
+    private val savedSources = GitHubSavedEvidence.Reconstruction()
     private data class BootstrapTarget(val ciName: String, val scope: JsonObject)
     private var bootstrapTarget: BootstrapTarget? = null
 
@@ -38,7 +39,8 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         val data: JsonObject,
         val requestedRepository: Pair<String?, String?>?,
         val boundResource: Boolean,
-        val liveRead: Boolean
+        val liveRead: Boolean,
+        val sourceSha: String? = null
     )
 
     /** Historical exchanges are authorized by the same-task recovery loader.
@@ -58,15 +60,22 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
             val operation = operationIdentity(call.name) ?: continue
             val result = exchange.results.firstOrNull { it.callId == call.callId } ?: continue
             if (!historical && call.callId.startsWith(PREFIX)) automaticCalls += call.callId
-            val arguments = GitHubActionIdentity.canonicalArguments(operation, call.arguments)
-            if ("view_cursor" in arguments) continue
+            val savedPage = if ("view_cursor" in call.arguments) GitHubSavedEvidence.page(call, result) ?: continue else null
+            val original = savedPage?.let { page ->
+                val id = (result.executionReceipt?.get("saved_view_source_call_id") as? JsonPrimitive)?.contentOrNull
+                (observations[id] ?: historicalObservations[id])?.takeIf { it.sourceSha == page.source && it.call.name == operation && it.call.arguments.text("action") == page.arguments.text("action") }
+            }
+            // A local page can enrich its observed source, but cannot create a
+            // fresh live pin or adopt another result's run/job selectors.
+            if (savedPage != null && original == null) continue
+            val arguments = GitHubActionIdentity.canonicalArguments(operation, original?.call?.arguments ?: call.arguments)
             if (historical && !historicalRead(operation, arguments, result)) continue
-            val source = ToolResultEnvelope.element(result.retainedContent ?: result.content) as? JsonObject
+            val source = if (savedPage == null) ToolResultEnvelope.element(result.retainedContent ?: result.content) as? JsonObject else savedSources.observe(savedPage)
             // Reused receipts cannot replace the original source with an empty display wrapper.
             if (source?.get("schema") == JsonPrimitive("github.repeat.v1")) continue
             val data = source?.let(GitHubSemanticSummary::data).orEmpty()
             val summary = result.executionReceipt?.get("semantic_summary") as? JsonObject
-            val scope = result.executionReceipt?.get("resource_context") as? JsonObject
+            val scope = original?.scope ?: result.executionReceipt?.get("resource_context") as? JsonObject
             val resolved = (result.executionReceipt?.get("corrected_arguments") ?: result.executionReceipt?.get("canonical_arguments") ?: result.executionReceipt?.get("resolved_arguments")) as? JsonObject
             val bounded = buildJsonObject {
                 for (key in listOf("commit_sha", "head_sha", "branch", "run_id", "run_attempt", "job_id", "status", "conclusion", "total_lines", "page", "per_page", "has_more", "pagination_inconsistent", "total_count", "returned")) {
@@ -102,6 +111,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     }
                     (summary?.get("apk_size_failure") as? JsonObject ?: dev.chungjungsoo.gptmobile.data.github.GitHubCiSizeGate.observation(arguments, JsonObject(data)))?.let { put("apk_size_failure", it) }
                 }
+                if (arguments.text("action") in setOf("logs", "failure", "jobs", "job")) {
+                    val hintData = if (arguments.text("action") == "jobs") JsonObject(data + ("jobs" to JsonArray((data["jobs"] as? JsonArray).orEmpty().filter { (it as? JsonObject)?.text("conclusion") in FAILED_CONCLUSIONS }))) else JsonObject(data)
+                    val hints = dev.chungjungsoo.gptmobile.data.github.GitHubReviewSourceHints.exactSourceLocations(hintData)
+                    if (hints.isNotEmpty()) put("exact_source_locations", JsonArray(hints))
+                }
                 for (collection in listOf("workflow_runs", "jobs", "workflows")) {
                     (data[collection] as? JsonArray)?.let { rows ->
                         put(
@@ -131,10 +145,13 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     (requested.first ?: bound?.first) to (requested.second ?: bound?.second)
                 },
                 scope?.text("owner").orEmpty().isNotBlank() && scope?.text("repo").orEmpty().isNotBlank(),
-                result.dispatched &&
-                    !result.sharedResult &&
-                    result.executionReceipt?.get("live_read_status") == JsonPrimitive("PERFORMED") &&
-                    result.executionReceipt?.get("live_read_performed") == JsonPrimitive(true)
+                original?.liveRead ?: (
+                    result.dispatched &&
+                        !result.sharedResult &&
+                        result.executionReceipt?.get("live_read_status") == JsonPrimitive("PERFORMED") &&
+                        result.executionReceipt?.get("live_read_performed") == JsonPrimitive(true)
+                    ),
+                savedPage?.source ?: (result.executionReceipt?.get("saved_view_source_sha256") as? JsonPrimitive)?.contentOrNull ?: source?.let { GitHubEvidenceBook.digest(it.toString()) }
             )
             while (destination.size > 128) destination.remove(destination.keys.first())
         }
@@ -286,7 +303,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 ?: seedScope.reference()
         }
         val scoped = observations.values.filter { observation ->
-            observation.call.name in setOf(ciName, contextName) &&
+            observation.call.name in setOf(ciName, contextName, "github_read" + ciName.removePrefix("github_ci")) &&
                 listOf("owner", "repo").all { key ->
                     val expected = seedScope.text(key)
                     val actual = observation.scope.text(key)
@@ -627,6 +644,26 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                     identity.all { (key, value) -> observation.call.arguments[key] == value } &&
                     observation.data.positiveLong("run_id") == runId &&
                     observation.data.positiveInt("run_attempt") == attempt
+            fun readKnownSource(): ProviderEvent.ToolCall? {
+                val locations = scoped.filter { observation ->
+                    observation.successful &&
+                        observation.call.name == ciName &&
+                        observation.data.text("head_sha").equals(head, true) &&
+                        observation.data.positiveLong("run_id") == runId &&
+                        observation.data.positiveInt("run_attempt") == attempt &&
+                        observation.call.arguments.text("action") in setOf("jobs", "job", "logs", "failure")
+                }.flatMap { (it.data["exact_source_locations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }.distinct().take(4)
+                for (location in locations) {
+                    call(
+                        "github_read" + ciName.removePrefix("github_ci"),
+                        buildJsonObject {
+                            put("commit_sha", head)
+                            put("ranges", JsonArray(listOf(location)))
+                        }
+                    )?.let { return it }
+                }
+                return null
+            }
             val retainedJobPages = historical.filter {
                 matchesAttempt(it, "jobs") && it.data["retained_jobs_page_complete"] == JsonPrimitive(true)
             }
@@ -776,7 +813,11 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                                 it.data.text("head_sha").equals(head, ignoreCase = true)
                             )
                 }
-                val lines = log?.data?.positiveInt("total_lines") ?: continue
+                val lines = log?.data?.positiveInt("total_lines")
+                if (lines == null) {
+                    readKnownSource()?.let { return it }
+                    continue
+                }
                 // Follow only locators attached to a successful exact-job observation.
                 // Do not treat a marker as a diagnosis or expose unrequested log text.
                 val signals = logObservations.filter {
@@ -796,6 +837,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
                 if (lines > 200) {
                     readWindow(maxOf(201, lines - 199), lines)?.let { return it }
                 }
+                readKnownSource()?.let { return it }
             }
             if (diagnosisOnly && jobs.isNotEmpty()) nextJobPage()?.let { return it }
         }
@@ -836,6 +878,7 @@ internal class GitHubCiInvestigationRecovery(task: String?) {
         val operation = when (facade) {
             "github_context", "github_context_inspect" -> "github_context"
             "github_ci" -> "github_ci"
+            "github_read" -> "github_read"
             else -> return null
         }
         // The facade can change, but the complete connection suffix remains part

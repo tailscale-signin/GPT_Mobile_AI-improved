@@ -1,0 +1,470 @@
+{
+  "schema": "execution-intelligence-github-repairs.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_commit": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
+  "working_branch": "work/execution-github-20261214",
+  "intent": "Implement CI01\u2013CI08, ST01\u2013ST05, MP01\u2013MP04 and RV01\u2013RV05 using existing owners and preserve live authority, immutable source identities and bounded execution.",
+  "assigned_count": 22,
+  "pushes_performed": 0,
+  "live_mutations_performed": 0,
+  "source_manifest_regeneration_owner": "root integration worktree",
+  "verification": [
+    {
+      "kind": "ARCHIVED_SOURCE_OWNER_REPLAY",
+      "tests": 41,
+      "failed": 0,
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-receipt.json",
+      "logs": [
+        "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-compile.log",
+        "docs/repairs/execution-intelligence-2026-12-14-github/archive-replay-junit.log"
+      ],
+      "scope": "Source-owner transition replay with generated IDs preserving archived counts. Actual capability/status/source helpers, whole decision tool/store owner with in-memory persistence and DTO ports, exact blockedFailure declaration. The retained cancelled checkpoint is supplied at the projection boundary. No full ReviewComparison planner, AgentRunner, provider, Android process, live GitHub, full archive parser or source file read is executed.",
+      "supersedes_focus_scope": "The 40 focused tests repeat with current source; one composed archived transition test is added. These 41 are not 41independent regressions or a full Android qualification."
+    },
+    {
+      "kind": "FOCUSED_REAL_OWNER_AND_DECLARATION_HOST",
+      "tests": 40,
+      "failed": 0,
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/focused-receipt.json",
+      "scope": "Pure whole health/phase/query owners plus exact complete status/source/count declarations, including cross-generation and total-drift recovery.",
+      "logs": [
+        "docs/repairs/execution-intelligence-2026-12-14-github/focused-junit.log",
+        "docs/repairs/execution-intelligence-2026-12-14-github/focused-compile.log"
+      ]
+    },
+    {
+      "kind": "DECISION_REAL_OWNER_HOST",
+      "tests": 12,
+      "failed": 0,
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/decisions-receipt.json",
+      "scope": "Complete decision resolver/tool/store logic with declared Android persistence/context ports. Revision isolation and legacy same-head pending-action migration exercised.",
+      "logs": [
+        "docs/repairs/execution-intelligence-2026-12-14-github/decisions-junit.log",
+        "docs/repairs/execution-intelligence-2026-12-14-github/decisions-compile.log"
+      ]
+    },
+    {
+      "kind": "SCHEDULER_REAL_OWNER_HOST",
+      "tests": 10,
+      "failed": 0,
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-github/scheduler-receipt.json",
+      "scope": "Complete scheduler, transport recovery and receipt ledger with current native schema declarations and guarded unrelated ports.",
+      "logs": [
+        "docs/repairs/execution-intelligence-2026-12-14-github/scheduler-junit.log",
+        "docs/repairs/execution-intelligence-2026-12-14-github/scheduler-compile.log"
+      ]
+    },
+    {
+      "kind": "KTLINT_CHANGED_KOTLIN",
+      "exit_code": 0,
+      "scope": "All changed Kotlin files formatted successfully before integration; exact candidate still requires canonical format gate."
+    }
+  ],
+  "shared_integration_dependencies": [
+    "intelligence_quality integrates GitHubReviewSourceHints.exactSourceLocations into GitHubCiInvestigationRecovery before broad source search",
+    "root adds CATALOG_PLANNING/SCHEDULER_PLANNING/GRAPH_PREPARATION to bounded diagnostic phase aggregation",
+    "root regenerates feature/source inventories and runs exact-candidate canonical validation before remote publication"
+  ],
+  "entries": [
+    {
+      "id": "CI01",
+      "title": "Set page size at the actual dispatch boundary",
+      "acceptance": "Wire-level fixtures observe the same size used by the planner, normalizer and receipt.",
+      "implementation_status": "UPDATED",
+      "implementation": "Planner and default dispatch use100. Explicit caller sizes survive both feeds, their response and continuations.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt#defaultChecksDispatchOneHundredRowsToBothIndependentFeeds",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt#checkSummaryKeepsTheRequestedPageSizeAndImmutableRevisionAcrossBothFeeds"
+      ],
+      "limits": "Wire fixture is added; full WorkspaceClient fixture awaits canonical Android/JVM CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT",
+      "additional_regressions": [
+        "GitHubArchivedExecutionReplayTest: duplicate check IDs retain independently observed empty legacy statuses while whole inventory stays incomplete."
+      ]
+    },
+    {
+      "id": "CI02",
+      "title": "Preserve true query identity",
+      "acceptance": "30-row and 100-row traversals cannot share a cursor or completeness ledger.",
+      "implementation_status": "UPDATED",
+      "implementation": "Traversal identity retains actual size and selectors; another query cannot supply a later page.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInventoryQuery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#dispatchPageSizesAndSelectorsHaveDistinctTraversalIdentities",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#aDifferentPageSizeCannotCompleteAnEarlierTraversal"
+      ],
+      "limits": "Only accepted native selector schemas can reach dispatch; query normalization does not grant a new filter capability.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI03",
+      "title": "Recover from changing check membership",
+      "acceptance": "A duplicate during page five produces a recoverable traversal state, not permission advice or a false complete inventory.",
+      "implementation_status": "UPDATED",
+      "implementation": "Existing bounded live restart and persisted boundary generations are retained. Membership/total drift clears stale pages; receipt aggregation rejects late pages from another generation.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#duplicateMembershipDriftReportsTraversalRecoveryWithoutPermissionAdvice",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#aLatePageFromAnOlderGenerationCannotCompleteTheRefreshedSnapshot",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidenceRecoveryTest.kt"
+      ],
+      "limits": "Focused real-owner/declaration tests include cross-generation and total-drift hardening. No mutation or unbounded automatic restart was added; full dispatch still needs canonical CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI04",
+      "title": "Choose current workflow attempts accurately",
+      "acceptance": "A historical cancelled job does not replace the current required attempt; a missing matrix job remains unknown.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Existing workflow/app/event/branch identity separates current, superseded and independent checks; missing current matrix jobs remain incomplete.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubHealthCheckSelection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt"
+      ],
+      "limits": "The qualified GraphQL health selector is distinct from raw REST outcome counts. Neither check IDs nor timestamps alone imply attempt supersession.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI05",
+      "title": "Separate status scope from exhaustive history",
+      "acceptance": "A thousand notification/history rows do not starve the current build and failure evidence.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Existing scheduling prioritizes independent policy/failure reads and affordable complete review observations ahead of an unaffordable check traversal. Historical attempt coverage is explicitly not requested.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt#acceptedHealthScopeKeepsIndependentRequirementsAheadOfAnAllConsumingCheckReserve",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt#thirtyTwoCallsRetainSixHealthCriteriaAndTheObservedFailureWithoutClaimingCompleteChecks"
+      ],
+      "limits": "Current-head inventory remains a separate unfinished criterion when large; the code does not infer full branch health from partial pages. Full planning-budget fixtures await canonical CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI06",
+      "title": "Treat an empty legacy status feed explicitly",
+      "acceptance": "pending plus total_count=0 is not counted as a pending status job; missing access remains unknown.",
+      "implementation_status": "UPDATED",
+      "implementation": "Independent feed state distinguishes empty legacy statuses from queued check runs. Missing observations stay incomplete/unknown.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCheckSummary.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#anEmptyLegacyFeedIsObservedSeparatelyFromQueuedCheckRuns",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt#defaultChecksDispatchOneHundredRowsToBothIndependentFeeds"
+      ],
+      "limits": "A returned pending rollup with zero contexts does not add a pending status job; empty feeds do not prove passing validation.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI07",
+      "title": "Explain the actual blocker",
+      "acceptance": "The archived 149/1000 scenario reports incomplete or changed traversal and its next action, not change connection.",
+      "implementation_status": "UPDATED",
+      "implementation": "Checkpoint recovery distinguishes access denial, changed membership, incomplete traversal, read failure, schema/observation absence and budget exhaustion.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusRequest.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionStatusTest.kt#duplicateMembershipDriftReportsTraversalRecoveryWithoutPermissionAdvice",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusEvidenceRecoveryTest.kt"
+      ],
+      "limits": "Permission repair is suggested only for an observed access denial/policy access failure. Source-state classification is host tested; full checkpoint rendering awaits canonical CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "CI08",
+      "title": "Read exact failed-step sources before broad searches",
+      "acceptance": "The named audit_locked_dependencies.py is directly read and its conditional failure modes support a qualified diagnosis.",
+      "implementation_status": "UPDATED_WITH_SHARED_CALLSITE",
+      "implementation": "Bounded command/log/annotation paths become direct immutable-source read candidates before broad search. intelligence_quality owns the CiInvestigationRecovery dispatch hook.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExactSourceLocationsTest.kt#failedStepCommandsSupplyExactPinnedReadCandidatesWithoutAnIndex",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExactSourceLocationsTest.kt#directSourceLocationsAreNotRepositoryExistenceOrRootCauseClaims"
+      ],
+      "limits": "Only the observed run head and current repository/authorization may bind reads. Locations do not prove source existence or a definitive cause; helper validation is not full log-to-model delivery proof.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "ST01",
+      "title": "Reuse one authorized catalog snapshot",
+      "acceptance": "An unchanged self-test does not need 43 discovery calls; version or permission changes still invalidate reuse.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED_WITH_TIMING",
+      "implementation": "Preserve current version-bound catalog snapshots, exact authority/receipt/budget cache keys and at-most12-name schema batches. Add catalog planning timing without a duplicate cache or authority path.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizedCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScheduleTest.kt#successfulSingleNameDiscoveryDoesNotRepeatWithAnActionUnlessTheReceiptExplainsAnExclusion",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScheduleTest.kt#anotherSelectorCanReacquireAnEvictedActionOnlyAfterAnObservedRead",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt#projectionReuseRequiresTheEntireCurrentAuthorityReceiptAndBudgetKey"
+      ],
+      "limits": "Does not claim an end-to-end43-discovery-call reduction measured on device. Real schema-window changes can require bounded reacquisition; current contracts and permission changes still invalidate reuse.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "ST02",
+      "title": "Schedule prerequisite reads first",
+      "acceptance": "Missing workflow/job identifiers trigger a relevant read once, not repeated impossible capabilities.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Preserve selected revision/binding prerequisites, observed workflow/job selectors and one scoped discovery before a dependent read. Missing inputs stay blocked instead of inventing IDs.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestWorkflowJobs.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScheduleTest.kt#anObservedJobPrerequisitePrecedesAnotherWorkflowHistoryPage",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScheduleTest.kt#aHiddenJobPrerequisiteAcquiresOnlyItsExactActionAndDoesNotRepeatUnchangedDiscovery",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestReadDependenciesTest.kt"
+      ],
+      "limits": "Scheduler host covers exact schema reuse and graph fairness; complete workflow prerequisite and preparation fixtures remain canonical CI obligations.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "ST03",
+      "title": "Report separate capability states",
+      "acceptance": "37/75 verified and 67 excluded cannot be presented as all tools passed or as 38 independent bugs.",
+      "implementation_status": "UPDATED",
+      "implementation": "Reports catalog availability and overlapping attempts separately from disjoint verified, policy/scope skipped, prerequisite blocked, execution failed and not-yet-verified states. Existing authoritative conformance remains the verdict owner.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubQualificationSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationReport.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityStateCountsTest.kt#archivedScopeKeepsThirtySevenVerifiedSeparateFromBlockedAndSixtySevenExcluded",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityStateCountsTest.kt#preflightRejectionDoesNotCountAsAnExecutedFailure"
+      ],
+      "limits": "37/75verified plus67excluded is represented without an all-pass or38-bug claim. Availability and preflight attempts are not remote execution proof.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "ST04",
+      "title": "Keep writes in an explicitly authorized fixture scope",
+      "acceptance": "Read-only test intent never mutates the selected production repository.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Retain explicit read-only scope and task-owned disposable fixture approval, live repository authorization and cleanup reserve. No alternative mutation path was added.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestFixtures.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixtureRepositoryPolicyTest.kt#productionPublicUnmarkedAndForeignRepositoriesCannotCreateFixtures",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationPreparationTest.kt#manualApprovalAndUnsupportedResourceLifecyclesExposeExactPrerequisitesWithoutMutations"
+      ],
+      "limits": "No live production or disposable-fixture mutation was executed by this implementation agent. Canonical fixture-policy tests remain required.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "ST05",
+      "title": "Measure self-test overhead and publish useful progress",
+      "acceptance": "The 20m23s replay explains the large non-tool gaps without attributing them to absent model calls.",
+      "implementation_status": "UPDATED",
+      "implementation": "Add inclusive monotonic catalog/scheduler/graph phase observations to existing bounded phase instrumentation. Protected storage/model/tool timing remains with current owners; task union and unobserved gaps remain distinct.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhase.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAuthorizedCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkTiming.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt#synchronousPlannerSpansMeasureInclusiveWorkAndPreserveFailures",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt#recordedPhaseMeasuresActualWorkAndKeepsFailureDistinctFromCompletion"
+      ],
+      "limits": "Root adds these phase kinds to DiagnosticPhaseAggregation. A historical20m23s gap cannot be reconstructed without observations; no absent model-call duration or active-work time is invented.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "MP01",
+      "title": "Prefer exact source locations",
+      "acceptance": "A known path is not rejected merely because the phone index lacks its content.",
+      "implementation_status": "UPDATED_WITH_SHARED_CALLSITE",
+      "implementation": "Exact repository-relative command/annotation paths produce bounded pinned reads without requiring phone index membership; basename-only stack hints remain unresolved unless their path is known.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceHints.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExactSourceLocationsTest.kt#failedStepCommandsSupplyExactPinnedReadCandidatesWithoutAnIndex",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExactSourceLocationsTest.kt#directSourceReadsStillRequireAnImmutableHeadAndValidatedPath"
+      ],
+      "limits": "Extraction is bounded16locations/2048nodes/64KiB. Shared CI recovery integration is required for automatic dispatch; normal authorization and budget gates are retained.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "MP02",
+      "title": "Keep coverage dimensions independent",
+      "acceptance": "A complete four-file sample never implies a complete 7,217-file repository audit.",
+      "implementation_status": "UPDATED",
+      "implementation": "Explicit coverage dimensions distinguish discovered tree, indexed source, compiler resolution, selected-source delivery and executed tests. Existing sample qualification cannot promote repository coverage.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryMapRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt#aCompleteFourFileSampleDoesNotQualifyTheRepositoryOrModelDelivery",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#comparisonCoverageSeparatesObservedSourceFromPendingFilesAndReviewAcceptance"
+      ],
+      "limits": "Phone graph tests await canonical CI; source parsing provides lexical candidates only.4indexed files in7217are not a complete audit.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "MP03",
+      "title": "Reuse immutable blobs and prioritize affected routes",
+      "acceptance": "Branch advancement refreshes only affected entries while preserving identity and live authorization.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Preserve immutable blob/tree/connection identity, source-priority hints and related test/configuration candidates; refresh selected task identity while reusing unchanged verified blobs.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraph.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositorySourcePriority.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneMapTopology.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt#separateChatsReuseTopologyAndMissingPagesTriggerARebuild",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphTest.kt#staleBlobIdentityCannotSupplySymbolsToAnotherRevision",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/PhoneRepositoryGraphRepositoryTest.kt"
+      ],
+      "limits": "Lexical affected-route candidates are not compiler-complete dependency analysis. Reuse still requires live authorization; no offline access or completed tests are inferred.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "MP04",
+      "title": "Route oversized PRs to authorized Git or tree comparison",
+      "acceptance": "A 7,304-file PR does not repeat the 3,000-file REST path or claim exhaustive coverage from it.",
+      "implementation_status": "UPDATED",
+      "implementation": "Verified REST ceiling now selects explicitly qualified targeted-source work at the pinned pair and never re-enters the capped PR-file path. Known source locations become reads; absent locations remain a stated gap.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewInventory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewSourceQueue.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt#permanentRestCeilingSurvivesAChangedInventoryCursorAndRoutesToThePinnedComparison",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewContinuationTest.kt#terminalPinnedPrFilePageAlsoSuppressesRestInventoryReplayAndReportsTheGap"
+      ],
+      "limits": "No automatic Git/tree executor is claimed: availability is NOT_OBSERVED and the checkpoint names that alternative. Targeted reads do not verify complete changed-file inventory or exhaustive PR review. Full continuation fixtures await canonical CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "RV01",
+      "title": "Separate snapshot audit from change comparison",
+      "acceptance": "An audit of main can inspect current source without inventing a baseline; an explicit diff still resolves its comparison pair.",
+      "implementation_status": "UPDATED",
+      "implementation": "Explicit current/existing-source snapshot audit bypasses diff-baseline selection. Explicit changed-source/diff/base review retains immutable comparison requirements.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#explicitCurrentSourceAuditDoesNotInventADiffBaseline",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#directBranchAndChangedSourceReviewsStillRequireAComparison"
+      ],
+      "limits": "Snapshot source inspection still needs current repository and revision evidence; declining diff classification never proves complete audit coverage.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "RV02",
+      "title": "Resolve latest PR deterministically when requested",
+      "acceptance": "A latest-PR request resolves #2651 here and does not silently continue auditing main.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED_WITH_OBSERVATION_TIME",
+      "implementation": "Preserve deterministic latest-open-PR selection and task-bound repository/head/base/selection receipt; retain positive head observation time in task source binding.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#latestPullReviewRequiresAnAuthorizedPrTargetInsteadOfTheSelectedBranchBaseline",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#defaultBranchCanStillUseAnAlreadyObservedExactPrHeadAndBase"
+      ],
+      "limits": "Latest means newest-created eligible open PR from an unfiltered complete authorized observation. Ambiguous/incomplete inventories remain unresolved instead of silently selecting main.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "RV03",
+      "title": "Refresh moving source before publication",
+      "acceptance": "A concurrent commit invalidates affected comparisons and tests; unchanged blobs remain reusable.",
+      "implementation_status": "EXISTING_CONTROL_PRESERVED",
+      "implementation": "Preserve exact head/base/source and live mutation/health leases. Changed revisions invalidate comparison/validation eligibility while independent unchanged blob reuse remains permitted.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealth.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPullRequestHealthTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibilityCacheTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClientTest.kt"
+      ],
+      "limits": "No prior-head tests authorize current publication. Root owns candidate refresh, push, green merge and release; full Android/gateway mutation gate qualification is separate.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "RV04",
+      "title": "Render user waiting and cancellation accurately",
+      "acceptance": "The dismissed baseline card is not counted as a provider crash and can reopen once on a new explicit continuation.",
+      "implementation_status": "UPDATED",
+      "implementation": "Cancelled baseline becomes PAUSED_USER_CANCELLED, unresolved input WAITING_FOR_USER, with USER_DECISION origin and no automatic retry. Existing once-per-explicit-turn reopen remains.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurement.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#cancelledBaselineReopensOncePerExplicitTurnAndKeepsThePinnedHead",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewBaselineTest.kt#explicitCurrentSourceAuditDoesNotInventADiffBaseline"
+      ],
+      "limits": "These are application task states, not provider inference failures. Full comparison/event integration still requires canonical CI.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    },
+    {
+      "id": "RV05",
+      "title": "Reuse decisions only in their original scope",
+      "acceptance": "Duplicate taps do not execute twice; a choice from another head or task cannot authorize the present review.",
+      "implementation_status": "UPDATED",
+      "implementation": "Decision identity includes exact head with task/source message, chat/conversation, profile and workspace/connection. Same-head legacy records migrate without losing pending action; changed head/task gets independent identity; duplicate delivery remains local.",
+      "sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisions.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionTool.kt"
+      ],
+      "behavior_tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionToolTest.kt#savedAnswerCannotAuthorizeAnotherRevisionOrTaskAndDuplicateDeliveryStaysLocal",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubDecisionToolTest.kt#revisionBoundLegacyQuestionKeepsItsPendingActionDuringUpgrade",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisionsTest.kt#parkedQuestionAndDuplicateAnswerSurviveRestartWithoutAWaitingWorker"
+      ],
+      "limits": "12 real-owner host cases passed with explicitly declared persistence/context ports. Android protected persistence and full runner restart path are not claimed by this host test.",
+      "full_candidate_ci": "REQUIRED_NOT_RUN_BY_THIS_AGENT"
+    }
+  ]
+}

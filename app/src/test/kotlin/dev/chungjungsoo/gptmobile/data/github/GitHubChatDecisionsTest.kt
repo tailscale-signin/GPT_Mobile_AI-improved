@@ -44,10 +44,13 @@ class GitHubChatDecisionsTest {
             assertEquals(offered.id, restored.decisions.value.single().id)
             assertTrue(restored.respond(offered.id, 1, "workspace", 1).accepted)
             assertFalse(restored.respond(offered.id, 1, "workspace", 0).accepted)
-            val replay = restored.request(question(persistent = true).copy(expectedHeadSha = "b".repeat(40)), waitForAnswer = false)
+            assertTrue(runCatching { restored.request(question(persistent = true).copy(expectedHeadSha = "b".repeat(40)), waitForAnswer = false) }.isFailure)
+            val replay = restored.request(question(persistent = true).copy(expectedHeadSha = "a".repeat(40)), waitForAnswer = false)
             assertEquals("Spacious", replay.answer)
             assertEquals(1, replay.selectedOption)
             assertEquals("a".repeat(40), replay.expectedHeadSha)
+            val newRevision = restored.request(question(id = "choice-new-head", persistent = true).copy(expectedHeadSha = "b".repeat(40)), waitForAnswer = false)
+            assertTrue(newRevision.requiresAnswer)
         } finally {
             directory.deleteRecursively()
         }

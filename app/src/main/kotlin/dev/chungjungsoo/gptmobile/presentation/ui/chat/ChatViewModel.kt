@@ -1893,6 +1893,24 @@ class ChatViewModel @Inject constructor(
         sendQuestion(questionText, attachments, profileUid = oneMessageUid, acceptedTools = acceptedTools, attempt = attempt, combinedPrior = combinedPrior)
     }
 
+    /** Read-only configuration preview; it neither reserves work nor dispatches a provider request. */
+    internal fun configuredComposerProfiles(): List<PlatformV2> {
+        val configured = try {
+            captureCombinedTools(question.text.toString(), _groupedMessages.value.userMessages)
+        } catch (_: IllegalArgumentException) {
+            return emptyList()
+        }
+        return resolveComposerConfiguredProfiles(
+            configuredProfiles = _platformsInApp.value,
+            activeProfileUids = _activePlatformUids.value,
+            pausedProfileUids = _disabledPlatformUids.value,
+            conversationModels = _chatPlatformModels.value,
+            nextMessageProfileUid = nextMessageProfileUid.value,
+            combinedProfileUids = configured.combined?.requested?.participantUids,
+            combinedModels = configured.combined?.requested?.requestedModels.orEmpty()
+        )
+    }
+
     private fun captureCombinedTools(text: String, priorUsers: List<MessageV2>): ChatMcpToolConfig {
         val tools = _chatToolConfig.value.let { current ->
             if (dev.chungjungsoo.gptmobile.data.research.isResearchConversationOnly(text)) current.copy(research = current.research?.copy(researchToggle = false)) else current
@@ -1924,7 +1942,7 @@ class ChatViewModel @Inject constructor(
             settings = tools.intelligenceEffort?.takeIf { preferences.isSupported }?.let { preferences.copy(effort = it.ordinal * 25) } ?: preferences,
             singlePass = true,
             participantUids = selected,
-            requestedModels = selected.associateWith { _chatPlatformModels.value[it] ?: profiles.getValue(it).model },
+            requestedModels = selected.associateWith { resolvePlatformModel(profiles.getValue(it)).model },
             userPrompt = recovery?.originalRequest ?: text,
             preferredOwnerUid = room.combinedPrimaryUid,
             requestedTemperatures = selected.associateWith { preferences.creativity ?: resolvePlatformModel(profiles.getValue(it)).temperature },
@@ -6191,16 +6209,6 @@ internal fun groupedMessagesThroughTurn(
     userMessages = groupedMessages.userMessages.take(turnIndex + 1),
     assistantMessages = groupedMessages.assistantMessages.take(turnIndex + 1)
 )
-
-internal fun resolvePlatformModel(
-    platform: PlatformV2,
-    chatPlatformModels: Map<String, String>
-): PlatformV2 {
-    val chatModel = chatPlatformModels[platform.uid]?.trim().orEmpty()
-    if (chatModel.isBlank() || chatModel == platform.model) return platform
-
-    return platform.copy(model = chatModel)
-}
 
 internal fun resolveSelectedPlatforms(
     selectedProfileUids: List<String>,

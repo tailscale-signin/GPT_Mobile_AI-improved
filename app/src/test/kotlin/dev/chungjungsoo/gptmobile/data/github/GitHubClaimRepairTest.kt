@@ -109,9 +109,9 @@ class GitHubClaimRepairTest {
     @Test fun completedSchemaFailuresExhaustOneDurableLadderAndCannotRestartIt() = runBlocking {
         val harness = Harness(request())
         val failed = failure { harness.collect { completed(invalid) } }
-        assertEquals(listOf(8, 4, 2, 1), harness.limits())
+        assertEquals(listOf(8, 8), harness.limits())
         assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failed.code)
-        assertEquals(JsonPrimitive(3), failed.observations?.get("claim_extraction_schema_repairs_reserved"))
+        assertEquals(JsonPrimitive(1), failed.observations?.get("claim_extraction_schema_repairs_reserved"))
         assertEquals(JsonPrimitive(true), harness.retained?.get("exhausted"))
         assertEquals(JsonPrimitive("CLAIM_INDEXES"), failed.observations?.get("claim_extraction_validation_stage"))
         assertFalse(failed.repairAllowed)
@@ -138,7 +138,7 @@ class GitHubClaimRepairTest {
         assertEquals(JsonPrimitive("READY"), harness.retained?.get("attempt_state"))
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
         resumed.collect { completed(valid) }
-        assertEquals(listOf(4), resumed.limits())
+        assertEquals(listOf(8), resumed.limits())
         assertEquals(JsonPrimitive(1), resumed.retained?.get("schema_repairs_reserved"))
         assertTrue("format_correction" in resumed.prompts.single())
     }
@@ -169,7 +169,7 @@ class GitHubClaimRepairTest {
 
             val resumed = Harness(harness.request).also { it.retained = harness.retained }
             resumed.collect { completed(valid) }
-            assertEquals(listOf(4), resumed.limits())
+            assertEquals(listOf(8), resumed.limits())
             assertEquals(JsonPrimitive(true), resumed.retained?.get("in_flight_recovery_used"))
             assertEquals(JsonPrimitive(false), resumed.retained?.get("in_flight_recovery_eligible"))
 
@@ -236,7 +236,7 @@ class GitHubClaimRepairTest {
         val failed = failure { harness.collect { if (it == 1) completed(invalid) else flowOf(original, ProviderEvent.Completed) } }
         assertSame(original, failed.providerFailure)
         assertEquals(original.errorCode, failed.code)
-        assertEquals(listOf(8, 4), harness.limits())
+        assertEquals(listOf(8, 8), harness.limits())
         assertFalse(failed.repairAllowed)
         assertEquals(JsonPrimitive(false), harness.retained?.get("in_flight_recovery_eligible"))
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
@@ -474,7 +474,7 @@ class GitHubClaimRepairTest {
         assertTrue(resumed.prompts.isEmpty())
         resumed.inputLimit = 8192
         resumed.collect { completed(valid) }
-        assertEquals(listOf(4), resumed.limits())
+        assertEquals(listOf(8), resumed.limits())
         assertEquals(JsonPrimitive(1), resumed.retained?.get("schema_repairs_reserved"))
     }
 
@@ -501,12 +501,12 @@ class GitHubClaimRepairTest {
         val resumed = Harness(harness.request).also { it.retained = harness.retained }
         val failed = failure { resumed.collect { flowOf(rejected) } }
         assertSame(rejected, failed.providerFailure)
-        assertEquals(listOf(4), resumed.limits())
+        assertEquals(listOf(8), resumed.limits())
         assertEquals(JsonPrimitive(true), resumed.retained?.get("rejection_wait_used"))
         assertEquals(JsonPrimitive("READY"), resumed.retained?.get("attempt_state"))
         val again = Harness(harness.request).also { it.retained = resumed.retained }
         again.collect { completed(valid) }
-        assertEquals(listOf(4), again.limits())
+        assertEquals(listOf(8), again.limits())
         assertEquals(JsonPrimitive(1), again.retained?.get("schema_repairs_reserved"))
         assertEquals(JsonPrimitive(true), again.retained?.get("rejection_wait_used"))
     }

@@ -17,6 +17,7 @@ internal class DiagnosticPhaseAggregation(private val now: () -> Long) {
         var firstStarted: Long? = null
         var lastStarted: Long? = null
         val histogram = LongArray(4)
+        var coverage: DiagnosticIntervalCoverage? = null
     }
     private val groups = linkedMapOf<String, Group>()
 
@@ -62,6 +63,7 @@ internal class DiagnosticPhaseAggregation(private val now: () -> Long) {
         previous.maximum = maxOf(previous.maximum, duration)
         if (previous.firstStarted == null) previous.firstStarted = started
         previous.lastStarted = started
+        (previous.coverage ?: DiagnosticIntervalCoverage(started).also { previous.coverage = it }).observeDuration(started, duration)
         previous.histogram[
             when {
                 duration <= 1_000_000 -> 0
@@ -83,6 +85,7 @@ internal class DiagnosticPhaseAggregation(private val now: () -> Long) {
 
     private fun summary(group: Group): Triple<String, String, String>? {
         if (group.count == 0L) return null
+        val coverage = requireNotNull(group.coverage)
         val message = structuredDiagnosticEventMessage(
             "DIAGNOSTIC_PHASE_AGGREGATE",
             mapOf(
@@ -91,6 +94,11 @@ internal class DiagnosticPhaseAggregation(private val now: () -> Long) {
                 "cacheHit" to group.cached,
                 "aggregatedOccurrences" to group.count,
                 "durationTotalNs" to group.duration,
+                "durationUnionNs" to coverage.observedNanos.takeIf { coverage.complete },
+                "durationOverlapNs" to (group.duration - coverage.observedNanos).coerceAtLeast(0).takeIf { coverage.complete },
+                "observedUnionLowerBoundNs" to coverage.observedNanos,
+                "intervalCoverageComplete" to coverage.complete,
+                "timingScope" to "SUPPRESSED_SAME_PHASE_INTERVALS_ONLY",
                 "durationMinNs" to group.minimum,
                 "durationMaxNs" to group.maximum,
                 "firstStartedMonotonicNs" to group.firstStarted,
@@ -113,11 +121,12 @@ internal class DiagnosticPhaseAggregation(private val now: () -> Long) {
         group.firstStarted = null
         group.lastStarted = null
         group.histogram.fill(0)
+        group.coverage = null
         return Triple("DiagnosticPhase", message, "I")
     }
 
     private companion object {
         const val SLOW_PHASE_NANOS = 100_000_000L
-        val phases = setOf("RECEIPT_SNAPSHOT", "APPROVAL_RESOLUTION", "CHECKLIST_EVALUATION", "PROTECTED_LOAD", "QUALIFICATION", "LEDGER_PROJECTION", "CHECKPOINT_SERIALIZATION", "CHECKPOINT_VAULT_WRITE", "CHECKPOINT_PUBLICATION", "CHECKPOINT_PERSISTENCE")
+        val phases = setOf("RECEIPT_SNAPSHOT", "APPROVAL_RESOLUTION", "CHECKLIST_EVALUATION", "PROTECTED_LOAD", "QUALIFICATION", "LEDGER_PROJECTION", "CHECKPOINT_SERIALIZATION", "CHECKPOINT_VAULT_WRITE", "CHECKPOINT_PUBLICATION", "CHECKPOINT_PERSISTENCE", "CATALOG_PLANNING", "SCHEDULER_PLANNING", "GRAPH_PREPARATION")
     }
 }

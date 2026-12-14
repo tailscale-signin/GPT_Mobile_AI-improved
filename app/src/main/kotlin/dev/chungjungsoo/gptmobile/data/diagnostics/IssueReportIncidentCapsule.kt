@@ -680,7 +680,7 @@ internal object IssueReportIncidentCapsule {
         }
         val causalHash = IssueReportContext.identifierHash("incident-cause:$provenance", explicit ?: toolCall ?: invocation)
         IncidentEpisodeDiagnostics.fields.forEach(::remove)
-        putAll(IncidentEpisodeDiagnostics.project(fields, code, phase, causalHash))
+        putAll(IncidentEpisodeDiagnostics.project(fields, code, phase, causalHash, sourceRevision = dev.chungjungsoo.gptmobile.BuildConfig.APP_COMMIT))
         if (causalHash != null) put("causal_id_hash", causalHash) else remove("causal_id_hash")
         put("causal_provenance", if (causalHash == null) "UNAVAILABLE" else provenance)
         put("causal_failure_code", IssueReportCodes.known(text(fields["causal_failure_code"])) ?: code)

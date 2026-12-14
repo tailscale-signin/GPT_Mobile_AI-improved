@@ -543,11 +543,10 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             platform.maxTokens
         }
-        val effectiveStream = if (isOpenRouter && parsedOpenRouterOptions?.stream != null) {
-            parsedOpenRouterOptions.stream
-        } else {
-            platform.stream
-        }
+        val effectiveStream = dev.chungjungsoo.gptmobile.data.context.ProfileStreamingPolicy.resolve(
+            platform.stream,
+            parsedOpenRouterOptions?.stream.takeIf { isOpenRouter }
+        ).enabled
         val effectiveFrequencyPenalty = if (isOpenRouter) parsedOpenRouterOptions?.frequencyPenalty else null
         val effectivePresencePenalty = if (isOpenRouter) parsedOpenRouterOptions?.presencePenalty else null
         val effectiveRepetitionPenalty = if (isOpenRouter) parsedOpenRouterOptions?.repetitionPenalty else null

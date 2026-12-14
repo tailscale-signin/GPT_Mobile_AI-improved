@@ -1,0 +1,6 @@
+/workspace/scratch/332f52a7820b/analysis/implementation/dispatch-observation-integrated/sources/ExecutionRequestObservations.kt:30:50: warning: unnecessary safe call on a non-null receiver of type 'RequestRejectionReceipt'.
+        val budget = if (rejectedLatest) rejected?.promptBudget else last?.promptBudget
+                                                 ^^
+/workspace/scratch/332f52a7820b/analysis/implementation/dispatch-observation-integrated/sources/ExecutionRequestObservations.kt:44:62: warning: unnecessary safe call on a non-null receiver of type 'RequestRejectionReceipt'.
+            capacityProvenance = if (rejectedLatest) rejected?.capacityProvenance?.name else last?.capacityProvenance?.name,
+                                                             ^^

@@ -147,10 +147,17 @@ internal class GitHubDecisionTool(
                 { false }
             )
         }
-        // Mutable branch HEAD is provenance, not the decision identity. A later
-        // checkout still resolves this exact original question and saved answer.
-        val identity = Json.encodeToString(GitHubChatDecision.serializer(), proposal.copy(persistent = false, runId = null, expectedHeadSha = null))
-        val id = GitHubRepositoryStateStore.digest(identity + (selector?.let { "\u0000" + it.toString() + "\u0000" + workspace.commitSha }.orEmpty()))
+        // A saved answer resumes only for its original task/profile/workspace
+        // and exact source revision. A later head creates a separate question.
+        val identity = Json.encodeToString(GitHubChatDecision.serializer(), proposal.copy(persistent = false, runId = null))
+        val selectorIdentity = selector?.let { "\u0000" + it.toString() + "\u0000" + workspace.commitSha }.orEmpty()
+        val currentId = GitHubRepositoryStateStore.digest(identity + selectorIdentity)
+        // Old versions omitted HEAD from the digest but retained it in the
+        // protected record. Reuse that exact pending action only at the same head.
+        val legacyIdentity = Json.encodeToString(GitHubChatDecision.serializer(), proposal.copy(persistent = false, runId = null, expectedHeadSha = null))
+        val legacyId = GitHubRepositoryStateStore.digest(legacyIdentity + selectorIdentity)
+        decisions.load()
+        val id = legacyId.takeIf { previous -> decisions.decisions.value.any { it.id == previous && it.expectedHeadSha == workspace.commitSha } } ?: currentId
         // A failed typed authority probe cannot fall through to a suggested
         // permission answer. The ordinary approval owner still owns execution.
         val answer = decisions.request(proposal.copy(id = id), useSuggestion = selector == null && useSuggestion(), waitForAnswer = false, offered = offered)

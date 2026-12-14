@@ -6,47 +6,47 @@
     "criterion-incremental": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/search-crawler-2026-12-14/criterion-merged-7b-receipt.json",
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/criterion-integrated-final/receipt.json",
       "scope": "Reproduce the 13 retained GitHubCriterionIncrementalTest cases on real Kotlin owners.\n\nNative source-window and issue-write/readback acceptance, continuity, receipt fingerprints,\nimmutable-read classification and receipt-state logic are executed from production sources.\nWhole acceptance/request/intent owners compile unchanged. Exact source slices isolate these\npaths from full EvidenceBook, Android and GitHub transport. No device/process-death, remote\ntransport, comparison traversal, semantic implementation proof, repository lifecycle,\nnative alias translation, approval UI/agent envelopes or reconciliation recovery is qualified.\nUnused ports fail on unexpected calls; the two invoked absence ports are domain-guarded.\n",
-      "limitations": "Fresh retained 13-case criterion receipt matches current source. Only native source-window and issue-write/readback fixture domains execute. Whole listed acceptance/request/intent owners and exact declaration slices are compiled; unused boundary ports fail on unexpected calls. This receipt does not execute the older 11 remaining-work cases, full EvidenceBook persistence, Android/Room/UI, GitHub transport, lifecycle, comparison traversal, semantic implementation, approval UI or reconciliation recovery. Full runtime and release qualification remain unperformed.",
+      "limitations": "The original 13 cases are run; no test is added to, removed from, or rewritten in that suite. GitHubTaskIntent is compiled as the real acceptance-contract dependency; the retained suite does not separately qualify all intent branches. Only source-window and native issue write/readback fixture domains execute. Repository-lifecycle absence uses the actual intent classifier, then a guarded no-operation boundary. Reconciliation absence is a declared port restricted to native source/issue fixture shapes without reconciliation evidence. Unexpected alias/traversal/semantic/approval/status/checklist/envelope port calls abort instead of returning a successful observation. Full EvidenceBook orchestration, Android persistence/UI, actual GitHub transport and live runtime qualification are not executed.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "d8da3c6a24c2ae8eb1720e41650266ce9b9c824f1a2095fb4906c762aeb20679",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "e14c668f5883172788f28f11bff007ee5777d7553adc18b4836afef569c7fa1b",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceKind.kt": "cea41d1f704370678cf606003179ea9f587fee8d32d046ca88911168f189a3b9",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt": "8f73382347d54f50b65eafcd9e70a8b18a97f33fc5e8d23a78bbcf775be07a9a",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt": "c7f6207c78608c97698d143002883eb4c5c91cfe2dab9ece31002af1b4e91bf0",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "0f38944df72b51b9cedfed7f8d5a347a5c539a3944f956b5dacbe3fe5cbe7dbb",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt": "7f24240935e1a19d86ce79d4460b1e2f4004fa3427fcbe3432a00dc1c90c4ec6",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "dd619cf2fcc53d19268fcdd0266bfbfd675ed2146a551af23783d88852e32c80",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt": "f8f877cbd68bef6db885aaf11ca06689b797f193d7ef33640e76d7de7d24ac76",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationOutcome.kt": "ffa781cbcd02a411fdd5e89a6e179b510b43ad6cb253b231ab722f33bc9d617e",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt": "45c0ead801cd7da36fe3a3df3614f0786f804575e9639020339dbdedce368bca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryLifecycle.kt": "8d36417ae28d6ad463a1ee89468f3e6ed8f3ed43f23e2b36647df2a788c72652",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "13f8dac466183d5a3a02c36a1a3ae39af840eef47a14b499c90354b4ad82b875",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationOutcome.kt": "ffa781cbcd02a411fdd5e89a6e179b510b43ad6cb253b231ab722f33bc9d617e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt": "c7f6207c78608c97698d143002883eb4c5c91cfe2dab9ece31002af1b4e91bf0",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
-        "scripts/validation/criterion_incremental_host.py": "ca7289e61456ae2e67bb19212c0f1248609fce38768c62885693bb890349660d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "13f8dac466183d5a3a02c36a1a3ae39af840eef47a14b499c90354b4ad82b875",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "fa5cb34891a539d47400f2c0c56b7d5c892d0ba2dae2914350cde2bb64caf26b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "06cf964765104f07d248454b90bd31d8df233075bc5c2ec1d8286819b43cfa1f",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "d8da3c6a24c2ae8eb1720e41650266ce9b9c824f1a2095fb4906c762aeb20679",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt": "8f73382347d54f50b65eafcd9e70a8b18a97f33fc5e8d23a78bbcf775be07a9a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0b1541ee6a9717501ac78e01cf37f6354d9b0f0317aaa34a4288895f4522c9ca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt": "45c0ead801cd7da36fe3a3df3614f0786f804575e9639020339dbdedce368bca",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt": "f8f877cbd68bef6db885aaf11ca06689b797f193d7ef33640e76d7de7d24ac76",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "0f38944df72b51b9cedfed7f8d5a347a5c539a3944f956b5dacbe3fe5cbe7dbb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryLifecycle.kt": "8d36417ae28d6ad463a1ee89468f3e6ed8f3ed43f23e2b36647df2a788c72652",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt": "7f24240935e1a19d86ce79d4460b1e2f4004fa3427fcbe3432a00dc1c90c4ec6",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "dd619cf2fcc53d19268fcdd0266bfbfd675ed2146a551af23783d88852e32c80",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
         "scripts/validation/fixtures/criterion_incremental/AgentPorts.kt": "c160d9e9fd086070559cc563a97f8b6fcbc83d86097bdd927ec9b1bd143749ed",
         "scripts/validation/fixtures/criterion_incremental/CriterionHostMain.kt": "18c57092154a5ade31710cfb5ea41a741e2982e05e7ea4e2bd72bcb6d36829d0",
-        "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
+        "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616",
+        "scripts/validation/criterion_incremental_host.py": "ca7289e61456ae2e67bb19212c0f1248609fce38768c62885693bb890349660d"
       },
       "previous_receipts": [
         {
@@ -412,6 +412,53 @@
           "superseded_by": "docs/repairs/evidence/search-crawler-2026-12-14/criterion-merged-7b-receipt.json",
           "supersession_reason": "Fresh execution after combining upstream diagnostic/outcome/budget changes with search and crawler safety changes. This historical receipt retains its original source bindings and qualified scope.",
           "preserved_from_revision": "241350a4"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/search-crawler-2026-12-14/criterion-merged-7b-receipt.json",
+          "scope": "Reproduce the 13 retained GitHubCriterionIncrementalTest cases on real Kotlin owners.\n\nNative source-window and issue-write/readback acceptance, continuity, receipt fingerprints,\nimmutable-read classification and receipt-state logic are executed from production sources.\nWhole acceptance/request/intent owners compile unchanged. Exact source slices isolate these\npaths from full EvidenceBook, Android and GitHub transport. No device/process-death, remote\ntransport, comparison traversal, semantic implementation proof, repository lifecycle,\nnative alias translation, approval UI/agent envelopes or reconciliation recovery is qualified.\nUnused ports fail on unexpected calls; the two invoked absence ports are domain-guarded.\n",
+          "limitations": "Fresh retained 13-case criterion receipt matches current source. Only native source-window and issue-write/readback fixture domains execute. Whole listed acceptance/request/intent owners and exact declaration slices are compiled; unused boundary ports fail on unexpected calls. This receipt does not execute the older 11 remaining-work cases, full EvidenceBook persistence, Android/Room/UI, GitHub transport, lifecycle, comparison traversal, semantic implementation, approval UI or reconciliation recovery. Full runtime and release qualification remain unperformed.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "d8da3c6a24c2ae8eb1720e41650266ce9b9c824f1a2095fb4906c762aeb20679",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceContract.kt": "e14c668f5883172788f28f11bff007ee5777d7553adc18b4836afef569c7fa1b",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceKind.kt": "cea41d1f704370678cf606003179ea9f587fee8d32d046ca88911168f189a3b9",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt": "8f73382347d54f50b65eafcd9e70a8b18a97f33fc5e8d23a78bbcf775be07a9a",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCapabilityRequest.kt": "c7f6207c78608c97698d143002883eb4c5c91cfe2dab9ece31002af1b4e91bf0",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt": "0f38944df72b51b9cedfed7f8d5a347a5c539a3944f956b5dacbe3fe5cbe7dbb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionAcceptance.kt": "e47278b4200082263e725febfdbb5d446a683bd478b024cf59b062860c8f8705",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionContinuity.kt": "00de27746ac24d1a14d592926c5baac2d8af0aa4888ab69382cac54492d0f1f6",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt": "be9981cc3d74ba960883240454b094d1611ce370e77188a185ea20330d8fbbb6",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceOrigin.kt": "e9e5ad860e77163224d3a81378a8e93d97d80ba20a91bcee8062421aa09f643b",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePolicy.kt": "ab48c53a155b4f0a3a054bff0f7867549c018e2a67ec8ce870a19eb2421b6e5c",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExecutionLedger.kt": "5d73edabc1e681e5f550853787b2a230c1405f0e99f1f8eb23c16be744ec5d70",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubFixturePatchConsent.kt": "7f24240935e1a19d86ce79d4460b1e2f4004fa3427fcbe3432a00dc1c90c4ec6",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt": "dd619cf2fcc53d19268fcdd0266bfbfd675ed2146a551af23783d88852e32c80",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationTestMode.kt": "f8f877cbd68bef6db885aaf11ca06689b797f193d7ef33640e76d7de7d24ac76",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationAcceptance.kt": "f5c6db52ae8c89ba300440ed4389b2cc4c0ac41e5ffea8e5026127a4dd400fd9",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationOutcome.kt": "ffa781cbcd02a411fdd5e89a6e179b510b43ad6cb253b231ab722f33bc9d617e",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPendingApproval.kt": "e4b3e9852e225e9d44dfad52d3abb8a85088f264f1576945be6023f8e682250c",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPolicyReadRecovery.kt": "45c0ead801cd7da36fe3a3df3614f0786f804575e9639020339dbdedce368bca",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptLedger.kt": "fa0aeebaa7f7b199845b6f3e1027be3115091828aa85e7a4c5f814d340dd5534",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryLifecycle.kt": "8d36417ae28d6ad463a1ee89468f3e6ed8f3ed43f23e2b36647df2a788c72652",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestCompletion.kt": "13f8dac466183d5a3a02c36a1a3ae39af840eef47a14b499c90354b4ad82b875",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt": "67cbd211bddc92c1d15f09d99c524cc15eb55d5ba9cc459f2b1f9f29f9d53ee9",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSemanticSummary.kt": "ee953267daa825c9ad287ecbff6872dc3c64847488d7f92a4d1e8daa10aca12b",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContinuity.kt": "b58a9bb00f91e2de6c6ddbb77e7d10545df132ed048522c0bb31d97f9e0dd610",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt": "b7578638ab785f528defa34f5297b7258bb8a4e9ff150a4f6461bfdea298be75",
+            "scripts/validation/criterion_incremental_host.py": "ca7289e61456ae2e67bb19212c0f1248609fce38768c62885693bb890349660d",
+            "scripts/validation/fixtures/criterion_incremental/AgentPorts.kt": "c160d9e9fd086070559cc563a97f8b6fcbc83d86097bdd927ec9b1bd143749ed",
+            "scripts/validation/fixtures/criterion_incremental/CriterionHostMain.kt": "18c57092154a5ade31710cfb5ea41a741e2982e05e7ea4e2bd72bcb6d36829d0",
+            "scripts/validation/fixtures/criterion_incremental/GitHubPorts.kt": "50b54a2f076a508538a84a0c027e1ba4beefeb378072452fa18de147f1e57616"
+          },
+          "receipt_sha256": "f0a7e0b8ece99c2b4ccc21bc77d9cff399bb20af3ea4f0e91e4652980249a79a"
         }
       ],
       "receipt_sha256": "f0a7e0b8ece99c2b4ccc21bc77d9cff399bb20af3ea4f0e91e4652980249a79a"
@@ -430,14 +477,14 @@
     "public-diagnosis": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/public-diagnosis/receipt.json",
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/public-diagnosis-integrated/receipt.json",
       "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
-      "limitations": "Fresh current-source execution of all seven retained public-diagnosis regressions. Whole GitHubDiagnosisLedger, ReplayUtf8 and its unchanged test file plus the exact current EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence, ViewModel/Compose UI or live provider execution is compiled or qualified. No alternate persistence implementation.",
+      "limitations": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
       "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "0b1541ee6a9717501ac78e01cf37f6354d9b0f0317aaa34a4288895f4522c9ca",
         "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
       },
       "previous_receipts": [
@@ -477,6 +524,21 @@
             "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d"
           },
           "receipt_sha256": "8b947bb264d5160f748e55c53cdd231b7c4ee6a69e0e1274e1283502e5ceb443"
+        },
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/public-diagnosis/receipt.json",
+          "scope": "Production diagnosis ledger, its regressions, ReplayUtf8 and the exact evidence digest declaration. Existing EvidenceBook/Room/UI persistence and full Android execution are not compiled or qualified in this subset. No alternate persistence implementation.",
+          "limitations": "Fresh current-source execution of all seven retained public-diagnosis regressions. Whole GitHubDiagnosisLedger, ReplayUtf8 and its unchanged test file plus the exact current EvidenceBook digest declaration; no full EvidenceBook orchestration, Room, Android persistence, ViewModel/Compose UI or live provider execution is compiled or qualified. No alternate persistence implementation.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedger.kt": "b89d8484a7504b15b4cbbec192f07180bf7beec30fa6d96a6d547de654442aeb",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt": "5ffcb0e4c2b0112d00fcae8a05294f80316eb5bcfc598f9823caf97d95c64ffe",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDiagnosisLedgerTest.kt": "e34f63f64b264453709d755466340455909efe81a060e589df6c46f836e70a6d",
+            "docs/repairs/evidence/intelligence-design-28-2026-12-11/public-diagnosis/build.py": "16ce39bae4b755dd1dbcfd8ea557ebe04d9d1d7beef0d5aea02686877cfe011b"
+          },
+          "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
         }
       ],
       "receipt_sha256": "7e63698c760134599d1424370b148158531c77361f54605e3a970dcb595c5033"
@@ -557,17 +619,35 @@
     "continuation-interval-accounting": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/receipt.json",
-      "scope": "Exact production deletion receipt and diagnostic interval/capture helpers, with real tests and no boundary ports. No Android/Room/UI/native/live-provider qualification.",
-      "limitations": "Scoped host execution only. Exact production deletion receipt and diagnostic interval/capture helpers, with real tests and no boundary ports. No Android/Room/UI/native/live-provider qualification.",
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/interval-deletion-integrated/receipt.json",
+      "scope": "Execute whole diagnostic interval/capture and deletion-receipt owners and tests.\n\nThis host scope has no Android or persistence ports. It does not exercise the\nAndroid capture pipeline, deletion executor, Room, UI, device or live providers.\n",
+      "limitations": "All 11 current deletion receipt, diagnostic interval and capture timing tests passed against whole production owners without ports. Android capture/deletion orchestration, Room, UI, physical device and live-provider qualification are not executed.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceipt.kt": "5e6e56d03e554212b832c6e576d86ee20546561f06ea8ab61104317b56990aac",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverage.kt": "2990c40d7fe617287af2dc7e9410e29c5add70df71a50c2ab5f6e96dc27e52ce",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt": "c0e52eb57da15a5af296310e9195631cca5287c81d9952a752da77de28277b73",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt": "54d361f926b5854318d3dca7328586efe587e03baa85cc8a0e6ce1889b999e4e",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt": "afbd0b1e5ec87d74643ccd866a6d687682e8de72f8666fdb41f200b228050724",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimingsTest.kt": "f3f1a8cb0a5c855c629cdb58450712cad2ef02a1c3f406e30cf9df4234ffb8a6"
-      }
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverage.kt": "da6b3295ae303275a6805f4f6e6a05f822a91f94c2dc8074e7b7728fb0752f20",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt": "416d308e5222f51e5ce5d35496aecdab63c18a0590e64a2bb9c543c774f8e9a8",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt": "c0e52eb57da15a5af296310e9195631cca5287c81d9952a752da77de28277b73",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimingsTest.kt": "f3f1a8cb0a5c855c629cdb58450712cad2ef02a1c3f406e30cf9df4234ffb8a6",
+        "scripts/validation/diagnostic_interval_deletion_host.py": "227078517dc1dbe03f297ba7bfe37b5248161ead3730c24aa15550aba4159c74"
+      },
+      "previous_receipts": [
+        {
+          "stage": "host",
+          "result": "PASS",
+          "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/diagnostics-deletion/receipt.json",
+          "scope": "Exact production deletion receipt and diagnostic interval/capture helpers, with real tests and no boundary ports. No Android/Room/UI/native/live-provider qualification.",
+          "limitations": "Scoped host execution only. Exact production deletion receipt and diagnostic interval/capture helpers, with real tests and no boundary ports. No Android/Room/UI/native/live-provider qualification.",
+          "source_binding": {
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceipt.kt": "5e6e56d03e554212b832c6e576d86ee20546561f06ea8ab61104317b56990aac",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverage.kt": "2990c40d7fe617287af2dc7e9410e29c5add70df71a50c2ab5f6e96dc27e52ce",
+            "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimings.kt": "c0e52eb57da15a5af296310e9195631cca5287c81d9952a752da77de28277b73",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt": "54d361f926b5854318d3dca7328586efe587e03baa85cc8a0e6ce1889b999e4e",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntervalCoverageTest.kt": "afbd0b1e5ec87d74643ccd866a6d687682e8de72f8666fdb41f200b228050724",
+            "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCaptureTimingsTest.kt": "f3f1a8cb0a5c855c629cdb58450712cad2ef02a1c3f406e30cf9df4234ffb8a6"
+          }
+        }
+      ]
     },
     "continuation-connected-memory-consent": {
       "stage": "host",

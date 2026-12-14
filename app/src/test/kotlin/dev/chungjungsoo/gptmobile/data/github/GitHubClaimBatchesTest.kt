@@ -155,7 +155,7 @@ class GitHubClaimBatchesTest {
             put(
                 "claims",
                 JsonArray(
-                    (1..5).map {
+                    (1..9).map {
                         buildJsonObject {
                             put("kind", "not_measured")
                             put("subject", "measurement $it")

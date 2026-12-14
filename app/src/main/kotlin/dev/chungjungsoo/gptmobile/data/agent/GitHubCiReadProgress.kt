@@ -17,17 +17,26 @@ internal class GitHubCiReadProgress(task: String = "") {
     private val ranges = linkedMapOf<String, MutableList<IntRange>>()
     private val validation = requiresValidation(task)
     private val includeUtility = utilityWorkflow.containsMatchIn(task)
+    private val saved = GitHubSavedEvidence.Reconstruction()
 
     fun observe(call: ProviderEvent.ToolCall, result: AgentToolResult): Boolean? {
-        if (call.name.githubOperationFamily() != "github_ci" || "view_cursor" in call.arguments) return null
-        if (result.isError || result.sharedResult || !result.dispatched || result.callId != call.callId || result.errorCode != null) return false
-        val data = data(result) ?: return false
+        if (call.name.githubOperationFamily() != "github_ci") return null
+        if (result.isError || result.callId != call.callId || result.errorCode != null) return false
+        val page = if ("view_cursor" in call.arguments) GitHubSavedEvidence.page(call, result) ?: return false else null
+        if (page == null && (!result.dispatched || result.sharedResult)) return false
+        val sourceCall = if (page == null) call else call.copy(arguments = page.arguments)
+        val data = if (page == null) data(result) else saved.observe(page)?.let(GitHubSemanticSummary::data)
+        return observeData(sourceCall, result, data ?: return false)
+    }
+
+    private fun observeData(call: ProviderEvent.ToolCall, result: AgentToolResult, data: JsonObject): Boolean? {
         // The selected connection can serve reads before repository identity is
         // attached. Let the ordinary per-call progress guard handle those
         // observations without adding them to the revision-bound CI ledger.
         val scope = scope(call, result) ?: return null
         var advanced = false
         fun cover(key: String, window: IntRange) {
+            if (key !in ranges && ranges.size >= 128) return
             val covered = ranges.getOrPut(key) { mutableListOf() }
             if (covered.any { window.first >= it.first && window.last <= it.last }) return
             val touching = covered.filter { it.first.toLong() <= window.last.toLong() + 1 && window.first.toLong() <= it.last.toLong() + 1 }
@@ -44,8 +53,26 @@ internal class GitHubCiReadProgress(task: String = "") {
             if (requested != null && (head as? JsonPrimitive)?.contentOrNull?.equals(requested, true) != true) return
             if (call.arguments.text("branch").isNotBlank() && row.text("head_branch").let { it.isNotBlank() && it != call.arguments.text("branch") }) return
             val attempt = row["run_attempt"] ?: data["run_attempt"] ?: call.arguments["run_attempt"]
-            val key = "$scope|$kind|$head|$id|$attempt|${row["status"]}|${row["conclusion"]}"
-            if (observations.add(key)) advanced = true
+            // A fragment that has not yet supplied the row's outcome cannot
+            // manufacture a second state from absent fields.
+            if (kind in setOf("run", "workflow_runs", "job", "jobs") &&
+                (
+                    (head as? JsonPrimitive)?.contentOrNull?.matches(sha) != true ||
+                        (attempt as? JsonPrimitive)?.intOrNull?.let { it > 0 } != true ||
+                        row["status"] == null ||
+                        row["conclusion"] == null &&
+                        row.text("status") == "completed"
+                    )
+            ) {
+                return
+            }
+            val semanticKind = when (kind) {
+                "workflow_runs" -> "run"
+                "jobs" -> "job"
+                else -> kind
+            }
+            val key = "$scope|$semanticKind|$head|$id|$attempt|${row["status"]}|${row["conclusion"]}"
+            if (observations.size < 1024 && observations.add(key)) advanced = true
         }
         when (call.arguments.text("action")) {
             "run", "job" -> record(data, call.arguments.text("action"))
@@ -59,7 +86,7 @@ internal class GitHubCiReadProgress(task: String = "") {
                 rows.filterIsInstance<JsonObject>().forEach { record(it, field) }
                 if (rows.isEmpty() && data["has_more"] == JsonPrimitive(false) && (!validation || field != "workflows")) {
                     val query = call.arguments.filterKeys { it !in setOf("response_detail", "verify_live", "per_page", "page") }
-                    if (observations.add("$scope|empty|$query")) advanced = true
+                    if (observations.size < 1024 && observations.add("$scope|empty|$query")) advanced = true
                 }
             }
             "logs", "failure" -> {
@@ -80,8 +107,6 @@ internal class GitHubCiReadProgress(task: String = "") {
             }
             else -> return null
         }
-        while (observations.size > 1024) observations.remove(observations.first())
-        while (ranges.size > 128) ranges.remove(ranges.keys.first())
         return advanced
     }
 
@@ -213,7 +238,7 @@ internal class GitHubCiReadProgress(task: String = "") {
         }
 
         private fun completeLines(data: JsonObject): IntRange? {
-            if (data["truncated"] == JsonPrimitive(true) || data["log_complete"] != JsonPrimitive(true)) return null
+            if (data["truncated"] == JsonPrimitive(true) || data["log_complete"] != JsonPrimitive(true) || data["source_capture_complete"] == JsonPrimitive(false) || data["redaction_complete"] == JsonPrimitive(false)) return null
             val returned = data["excerpts"] as? JsonArray ?: return null
             val continuation = data["continuation"] as? JsonObject
             if (data["has_more"] !in setOf(JsonPrimitive(true), JsonPrimitive(false))) return null

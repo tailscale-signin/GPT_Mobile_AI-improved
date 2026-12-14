@@ -810,7 +810,9 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
         if (lastCall == call.callId) return false
         lastCall = call.callId
         val readsOnly = exchange.calls.all {
-            "view_cursor" !in it.arguments &&
+            "view_cursor" in it.arguments &&
+                it.name.githubOperationFamily() == "github_ci" ||
+                "view_cursor" !in it.arguments &&
                 (
                     it.name.githubOperationFamily() in setOf("github_read", "github_search") ||
                         it.name.githubOperationFamily() == "github_pr" &&
@@ -911,6 +913,7 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
         }
         unchanged = if (advanced) 0 else unchanged + 1
         workMillis = if (advanced) 0 else workMillis + elapsedMillis.coerceIn(0, 60_000)
-        return (unchanged >= 3 || workMillis >= 60_000).also { if (it) requested = true }
+        val recoveryRound = exchange.calls.all { "view_cursor" in it.arguments || dev.chungjungsoo.gptmobile.data.agent.GitHubCiInvestigationRecovery.isAutomaticRead(it) }
+        return (unchanged >= (if (recoveryRound) 2 else 3) || workMillis >= 60_000).also { if (it) requested = true }
     }
 }

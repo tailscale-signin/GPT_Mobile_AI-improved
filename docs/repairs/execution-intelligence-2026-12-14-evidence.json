@@ -1,0 +1,281 @@
+{
+  "schema": "execution-intelligence-implementation.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_sha": "ce914fc7d14d454d4c1eebedb63dbe843fbce6b4",
+  "branch": "work/execution-evidence-20261214",
+  "intent": "Implement evidence selection, claim integrity, durable partial delivery and source-bound saved continuation without extending authority or budgets",
+  "status": "IMPLEMENTED_AWAITING_INTEGRATED_QUALIFICATION",
+  "features": [
+    {
+      "id": "EV01",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligenceEvidenceTest.fiveReceiptDiagnosisReservesFailedStepLogAndSourceWithoutExecutionMetadata"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubEvidencePolicy",
+        "GitHubVerificationCatalog"
+      ],
+      "behavior": "Model projection excludes full execution envelopes; durable receipts retain them.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV02",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligenceEvidenceTest.fiveReceiptDiagnosisReservesFailedStepLogAndSourceWithoutExecutionMetadata",
+        "GitHubCiExcerptProjectionTest"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubVerificationCatalog",
+        "GitHubVerifiedSession",
+        "GitHubEvidenceExcerpts"
+      ],
+      "behavior": "Per-criterion typed essential slots and explicit unavailable markers precede optional ranking; native diagnostic excerpts retain same-row identity.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV03",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligenceEvidenceTest.semanticSelectionRetainsEveryShortRepairAndNeverAnOrphanHeading"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubCandidateBlocks",
+        "GitHubVerifiedSession"
+      ],
+      "behavior": "Whole paragraphs/list items and their headings are selected within the admitted candidate budget.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV04",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligenceEvidenceTest.nineValidClaimsSplitLocallyWithoutLosingMappingsOrAcceptingInvalidPointers",
+        "GitHubExecutionIntelligenceEvidenceTest.providerSchemaUsesTheExactRequestLimitAndSupportsAnExplicitCapabilityFallback"
+      ],
+      "limitations": [
+        "No current route negotiates array-cardinality support, so production uses the portable schema subset plus exact prompt/local enforcement."
+      ],
+      "owners": [
+        "GitHubClaimBatches",
+        "ChatRepositoryImpl"
+      ],
+      "behavior": "Locally validates exact cardinality and bounded valid overflow; rebases all requirement mappings. Actual provider request factory conservatively omits unsupported cardinality keywords; optional support enables exact min/max.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV05",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligencePolicyTest.logBasedHypothesesAndAdviceRemainQualifiedAndCannotAssertExecutedRepairs"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubClaimEvidence",
+        "GitHubEvidencePolicy"
+      ],
+      "behavior": "CI observations, hypotheses, recommendations, source review and executed repair have distinct evidence classes. Executed repair uses source/publication/validation acceptance at one revision and code-owned wording.",
+      "qualification": "INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV06",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligencePolicyTest.localRefusalRetainsCompletedAdviceAndDeterministicFailedStepWithoutCompletion",
+        "GitHubExecutionIntelligencePolicyTest.restoredVerifiedSessionPublishesDurableSupportedClaimsWithoutOpeningAnotherModel"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubEvidenceBook",
+        "GitHubVerifiedSession",
+        "GitHubDiagnosisClaims",
+        "GitHubEvidencePolicy"
+      ],
+      "behavior": "Partial synthesis revalidates durable completed claims within accepted task, semantic criterion digest, evidence epoch and authorization; deterministic failed-job evidence and qualified next steps survive a refusal.",
+      "qualification": "INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "EV07",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubClaimRepairTest",
+        "GitHubExecutionIntelligenceEvidenceTest.nineValidClaimsSplitLocallyWithoutLosingMappingsOrAcceptingInvalidPointers"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubClaimRepair",
+        "GitHubClaimBatches"
+      ],
+      "behavior": "One durable schema correction preserves requested coverage and claim limit; valid overflow repairs locally. Actual output limits retain their separate bounded capacity reduction.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV01",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedEvidencePipelineTest.unreadSameSourceFragmentsBatchWithinTheAllowanceAndRetainAnExactCheckpoint"
+      ],
+      "limitations": [],
+      "owners": [
+        "SavedPageReading",
+        "AgentRunner",
+        "GitHubSavedEvidence"
+      ],
+      "behavior": "Exact native continuation recipes advance mechanically without cursor-choice model calls; dispatch still passes existing authority/call/byte admission.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV02",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedEvidencePipelineTest.sourceTypeDigestScopeAndAttemptCannotBeBorrowedFromAnotherSavedResult",
+        "GitHubExecutionIntelligenceEvidenceTest.aSavedLogCannotBorrowSourceCodeCoverageFromItsExcerptResource"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubSavedEvidence",
+        "GitHubResultViews",
+        "GitHubCiInvestigationRecovery"
+      ],
+      "behavior": "Native view metadata binds source digest, scope, original arguments and evidence kind; CI reconstruction cannot relabel job metadata as a failure log or borrow another source attempt. Catalog rows follow a same-binding native source receipt; a path named in a log cannot fill a source-code evidence slot.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV03",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedReadProgressTest",
+        "GitHubSavedEvidencePipelineTest"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubSavedReadProgress",
+        "GitHubSavedEvidence",
+        "AgentRunner"
+      ],
+      "behavior": "One exact delivery proof advances a repeated cursor to an issued unread range; explicit reread/failed delivery/representation changes are recorded separately. Original provider invocation remains unchanged.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV04",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedEvidencePipelineTest.nativeSavedLogPagesHaveAStableTypedBindingAndShareLiveCoverage",
+        "GitHubSavedEvidencePipelineTest.nativeTextSplitAcrossPagesBecomesEvidenceOnlyAfterItsLastFragment",
+        "GitHubSavedEvidencePipelineTest.reconstructedTextCannotFillGapsBorrowAnotherSourceOrSurviveConflictingOverlap"
+      ],
+      "limitations": [
+        "Semantic reconstruction admits at most 64 sources, 1,024 pointers per source, 8,192 pointers total, 256 Ki UTF-16 retained characters per source and 1 Mi total including pointer text; each text value is at most 64 Ki, nesting at most 16 and reconstructed output at most 8,192 nodes. Gaps, over-limit values, compressed raw JSON chunks and legacy untyped saved views do not manufacture semantic coverage. Exact native page delivery remains separately tracked."
+      ],
+      "owners": [
+        "GitHubSavedEvidence",
+        "GitHubCiReadProgress",
+        "GitHubCiInvestigationRecovery"
+      ],
+      "behavior": "Live, saved and restored CI observations share run/attempt/job semantic identities and log ranges; no novelty is granted for new wrappers or an evicted old observation. Complete native object fragments and exactly covered text fragments reconstruct across pages under source/pointer/character/node limits; conflicting overlaps or changed totals quarantine that source without clearing another source.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV05",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedEvidencePipelineTest.unreadSameSourceFragmentsBatchWithinTheAllowanceAndRetainAnExactCheckpoint"
+      ],
+      "limitations": [
+        "Batching stops before four pages or input exhaustion; final provider serialization still rechecks actual context admission."
+      ],
+      "owners": [
+        "SavedPageReading",
+        "AgentRunner"
+      ],
+      "behavior": "Up to four same-source related pages are accumulated within accepted input/output/call limits before one provider read. Exact body-digest delivery proofs remain required.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "SV06",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubRefusedProposalContinuationTest",
+        "GitHubExecutionIntelligencePolicyTest.restoredVerifiedSessionPublishesDurableSupportedClaimsWithoutOpeningAnotherModel",
+        "GitHubRefusedProposalContinuationTest.oversizedRefusedProposalNeverReserializesArgumentsOrBorrowsAnUnknownFingerprint"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubProposalRefusal",
+        "GitHubVerifiedSession",
+        "GitHubOutputContinuationSession",
+        "AgentContracts"
+      ],
+      "behavior": "Refusal closes only the matching unexecuted proposal fingerprint, leaves dispatched siblings for reconciliation, and publishes retained partial evidence without fabricated tool results or new write authority. The checkpoint observer uses a previously captured runner fingerprint or a bounded proposal; it never reserializes arguments rejected for size/depth, and preserves unmatched pending identities.",
+      "qualification": "INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "DG03",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubExecutionIntelligencePolicyTest.rejectedProposalCarriesSafeIdentityAndKeepsProviderSuccessSeparate",
+        "GitHubRefusedProposalContinuationTest",
+        "GitHubProposalRefusalBoundsTest",
+        "GitHubRefusedProposalContinuationTest.oversizedRefusedProposalNeverReserializesArgumentsOrBorrowsAnUnknownFingerprint"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubProposalRefusal",
+        "GitHubVerifiedSession",
+        "GitHubOutputContinuationSession"
+      ],
+      "behavior": "Closed policy reasons, sanitized tool/action, normalized argument SHA reference, originating invocation and dispatched=false are retained separately from successful provider completion. Normalization and hashing are bounded and computed once; excessive depth/width/text retains a closed unavailable reason without exposing arguments. The checkpoint observer uses a previously captured runner fingerprint or a bounded proposal; it never reserializes arguments rejected for size/depth, and preserves unmatched pending identities.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    },
+    {
+      "id": "BG06",
+      "status": "IMPLEMENTED",
+      "tests": [
+        "GitHubSavedEvidencePipelineTest.twoZeroGainNativeRecoveryRoundsTriggerAChangedPlanAndKeepRestoredCoverage"
+      ],
+      "limitations": [],
+      "owners": [
+        "GitHubInvestigationProgress",
+        "GitHubExecutionContinuation",
+        "GitHubCiReadProgress"
+      ],
+      "behavior": "Two zero-gain recovery rounds trigger a bounded native alternative or partial publication; source acquisition, not changed wrappers, determines progress.",
+      "qualification": "FOCUSED_HOST_PASSED_INTEGRATED_JVM_PENDING"
+    }
+  ],
+  "base_branch": "main",
+  "integration_dependencies": [
+    "0144bcab: GitHubReviewSourceHints.exactSourceLocations from branch/CI owner",
+    "Native CI log sanitizer envelope from diagnostics owner; legacy envelopes still supported",
+    "Root regenerates revision-bound architecture manifests and runs integrated Gradle/canonical checks"
+  ],
+  "validation": {
+    "focused_host": {
+      "runner": "scripts/validation/execution_intelligence_evidence_host.py",
+      "suite": "GitHubExecutionIntelligenceEvidenceTest",
+      "last_observed_result": "4 tests passed; compile_exit=0 and test_exit=0",
+      "scope": "Whole production catalog, semantic candidate and claim-batch owners; task classifier is a non-self-test port. Provider schemas are constructed by the same production factory as openVerifier. Android provider dispatch, storage and runner integration are not qualified by this receipt.",
+      "receipt": "analysis/implementation-evidence-host-2/receipt.json (workspace execution artifact)"
+    },
+    "integrated_jvm": "Tests added; pending root integrated compile and execution",
+    "canonical": "Pending root integration and generated manifest refresh",
+    "physical_device": "Not run; no device claims",
+    "style": "ktlint 1.3.1 --format passed for edited/new Kotlin owners and tests; ChatRepositoryImpl hook excluded from whole-file formatting; git diff --check passed",
+    "claim_repair_host": {
+      "runner": "scripts/validation/claim_repair_intelligence_host.py",
+      "receipt": "analysis/claim-repair-host-2/receipt.json (workspace artifact)",
+      "result": "33 tests passed; compile_exit=0,test_exit=0",
+      "scope": "Whole production ClaimExtraction, ClaimRepair, ClaimBatches, CandidateBlocks, Catalog, ProposalRefusal and AgentContracts; actual provider event callbacks; unused Android/provider DTO shape ports and fail-fast transport classification. Eight of nine existing ClaimBatches tests execute; optional-pointer renderer integration remains canonical CI. All 18 existing ClaimRepair tests pass."
+    },
+    "saved_evidence_host": {
+      "runner": "scripts/validation/saved_evidence_pipeline_host.py",
+      "receipt": "analysis/saved-evidence-host-6/receipt.json (workspace artifact)",
+      "result": "16 tests passed; compile_exit=0,test_exit=0",
+      "scope": "Whole production ResultViews/SourcePages, SavedEvidence, SavedReadProgress, CiReadProgress, ReplayRecovery, SavedPageReading and InvestigationProgress; exact operation schemas, validation, cursor classification, data envelope unwrapping and result measurement declarations. All 10 existing SavedReadProgress tests and six native evidence pipeline tests. Optional semantic display summary, non-CI planning and unused transport/Android DTOs are explicit ports. AgentRunner admission, provider dispatch, persistence integration and the full Tool\u2192Book\u2192Catalog pipeline await canonical hosted CI."
+    }
+  }
+}

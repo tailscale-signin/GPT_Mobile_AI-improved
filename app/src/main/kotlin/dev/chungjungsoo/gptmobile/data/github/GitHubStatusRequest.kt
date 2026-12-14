@@ -67,7 +67,11 @@ internal object GitHubStatusRequest {
                         when (key) {
                             "response_detail" -> true
                             "include_checks" -> actual == value || reviewOnly && it["success"] == JsonPrimitive(true) && reviewed(it)
-                            "per_page" -> action != "list" || !health(task) || actual == value || GitHubStatusEvidence.data(it)?.get("has_more") == JsonPrimitive(false)
+                            "per_page" -> if (action == "checks") {
+                                (actual ?: GitHubStatusEvidence.data(it)?.get("per_page") ?: JsonPrimitive(100)) == value
+                            } else {
+                                action != "list" || !health(task) || actual == value || GitHubStatusEvidence.data(it)?.get("has_more") == JsonPrimitive(false)
+                            }
                             "page" -> (actual ?: JsonPrimitive(1)) == value
                             "state" -> (actual ?: JsonPrimitive("open")) == value
                             else -> actual == value
@@ -167,6 +171,7 @@ internal object GitHubStatusRequest {
                     buildJsonObject {
                         put("action", "checks")
                         put("commit_sha", head)
+                        put("per_page", 100)
                         put("page", 1)
                         put("verify_live", true)
                     }
@@ -177,6 +182,7 @@ internal object GitHubStatusRequest {
                 buildJsonObject {
                     put("action", "checks")
                     put("commit_sha", head)
+                    put("per_page", 100)
                     put("page", 1)
                 }
             )?.let { return it }
@@ -189,6 +195,7 @@ internal object GitHubStatusRequest {
                 buildJsonObject {
                     put("action", "checks")
                     put("commit_sha", head)
+                    put("per_page", inventory.perPage ?: 100)
                     put("page", page)
                 },
                 afterReceiptId = inventory.receiptIds.lastOrNull()
@@ -339,11 +346,19 @@ internal object GitHubStatusRequest {
             listOf("branch_protection_observation", "branch_rules_observation").any {
                 policy[it] in setOf(JsonPrimitive("ACCESS_DENIED"), JsonPrimitive("NOT_FOUND_OR_INACCESSIBLE"))
             }
+        val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
+        val selectedHead = selectedReceipts.values.lastOrNull {
+            GitHubStatusEvidence.operation(it, "github_context", "status") && it["success"] == JsonPrimitive(true) && GitHubStatusEvidence.fresh(it, now, epoch)
+        }?.let(GitHubStatusEvidence::data)?.get("commit_sha") as? JsonPrimitive
+        val checkInventory = selectedHead?.content?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
+        val checkBlocker = if (selectedHead != null && checkInventory != null) GitHubStatusEvidence.checkBlocker(selectedReceipts, selectedHead.content, now, epoch, checkInventory) else null
+        val onlyChecksMissing = missingObservations == listOf("Checks and statuses for the current commit")
         val code = when {
             complete -> "STATUS_OBSERVATIONS_COMPLETE"
-            next != null && remaining == 0 -> "TOOL_BUDGET_EXHAUSTED"
+            remaining == 0 -> "TOOL_BUDGET_EXHAUSTED"
             waiting != null -> "GITHUB_TRANSPORT_WAIT"
             next != null -> "STATUS_READ_PENDING"
+            onlyChecksMissing && checkBlocker != null && checkBlocker != "NONE" -> checkBlocker
             else -> "STATUS_OBSERVATION_UNAVAILABLE"
         }
         return buildJsonObject {
@@ -368,6 +383,7 @@ internal object GitHubStatusRequest {
                 remaining?.let { put("check_page_allowance_shortfall", (checkCost - it).coerceAtLeast(0)) }
             }
             put("read_only", true)
+            checkBlocker?.let { put("check_observation_blocker", it) }
             put("plan_complete", complete)
             if (!complete && missingObservations.isNotEmpty()) {
                 put("missing_observations", JsonArray(missingObservations.map(::JsonPrimitive)))
@@ -399,6 +415,12 @@ internal object GitHubStatusRequest {
                             code == "TOOL_BUDGET_EXHAUSTED" -> "REVIEW_REMAINING_SCOPE_AND_BUDGET"
                             waiting != null -> "RESUME_AFTER_TRANSPORT_COOLDOWN"
                             next != null -> "RESUME_UNVERIFIED_REQUIREMENTS"
+                            code == "CHECK_MEMBERSHIP_CHANGED" -> "RESTART_BOUNDED_SAME_QUERY"
+                            code == "CHECK_TRAVERSAL_INCOMPLETE" -> "RESUME_OR_RESTART_PINNED_TRAVERSAL"
+                            code == "CHECK_ACCESS_DENIED" -> "REFRESH_REPOSITORY_ACCESS"
+                            code == "CHECK_READ_FAILED" -> "INSPECT_RETAINED_READ_FAILURE"
+                            code == "CHECK_OBSERVATION_UNAVAILABLE" -> "ACQUIRE_AUTHORIZED_CHECK_SCHEMA"
+                            code == "CHECKS_ABSENT" -> "REPORT_OBSERVED_CHECK_ABSENCE"
                             policyAccessRequired -> "REFRESH_REPOSITORY_ACCESS"
                             else -> "RESOLVE_CAPABILITY_PREREQUISITE"
                         }
@@ -411,11 +433,17 @@ internal object GitHubStatusRequest {
                                 "TOOL_BUDGET_EXHAUSTED" -> "The accepted tool allowance is exhausted. The next read and unmet criteria are retained; further reads require a new allowance."
                                 "GITHUB_TRANSPORT_WAIT" -> "A read is waiting for its recorded transport retry time. Its exact arguments and the unfinished criteria are saved."
                                 "STATUS_READ_PENDING" -> "An authorized read remains in the status plan. Completed observations and their exact revisions are retained."
+                                "CHECK_MEMBERSHIP_CHANGED" -> "The check membership changed during pagination. Earlier offsets cannot establish a complete inventory. Retain the exact revision and query, and use the bounded live restart; if that recovery was already attempted, preserve the partial result for an explicit later refresh."
+                                "CHECK_TRAVERSAL_INCOMPLETE" -> "The check traversal has missing, inconsistent or unfinished pages. Retain its exact revision, page size and filters; finish the issued continuation or perform the bounded restart before claiming complete coverage. No permission denial was observed."
+                                "CHECK_ACCESS_DENIED" -> "The checks endpoint returned an authentication or permission denial. Restore access for this selected connection before refreshing the same revision."
+                                "CHECK_READ_FAILED" -> "The exact-head check read failed. Inspect its retained transport or endpoint failure; incomplete evidence does not establish missing permissions or absent checks."
+                                "CHECK_OBSERVATION_UNAVAILABLE" -> "No complete exact-head check observation is available. Acquire the authorized checks action and inspect its current prerequisite before a new read; missing evidence does not establish a permission denial."
+                                "CHECKS_ABSENT" -> "Both observed feeds are empty at the selected commit. No check jobs or legacy status contexts were reported; this absence does not establish passing validation or merge readiness."
                                 "STATUS_OBSERVATION_UNAVAILABLE" -> (policy?.get("reason") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                                     ?: if (policyAccessRequired) {
                                         "The selected connection could not observe the complete required-check policy. Retain the observed policy source and restore access to the unavailable endpoint before refreshing this branch at its current head. Missing or inaccessible protection does not prove the absence of requirements; repeating the unchanged read does not close this gap."
-                                    } else if (missingObservations == listOf("Checks and statuses for the current commit")) {
-                                        "The current commit still needs complete check-run and commit-status evidence. Refresh the checks for the same revision using a connection that can read both."
+                                    } else if (onlyChecksMissing) {
+                                        "The current commit still needs complete check-run and commit-status evidence. Retain its exact query and inspect the missing page, schema or recorded failure before continuing."
                                     } else {
                                         "No further authorized status read is available. Unobserved policy, checks or review decisions remain unknown; inspect the retained gaps and read failures."
                                     }

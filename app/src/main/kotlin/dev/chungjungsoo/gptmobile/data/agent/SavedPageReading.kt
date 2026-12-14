@@ -22,14 +22,49 @@ internal object SavedPageReading {
 
     fun sources(exchanges: List<AgentToolExchange>, bodies: Map<String, String>): JsonObject {
         val calls = exchanges.flatMap { it.calls }.associateBy { it.callId }
+        val results = exchanges.flatMap { it.results }.associateBy { it.callId }
         return JsonObject(
             bodies.mapValues { (id, digest) ->
                 buildJsonObject {
                     put("invocation_sha256", ToolHandoffReceipt.fingerprint(calls.getValue(id)))
                     put("body_sha256", digest)
+                    results[id]?.let { GitHubSavedEvidence.decision(calls.getValue(id), it) }?.let { put("native_source", it) }
                 }
             }
         )
+    }
+
+    /** Acquire a small same-source batch before one provider read, never acknowledge it here. */
+    fun nextBatchRead(
+        exchanges: List<AgentToolExchange>,
+        pending: Map<String, String?>,
+        tools: Collection<AgentToolDefinition>,
+        recovery: GitHubReplayRecovery.State,
+        replayTokens: Int,
+        maxOutputBytes: Int
+    ): ProviderEvent.ToolCall? {
+        if (pending.size !in 1..3 || pending.values.any { it == null }) return null
+        val calls = exchanges.flatMap { it.calls }.groupBy { it.callId }
+        val results = exchanges.flatMap { it.results }.groupBy { it.callId }
+        val pages = pending.keys.map { id ->
+            val call = calls[id]?.singleOrNull() ?: return null
+            val result = results[id]?.singleOrNull() ?: return null
+            if (ToolResultDeliveryProof.digest(result.content) != pending[id]) return null
+            val page = GitHubSavedEvidence.page(call, result) ?: return null
+            Triple(call, result, page)
+        }
+        if (pages.map { it.third.identity }.distinct().size != 1 || pages.map { it.first.name }.distinct().size != 1) return null
+        val latest = pages.maxByOrNull { it.third.range.end } ?: return null
+        if (latest.third.range.end >= latest.third.range.total) return null
+        val selected = pages.map { AgentToolExchange(listOf(it.first), listOf(it.second)) }
+        val occupied = selected.sumOf { exchange -> exchange.calls.sumOf { tokens(it.arguments.toString()) + 32 } + exchange.results.sumOf { tokens(it.modelText()) + 32 } }
+        val remaining = (replayTokens - occupied - reservation(null, true) - 512).coerceAtLeast(0)
+        if (remaining < 512) return null
+        val next = GitHubReplayRecovery.nextSavedRead(selected, tools, remaining, recovery, remaining + 512, minOf(maxOutputBytes, (remaining.toLong() * 3).coerceAtMost(8192).toInt())) ?: return null
+        val issued = (latest.third.body["continuation_call"] as? JsonObject)?.let { GitHubSavedReadProgress.recipeCursor(it, latest.first.name) } ?: return null
+        val cursor = GitHubSavedReadProgress.cursor(next.arguments) ?: return null
+        if (cursor.view != issued.view || cursor.offset != latest.third.range.end) return null
+        return next.copy(localReadReason = "ISSUED_UNREAD_RANGE")
     }
 
     fun append(previous: JsonObject?, sources: JsonObject, notes: String, recovery: JsonObject? = null): JsonObject = buildJsonObject {

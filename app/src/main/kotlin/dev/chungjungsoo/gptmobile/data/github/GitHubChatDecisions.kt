@@ -125,7 +125,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         val current = mutex.withLock {
             loadLocked()
             val existing = mutable.value.firstOrNull { it.id == proposal.id }
-            require(existing == null || existing.copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = proposal.persistent, offeredAtMillis = proposal.offeredAtMillis, answeredAtMillis = proposal.answeredAtMillis, runId = proposal.runId, expectedHeadSha = proposal.expectedHeadSha, selectedOption = proposal.selectedOption) == proposal) { "Decision identity changed." }
+            require(existing == null || existing.copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = proposal.persistent, offeredAtMillis = proposal.offeredAtMillis, answeredAtMillis = proposal.answeredAtMillis, runId = proposal.runId, selectedOption = proposal.selectedOption) == proposal) { "Decision identity or revision changed." }
             // A resumed task may own the same question under a new run. Rebind
             // unanswered choices before issuing replacement notification actions.
             val rebound = existing?.takeIf { it.answer == null && it.runId != proposal.runId }?.copy(runId = proposal.runId)

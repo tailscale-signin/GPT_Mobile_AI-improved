@@ -18,6 +18,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEvidencePhaseTest {
+    @Test fun synchronousPlannerSpansMeasureInclusiveWorkAndPreserveFailures() {
+        var now = 10L
+        val rows = mutableListOf<JsonObject>()
+        val phases = GitHubEvidencePhase(clock = { now }, observe = rows::add)
+        assertEquals(
+            7,
+            phases.measureBlocking(GitHubEvidencePhase.Kind.CATALOG_PLANNING) {
+                now = 40
+                7
+            }
+        )
+        assertEquals(JsonPrimitive(30), rows.single()["duration_ns"])
+        assertEquals(JsonPrimitive("INCLUSIVE_PHASE_WALL_TIME"), rows.single()["duration_scope"])
+        assertEquals(JsonPrimitive("OBSERVATION_ONLY"), rows.single()["authority"])
+        val failure = runCatching {
+            phases.measureBlocking(GitHubEvidencePhase.Kind.SCHEDULER_PLANNING) {
+                now = 55
+                error("selector unavailable")
+            }
+        }
+        assertEquals("selector unavailable", failure.exceptionOrNull()?.message)
+        assertEquals(JsonPrimitive(false), rows.last()["completed"])
+    }
+
     @Test fun recordedPhaseMeasuresActualWorkAndKeepsFailureDistinctFromCompletion() = runBlocking {
         var clock = 100L
         val observations = mutableListOf<JsonObject>()

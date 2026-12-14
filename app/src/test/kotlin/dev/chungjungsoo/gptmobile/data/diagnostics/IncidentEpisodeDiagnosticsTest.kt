@@ -11,6 +11,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IncidentEpisodeDiagnosticsTest {
+    @Test fun matchingFailuresFromDifferentInstalledCommitsKeepSeparateRecurrenceGroups() {
+        val fields = mapOf("run_id" to "same-run", "call_id" to "same-call")
+        val first = IncidentEpisodeDiagnostics.project(fields, "READ_FAILED", "tool_execution", "c".repeat(64), sourceRevision = "a".repeat(40))
+        val second = IncidentEpisodeDiagnostics.project(fields, "READ_FAILED", "tool_execution", "c".repeat(64), sourceRevision = "b".repeat(40))
+        assertEquals(first["incident_episode_hash"], second["incident_episode_hash"])
+        assertNotEquals(first["incident_recurrence_group_hash"], second["incident_recurrence_group_hash"])
+        assertTrue(first.keys.all { it in IncidentEpisodeDiagnostics.fields })
+        assertFalse(first.containsKey("incident_source_revision"))
+        val unknown = IncidentEpisodeDiagnostics.project(fields, "READ_FAILED", "tool_execution", null, sourceRevision = "build153")
+        val absent = IncidentEpisodeDiagnostics.project(fields, "READ_FAILED", "tool_execution", null)
+        assertEquals(absent["incident_recurrence_group_hash"], unknown["incident_recurrence_group_hash"])
+        assertFalse(unknown.containsKey("incident_source_revision"))
+        assertNull(IncidentEpisodeDiagnostics.validValue("incident_source_revision", JsonPrimitive("a".repeat(39))))
+    }
+
     @Test fun actualCheckpointProjectionUsesOriginalAttemptAndKeepsCurrentAttemptSeparate() {
         fun receipt(current: String, version: Int = 1) = buildJsonObject {
             put("schema", "gptmobile.observed-outcome.v1")

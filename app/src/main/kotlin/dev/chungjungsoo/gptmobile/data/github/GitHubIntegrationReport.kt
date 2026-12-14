@@ -223,6 +223,13 @@ internal object GitHubIntegrationReport {
         append("**Qualification scope: ${qualification.text("scope_label")}.** ")
         append("${passedCapabilities.size} required capabilities qualify under the authoritative result above; ${requiredCapabilities.size - passedCapabilities.size} remain unqualified, and ${qualification.text("excluded")} are excluded. ")
         append("Remaining capabilities retain their exact prerequisites below. Scope does not grant additional permissions or prove current device execution.\n\n")
+        if (detailsConsistent) {
+            val capabilityStates = GitHubQualificationSummary.capabilityStates(
+                JsonArray(capabilities.map { row -> JsonObject(row + mapOf("status" to JsonPrimitive(status(row)), "acceptance_state" to JsonPrimitive(if (status(row) in setOf("PASSED", "RECOVERED")) "PASS" else "UNVERIFIED"))) })
+            )
+            append("Capability observations: ${capabilityStates.text("catalog_rows_available")} catalog rows available; ${capabilityStates.text("attempted")} attempted. ")
+            append("Terminal states: ${capabilityStates.text("verified")} verified, ${capabilityStates.text("policy_skipped")} excluded by scope or policy, ${capabilityStates.text("prerequisite_blocked")} blocked by prerequisites, ${capabilityStates.text("execution_failed")} failed, and ${capabilityStates.text("not_verified")} not yet verified. Attempts overlap these terminal states; an available schema or a prerequisite blocker is not an independently confirmed bug.\n\n")
+        }
         if (!complete) {
             val failed = requiredCapabilities.filter { status(it) in setOf("FAILED", "CLEANUP_FAILED") }
             if (failed.isNotEmpty()) append("**Failed operations** · ").append(failed.joinToString(", ") { safe(it.text("id")) }).append(".\n\n")

@@ -143,15 +143,26 @@ internal object GitHubReviewComparison {
     }
 
     fun matches(task: String): Boolean {
+        if (snapshotRequested(task) && !latestPullRequested(task)) return false
         val request = request(task)
         val branch = "(?:(?:the|this|that|my|our|a|selected|current|feature|target|source|entire|latest|pr|pull request)\\s+){0,4}branch\\b"
         return pullReview(task) != null ||
             latestPullRequested(task) ||
             "[github-workflow-preset:review_branch]" in request ||
-            Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
+            Regex("(?i)\\breview(?:\\s+and\\s+(?:fix|audit|inspect))?\\s+(?:(?:(?:all|the)\\s+){0,2}(?:(?:current|existing|present)\\s+)?(?:changes|diff|code(?:/source)?|source(?:\\s+code)?)\\s+(?:on|in|of|for)\\s+)?$branch").containsMatchIn(request)
     }
 
-    fun requiresComparison(requirement: String): Boolean = matches(requirement) || comparisonOnly(requirement) || Regex("(?i)head/base|base/head|changed files|correctness findings|file/line").containsMatchIn(requirement)
+    /** An explicit current-source audit has no invented comparison baseline. */
+    fun snapshotRequested(task: String): Boolean {
+        val text = request(task)
+        return Regex("(?i)\\b(?:audit|inspect|examine|review|analy[sz]e)\\b").containsMatchIn(text) &&
+            Regex("(?i)\\b(?:current|existing|present|snapshot)\\s+(?:source|code|implementation)|\\b(?:source|code)\\s+snapshot\\b").containsMatchIn(text) &&
+            !Regex("(?i)\\b(?:diff|differences|changed files|compare|comparison|against|baseline)\\b|\\bbase\\s*[:=]").containsMatchIn(text)
+    }
+
+    fun requiresComparison(requirement: String): Boolean =
+        !(snapshotRequested(requirement) && !latestPullRequested(requirement)) &&
+            (matches(requirement) || comparisonOnly(requirement) || Regex("(?i)head/base|base/head|changed files|correctness findings|file/line").containsMatchIn(requirement))
 
     /** Resolving the pair/file inventory is a prerequisite, not a source inspection. */
     fun comparisonOnly(requirement: String): Boolean = Regex(
@@ -176,11 +187,13 @@ internal object GitHubReviewComparison {
     fun blockedFailure(plan: Plan): ProviderEvent.Failed {
         val checkpoint = plan.checkpoint
         val needsInput = checkpoint["user_input_required"] == JsonPrimitive(true)
+        val userCancelled = checkpoint.text("state") == "PAUSED_USER_CANCELLED"
         val original = checkpoint["baseline_resolution_failure"] as? JsonObject
         val pendingInventory = original == null && resumableInventoryCheckpoint(checkpoint)
         val configurationBlocked = original == null &&
             checkpoint.text("github_prerequisite_observation") in setOf("STATUS_TOOL_NOT_EXPOSED", "STATUS_DISCOVERY_UNAVAILABLE", "STATUS_ACQUISITION_UNAVAILABLE")
         val code = original?.text("error_code")?.takeIf { it in resolutionFailureCodes } ?: when {
+            userCancelled -> "GITHUB_USER_STOP"
             needsInput -> "REVIEW_INPUT_REQUIRED"
             configurationBlocked -> "REQUIRED_TOOL_CAPABILITY_UNAVAILABLE"
             pendingInventory -> "GITHUB_TASK_INCOMPLETE"
@@ -191,11 +204,21 @@ internal object GitHubReviewComparison {
             checkpoint.text("detail"),
             errorCode = code,
             transportComplete = original == null || original["transport_complete"] == JsonPrimitive(true),
-            taskOutcome = if (pendingInventory) "PARTIAL" else "BLOCKED",
+            taskOutcome = when {
+                userCancelled -> "PAUSED"
+                needsInput -> "WAITING_FOR_USER"
+                pendingInventory -> "PARTIAL"
+                else -> "BLOCKED"
+            },
             failureDetails = JsonObject(
                 checkpoint + original.orEmpty() + buildJsonObject {
                     put("failed_stage", "review_comparison")
                     put("inference_dispatched", false)
+                    if (userCancelled || needsInput) {
+                        put("task_state", if (userCancelled) "PAUSED_USER_CANCELLED" else "WAITING_FOR_USER")
+                        put("failure_origin", "USER_DECISION")
+                        put("automatic_retry_allowed", false)
+                    }
                     // The review has not started, but its prerequisite read may
                     // already have reached GitHub. Retain that distinction.
                     if (original == null) {
@@ -213,6 +236,7 @@ internal object GitHubReviewComparison {
                     }
                     put("request_replay_allowed", false)
                     val recovery = original?.text("next_action")?.takeIf { it in resolutionRecoveryActions } ?: when {
+                        userCancelled -> "EXPLICIT_CONTINUE_REQUIRED"
                         needsInput && checkpoint.text("state") == "PR_SELECTION_REQUIRED" -> "SELECT_REVIEW_PULL_REQUEST"
                         needsInput -> "SELECT_REVIEW_BASELINE"
                         configurationBlocked -> "RESTORE_AUTHORIZED_CONFIGURATION"
@@ -491,7 +515,7 @@ internal object GitHubReviewComparison {
                     headReceiptId != null &&
                     sha.matches(head) &&
                     sha.matches(base) &&
-                    code in setOf("SOURCE_BOUND", "COMPARE_REQUIRED", "COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE", "PR_INVENTORY_PENDING", "PR_INVENTORY_INTERRUPTED", "INTERACTION_DELTA_REQUIRED", "INTERACTION_SOURCE_REQUIRED")
+                    code in setOf("SOURCE_BOUND", "COMPARE_REQUIRED", "COMPARISON_PAGES_PENDING", "READ_CHANGED_SOURCE", "PR_INVENTORY_PENDING", "PR_INVENTORY_INTERRUPTED", "INTERACTION_DELTA_REQUIRED", "INTERACTION_SOURCE_REQUIRED", "TARGETED_SOURCE_REVIEW", "TARGETED_SOURCE_REQUIRED")
                 ) {
                     put(
                         "task_source_binding",
@@ -511,6 +535,7 @@ internal object GitHubReviewComparison {
                             // immutable comparison/source reads; implementation stays on head.
                             put("read_base_shas", JsonArray((listOf(base) + auditDeltas.map { it.text("base_sha") }.filter(sha::matches)).distinct().map(::JsonPrimitive)))
                             put("head_observation_receipt_id", requireNotNull(headReceiptId))
+                            (receipts[requireNotNull(headReceiptId)]?.get("observed_at_ms") as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }?.let { put("observed_at_ms", it) }
                             pullSelectionReceiptId?.let { put("selection_receipt_id", it) }
                             put("authorization_source", "CURRENT_ACCEPTED_TASK_AND_DISPATCH_POLICY")
                             put("changes_saved_workspace", false)
@@ -823,6 +848,29 @@ internal object GitHubReviewComparison {
                 val dispatch = call("github_pr", arguments)
                 if (progress != null) return state("PR_INVENTORY_PENDING", "Verified the first $progress changed-file pages. Continue the pinned PR inventory.", dispatch)
                 if (dispatch != null) return state("COMPARE_REQUIRED", "Collect the pinned PR file inventory and select changed source ranges.", dispatch)
+            }
+            if (restInventoryCannotCover) {
+                sourceWork = GitHubReviewSourceQueue.targeted(task, receipts, base, head, targetRepository, targetBinding)
+                val targeted = sourceCalls(requireNotNull(sourceWork))
+                return state(
+                    if (targeted.isEmpty()) "TARGETED_SOURCE_REQUIRED" else "TARGETED_SOURCE_REVIEW",
+                    "The pinned PR exceeds REST file inventory coverage. The REST inventory will not be repeated. Continue with exact requested or observed source paths, or an independently authorized Git/tree comparison at this pair. The coverage gap remains explicit; targeted source reads cannot establish exhaustive PR coverage.",
+                    batch = targeted,
+                    restInventoryLimit = buildJsonObject {
+                        restCeilingTotal?.let {
+                            put("observed_changed_files_total", it)
+                            put("outside_rest_limit", it - GitHubPullFileInventory.REST_LIMIT)
+                        }
+                        observedRestCeiling?.second?.let { put("rest_prefix_files_verified", it) }
+                        put("rest_file_limit", GitHubPullFileInventory.REST_LIMIT)
+                        put("complete", false)
+                        put("retry_same_inventory", false)
+                        put("fallback", "TARGETED_SOURCE_WITHOUT_COMPLETE_DIFF")
+                        put("git_tree_comparison_availability", "NOT_OBSERVED")
+                        put("automatic_git_tree_comparison_selected", false)
+                        put("next_action", "AUTHORIZED_GIT_TREE_COMPARISON_OR_EXACT_SOURCE_PATHS")
+                    }
+                )
             }
             return state(
                 "COMPARE_REQUIRED",
@@ -1191,7 +1239,11 @@ internal object GitHubReviewComparison {
                 ) {
                     return@let null
                 }
-                return state("BASELINE_REQUIRED", "Baseline selection paused. Continue to choose a baseline using the saved review observations.")
+                return if (result["cancelled"] == JsonPrimitive(true) || it.text("error_code") == "GITHUB_USER_STOP") {
+                    state("PAUSED_USER_CANCELLED", "Baseline selection was cancelled. The saved review remains paused until an explicit continuation requests the choice again.")
+                } else {
+                    state("BASELINE_REQUIRED", "The saved baseline choice is awaiting an answer. Retain this question and the current review observations.")
+                }
             }
             val answer = result.text("user_answer")
             val options = (args(it)["options"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()

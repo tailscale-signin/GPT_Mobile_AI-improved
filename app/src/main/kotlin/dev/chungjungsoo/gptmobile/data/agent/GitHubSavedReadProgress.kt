@@ -96,25 +96,28 @@ internal class GitHubSavedReadProgress {
         val start = number("fragment_offset") ?: return null
         val end = number("fragment_end") ?: return null
         val total = number("total_fragments") ?: return null
-        return DeliveredInterval(start, end, null).takeIf { start >= 0 && end > start && end <= total }
+        val receipt = result.executionReceipt
+        val identity = listOfNotNull(receipt?.get("saved_view_scope_hash"), receipt?.get("saved_view_source_sha256"), receipt?.get("saved_view_evidence_kind")).takeIf { it.isNotEmpty() }?.joinToString("|")
+        return DeliveredInterval(start, end, identity).takeIf { start >= 0 && end > start && end <= total }
     }
 
     fun advance(call: ProviderEvent.ToolCall, tool: AgentToolDefinition?, repairRepeatedProviderRead: Boolean = false): ProviderEvent.ToolCall {
-        // Preserve an intentional first reread. Only two separately proven deliveries
-        // of the exact cursor allow a repeated model proposal to advance, and explicit
-        // user reread tasks opt out at the runner boundary.
+        // A proven delivery is enough to skip an accidental replay. Explicit user
+        // rereads and failed-delivery recovery keep their own recorded reason.
         if (tool == null || tool.name != call.name || GitHubOperationTool.operationName(call.name) == null) return call
         val requested = cursor(call.arguments) ?: return call
         val view = views[call.name to requested.view] ?: return call
-        if (!call.callId.startsWith("saved-result-consume-") && (!repairRepeatedProviderRead || (view.deliveredCalls[requested.value]?.size ?: 0) < 2)) return call
+        if (call.callId.startsWith("saved-result-consume-restore-")) return call.copy(localReadReason = "FAILED_DELIVERY")
+        if (call.callId.startsWith("saved-result-consume-resize-")) return call.copy(localReadReason = "CHANGED_REPRESENTATION")
+        if (!call.callId.startsWith("saved-result-consume-") && !repairRepeatedProviderRead) return call.copy(localReadReason = "EXPLICIT_REREAD")
         val covered = view.intervals.firstOrNull { requested.offset in it } ?: return call
         if (covered.last == Int.MAX_VALUE) return call
         val nextOffset = covered.last + 1
         val next = view.continuations.values.mapNotNull { arguments -> cursor(arguments)?.let { it to arguments } }
             .filter { (cursor, _) -> cursor.offset == nextOffset && cursor.bytes <= requested.bytes }
-            .maxByOrNull { it.first.bytes }?.second ?: return call
+            .maxByOrNull { it.first.bytes }?.second ?: return call.copy(localReadReason = "ALREADY_DELIVERED_RANGE")
         if (ToolArgumentValidator.errors(next, tool.inputSchema).isNotEmpty() || !GitHubAuthorizationBoundary.isReplayableRead(call.name, next)) return call
-        return call.copy(arguments = next)
+        return call.copy(arguments = next, localReadReason = "ADVANCED_DELIVERED_RANGE")
     }
 
     companion object {

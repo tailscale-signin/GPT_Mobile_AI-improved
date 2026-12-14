@@ -1,0 +1,32 @@
+{
+  "scope": "Execute the complete production UI selection/model-resolution owner with an unused persistence DTO boundary.",
+  "source_revision": "c377f4e730f4d26ae6eb7974967c6e614dd979df",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/EffectiveProfileSelection.kt": "184878a777edf73133a95b0efc3d219b922e635aa78b3c840691bf416350bd57",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/EffectiveProfileSelectionTest.kt": "081f6fda6f2e0077cdae58641cbe4fb174d5a360cd1fe85cffa0a299e3b53ba7"
+  },
+  "runner_sha256": "bd1bf44957acf50a831e4361adebcc19eb3575feafd8d8cf67117e55c26e71e2",
+  "not_qualified": [
+    "Compose layout/navigation",
+    "whole ChatViewModel and Combined capture orchestration",
+    "Android/Room persistence",
+    "provider dispatch"
+  ],
+  "boundary": {
+    "sha256": "db3de0cd50e42e92554501b4974c7fe9d184f48defc12a8bf1b24afa34026701",
+    "scope": "Shape-only PlatformV2 fields used by the actual production selector; no storage or provider behavior."
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
+  },
+  "compile_exit": 0,
+  "test_exit": 0,
+  "inputs_unchanged": true
+}

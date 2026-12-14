@@ -196,7 +196,7 @@ class ToolExecutionBudget(
 
         private fun toolOutputBytes(): Int = (if (independentResults) outputByteLimit.get() else remainingBytes.get()).coerceAtLeast(0)
         private fun withBudgetState(result: AgentToolResult): AgentToolResult = snapshot(independentResults).attach(result)
-        private fun bounded(
+        private suspend fun bounded(
             result: AgentToolResult,
             preserveSuccessfulHandoff: Boolean = false,
             shareSourceBudget: Boolean = false,
@@ -342,6 +342,7 @@ class ToolExecutionBudget(
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
+            if (!independentResults) restoreResultAllowance()
             sourceOutputPreflight()?.let { rejected -> return { rejected } }
             if (!independentResults && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()
@@ -611,6 +612,7 @@ class ToolExecutionBudget(
                 invokeObserved()
             } else {
                 permits.withPermit {
+                    if (!independentResults) restoreResultAllowance()
                     sourceOutputPreflight()?.let { return@withPermit it }
                     if (!independentResults && remainingBytes.get() <= 0) {
                         val message = outputBudgetMessage()
@@ -629,7 +631,7 @@ class ToolExecutionBudget(
                 }
             }
 
-            private fun prepareDelivery(result: AgentToolResult): AgentToolResult {
+            private suspend fun prepareDelivery(result: AgentToolResult): AgentToolResult {
                 // Retain a prepared contract rejection before any presentation
                 // work can fail; it proves that the executor was not invoked.
                 combinedResult = result
@@ -947,7 +949,29 @@ class ToolExecutionBudget(
         }
     }
 
-    private fun bounded(
+    private suspend fun restoreResultAllowance() {
+        durableCalls?.remainingResultBytes(outputByteLimit.get())?.let(remainingBytes::set)
+    }
+
+    private suspend fun bounded(
+        rawResult: AgentToolResult,
+        preserveSuccessfulHandoff: Boolean = false,
+        shareSourceBudget: Boolean = false,
+        observationLimitBytes: Int = 64 * 1024,
+        compactCheckPage: Boolean = false,
+        compactCiPage: Boolean = false,
+        independentResults: Boolean = separateResultAllowance
+    ): AgentToolResult {
+        val checkpoint = durableCalls.takeUnless { independentResults }
+        if (checkpoint == null) return projectBounded(rawResult, preserveSuccessfulHandoff, shareSourceBudget, observationLimitBytes, compactCheckPage, compactCiPage, independentResults)
+        return checkpoint.withResultAllowance(outputByteLimit.get()) { available ->
+            remainingBytes.set(available)
+            val projected = projectBounded(rawResult, preserveSuccessfulHandoff, shareSourceBudget, observationLimitBytes, compactCheckPage, compactCiPage, independentResults = false)
+            projected to (available - remainingBytes.get()).coerceAtLeast(0)
+        }
+    }
+
+    private fun projectBounded(
         rawResult: AgentToolResult,
         preserveSuccessfulHandoff: Boolean = false,
         shareSourceBudget: Boolean = false,

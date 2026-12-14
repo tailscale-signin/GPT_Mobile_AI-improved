@@ -9047,13 +9047,16 @@ class ChatRepositoryImpl(
                             inputLimit = { (githubStageBudget("github-claim-extraction").input - dev.chungjungsoo.gptmobile.data.context.TextTokenEstimate.estimate(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION)).coerceAtLeast(0) },
                             claimOutputAllowance = { githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } },
                             openVerifier = { prompt ->
+                                // No current provider contract negotiates array-cardinality keywords.
+                                // Preserve the portable subset until the route explicitly supports them.
+                                val verifierRequest = dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.providerRequest(prompt)
                                 openPrimarySession(
-                                    listOf(ConversationTurn(user.copy(content = prompt, attachments = emptyList()), null, true)),
+                                    listOf(ConversationTurn(user.copy(content = verifierRequest.payload, attachments = emptyList()), null, true)),
                                     kind = "github-claim-extraction",
                                     textOnly = true,
                                     passOutputTokens = githubStageBudget("github-claim-extraction").output.takeIf { it > 0 } ?: error("GITHUB_EVIDENCE_CAPACITY: No claim-rendering allowance remains."),
                                     extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.INSTRUCTION + "\n" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePolicy.REVIEW_INSTRUCTION,
-                                    responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubClaimBatches.responseSchemaJson()
+                                    responseSchemaJson = verifierRequest.responseSchemaJson
                                 )
                             },
                             validatePublication = {

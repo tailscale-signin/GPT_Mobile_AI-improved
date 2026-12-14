@@ -30,10 +30,14 @@ internal object IncidentEpisodeDiagnostics {
         code: String,
         phase: String,
         causeHash: String?,
-        process: String = processSessionHash
+        process: String = processSessionHash,
+        sourceRevision: String? = null
     ): Map<String, Any?> = buildMap {
         require(validDigest(process))
         put("incident_process_session_hash", process)
+        val revision = sourceRevision?.takeIf(::validRevision)
+        // The approved IssueReport already carries its app commit. Scope the
+        // recurrence key here without extending the negotiated V1 wire fields.
         val run = boundedText(supplied["run_id"]) ?: boundedText(supplied["runId"])
         val attempt = boundedText(supplied["attempt_id"]) ?: boundedText(supplied["call_id"]) ?: boundedText(supplied["callId"])
             ?: boundedText(supplied["invocation_id"]) ?: boundedText(supplied["invocationId"])
@@ -73,7 +77,7 @@ internal object IncidentEpisodeDiagnostics {
         }
         val fingerprint = boundedText(supplied["exception_fingerprint"])?.takeIf(::validDigest)
         // The caller supplies a closed public code and phase. Cap even those before hashing.
-        put("incident_recurrence_group_hash", digest("signature:${code.take(64)}:${phase.take(64)}:${fingerprint.orEmpty()}"))
+        put("incident_recurrence_group_hash", digest("signature:${revision.orEmpty()}:${code.take(64)}:${phase.take(64)}:${fingerprint.orEmpty()}"))
     }
 
     /** At least one concrete attempt plus run is required; same code/time/run alone is insufficient. */
@@ -94,5 +98,6 @@ internal object IncidentEpisodeDiagnostics {
     }?.takeIf { it >= 0 }
 
     private fun validDigest(value: String): Boolean = value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
+    private fun validRevision(value: String): Boolean = value.length == 40 && value.all { it in '0'..'9' || it in 'a'..'f' }
     private fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }

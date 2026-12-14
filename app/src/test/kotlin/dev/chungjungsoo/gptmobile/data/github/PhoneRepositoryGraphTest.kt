@@ -17,6 +17,25 @@ import org.junit.Test
 class PhoneRepositoryGraphTest {
     private val context = GitHubTaskSnapshot("account", "connection", "conversation", "map", "owner", "repo", "main", "a".repeat(40), "b".repeat(40))
 
+    @Test fun aCompleteFourFileSampleDoesNotQualifyTheRepositoryOrModelDelivery() {
+        val inventory = tree(*(1..7217).map { "src/File$it.kt" }.toTypedArray())
+        val status = buildJsonObject {
+            put("phone_indexed_supported_files", 4)
+            put("qualification_scope", "BOUNDED_SOURCE_SAMPLE")
+            put("qualification_complete", true)
+            put("preparation_finished", true)
+        }
+        val result = PhoneRepositoryGraph.execute(context, inventory, emptyMap(), status, buildJsonObject { put("action", "status") })
+        val dimensions = result.getValue("graph").jsonObject.getValue("coverage_dimensions").jsonObject
+        assertEquals(JsonPrimitive("COMPLETE"), dimensions["tree_discovery"])
+        assertEquals(JsonPrimitive(7217), dimensions["tree_files_observed"])
+        assertEquals(JsonPrimitive(4), dimensions["source_files_indexed"])
+        assertEquals(JsonPrimitive(false), dimensions["source_index_complete"])
+        assertEquals(JsonPrimitive("NOT_PERFORMED"), dimensions["compiler_resolution"])
+        assertEquals(JsonPrimitive("NOT_MEASURED_BY_INDEX"), dimensions["selected_source_delivery"])
+        assertEquals(JsonPrimitive("NOT_MEASURED_BY_INDEX"), dimensions["tests_executed"])
+    }
+
     @Test fun phoneStatusSeparatesTreePartialAndCompleteCoverageAtOneSha() {
         val tree = tree("src/A.kt", "src/B.kt")
         for ((processed, expected) in listOf(0 to "TREE_ONLY", 1 to "PARTIALLY_INDEXED", 2 to "INDEXED")) {

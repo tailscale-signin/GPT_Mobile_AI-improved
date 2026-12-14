@@ -1641,6 +1641,11 @@ class AgentRunner(
             if (pendingSavedPages.isNotEmpty()) {
                 if (!remoteAllowed || ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) <= 0) return null
                 val pageBudget = minOf(replayLimit, limits.maxRetainedEvidenceTokens.coerceIn(1024, 262_144), sourcePageBudget ?: Int.MAX_VALUE)
+                if (!reopenAvailable) {
+                    SavedPageReading.nextBatchRead(exchanges, pendingSavedPages, definitions.filter { it.name in executableToolByName }, savedResultRecovery, pageBudget, limits.maxToolOutputBytes)?.let {
+                        return AutomaticRead(it, "Collecting the next exact saved fragment for one bounded evidence update.")
+                    }
+                }
                 val restore = savedResultRecovery.restoreMissingPage(pendingSavedPages, exchanges, definitions.filter { it.name in executableToolByName }, pageBudget, reopenAvailable)
                 return restore?.let {
                     val status = when {
@@ -2508,7 +2513,14 @@ class AgentRunner(
         val dependencyPlan = planIntelligentBatch(dependencyCalls, toolsForBatch).map { node ->
             if (node.call.callId in restoredCompleted) node.copy(dependencies = emptySet(), failureDependencies = emptySet()) else node
         }
-        val reusableReads = if (limits.githubTask) calls.mapNotNull { call -> GitHubCiReadProgress.reused(call, exchanges, deliveredResultDigests)?.let { call.callId to it } }.toMap() else emptyMap()
+        val reusableReads = if (limits.githubTask) {
+            calls.mapNotNull { call ->
+                val saved = if (call.localReadReason == "ALREADY_DELIVERED_RANGE") GitHubReplayRecovery.repeated(call, exchanges, "This exact saved range has already been delivered. Retain its source and use the unread evidence; no local or remote read was repeated.", deliveredResultDigests) else null
+                (saved ?: GitHubCiReadProgress.reused(call, exchanges, deliveredResultDigests))?.let { call.callId to it }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
         fun planAdmission(refreshContextId: String? = null) = planToolBatch(
             calls, batchAllowance, toolsForBatch.keys, toolCallsByName, blockedReadScopes,
             if (limits.githubTask) limits.maxToolCalls else MAX_SAME_TOOL_CALLS_PER_RUN,
@@ -2664,7 +2676,8 @@ class AgentRunner(
     }
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeTool(call: ProviderEvent.ToolCall, result: AgentToolResult, invalidatedAuthority: AtomicReference<AgentToolResult?>): AgentToolResult {
-        val attributed = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.lineage?.attach(result) ?: result
+        val reading = GitHubSavedEvidence.decision(call, result)?.let { result.copy(executionReceipt = JsonObject(result.executionReceipt.orEmpty() + ("saved_page_decision" to it))) } ?: result
+        val attributed = kotlinx.coroutines.currentCoroutineContext()[TaskObjectiveScope]?.lineage?.attach(reading) ?: reading
         checkpoint?.complete(call, attributed)
         healthCatalog?.recordObservation(call.name, attributed, arguments = call.arguments)
         healthCatalog?.onInvocation?.invoke(call.name, call.arguments, attributed)

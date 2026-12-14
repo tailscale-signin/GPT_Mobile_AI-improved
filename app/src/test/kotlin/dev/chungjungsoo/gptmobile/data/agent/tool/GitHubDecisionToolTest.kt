@@ -66,6 +66,42 @@ class GitHubDecisionToolTest {
         assertEquals("EXISTING_AUTHORITY_UNAVAILABLE", receipt.getValue("resolution_evidence").jsonObject.getValue("reason_code").jsonPrimitive.content)
     }
 
+    @Test fun savedAnswerCannotAuthorizeAnotherRevisionOrTaskAndDuplicateDeliveryStaysLocal() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val args = Json.parseToJsonElement("""{"question":"Which baseline?","options":[{"label":"Use observed parent"},{"label":"Stop"}]}""").jsonObject
+        val original = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true })
+        assertEquals(GitHubDecisionTool.PENDING, original.execute("first", args).errorCode)
+        val id = decisions.decisions.value.single().id
+        assertTrue(decisions.respond(id, 1, GitHubChatDecisions.workspaceKey(workspace), 0).accepted)
+        assertFalse(decisions.respond(id, 1, GitHubChatDecisions.workspaceKey(workspace), 1).accepted)
+        val accepted = original.execute("resume", args)
+        assertFalse(accepted.isError)
+        assertFalse(accepted.dispatched)
+        assertEquals(accepted.content, original.execute("duplicate", args).content)
+        val nextHead = GitHubDecisionTool(decisions, 1, 2, "profile", workspace.copy(commitSha = "c".repeat(40)), false, { true })
+        assertEquals(GitHubDecisionTool.PENDING, nextHead.execute("changed-head", args).errorCode)
+        val nextTask = GitHubDecisionTool(decisions, 1, 3, "profile", workspace, false, { true })
+        assertEquals(GitHubDecisionTool.PENDING, nextTask.execute("changed-task", args).errorCode)
+        assertEquals(3, decisions.decisions.value.map { it.id }.distinct().size)
+        assertEquals(2, decisions.decisions.value.count { it.requiresAnswer })
+    }
+
+    @Test fun revisionBoundLegacyQuestionKeepsItsPendingActionDuringUpgrade() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        val options = listOf(dev.chungjungsoo.gptmobile.data.github.GitHubDecisionOption("Use parent"), dev.chungjungsoo.gptmobile.data.github.GitHubDecisionOption("Stop"))
+        val proposal = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision("", 1, 2, "profile", GitHubChatDecisions.workspaceKey(workspace), "Which baseline?", "", options, expectedHeadSha = workspace.commitSha)
+        val legacyId = GitHubRepositoryStateStore.digest(Json.encodeToString(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision.serializer(), proposal.copy(expectedHeadSha = null)))
+        decisions.request(proposal.copy(id = legacyId), waitForAnswer = false)
+        assertTrue(decisions.respond(legacyId, 1, proposal.workspace, 0).accepted)
+        val args = Json.parseToJsonElement("""{"question":"Which baseline?","options":[{"label":"Use parent"},{"label":"Stop"}]}""").jsonObject
+        val tool = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true }, offered = { error("The pending legacy action already has an answer") })
+        val result = tool.execute("resume-after-upgrade", args)
+        assertFalse(result.isError)
+        assertEquals(1, decisions.decisions.value.size)
+        assertEquals(legacyId, decisions.decisions.value.single().id)
+        assertTrue(decisions.decisions.value.single().delivered)
+    }
+
     @Test fun choiceParksRunnerAndRestoresTheOriginalInvocationWithoutAnotherPaidDiscoveryRound() = runBlocking {
         val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
         val tool = GitHubDecisionTool(decisions, 1, 2, "profile", workspace, false, { true })

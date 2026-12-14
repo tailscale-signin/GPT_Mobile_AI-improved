@@ -15,7 +15,8 @@ private fun benchmarkAcceptanceWorkflowAssessment(sample: BenchmarkSample): Benc
     if (!benchmarkAcceptanceTerminalDispatch(sample) || sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)) return null
     val assessment = sample.toolAssessment ?: return null
     val completed = assessment.workflowCompleted ?: return null
-    if (assessment.attemptedCalls < 0 || assessment.successfulCalls !in 0..assessment.attemptedCalls ||
+    if (assessment.attemptedCalls < 0 ||
+        assessment.successfulCalls !in 0..assessment.attemptedCalls ||
         (completed && assessment.attemptedCalls == 0) ||
         (assessment.firstPassWorkflowCompleted == true && !completed) ||
         (assessment.recoveredWorkflowCompleted == true && (!completed || assessment.firstPassWorkflowCompleted == true))

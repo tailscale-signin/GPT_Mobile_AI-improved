@@ -29,6 +29,7 @@ from test_gitleaks_model_pin import (
     POCKET_FLOW_BASELINE_COMMIT,
     POCKET_PROVENANCE_PATH,
     PR_REPAIR_EVIDENCE_PATH,
+    RECOVERY_FIXTURE_INPUTS,
     RECOGNITION_PROVENANCE_PATH,
     REVIEWED_PROVENANCE_PATH,
     ROUTING_FIXTURE_PATH,
@@ -53,6 +54,9 @@ INPUTS = (
     "scripts/scan_secret_history.sh",
     "scripts/report_secret_history.py",
     "scripts/scan_secrets.py",
+    # The path preflight imports the shared scanner and its typed error owner.
+    "gateway/v14/engineering_secret_scan.py",
+    "gateway/v14/execution_binding.py",
     "scripts/test_gitleaks_model_pin.py",
     ADAPTIVE_CONTEXT_FIXTURE_PATH,
     ADAPTIVE_CONTEXT_SOURCE_PATH,
@@ -72,6 +76,7 @@ INPUTS = (
     POCKET_PROVENANCE_PATH,
     RECOGNITION_PROVENANCE_PATH,
     REVIEWED_PROVENANCE_PATH,
+    *RECOVERY_FIXTURE_INPUTS,
 )
 
 

@@ -40,6 +40,22 @@ The voice capture harness covers capture ownership, policy silencing, explicit r
 
 This measurement reader does not grant release approval, invent device results or establish improvement without matched baseline and candidate trials. Four committed case manifests specify the separate denominators. Their `NOT_A_RESULT` marker is intentional.
 
+## Concurrent integration and CI corrections
+
+The draft publication at `b69d170d71549040f7c3c0809ef71006faf60eaa` is preserved together with subsequent concurrent changes through `a02b8e83a3237cf84a7d551d9621df01e952fb91`. These include structured answer verification and benchmark reporting. The exact latest head must still pass hosted verification before merging.
+
+An integrated structured-answer regression discarded the final JSON response when an internally handled tool event and final text arrived in the same provider round. The correction validates the final buffered text after the last internal tool boundary, preserves original tool receipts and distinguishes external tool rounds. It does not acquire an additional rewrite owner. Malformed or incomplete output retains its partial/error outcome. Five new regressions failed against the unchanged owner; all 130 owner-suite tests pass with the correction. This is scoped host evidence, not an Android Runner or physical-device result.
+
+The pure report renderer now loads signing dependencies only when constructing or using an authenticated publisher. An isolated Python process without site packages accepts all sixteen retained incident reports while authenticated publication still requires `cryptography`. The 11 qualification tests and a separate 151-test incident/signing suite pass. Signing is not stubbed or made optional.
+
+The required secret-history fixture now includes the production scanner's import closure. A closed registry independently reproduces 360 public metadata declarations from immutable published source objects, pinned dependency archives, retained public header bytes and numeric recipes. Exact inventory paths, matched fields and public values are checked with altered-path/value/field and neighboring-credential controls. No new checksum-shape or directory-wide exemption is introduced. Each of 3,945 scanner controls has an independent root commit and exact expected rule, path, line, redaction and finding count. All 683 earlier controls remain present. An executed comparison established equivalent results for those controls before adopting the batched scanner process; the history options and existing deadlines are unchanged.
+
+The complete local wrapper passes its three history-integrity scenarios and all scanner controls, then correctly fails on 115 historical occurrences of two unresolved records. The separately frozen CI ref inventory includes 792 remote branches, 252 tags and the exact PR merge commit, and its baseline contains 3,199 findings. Of these, 3,026 bind to verified public metadata and 173 occurrences refer to the same two unresolved records. Counts from these different ref scopes must not be substituted for one another.
+
+The unresolved records are the `repository_provider_access.py` checksum in a retained December 12 host receipt and the static failure-replay fixture's `failureKey`. Their original source bytes or generating recipe have not been recovered. Both remain actual negative scanner controls and remain release blockers. The patch does not classify them as harmless, suppress them, rewrite their history, or claim that administrative issue closure resolves them.
+
+The exact concurrent implementation and evidence paths are included in `release-scope.json`. The existing scoped qualification, device limitations, signing requirements and publication workflow remain in force. The task checkpoint and correction evidence record source implementation, host results, history blockers, current-head CI, merged-main checks and publication independently.
+
 ## Target-device and live-route qualification
 
 The required physical cohort is the affected ASUS Android 16 handset, its actual Windows Gateway and the selected real provider routes. Record the candidate source SHA, signed APK digest, installed APK identity, Gateway executable/package digest, model identity, accepted policy identity, route/account scope digests and the original task deadline before running each cohort. Retain the corresponding after-run identity to reject an app update or route switch during collection. Existing device, Gateway and provider validators retain their authority.

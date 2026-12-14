@@ -15,9 +15,6 @@ import urllib.request
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
-
 from .github_broker import NoRedirect
 from .engineering_report_contract import ENGINEERING_FIELDS, ENGINEERING_REASONS, MODEL_PREPARATION_REASONS
 from . import incident_report_contract as capsule
@@ -621,6 +618,11 @@ class GitHubRequestError(Exception):
 
 class GitHubIssuePublisher:
     def __init__(self, app_id, installation_id, app_slug, private_key_file, clock=time.time):
+        # Parsing and rendering approved reports do not require a signing provider.
+        # Creating a publisher still requires the production cryptography package.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
         if not (app_id.isdecimal() and installation_id.isdecimal() and re.fullmatch(r"[a-z0-9-]{1,100}", app_slug)):
             raise ValueError("Configure the reporting App ID, installation ID and slug")
         self.app_id = app_id
@@ -661,6 +663,9 @@ class GitHubIssuePublisher:
             raise GitHubRequestError() from None
 
     def _installation_token(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
         def encoded(value):
             return base64.urlsafe_b64encode(value).rstrip(b"=")
 

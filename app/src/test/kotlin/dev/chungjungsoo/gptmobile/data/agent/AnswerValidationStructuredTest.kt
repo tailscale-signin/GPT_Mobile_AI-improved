@@ -25,7 +25,141 @@ class AnswerValidationStructuredTest {
     private fun session(vararg events: ProviderEvent) = object : AgentProviderSession {
         override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
     }
+    private fun internalSession(vararg events: ProviderEvent) = object : AgentProviderSession {
+        override val handlesToolsInternally = true
+        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flowOf(*events)
+    }
+    private fun toolCall(id: String) = ProviderEvent.ToolCall(id, "read_source", JsonObject(emptyMap()))
+    private fun toolResult(call: ProviderEvent.ToolCall) = ProviderEvent.ToolResult(call, AgentToolResult(call.callId, ToolResultContent.Text("Retained source evidence."), isError = false))
     private fun json(text: String) = Json.parseToJsonElement(text)
+
+    @Test fun internalToolFinalStructuredAnswerIsValidatedAndPublishedOnce() = runBlocking {
+        val call = toolCall("internal-read")
+        val result = toolResult(call)
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val receipts = mutableListOf<JsonObject>()
+        val events = AnswerValidationSession(
+            internalSession(call, result, ProviderEvent.TextDelta(original, model), ProviderEvent.Completed),
+            request,
+            save = { text, complete -> saved += text to complete },
+            observeStructured = { receipts += it }
+        ) { _, _, _ -> error("Internal tool completion must not open another provider request") }
+            .streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(call, result), events.take(2))
+        val answer = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+        assertEquals(json(corrected), json(answer.text))
+        assertEquals(OutputOrigin.APPLICATION_REPORT, answer.lineage.origin)
+        assertEquals(listOf(answer.text to true), saved)
+        assertEquals(JsonPrimitive(true), receipts.single()["correctionPrepared"])
+        assertEquals(1, events.count { it == ProviderEvent.Completed })
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun internalToolInterimStructuredTextCannotPolluteTheFinalAnswer() = runBlocking {
+        val first = toolCall("first-read")
+        val second = toolCall("second-read")
+        val stale = original.replace("Blue landscape", "Stale draft")
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        var replacements = 0
+        val events = AnswerValidationSession(
+            internalSession(
+                ProviderEvent.TextDelta(stale, model),
+                first,
+                toolResult(first),
+                ProviderEvent.TextDelta("{\"computed\":", model),
+                second,
+                toolResult(second),
+                ProviderEvent.TextDelta(original.take(18), model),
+                ProviderEvent.TextDelta(original.drop(18), model),
+                ProviderEvent.Completed
+            ),
+            request,
+            save = { text, complete -> saved += text to complete },
+            replaceDraft = { _, _ ->
+                replacements++
+                true
+            }
+        ) { _, _, _ -> error("Interim tool text must not cause a rewrite") }.streamRound(emptyList(), emptyList()).toList()
+        val answer = events.filterIsInstance<ProviderEvent.TextDelta>().single()
+        assertEquals(json(corrected), json(answer.text))
+        assertEquals(listOf(answer.text to true), saved)
+        assertEquals(0, replacements)
+        assertEquals(listOf(first, second), events.filterIsInstance<ProviderEvent.ToolCall>())
+        assertEquals(ProviderEvent.Completed, events.last())
+    }
+
+    @Test fun externalStructuredToolRoundStaysPrivateUntilTheFinalRound() = runBlocking {
+        val call = toolCall("external-read")
+        var round = 0
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                emit(ProviderEvent.TextDelta(original, model))
+                if (round++ == 0) emit(call)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val validation = AnswerValidationSession(provider, request, save = { text, complete -> saved += text to complete }) { _, _, _ -> error("No rewrite") }
+        val toolRound = validation.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf(call, ProviderEvent.Completed), toolRound)
+        assertTrue(saved.isEmpty())
+        val finalRound = validation.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(json(corrected), json(finalRound.filterIsInstance<ProviderEvent.TextDelta>().single().text))
+        assertEquals(1, saved.size)
+        assertEquals(ProviderEvent.Completed, finalRound.last())
+    }
+
+    @Test fun internalToolRoundWithoutFinalTextCannotPublishAnEarlierStructuredDraft() = runBlocking {
+        val call = toolCall("unfinished-read")
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val events = AnswerValidationSession(
+            internalSession(ProviderEvent.TextDelta(original, model), call, toolResult(call), ProviderEvent.Completed),
+            request,
+            save = { text, complete -> saved += text to complete }
+        ) { _, _, _ -> error("A tool round without final text cannot request another writer") }.streamRound(emptyList(), emptyList()).toList()
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().isEmpty())
+        assertEquals(listOf("" to false), saved)
+        assertFalse(events.contains(ProviderEvent.Completed))
+        assertEquals("ANSWER_REQUEST_UNSATISFIED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
+    @Test fun incompleteInternalToolJsonStaysPrivateAndCannotRequestARewrite() = runBlocking {
+        val call = toolCall("partial-read")
+        val partial = "{\"computed\":19,\"judgment\":"
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val events = AnswerValidationSession(
+            internalSession(call, toolResult(call), ProviderEvent.TextDelta(partial, model), ProviderEvent.Completed),
+            request,
+            save = { text, complete -> saved += text to complete }
+        ) { _, _, _ -> error("A tool round cannot acquire a replacement writer") }.streamRound(emptyList(), emptyList()).toList()
+        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().isEmpty())
+        assertEquals(listOf(partial to false), saved)
+        assertFalse(events.contains(ProviderEvent.Completed))
+        assertEquals("ANSWER_REQUEST_UNSATISFIED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+    }
+
+    @Test fun failedOrIncompleteInternalToolAnswersKeepTheirOriginalPartialEvidence() = runBlocking {
+        val call = toolCall("failed-read")
+        val result = toolResult(call)
+        val failure = ProviderEvent.Failed("connection lost", errorCode = "NETWORK_FAILURE", taskOutcome = "PARTIAL")
+        for (terminal in listOf<ProviderEvent?>(failure, null)) {
+            val saved = mutableListOf<Pair<String, Boolean>>()
+            val receipts = mutableListOf<JsonObject>()
+            val events = AnswerValidationSession(
+                internalSession(*listOfNotNull(call, result, ProviderEvent.TextDelta(original, model), terminal).toTypedArray()),
+                request,
+                save = { text, complete -> saved += text to complete },
+                observeStructured = { receipts += it }
+            ) { _, _, _ -> error("Failed or incomplete native rounds cannot request a writer") }.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(listOf(call, result), events.take(2))
+            assertEquals(original, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals(model, events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage)
+            assertEquals(listOf(original to false), saved)
+            assertEquals(JsonPrimitive(false), receipts.single()["correctionPrepared"])
+            assertFalse(events.contains(ProviderEvent.Completed))
+            if (terminal != null) assertEquals(failure, events.last())
+        }
+    }
 
     @Test fun completeStructuredAnswersAreLocallyCorrectedWithoutAProviderRewrite() = runBlocking {
         var rewrites = 0

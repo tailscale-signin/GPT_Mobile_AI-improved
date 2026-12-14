@@ -111,7 +111,19 @@ internal class AnswerValidationSession(
                         is ProviderEvent.Failed -> failure = event
                         is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
                             toolRound = true
-                            if (attempt == 0) emit(event) else failure = validationFailure("ANSWER_REWRITE_REQUESTED_TOOLS", "The answer rewrite requested tools despite its text-only contract. No tool action was repeated.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
+                            if (attempt == 0) {
+                                if (structuredMapping && active.handlesToolsInternally) {
+                                    // Native tools and the final answer share one stream. Text
+                                    // before its last tool boundary is an intermediate draft.
+                                    text.clear()
+                                    candidateLineage = null
+                                    mixedLineage = false
+                                    completed = false
+                                }
+                                emit(event)
+                            } else {
+                                failure = validationFailure("ANSWER_REWRITE_REQUESTED_TOOLS", "The answer rewrite requested tools despite its text-only contract. No tool action was repeated.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
+                            }
                         }
                         is ProviderEvent.Usage -> {
                             if (event.advisoryRole == null) finish = event.finishReason ?: finish
@@ -124,7 +136,8 @@ internal class AnswerValidationSession(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0) text.toString().ifBlank { retained } else retained, false) }
                 throw cancelled
             }
-            if (toolRound && attempt == 0) {
+            val internalStructuredToolRound = toolRound && attempt == 0 && structuredMapping && active.handlesToolsInternally
+            if (toolRound && attempt == 0 && !internalStructuredToolRound) {
                 if (!streamInitialDraft && !structuredMapping && text.isNotEmpty()) {
                     emit(ProviderEvent.TextDelta(text.toString(), candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()))
                     if (replaceDraft != null) {
@@ -197,9 +210,11 @@ internal class AnswerValidationSession(
                 return@flow
             }
             // Provider/access/queue failures are not writing defects and must not enqueue a replacement.
-            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null) {
+            // A native tool round may validate its final answer, but does not
+            // acquire a replacement writer or turn malformed JSON into public text.
+            if (attempt == 1 || failure != null || !completed || candidate.isBlank() || control != null || internalStructuredToolRound) {
                 save(retained, false)
-                if (attempt > 0 || !streamInitialDraft) publish(retained, retainedLineage)
+                if ((attempt > 0 || !streamInitialDraft) && (!internalStructuredToolRound || finalOutputContract.failure(retained) == null)) publish(retained, retainedLineage)
                 emit(
                     failure ?: validationFailure(
                         "ANSWER_REQUEST_UNSATISFIED",

@@ -1,6 +1,7 @@
 """The isolated integrity gate must execute every current producer-bound control."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,34 @@ class SecretHistoryIntegrityInputsTest(unittest.TestCase):
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((integrity.ROOT / relative).read_bytes())
+
+    def run_path_preflight(self, destination):
+        environment = controls.isolated_environment()
+        controls.quiet(['git', 'init', '--quiet', '--template='], destination, environment)
+        controls.quiet(['git', 'add', '--all'], destination, environment)
+        controls.quiet(['git', '-c', 'commit.gpgsign=false', 'commit', '--quiet',
+                        '-m', 'Isolated scanner inputs'], destination, environment)
+        # Ignore ambient Python paths so the real checkout cannot fill a missing
+        # dependency in the isolated integrity fixture.
+        return subprocess.run(
+            [sys.executable, '-I', 'scripts/scan_secrets.py', '--history-paths'],
+            cwd=destination, env=environment, capture_output=True, text=True, timeout=10)
+
+    def test_isolated_inputs_execute_production_secret_path_preflight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_inputs(root)
+            result = self.run_path_preflight(root)
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_missing_shared_scanner_dependency_fails_isolated_preflight(self):
+        for omitted in ['gateway/v14/engineering_secret_scan.py', 'gateway/v14/execution_binding.py']:
+            with self.subTest(path=omitted), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.copy_inputs(root, omitted=omitted)
+                result = self.run_path_preflight(root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('ModuleNotFoundError', result.stderr)
 
     def test_isolated_inputs_generate_every_exact_kotlin_receipt_control(self):
         with tempfile.TemporaryDirectory() as directory:

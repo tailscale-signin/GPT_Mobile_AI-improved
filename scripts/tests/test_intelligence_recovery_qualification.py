@@ -2,6 +2,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,38 @@ from authentication.issue_reports import issue_from_report
 
 
 class RecoveryIncidentCorpusTest(unittest.TestCase):
+    def test_report_protocol_is_independent_of_the_authenticated_publisher_dependencies(self):
+        program = '''
+import importlib.util
+from pathlib import Path
+import sys
+
+assert importlib.util.find_spec("cryptography") is None
+sys.path.insert(0, sys.argv[1])
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+from authentication.issue_reports import GitHubIssuePublisher, issue_from_report
+from qualify_intelligence_recovery import load_corpus
+
+corpus, _ = load_corpus()
+for row in corpus["incidents"]:
+    report_id, issue = issue_from_report(row["reported"])
+    assert report_id == row["reported"]["reportId"]
+    assert row["reported"]["errorCode"] in issue["title"]
+assert len(corpus["incidents"]) == 16
+assert "cryptography" not in sys.modules
+try:
+    GitHubIssuePublisher("123", "456", "isolation-check", Path("unused-key.pem"))
+except ModuleNotFoundError as error:
+    assert error.name == "cryptography"
+else:
+    raise AssertionError("Authenticated publishing must require its signing dependency")
+print("16 retained reports accepted; authenticated publisher still requires cryptography")
+'''
+        result = subprocess.run([sys.executable, '-I', '-S', '-c', program, str(ROOT)],
+                                cwd=ROOT, capture_output=True, text=True, check=False, timeout=20)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn('16 retained reports accepted', result.stdout)
+
     def test_all_sixteen_original_reports_are_accepted_without_inventing_missing_fields(self):
         corpus, digest = load_corpus()
         self.assertEqual(hashlib.sha256(CORPUS.read_bytes()).hexdigest(), digest)

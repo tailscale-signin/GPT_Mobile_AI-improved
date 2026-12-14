@@ -1,0 +1,1504 @@
+{
+  "schema": "gptmobile.intelligence-recovery-ci-corrections.v1",
+  "assembled_at_utc": "2026-12-14T02:41:13.918843+00:00",
+  "task_date": "2026-12-13",
+  "qualification": {
+    "overall_status": "FOCUSED_REPAIRS_AND_LOCAL_FAST_CHECKS_PASSED_HISTORY_GATE_STILL_FAILED",
+    "execution_scope": "JVM and Python host checks plus the pinned local scanner; exact source owner and fixture boundaries are recorded below.",
+    "not_qualified": [
+      "Android application build or installation",
+      "Physical-device reproduction or native model execution",
+      "Live provider quality or latency",
+      "Live GitHub issue publication",
+      "Hosted CI on a final published head",
+      "Release or full-history secret clearance"
+    ],
+    "history_status": "Both observed history scopes fail. The root full wrapper reports 115 unresolved identities. The separately frozen complete-ref candidate-config report reports 173 unresolved identities.",
+    "unresolved_declarations": [
+      "AP035 source-byte preimage remains unavailable",
+      "Static failure-key generating formula remains unproved"
+    ],
+    "transformation": "This receipt consolidates existing execution evidence without rerunning tests. Original receipt and log hashes bind exact bytes. Repetitive scanner cases are replaced by counts, invariant checks and canonical-array digests; no matched values or source blob bodies are copied. Filename-to-checksum maps become arrays of path/digest records.",
+    "origin_path_base": "/workspace/scratch/44a978eebf96",
+    "origin_paths": "Validation paths identify original authoring-time artifacts. Their complete console streams are not duplicated here; exact terminal lines and checksummed execution summaries are retained.",
+    "no_formal_promotion_or_release_claim": true
+  },
+  "structured_internal_tool_answers": {
+    "problem": "Five new behavior controls failed against the exact pre-fix AnswerValidationSession owner; the same 130-test host suite passes with the corrected owner.",
+    "scope": "Complete production AnswerValidationSession and existing intelligence execution host owner set; native internal-tool behavior is driven by explicit AgentProviderSession callback fixtures. No live provider, LiteRT runtime, Android persistence, full AgentRunner or full Android build qualification.",
+    "source_revision_label": "52123be0c50c5099252e56025a1b1584de405a19",
+    "source_binding": "Exact working-tree owner bytes are authoritative; the revision is a context label, not a claim that uncommitted repairs were already in that commit.",
+    "baseline": {
+      "status": "FAILED",
+      "tests": 130,
+      "failures": 5,
+      "inputs_unchanged": true,
+      "receipt": {
+        "path": "validation/structured-internal-tools-baseline-owner/receipt.json",
+        "sha256": "b82c743fefe4390c2130f5788573d2291926c56dfe32fdbe53ee960645f03e7e",
+        "bytes": 36791
+      },
+      "commands": [
+        {
+          "label": "compile",
+          "exit_code": 0,
+          "original_argv_sha256": "b2c5af90f1ac2f22675962fd88b78c8f1260bc4aedd103f079439aa7abdf55a8",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/structured-internal-tools-baseline-owner/compile.log",
+            "sha256": "aaf99ec526bb48288f88a266348332f5c0b7391b42d2df24f7ad33c63cc3472d",
+            "bytes": 794
+          },
+          "terminal_lines": []
+        },
+        {
+          "label": "junit",
+          "exit_code": 1,
+          "original_argv_sha256": "25e257fce1a263e2d871c37ba976d85f43a4474f206a44707565db03ef7c000e",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/structured-internal-tools-baseline-owner/junit.log",
+            "sha256": "26e18079e58674b0fdf323360793363d389b503d1667decde91397ab7580511b",
+            "bytes": 7661
+          },
+          "terminal_lines": [
+            "Time: 0.762",
+            "FAILURES!!!",
+            "Tests run: 130,  Failures: 5"
+          ]
+        }
+      ]
+    },
+    "fixed": {
+      "status": "PASSED",
+      "tests": 130,
+      "failures": 0,
+      "inputs_unchanged": true,
+      "receipt": {
+        "path": "validation/structured-internal-tools-fixed-owner/receipt.json",
+        "sha256": "288acae22506c6689a652ff2542192ee3ea48ad8bfb31f9fda9d1d4929eea85c",
+        "bytes": 36619
+      },
+      "commands": [
+        {
+          "label": "compile",
+          "exit_code": 0,
+          "original_argv_sha256": "b4b3e84e9eba4dc5fd89fa028345fee2a446505be7b453d39e372dbce9355597",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/structured-internal-tools-fixed-owner/compile.log",
+            "sha256": "5e1cfba121dc52271253aa9f840b3a367b17ad36654e5daf4385b76eb142b4bd",
+            "bytes": 788
+          },
+          "terminal_lines": []
+        },
+        {
+          "label": "junit",
+          "exit_code": 0,
+          "original_argv_sha256": "47b4687891a7759c94011f99ca03828cbd38a8ab009bc21db6936880f468219b",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/structured-internal-tools-fixed-owner/junit.log",
+            "sha256": "11482a9b009faa8576aa39341cf036c6d97b30bb256b736eae9ab15a727d6759",
+            "bytes": 180
+          },
+          "terminal_lines": [
+            "Time: 0.99",
+            "OK (130 tests)"
+          ]
+        }
+      ]
+    },
+    "failed_baseline_controls": [
+      {
+        "method": "internalToolRoundWithoutFinalTextCannotPublishAnEarlierStructuredDraft",
+        "class": "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest"
+      },
+      {
+        "method": "internalToolFinalStructuredAnswerIsValidatedAndPublishedOnce",
+        "class": "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest"
+      },
+      {
+        "method": "incompleteInternalToolJsonStaysPrivateAndCannotRequestARewrite",
+        "class": "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest"
+      },
+      {
+        "method": "failedOrIncompleteInternalToolAnswersKeepTheirOriginalPartialEvidence",
+        "class": "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest"
+      },
+      {
+        "method": "internalToolInterimStructuredTextCannotPolluteTheFinalAnswer",
+        "class": "dev.chungjungsoo.gptmobile.data.agent.AnswerValidationStructuredTest"
+      }
+    ],
+    "summary_receipt": {
+      "path": "validation/structured-internal-tools-regression-summary.json",
+      "sha256": "809c03b64ff99f7202017c1b3ff30fe4d2ae2ea898532a7c43aeb558b78a7497",
+      "bytes": 1999
+    },
+    "baseline_owner_matches_exact_a02": true,
+    "whole_file_bindings": [
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt",
+        "baseline_sha256": "c3a3953d9d7856d6ce31e85c9fcd32e534d7ecb7e38889dfb5209b075ed8c3d6",
+        "fixed_sha256": "c3a3953d9d7856d6ce31e85c9fcd32e534d7ecb7e38889dfb5209b075ed8c3d6",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerOnlySynthesisScope.kt",
+        "baseline_sha256": "ff25e242cd3353fd01abca741d9c9cfbf006b92fbe59f3489bac97a659c7a300",
+        "fixed_sha256": "ff25e242cd3353fd01abca741d9c9cfbf006b92fbe59f3489bac97a659c7a300",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+        "baseline_sha256": "7f982d7c8177e2e15d42bb649238368c89cc4efa0a235f9c35df81da5091ecf3",
+        "fixed_sha256": "26c8c36d86cfabad1f8fda85c594b8d2e437a12b72714e07716d4f411b265c72",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoning.kt",
+        "baseline_sha256": "52f1626e8f012ca35c26e9096bbf1906f50ed906fb12beb79501b76862e5d766",
+        "fixed_sha256": "52f1626e8f012ca35c26e9096bbf1906f50ed906fb12beb79501b76862e5d766",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ContinuationTextProgress.kt",
+        "baseline_sha256": "4cde62f289ba67ca8824a541bc054e0031423b6966ec2fd23eca25fd82504731",
+        "fixed_sha256": "4cde62f289ba67ca8824a541bc054e0031423b6966ec2fd23eca25fd82504731",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournal.kt",
+        "baseline_sha256": "cf800df5d10c14c436673506eb6c4d4f58596ead1f095242bf25d3528c12a5a1",
+        "fixed_sha256": "cf800df5d10c14c436673506eb6c4d4f58596ead1f095242bf25d3528c12a5a1",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+        "baseline_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+        "fixed_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
+        "baseline_sha256": "97a86ab4cbc0babc994eece61bfe104fa4c0685d92b2a2c41411493f667fdf71",
+        "fixed_sha256": "97a86ab4cbc0babc994eece61bfe104fa4c0685d92b2a2c41411493f667fdf71",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControl.kt",
+        "baseline_sha256": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+        "fixed_sha256": "e1380aa680b4bdc82e678b39f05e2328b52b796db0f8c7a33572dd6065064938",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecution.kt",
+        "baseline_sha256": "32b2eb5ba917e5e782c32161f0faa99a921cdaefe07dddcee5743727d6d15a58",
+        "fixed_sha256": "32b2eb5ba917e5e782c32161f0faa99a921cdaefe07dddcee5743727d6d15a58",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
+        "baseline_sha256": "31468ebd5059c40c21e7dafe90327cab9fe5d01350a48b092aa17d1d68037d43",
+        "fixed_sha256": "31468ebd5059c40c21e7dafe90327cab9fe5d01350a48b092aa17d1d68037d43",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt",
+        "baseline_sha256": "818ae9816d859475784a5b432a1e1f4d3745a5916943032d3571b59f434b72a1",
+        "fixed_sha256": "818ae9816d859475784a5b432a1e1f4d3745a5916943032d3571b59f434b72a1",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LongResponsePolicy.kt",
+        "baseline_sha256": "c6a6161b56b8c1551457f2fc19feb039a19a7e3e9197bec59de9180d13bf2138",
+        "fixed_sha256": "c6a6161b56b8c1551457f2fc19feb039a19a7e3e9197bec59de9180d13bf2138",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/OutputLimitRecoverySession.kt",
+        "baseline_sha256": "7ee998b974956a540f94f03aaf3096eb0f3cc2b7c81bd3df8e167842b5c25ed5",
+        "fixed_sha256": "7ee998b974956a540f94f03aaf3096eb0f3cc2b7c81bd3df8e167842b5c25ed5",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderUsageAccounting.kt",
+        "baseline_sha256": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a",
+        "fixed_sha256": "d3dcdae9635aba4ce299fe2ae43779268c5a73193ebc59333909275d2787246a",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt",
+        "baseline_sha256": "bb11a23a7aac36791f1e5d8ef767bcbe6a1b1abb2fd7d22b83e198126815d7ea",
+        "fixed_sha256": "bb11a23a7aac36791f1e5d8ef767bcbe6a1b1abb2fd7d22b83e198126815d7ea",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFiniteAnswer.kt",
+        "baseline_sha256": "7ad0a7bf7f9c11add542b0546ed695701dc3d6705dd3e8ed2e672add35adf40b",
+        "fixed_sha256": "7ad0a7bf7f9c11add542b0546ed695701dc3d6705dd3e8ed2e672add35adf40b",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt",
+        "baseline_sha256": "c0ddf29989b1183ab4d0151a5a84932a25bcfd1f86abc6f13b897fa82e7e258f",
+        "fixed_sha256": "c0ddf29989b1183ab4d0151a5a84932a25bcfd1f86abc6f13b897fa82e7e258f",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerification.kt",
+        "baseline_sha256": "4083e5bbffada6fa04f4e6eae59c1aa11fd750d292e119925b4c87eb69298405",
+        "fixed_sha256": "4083e5bbffada6fa04f4e6eae59c1aa11fd750d292e119925b4c87eb69298405",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/FiniteReasoning.kt",
+        "baseline_sha256": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+        "fixed_sha256": "f0b9c082339ecce9fa704faf48355d8c7cd1621b46332d4d5ff2e415d1f4d277",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+        "baseline_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+        "fixed_sha256": "50789024fd96bc0360c48a930a17f762e67eedf9747bd0aae8a1805412677538",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDeadlineReceipt.kt",
+        "baseline_sha256": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+        "fixed_sha256": "a3d3ffb1a3084318dba8b85b4f61f72f73625650d1eea22cfa18696a14226d1a",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputPublication.kt",
+        "baseline_sha256": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+        "fixed_sha256": "58553feb0ccf17d2cbdadec80d83ad79b9d92cbe81fc3aadb526a294abf544ff",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt",
+        "baseline_sha256": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+        "fixed_sha256": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedCharge.kt",
+        "baseline_sha256": "59f89fc126b333ef6ed20ccf813f149de618b9aa2b832e93b28c1f065fd70af9",
+        "fixed_sha256": "59f89fc126b333ef6ed20ccf813f149de618b9aa2b832e93b28c1f065fd70af9",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestIdentity.kt",
+        "baseline_sha256": "9156994210c90a7d0010a69c61df866efe9b24ba622b44cff9cfb5dc08f01581",
+        "fixed_sha256": "9156994210c90a7d0010a69c61df866efe9b24ba622b44cff9cfb5dc08f01581",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderServingRouteEvidence.kt",
+        "baseline_sha256": "4dc6972c360c7621b247167d353d1825eee72b17e7e7df799ae9ae872a8ad7a0",
+        "fixed_sha256": "4dc6972c360c7621b247167d353d1825eee72b17e7e7df799ae9ae872a8ad7a0",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/WorkerRequestBudget.kt",
+        "baseline_sha256": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+        "fixed_sha256": "a2cf18ccca16d43fa078bb53d454163ebe249b951dd6e05f3485ca93c0a4a19e",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationFailureTest.kt",
+        "baseline_sha256": "a0c8f9ad573a3cedc13526d25d1828efe82b06189cc69b851a273ff25d79440e",
+        "fixed_sha256": "a0c8f9ad573a3cedc13526d25d1828efe82b06189cc69b851a273ff25d79440e",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationStructuredTest.kt",
+        "baseline_sha256": "9ab4fe64e57f189e45b2383b84c904044423828a06de7e2a2d3c7c59628cd236",
+        "fixed_sha256": "9ab4fe64e57f189e45b2383b84c904044423828a06de7e2a2d3c7c59628cd236",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoningTest.kt",
+        "baseline_sha256": "9cb48d5e81e0719c5aa8ecd3c23ec6dea0985186463958d3e695b3f73c13c69e",
+        "fixed_sha256": "9cb48d5e81e0719c5aa8ecd3c23ec6dea0985186463958d3e695b3f73c13c69e",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceCheckpointJournalTest.kt",
+        "baseline_sha256": "8aa0fa3f021bcef91d29bfd5d9dddaaef79884808849227265ec5a3389a0fd13",
+        "fixed_sha256": "8aa0fa3f021bcef91d29bfd5d9dddaaef79884808849227265ec5a3389a0fd13",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffortTest.kt",
+        "baseline_sha256": "85228dbab13244dc64bd156bcf78a87112d2e9d963d23a4dd2889d827f7fc42f",
+        "fixed_sha256": "85228dbab13244dc64bd156bcf78a87112d2e9d963d23a4dd2889d827f7fc42f",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicyTest.kt",
+        "baseline_sha256": "3af1da8df799fae3a8232b253d821185bd6acab9ab32082ed5e4ece5911b6d1f",
+        "fixed_sha256": "3af1da8df799fae3a8232b253d821185bd6acab9ab32082ed5e4ece5911b6d1f",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligencePublicationTest.kt",
+        "baseline_sha256": "a506da40fef1812e2ac9b373f74d6560163f39298b4b0894883b67f80d83d6e1",
+        "fixed_sha256": "a506da40fef1812e2ac9b373f74d6560163f39298b4b0894883b67f80d83d6e1",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceTurnExecutionTest.kt",
+        "baseline_sha256": "a7f9ace2e7516f744682b27ac1e5ed43bbcfe031d26eb6349f965519a4f8752c",
+        "fixed_sha256": "a7f9ace2e7516f744682b27ac1e5ed43bbcfe031d26eb6349f965519a4f8752c",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt",
+        "baseline_sha256": "e4de6261457776b573c2b0f2ef4e010a0a15f0edadffc309b12998427d11352c",
+        "fixed_sha256": "e4de6261457776b573c2b0f2ef4e010a0a15f0edadffc309b12998427d11352c",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt",
+        "baseline_sha256": "bc0b1ecf9d40b0eda2ea128f9cf0e63efc1eb8c2b210c45910628dacd82fa24f",
+        "fixed_sha256": "bc0b1ecf9d40b0eda2ea128f9cf0e63efc1eb8c2b210c45910628dacd82fa24f",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerificationTest.kt",
+        "baseline_sha256": "26463e0e4be80af2582875ee557b5838881da5498435d8c77bf20d171fca24b9",
+        "fixed_sha256": "26463e0e4be80af2582875ee557b5838881da5498435d8c77bf20d171fca24b9",
+        "snapshot_bytes_verified": true
+      },
+      {
+        "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedChargeTest.kt",
+        "baseline_sha256": "88f7674e3bcc0e6997505c3fb009e45be6fef47133a646f8d539da29c1cda29f",
+        "fixed_sha256": "88f7674e3bcc0e6997505c3fb009e45be6fef47133a646f8d539da29c1cda29f",
+        "snapshot_bytes_verified": true
+      }
+    ],
+    "declaration_slices": [
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ReasoningPolicy.kt",
+        "source_sha256": "c71f55d9831d60c0a7ca89c44d3f4d5cbd950d26125ccccbbe4ec0249c1dfc17",
+        "declaration_sha256": "bbbd53ebc380a2de8cf8194039151d2857e931831c551270da9061353bdb0e1e",
+        "start_marker": "@Serializable\nenum class ReasoningMode",
+        "end_marker": "\n\n@Serializable\nenum class ReasoningTemplateControl"
+      },
+      {
+        "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/OutputFingerprint.kt",
+        "source_sha256": "d1ec150f8786c4d96e393927bb7bac3ad08fba997b6095bf9c582a1db6bd2ccc",
+        "declaration_sha256": "d46d2c8bc11913b638d4e14bfb569e1612f30851dd2d5c983bd82c7589c0ffa9",
+        "start_marker": "@Serializable\nenum class OutputOrigin",
+        "end_marker": "\nprivate val modelIdentifier"
+      }
+    ],
+    "fixture_ports": [
+      {
+        "path": "LoggingBoundary.kt",
+        "sha256": "32421b90ea60f380997d2440513492403ada35955cc7aec2f98dab9098d6289c",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "OutputLimitBoundary.kt",
+        "sha256": "6487ffaf61b5d0976b455445afd0eab9a7d25981186602fc877483c7394d7626",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "ReplacementHash.kt",
+        "sha256": "d5a0e5f9069a86e7ee6628d225c6d4e92034adb472c47e075799bcd9143695b7",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnexercisedCombinedChecks.kt",
+        "sha256": "c645c08432783b4982b7074cdd19457320b204f6d09c32f2d4b48bdd602f6cdf",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnexercisedOutputBoundaries.kt",
+        "sha256": "d83e691a7eda2dfbff87d316d0235b91fc29f1d27544ad0b2b4a769e69b4181d",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedAgentDtos.kt",
+        "sha256": "383214d4a13ae49330b5a739e0b29b411ec7513f2c3584e5b25e9d7b0c5a83d8",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedContextDtos.kt",
+        "sha256": "307d087287826393f4db4b7162c6451ccf29a7e8042be25e2adbae00316af75d",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedGatewayDtos.kt",
+        "sha256": "36815a9a00ae4bd6830fd74f175efd4934f7893cb867932ad988d591c4965fd9",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedGatewayMetadata.kt",
+        "sha256": "b24638f10fbb6db350fce193412c5ec32ab9829561e050e97a4a884be86bf5d9",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedLocalDtos.kt",
+        "sha256": "f2942f6cb5fae523fa2ed420eceaf589d6046699beaa30b4ef14a8baeca91d75",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedNetworkDtos.kt",
+        "sha256": "f35a4d600d070c07d1605538bf9992a693ac20747c71ace3a4a65e52c0ac06bd",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedPermissionDto.kt",
+        "sha256": "d03b589e4752d7af30972abeda9b95e38eea2d51200fe2f6bcb60caa83daf620",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      },
+      {
+        "path": "UnusedResearchDto.kt",
+        "sha256": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+        "purpose": "Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior."
+      }
+    ],
+    "runner": {
+      "path": "repo/scripts/validation/intelligence_execution_host.py",
+      "sha256": "882ef68c2340eb785118ed0bfaafe51e13b305c36495ceb8ae3a865dfb824463",
+      "bytes": 13885
+    },
+    "verification_manifest": {
+      "path": "repo/gradle/verification-metadata.xml",
+      "sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+      "bytes": 552633
+    },
+    "dependency_archives": [
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/annotations-23.0.0.jar",
+        "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+        "bytes": 29371
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/hamcrest-core-1.3.jar",
+        "sha256": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+        "bytes": 45024
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/junit-4.13.2.jar",
+        "sha256": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+        "bytes": 384581
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlin-compiler-embeddable-2.4.20.jar",
+        "sha256": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+        "bytes": 58593245
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlin-reflect-1.6.10.jar",
+        "sha256": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+        "bytes": 3038560
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlin-script-runtime-2.4.20.jar",
+        "sha256": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+        "bytes": 46531
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+        "sha256": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+        "bytes": 452378
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlin-stdlib-2.4.20.jar",
+        "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+        "bytes": 1853314
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar",
+        "sha256": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+        "bytes": 1577052
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-core-jvm-1.11.0.jar",
+        "sha256": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+        "bytes": 404509
+      },
+      {
+        "path": "/tmp/melo-dex-merge-evidence/dependencies/kotlinx-serialization-json-jvm-1.11.0.jar",
+        "sha256": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+        "bytes": 294166
+      }
+    ],
+    "test_classes": [
+      "AnswerValidationFailureTest",
+      "AnswerValidationStructuredTest",
+      "BoundedTaskReasoningTest",
+      "IntelligenceCheckpointJournalTest",
+      "IntelligenceEffortTest",
+      "IntelligenceExecutionPolicyTest",
+      "IntelligencePublicationTest",
+      "IntelligenceTurnExecutionTest",
+      "IntelligenceWorkflowSessionTest",
+      "ProviderReportedChargeTest",
+      "RequestedNumericAnswerTest",
+      "StructuredTaskVerificationTest"
+    ],
+    "not_run": [
+      "Live provider quality or latency comparison",
+      "Real shared task ledger admission and accounting",
+      "Repository and dispatcher integration",
+      "Combined semantic coverage and JSON schema validation",
+      "Gateway recovery, transport markup, tool admission and continuation error classification",
+      "Android storage, lifecycle, rendering and full build",
+      "InvocationLedgerTest (requires full application test dependencies)"
+    ]
+  },
+  "qualification_import_and_real_signing": {
+    "problem": "The isolated renderer/qualification import required cryptography before any signing path. Crypto imports moved to their actual publisher use sites, leaving the isolated renderer path importable without site packages.",
+    "baseline": {
+      "status": "FAILED",
+      "reason": "ModuleNotFoundError for cryptography in exact Python -I -S qualification import",
+      "receipt": {
+        "path": "validation/recovery-qualification-import-baseline/receipt.json",
+        "sha256": "2d469089fffa7e3441dc2694c4f868712ebd658b9faa63e5a4b0eabb553b51f2",
+        "bytes": 1554
+      },
+      "source_bindings": [
+        {
+          "path": "authentication/issue_reports.py",
+          "sha256": "8a164df4e70bb03dbe778b388be68014e73a8a7324aa38e29824e835637a49ff"
+        },
+        {
+          "path": "scripts/tests/test_intelligence_recovery_qualification.py",
+          "sha256": "db2efb783884213298eb9a76decbc8dbe2732ae2384ab1b8b8c3240bb5fcb7d0"
+        }
+      ],
+      "commands": [
+        {
+          "label": "environment",
+          "exit_code": 0,
+          "original_argv_sha256": "d6529eda17d31e20af193ec3253d2ee30ef3b0d5b9d015eb455caecd0cc3bcd4",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-baseline/environment.log",
+            "sha256": "d947a3adc4df2aba695021f7c1650597c37f0be8ae53a0d114f846aa2a1f0bed",
+            "bytes": 94
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-I",
+            "-S",
+            "-c",
+            "import importlib.util,sys; assert importlib.util.find_spec('cryptography') is None; print('site disabled; cryptography unavailable'); print(sys.version)"
+          ],
+          "terminal_lines": []
+        },
+        {
+          "label": "unittest",
+          "exit_code": 1,
+          "original_argv_sha256": "aa02f630d18e0205d1ae5e77e6538c64e77a7d52fd461290a701004dfc1c650c",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-baseline/unittest.log",
+            "sha256": "ad1433c9c9b9edc079d0a525ff24684a1aa95eae6894e77595d2178f9a209de2",
+            "bytes": 1415
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-I",
+            "-S",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts/tests",
+            "-p",
+            "test_intelligence_recovery_qualification.py",
+            "-v"
+          ],
+          "terminal_lines": [
+            "ModuleNotFoundError: No module named 'cryptography'",
+            "Ran 1 test in 0.000s",
+            "FAILED (errors=1)"
+          ]
+        }
+      ]
+    },
+    "fixed": {
+      "status": "PASSED",
+      "isolated_tests": 11,
+      "protocol_and_signing_tests": 151,
+      "inputs_unchanged": true,
+      "receipt": {
+        "path": "validation/recovery-qualification-import-fixed/receipt.json",
+        "sha256": "4317e5bb30b3a542802149bd5894c53f910c48852a568475b7c99ff78db90fd8",
+        "bytes": 2723
+      },
+      "source_bindings": [
+        {
+          "path": "authentication/issue_reports.py",
+          "sha256": "38e767555f10e9233b2ff2b507676b7528c61d67479cf807f1bf77c8f6a0f1be"
+        },
+        {
+          "path": "authentication/test_app.py",
+          "sha256": "4d96ebb3ab4fb4abbcfaa99cbd518e7d51d4bc51c48139461071bcf26e50c56a"
+        },
+        {
+          "path": "authentication/test_incident_report_contract.py",
+          "sha256": "ca6c8583f772d67e252c47cb591a80477ec7108a4d5fb2c40f8f2ba442ee95cd"
+        },
+        {
+          "path": "scripts/qualify_intelligence_recovery.py",
+          "sha256": "e12d454b487e0e0bc654b7dc5cf9e410f204404b284d74996b207394bc32a1ad"
+        },
+        {
+          "path": "scripts/tests/test_intelligence_recovery_qualification.py",
+          "sha256": "4eb7e1f1024ddb62fa150ef01a6ceef467a0abdd759f22a3ce361b133e7f5013"
+        }
+      ],
+      "commands": [
+        {
+          "label": "environment",
+          "exit_code": 0,
+          "original_argv_sha256": "d6529eda17d31e20af193ec3253d2ee30ef3b0d5b9d015eb455caecd0cc3bcd4",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-fixed/environment.log",
+            "sha256": "d947a3adc4df2aba695021f7c1650597c37f0be8ae53a0d114f846aa2a1f0bed",
+            "bytes": 94
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-I",
+            "-S",
+            "-c",
+            "import importlib.util,sys; assert importlib.util.find_spec('cryptography') is None; print('site disabled; cryptography unavailable'); print(sys.version)"
+          ],
+          "terminal_lines": []
+        },
+        {
+          "label": "isolated-unittest",
+          "exit_code": 0,
+          "original_argv_sha256": "aa02f630d18e0205d1ae5e77e6538c64e77a7d52fd461290a701004dfc1c650c",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-fixed/isolated-unittest.log",
+            "sha256": "a98b9e5fcfade9f7179b9c74c5f65f5663d00862b9cbaf17c118cbb69b20aed6",
+            "bytes": 2520
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-I",
+            "-S",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts/tests",
+            "-p",
+            "test_intelligence_recovery_qualification.py",
+            "-v"
+          ],
+          "terminal_lines": [
+            "Ran 11 tests in 0.107s",
+            "OK"
+          ]
+        },
+        {
+          "label": "protocol-and-signing",
+          "exit_code": 0,
+          "original_argv_sha256": "b528ef27db1c324af34b14eb623766c6783b34e3ce5be620620a65c6e5d073ea",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-fixed/protocol-and-signing.log",
+            "sha256": "512d137b686d95620fd2b04468b9b413b4e4144f99bb2970e54ef745a9718fa1",
+            "bytes": 35086
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-m",
+            "unittest",
+            "authentication.test_incident_report_contract",
+            "authentication.test_app.IssueReportHttpTest.test_github_publisher_scopes_the_installation_and_matches_only_its_bot",
+            "-v"
+          ],
+          "terminal_lines": [
+            "Ran 151 tests in 0.393s",
+            "OK"
+          ]
+        }
+      ]
+    },
+    "final_timeout_bound": {
+      "status": "PASSED",
+      "isolated_tests": 11,
+      "subprocess_timeout_seconds": 20,
+      "inputs_unchanged": true,
+      "receipt": {
+        "path": "validation/recovery-qualification-import-timeout-final/receipt.json",
+        "sha256": "80825718137c21dd579ae2c9a36851ba00198bccfa7a5ba4f515f630affcfca4",
+        "bytes": 1565
+      },
+      "source_bindings": [
+        {
+          "path": "authentication/issue_reports.py",
+          "sha256": "38e767555f10e9233b2ff2b507676b7528c61d67479cf807f1bf77c8f6a0f1be"
+        },
+        {
+          "path": "scripts/tests/test_intelligence_recovery_qualification.py",
+          "sha256": "e1fca4744b93bfa50a0cb6b7ef9134f8992c6174aad4631a7fb3ddea864d3dca"
+        }
+      ],
+      "commands": [
+        {
+          "label": "isolated-unittest",
+          "exit_code": 0,
+          "original_argv_sha256": "aa02f630d18e0205d1ae5e77e6538c64e77a7d52fd461290a701004dfc1c650c",
+          "original_argv_encoding": "UTF-8 JSON; sorted object keys, compact separators, ensure_ascii=false",
+          "log": {
+            "path": "validation/recovery-qualification-import-timeout-final/isolated-unittest.log",
+            "sha256": "3ad15d93f2058e9ec2557c79d2bde2d5007f0af393b3cf26d2b68df54bd6de67",
+            "bytes": 2520
+          },
+          "argv": [
+            "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+            "-I",
+            "-S",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "scripts/tests",
+            "-p",
+            "test_intelligence_recovery_qualification.py",
+            "-v"
+          ],
+          "terminal_lines": [
+            "Ran 11 tests in 0.155s",
+            "OK"
+          ]
+        }
+      ],
+      "retained_signing_tests": 151,
+      "production_owner_matches_prior_151_test_receipt": true
+    },
+    "signing_test_composition": {
+      "incident_contract_tests": 150,
+      "existing_production_publisher_rsa_test": 1
+    },
+    "signing_dependency": {
+      "name": "cryptography",
+      "version": "50.0.2",
+      "immutable_requirements_file": {
+        "path": "repo/gateway/requirements.txt",
+        "sha256": "c1208f10ee80b030bdf9926124e215da565d178246231b19a90f84f22406849a",
+        "bytes": 48926
+      },
+      "qualification": "Existing pinned installed package used in the actual signing test; no dependency update, crypto stub, or live GitHub publication."
+    },
+    "scope": "Only 11 qualification tests rerun under isolated Python -I -S after adding a 20-second subprocess timeout. Prior 151 incident-contract and RSA-signing tests retained against unchanged production issue_reports.py. No authentication network request, stub, skip, or dependency changes."
+  },
+  "pinned_scanner_controls": {
+    "scanner_version": "8.30.1",
+    "scanner_binary": {
+      "path": "/workspace/scratch/e9534c374e48/tools/gitleaks",
+      "sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+      "bytes": 21958840
+    },
+    "legacy_batch_equivalence": {
+      "status": "PASSED",
+      "case_count": 683,
+      "separate_seconds": 108.34638985698984,
+      "batch_seconds": 0.851002448995132,
+      "comparison_fields": [
+        "case",
+        "expectedFindings",
+        "observedFindings",
+        "redacted",
+        "exactFindingIdentity",
+        "passed"
+      ],
+      "identity_and_count_equivalent": true,
+      "batch_exit_code_qualification": "The independent-root batch has one scanner-process exit code. Equivalence compares each fixture finding identity/count and redaction; a batch-level finding exit code does not mean a zero-finding fixture failed.",
+      "config": {
+        "path": ".gitleaks.toml",
+        "sha256": "ea3c65a74f17cda2a7fda98022e6b74974d63d9f0a149885fe74bac235e3328c"
+      },
+      "harness": {
+        "path": "scripts/test_gitleaks_model_pin.py",
+        "sha256": "0db9fae16c37c20a8dd4ae5e5a6a56082af4c90744ee9fa2581c4761faae3029"
+      },
+      "receipt": {
+        "path": "validation/scanner-batch-equivalence/receipt.json",
+        "sha256": "0f01ee52bad2c4384d2cc9eae140f93022aa72fcc07263ae0f2a9bc42775fa3e",
+        "bytes": 153735
+      },
+      "separate_result": {
+        "path": "validation/scanner-batch-equivalence/separate.json",
+        "sha256": "870303e4a8b25dc021a6293979cb47a6bcd5d8770e3d7cc592fd0e7c866765fd",
+        "bytes": 153900
+      },
+      "separate_log": {
+        "path": "validation/scanner-batch-equivalence/separate.log",
+        "sha256": "709fe9cd23d4bc77d9d327e872236cb8dd98e59811fdb5e3e72cc9efb2589d20",
+        "bytes": 118348
+      },
+      "reproduction_script": {
+        "path": "validation/scanner-batch-equivalence/run.py",
+        "sha256": "27b1dfc466d5474bbdc57a2d35de6e0c71c214f196999c6749d4892118958b66",
+        "bytes": 2396
+      },
+      "cases": {
+        "count": 683,
+        "passed": 683,
+        "failed": 0,
+        "all_redacted": true,
+        "all_exact_finding_identity": true,
+        "expected_findings": 627,
+        "observed_findings": 627,
+        "case_records_sha256": "c799ea381663845933c18d625749bb3471dd0aaf9b661f5a825723c0ba0ada98",
+        "case_records_encoding": "Original case array serialized as UTF-8 JSON with sorted keys and compact separators; ensure_ascii=false"
+      }
+    },
+    "integrated_controls": {
+      "status": "PASSED",
+      "count": 3945,
+      "passed": 3945,
+      "failed": 0,
+      "all_redacted": true,
+      "all_exact_finding_identity": true,
+      "expected_findings": 3153,
+      "observed_findings": 3153,
+      "case_records_sha256": "94fc0a9f35eba241c4018bf79ee581ce116b405dce97e1d8ec1b87e52451078f",
+      "case_records_encoding": "Original case array serialized as UTF-8 JSON with sorted keys and compact separators; ensure_ascii=false",
+      "legacy_controls_retained": 683,
+      "verified_public_declarations": 360,
+      "unproved_declarations_still_detected": 2,
+      "isolation": "independent root commit and exact finding identity per case",
+      "config": {
+        "path": ".gitleaks.toml",
+        "sha256": "fff4658ce0aaa0236a8633a7f3ca57b83e75f6f7ec2523a6ae3c1137ed48cc27"
+      },
+      "receipt": {
+        "path": "validation/recovery-scanner-probe/integrated-controls.json",
+        "sha256": "b85a56a208d83c29c699173ccc68157f87e63ab4ff71d99608c85fc178d0c4cc",
+        "bytes": 855803
+      },
+      "log": {
+        "path": "validation/recovery-scanner-probe/integrated-controls.log",
+        "sha256": "c6fb6bf76d685f4fbdf80ab283e5f452a89ec5881454d3bac5f1d3e405ffc69e",
+        "bytes": 650619
+      },
+      "outer_full_wrapper_same_case_results": true
+    },
+    "published_proof_closure": {
+      "status": "PROOFS_VERIFIED_WITHOUT_SCANNER_CLEARANCE",
+      "receipt": {
+        "path": "validation/ci-history-inventory-a02b8e83/registry-proof-qualification.json",
+        "sha256": "90504227ef6b053d317dd5c87e3931a9a7cb83b7ffba8972ab0a6638083079a1",
+        "bytes": 34014
+      },
+      "inputs_unchanged": true,
+      "source_bindings": [
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/phoneme-recipes.json",
+          "sha256": "780f50ff51636bd0ebce383d0afe98cf2b680cbcda7c74ff13fbe9c6f4f13809"
+        },
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/portable-preimages.json",
+          "sha256": "1f25d28f641487be214b5f5647c5ae4124446f518b72543081e3a5cfcc8d78e1"
+        },
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/registry.json",
+          "sha256": "11130ff639762db2920a9074258301d9a75d0b674db238c48f8fe6462979a12e"
+        },
+        {
+          "path": "scripts/recovery_public_declarations.py",
+          "sha256": "b4025958b72d8cd45106ace2fd9b7ddb25c6ff29bee8d1090b62a277751c1301"
+        }
+      ],
+      "verified_declarations": 360,
+      "registered_objects": 180,
+      "published_reachable_objects": 180,
+      "object_reader_requirement": "Every requested proof object must exist and be reachable from the frozen 1,045 CI refs; alternates alone are not accepted",
+      "proved_findings": 3026,
+      "unresolved_findings": 173,
+      "new_only_values": 0,
+      "proof_kinds": [
+        {
+          "kind": "dependency-checksum",
+          "count": 29
+        },
+        {
+          "kind": "dependency-names",
+          "count": 1
+        },
+        {
+          "kind": "external-preimage",
+          "count": 3
+        },
+        {
+          "kind": "phoneme-recipe",
+          "count": 10
+        },
+        {
+          "kind": "routing-recipe",
+          "count": 2
+        },
+        {
+          "kind": "source-digest",
+          "count": 315
+        }
+      ],
+      "scanner_clearance_granted": false
+    }
+  },
+  "observed_history_gates": {
+    "root_full_wrapper": {
+      "status": "FAILED",
+      "exit_code": 1,
+      "argv": [
+        "bash",
+        "scripts/scan_secret_history.sh",
+        "--verify-integrity"
+      ],
+      "cwd": "repo",
+      "scope": "All locally retained branch, tag and PR history, including audit refs; full wrapper, unchanged history options and deadlines",
+      "started_at_utc": "2026-12-14T02:32:47.102382+00:00",
+      "seconds": 88.44175608699152,
+      "inputs_unchanged": true,
+      "source_bindings": [
+        {
+          "path": ".gitleaks.toml",
+          "sha256": "fff4658ce0aaa0236a8633a7f3ca57b83e75f6f7ec2523a6ae3c1137ed48cc27"
+        },
+        {
+          "path": "scripts/recovery_public_declarations.py",
+          "sha256": "b4025958b72d8cd45106ace2fd9b7ddb25c6ff29bee8d1090b62a277751c1301"
+        },
+        {
+          "path": "scripts/report_secret_history.py",
+          "sha256": "4bae92d11ea7f1fc7bc86d4eeb0bb344b364a70659f55046702f33c6210e9fb8"
+        },
+        {
+          "path": "scripts/scan_secret_history.sh",
+          "sha256": "d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"
+        },
+        {
+          "path": "scripts/test_gitleaks_model_pin.py",
+          "sha256": "d3434de1f2baa7b707f4411a5983a66bccfe7bef97aff408c3dc43d911e45f42"
+        },
+        {
+          "path": "scripts/test_secret_history_integrity.py",
+          "sha256": "7df61bd26e4c9e1da8f1634dae9d616d059e2c7c908a73e760e0d182de112076"
+        }
+      ],
+      "receipt": {
+        "path": "validation/recovery-history-integrated/receipt.json",
+        "sha256": "8cc41f1304f81ef4a79bcca15b27fc0054ea76f782b125af083c45c16443119e",
+        "bytes": 958
+      },
+      "log": {
+        "path": "validation/recovery-history-integrated/wrapper.log",
+        "sha256": "9e6916747c38fb96ffd35ca5e307fdbcee17c590878c2a2d84e912d4191feb90",
+        "bytes": 683379
+      },
+      "integrity_cases": [
+        {
+          "case": "intact_history",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "passed": true,
+          "pinControls": 3945,
+          "pinControlsPassed": true,
+          "scannerCompleted": true
+        },
+        {
+          "case": "missing_historical_blob",
+          "exitCode": 128,
+          "filenamePreflightExitCode": 0,
+          "gitFatalObserved": true,
+          "passed": true,
+          "pinControls": 0,
+          "pinControlsPassed": false,
+          "scannerCompleted": false
+        },
+        {
+          "case": "restored_historical_blob",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "passed": true,
+          "pinControls": 3945,
+          "pinControlsPassed": true,
+          "scannerCompleted": true
+        }
+      ],
+      "integrity_source_bindings": [
+        {
+          "path": ".gitleaks.toml",
+          "sha256": "fff4658ce0aaa0236a8633a7f3ca57b83e75f6f7ec2523a6ae3c1137ed48cc27"
+        },
+        {
+          "path": ".gitleaksignore",
+          "sha256": "0c416dea2ec20fd56d7bc192c6f06eedb60a95f9e7236ba199fe094784484fd4"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+          "sha256": "d54fe29718f55948ea838b340aea53f72673a698337df3643712b8d64a402a65"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroModelPack.kt",
+          "sha256": "58dbf4b8895485e57b1b198ea634a0c0d572374d43fa76a15b59de658dc3f358"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/KokoroVoiceOutput.kt",
+          "sha256": "7b23c949a52c79de608a61cf46591de0477c6b5e20012c5c433ee56c811e3039"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledSpeechCatalog.kt",
+          "sha256": "cdbbe16af27aacefa5e0c4b01b61d9df254f3c5c253a92d2260f512bd3ec993c"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizer.kt",
+          "sha256": "557e169710ab0410c39eb69824a1b7da7d6524187acd9b31b0e5d20f0395f9d4"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketForcedAlignmentModelStore.kt",
+          "sha256": "6ea026c97a922514467f183d9b15eec79a15e008a44dafe2bbcb660899e68447"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechFrontend.kt",
+          "sha256": "46bb17887e557400d60fec88799a21d69ac2ebbbd8fb69dba99cc64b0f422dea"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechLexicon.kt",
+          "sha256": "e8d25bd2ba142eb3d57fe7a6900fb068743bf8fa3124162ec52646b867357dd5"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechPhonology.kt",
+          "sha256": "6cf0a3e4d883db6f90003806e7a58d80db3eae0ab27e5f7cdeb6cf9c129d08e7"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/PortugueseSpeechText.kt",
+          "sha256": "249872b2f028102f29598e4ea8af7304baa50b3f052ef3d0a14dc7cc269980a8"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceCpuCalibrationProtocol.kt",
+          "sha256": "44c938b24ff03487df8c04ad979ceb00b57d326d8e572c7278b1881070d314c1"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePortugueseProfile.kt",
+          "sha256": "bc1b68dbe23d304552cd4b4aedee92b31cf6150ecb40f98b3e7a44491a5551dc"
+        },
+        {
+          "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceRecognitionModelCatalog.kt",
+          "sha256": "f9528fb751f21f88b1d3550fcdc9c36ad422f40e6a02f41d8d2a8144d629fbce"
+        },
+        {
+          "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCompiledTokenizerTest.kt",
+          "sha256": "cddc4bdbb0bf73528450094fd9947316b5d5f05d20dda9e0a3c5869a288ae695"
+        },
+        {
+          "path": "app/src/test/resources/pocket-compiled/tokenizer.model",
+          "sha256": "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"
+        },
+        {
+          "path": "docs/audits/pocket-caption-alignment.json",
+          "sha256": "e2c6af7743592b89ceabff4b9a4f027b1c5e166987fffca2f9ea00f4f3262d42"
+        },
+        {
+          "path": "docs/audits/pocket-compiled-runtime.json",
+          "sha256": "923df981fd745a285f8c876c120a75befe23487de76b0675d516ef9ec1064ece"
+        },
+        {
+          "path": "docs/audits/pocket-multilingual-caption-integration.json",
+          "sha256": "9b6a7a5871bbdbebf25e60cc154d7304fb7124fd7cf844ad4dc8e9f403a6a65e"
+        },
+        {
+          "path": "docs/audits/portuguese-app-adapter-validation-2026-11-28.json",
+          "sha256": "79635b6d913a3dc1b264492dbbb2fea575089748d1087538446bce64ce2dba9b"
+        },
+        {
+          "path": "docs/audits/recognition-history-declaration-provenance.json",
+          "sha256": "1a3ab7cd8184768a7a13e9b499d2956167b42b9516ffd4c997df5ffbc46408dd"
+        },
+        {
+          "path": "docs/audits/voice-recognition-models.json",
+          "sha256": "1222dcd6bd8704b9e821cedc3d242a09bf0a7ebeffd77c6ddf3f3e7df7e6f172"
+        },
+        {
+          "path": "docs/licenses/pocket-compiled.md",
+          "sha256": "11b54c8314e8a4db698c58efdf44e6a9fe433ced770910366ec79aabeea98f66"
+        },
+        {
+          "path": "docs/repairs/adaptive-evidence-execution-fixture.json",
+          "sha256": "3b6c4cea96334d467c5ad2fbb1d32cebfcbf19729d8cc817e604db8f3f5f3671"
+        },
+        {
+          "path": "docs/repairs/architecture-digest-scanner-provenance-2026-12-06.json",
+          "sha256": "ad46d84ff8a8430e90814785a0e695377b38c1d0c05c0dfec98c054f5291abcc"
+        },
+        {
+          "path": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/host-root.json",
+          "sha256": "dc0fb14b061064acf7f851afc13f80ab4e21de9579ea68e01398662c2f0c4e77"
+        },
+        {
+          "path": "docs/repairs/evidence/diagnostic-intelligence-2026-12-05/memory-host/receipt.json",
+          "sha256": "84aa19ec6b898ec061ac0f7cbe6324263175ecf85d9dfd80288c909fd832ad2c"
+        },
+        {
+          "path": "docs/repairs/evidence/gateway-job-observer-2026-11-28/capture-epoch-receipt.json",
+          "sha256": "82cfc0f0eba36831322361938bfe17f1a0e64b6ef52adc061f1945946d616876"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/fixed/receipt.json",
+          "sha256": "40b825d3fa12f8b01846f7b1cb3f6c581b2a586b1672128c471ac7cf70d83972"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-extraction/receipt.json",
+          "sha256": "bc1ccafd385c7c9790ed74488046208ef612b6586d786e0dcc77ccc30a649d73"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-focused/receipt.json",
+          "sha256": "13c8ab66711c7569966187aa9dd366e8cabb460de118ca56d97d5d5308a2b428"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-binding/receipt.json",
+          "sha256": "d5273395627f2283bba1edf26e3de2f7aca3918f85b1069f172ec4e773fc7b63"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/source-recovery/negative-reserve-head/receipt.json",
+          "sha256": "bb93f0bbb7bc13c44f340c7c99506cc9bc0ba25ec8062a2eeec2b9edb4418750"
+        },
+        {
+          "path": "docs/repairs/evidence/intelligence-completion-3414-2026-12-05/toolchain.json",
+          "sha256": "2b9c7812c6c49e28b240bcc233c4be25a18715ee036d85a8aa0ff476ee26bc01"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-baseline-receipt.json",
+          "sha256": "deff1146feb4061547f61e929ec57812b5975abf7d4d5c6d4fde8b556d6c2517"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-enhancement-2026-12-06/github-json-current-receipt.json",
+          "sha256": "3f630c9b77bd7069547a1f5906bf2bbfc750ebaff24dc46069dc75e919f7d428"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-baseline-receipt.json",
+          "sha256": "e65e9fb7c257c10b88a083f964e69cffee1b478aa0f142ab7f25a375fb0bbf71"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-current-receipt.json",
+          "sha256": "4c409fd9c2dcaa31d99f110941b8103a899f76f0c9ff4df9bb14db589c7dbbab"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-enhancement-2026-12-06/session-caption-plugin-baseline-receipt.json",
+          "sha256": "622c8bee9c99d774c83548d201382852085fd193909508f3e202bf801a13ed53"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-flow-and-voice-settings-2026-11-28/controls/english-factory-intake/manifest.json",
+          "sha256": "14888af5b29e3c7d0c2f849b00df9ce7dc846e3b66c27a458de3caf10a1be365"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-baseline-receipt.json",
+          "sha256": "fab1469853113d9bc4d74dc7192dcb675ba57c16dcc3ec08c044f937f3f6541c"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/github-projection-current-receipt.json",
+          "sha256": "e1cd794db12c94c995602a2ec0fdc2b46dae13bf02041208bca3be7b0cb0a610"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-baseline-receipt.json",
+          "sha256": "14248719a00828a6d8b7d6cb69cd77743888a4bb841e611f717a89ee2f611a27"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/recognition-current-receipt.json",
+          "sha256": "6cd9602697af02ab09e61a27c58bec58c5e8546aa411e9b18f54c2f376b12dc4"
+        },
+        {
+          "path": "docs/repairs/evidence/pocket-full-repair-2026-12-06/tool-budget-current-receipt.json",
+          "sha256": "44b3bc158e618a62d59ae1d4ae66d92e86e59dbeea9bd23caf5ff42ca9c28bfc"
+        },
+        {
+          "path": "docs/repairs/evidence/pr-2651-ci-followup-2026-12-05.json",
+          "sha256": "11f140fb9c917bd045b0b27b1ba41d7c720d67e6bf69c2839005cfbb411fcdd9"
+        },
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/phoneme-recipes.json",
+          "sha256": "780f50ff51636bd0ebce383d0afe98cf2b680cbcda7c74ff13fbe9c6f4f13809"
+        },
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/portable-preimages.json",
+          "sha256": "1f25d28f641487be214b5f5647c5ae4124446f518b72543081e3a5cfcc8d78e1"
+        },
+        {
+          "path": "docs/repairs/evidence/public-metadata-recovery-2026-12-13/registry.json",
+          "sha256": "11130ff639762db2920a9074258301d9a75d0b674db238c48f8fe6462979a12e"
+        },
+        {
+          "path": "docs/repairs/evidence/secret-history-finding-evidence/outer.stdout.log",
+          "sha256": "239d494e49bd476ad148e2be462a2a0a0e3a857372dcafe7904c02b6f68e42e6"
+        },
+        {
+          "path": "docs/repairs/evidence/speech-benchmark-1795470489503/combined-host-source-tests.json",
+          "sha256": "32ae7dd7c706f871ef4211275c24fb2b75e2fad38b09d3d303f93f5292cab166"
+        },
+        {
+          "path": "docs/repairs/evidence/speech-playback-reliability-2026-11-23/native-qnn.json",
+          "sha256": "c51174fc4a2aee2150c281050c16a7c6434fdbad96561a1a27fcf00ffb28ebdc"
+        },
+        {
+          "path": "docs/repairs/evidence/voice-cpu-gpu-npu-enhancements/single-cpu-waveform-validation.json",
+          "sha256": "165927636314ba54ef6b2a4afc7bede1eb6c5c22df389de0b1061de02dacde14"
+        },
+        {
+          "path": "docs/repairs/gateway-alignment-history-declaration-provenance-2026-11-28.json",
+          "sha256": "534f03ced5cae2bf52030691e95ec7691684ce80d0b81fb84d0e11416857a6ee"
+        },
+        {
+          "path": "docs/repairs/pocket-caption-validation-2026-11-28.json",
+          "sha256": "97b9c644d3be5a42774fd404ed21cdc58aa336a2d8cafd0c3a4d742d4c07a7ad"
+        },
+        {
+          "path": "docs/repairs/pocket-diagnostics-ci-review-2026-11-28.json",
+          "sha256": "37af62d5f518dc2bd7d4f794a100128e9d262567c5006ffb9c1924812613935a"
+        },
+        {
+          "path": "docs/repairs/pocket-history-declaration-provenance-2026-11-28.json",
+          "sha256": "6283c42633f25bd5e52656095622a998f06944bbd16c371c1f09acc5b1831943"
+        },
+        {
+          "path": "docs/repairs/privacy-lifecycle-disposal-idle-2026-11-24-task.json",
+          "sha256": "249fb575a68b206c8148fdb2c5fdf88ccf5b7d166fbe8653371f54229d55fbca"
+        },
+        {
+          "path": "gateway/benchmarks/large_pr_retrieval.py",
+          "sha256": "cbe5315d0f65e04f33a908673b8d8b4c11b65dc17fa3179a1817c99bbe3b9598"
+        },
+        {
+          "path": "gateway/v14/engineering_secret_scan.py",
+          "sha256": "41eada0f239ff1d889f725e9f2816d2bac9e898705e5bb7b07a1b9270824d664"
+        },
+        {
+          "path": "gateway/v14/execution_binding.py",
+          "sha256": "f9d59f466120abed97f2e1250c1597720bbb4cd43b4e92843897a7d092efa8bf"
+        },
+        {
+          "path": "gateway/v14/task_context.py",
+          "sha256": "2a6d64e28543718072082bcf881c43ffa605024a3debe2b933e9c007d6b420c3"
+        },
+        {
+          "path": "gradle/verification-metadata.xml",
+          "sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+        },
+        {
+          "path": "history-proof/pocket-verification-metadata.xml",
+          "sha256": "392edf3948d2921fea08ac893d3ab13e43a497a3962bec646fdf510f8c7c8e90"
+        },
+        {
+          "path": "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py",
+          "sha256": "b4945dd18e41e976a929296184ae0aca2efcce5eb3332b4c66f9abda53c93cba"
+        },
+        {
+          "path": "scripts/architecture_public_pins.py",
+          "sha256": "b73f4d00aaffa283414d29bab6e12a4284fa5942afce25bce5f02878dcd3354a"
+        },
+        {
+          "path": "scripts/pocket_portuguese_voice.py",
+          "sha256": "79b2a40e75b208f26fadd5a97e034bbba0a2ce6e317410a0d4a415bb0dece6e3"
+        },
+        {
+          "path": "scripts/recovery_public_declarations.py",
+          "sha256": "b4025958b72d8cd45106ace2fd9b7ddb25c6ff29bee8d1090b62a277751c1301"
+        },
+        {
+          "path": "scripts/report_secret_history.py",
+          "sha256": "4bae92d11ea7f1fc7bc86d4eeb0bb344b364a70659f55046702f33c6210e9fb8"
+        },
+        {
+          "path": "scripts/run_mediapipe_android_smoke.sh",
+          "sha256": "83359303d3a9118d2c7490c750081748fd6136742cb3f3cb120fc93d88e8d8c5"
+        },
+        {
+          "path": "scripts/scan_secret_history.sh",
+          "sha256": "d3c62151d7cf40467999121e949ab5bdaf9195635b075b8d6b4d97b4f5744074"
+        },
+        {
+          "path": "scripts/scan_secrets.py",
+          "sha256": "8a2e571ae684b1e74f4d04bcb82ff73bf8432db6d295122f004e7482086990b6"
+        },
+        {
+          "path": "scripts/test_gitleaks_model_pin.py",
+          "sha256": "d3434de1f2baa7b707f4411a5983a66bccfe7bef97aff408c3dc43d911e45f42"
+        },
+        {
+          "path": "scripts/tests/fixtures/github-routing-pr-2568.json",
+          "sha256": "36a6fe51e92d7c7abd82342f3e0f63038d270a336d84608772778c21b54a66d0"
+        },
+        {
+          "path": "scripts/validation/PortugueseAppAdapterHostIntegration.kt",
+          "sha256": "467edfc6a71493319515dd365f2da5968a8b73746c489fcd357572646f4efe0e"
+        }
+      ],
+      "outer_controls": {
+        "count": 3945,
+        "passed": 3945,
+        "failed": 0,
+        "all_redacted": true,
+        "all_exact_finding_identity": true,
+        "expected_findings": 3153,
+        "observed_findings": 3153,
+        "case_records_sha256": "94fc0a9f35eba241c4018bf79ee581ce116b405dce97e1d8ec1b87e52451078f",
+        "case_records_encoding": "Original case array serialized as UTF-8 JSON with sorted keys and compact separators; ensure_ascii=false"
+      },
+      "final_history_report": {
+        "findingCount": 115,
+        "identityReportComplete": true,
+        "retainedFields": [
+          "ruleId",
+          "commit",
+          "path",
+          "line"
+        ],
+        "scannerExitCode": 1,
+        "schemaVersion": 1
+      },
+      "unresolved_counts": {
+        "AP035": 114,
+        "static_failure_key": 1
+      }
+    },
+    "frozen_complete_ref_candidate_config_only": {
+      "status": "FAILED",
+      "exit_code": 1,
+      "argv": [
+        "python3",
+        "scripts/report_secret_history.py",
+        "--scanner",
+        "/workspace/scratch/e9534c374e48/tools/gitleaks"
+      ],
+      "configuration_selection": "Explicit GITLEAKS_CONFIG snapshot; binary --help documents precedence; frozen checkout configuration file remains unchanged",
+      "scope": "Config-only direct canonical inventory on frozen remote-ref scope; root separately runs integrated controls and full wrapper. This is not a hosted final-head gate and remains failed on unresolved identities.",
+      "head": "118509c74b1cfb91524c84c9d968bf3bf6d91756",
+      "ref_counts": {
+        "pr_merge": 1,
+        "remote_branch": 792,
+        "tag": 252
+      },
+      "refs_sha256": "227c5dc7887011980713d1d308f81596fd3f84c466afcd2c9034ebe876e0d92a",
+      "scope_sha256": "ad18e3632db9fcaeaa849aa99069bb2ec6c528d605c9ae368766671139812338",
+      "seconds": 39.374,
+      "started_at_utc": "2026-12-14T02:35:01.162266+00:00",
+      "finished_at_utc": "2026-12-14T02:35:40.536251+00:00",
+      "config_snapshot_unchanged": true,
+      "refs_unchanged": true,
+      "checkout_inputs_unchanged": true,
+      "receipt": {
+        "path": "validation/ci-history-inventory-a02b8e83/candidate-config-report/receipt.json",
+        "sha256": "b71c4840939ca89821e8f0e63c6bd72855254a5b83fc921548d7327bb4c4270d",
+        "bytes": 2065
+      },
+      "log": {
+        "path": "validation/ci-history-inventory-a02b8e83/candidate-config-report/history-report.log",
+        "sha256": "8461eb49880f92062d8a98fb2cdaa796f31450a326cb9adc0f5a371b600bceee",
+        "bytes": 31968
+      },
+      "identity_report": {
+        "path": "validation/ci-history-inventory-a02b8e83/candidate-config-report/findings-identities.json",
+        "sha256": "c59e2aef0f923dc26d5171d2f7233603f9958eeedd4b8e2700e51877b34bca67",
+        "bytes": 31680
+      },
+      "finding_count": 173,
+      "unresolved_identity_counts": {
+        "AP035": 171,
+        "static-failure-key": 2
+      },
+      "exactly_expected_unresolved_identities": true,
+      "unexpected_identities": 0,
+      "missing_expected_identities": 0
+    },
+    "scope_comparison": {
+      "root_identities": 115,
+      "complete_ref_identities": 173,
+      "root_is_exact_subset": true,
+      "additional_identities": 58,
+      "additional_identity_commits": [
+        "118509c74b1cfb91524c84c9d968bf3bf6d91756"
+      ],
+      "explanation": "The additional 58 findings are on the retained PR merge 118 commit in the complete-ref mirror. The root local history scope does not contain that merge ref. The two failed scans must remain distinct."
+    }
+  },
+  "final_local_validation": {
+    "canonical_fast": {
+      "status": "PASSED",
+      "exit_code": 0,
+      "argv": [
+        "bash",
+        "scripts/validate-local.sh",
+        "fast"
+      ],
+      "cwd": "repo",
+      "tests": 1617,
+      "passed": 1607,
+      "skipped": 10,
+      "seconds": 100.792,
+      "log": {
+        "path": "candidate-correction-fast.log",
+        "sha256": "68f78f80bea8ec172a9f23e912ef0cc1609f17f842c27e9fb94e1ac8e4c37181",
+        "bytes": 24917
+      },
+      "terminal_lines": [
+        "Ran 1617 tests in 100.792s",
+        "OK (skipped=10)"
+      ],
+      "qualification": "Terminal result verified from the original log; process exit 0 reported by the root executor. An earlier preflight stopped at stale generated references; regeneration preceded this full passing run. No whole-fast before/after source hash set was captured.",
+      "source_bindings_captured_at_receipt_assembly": [
+        {
+          "path": "repo/scripts/validate-local.sh",
+          "sha256": "8118eab799f795667d7c91d9e2b4de3e4bc03ef7e3b9d76bbddc8b385889ed8c",
+          "bytes": 1375
+        }
+      ]
+    },
+    "changed_kotlin_style": {
+      "status": "PASSED",
+      "exit_code": 0,
+      "argv": [
+        "java",
+        "-jar",
+        "/tmp/melo-dex-merge-evidence/ktlint-1.3.1.jar",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationStructuredTest.kt"
+      ],
+      "cwd": "repo",
+      "tool": {
+        "path": "/tmp/melo-dex-merge-evidence/ktlint-1.3.1.jar",
+        "sha256": "ea7590217143ce897584f067826a2f75bd639f00547f7bd9d0eb8bf4498af061",
+        "bytes": 80471993
+      },
+      "log": {
+        "path": "correction-ktlint.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "source_bindings_captured_at_receipt_assembly": [
+        {
+          "path": "repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationSession.kt",
+          "sha256": "26c8c36d86cfabad1f8fda85c594b8d2e437a12b72714e07716d4f411b265c72",
+          "bytes": 19994
+        },
+        {
+          "path": "repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
+          "sha256": "632e1ff6c1beee3e13f4600bb5d460cce1120d4d55c6721091e200f09f7b30f2",
+          "bytes": 3567
+        },
+        {
+          "path": "repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationStructuredTest.kt",
+          "sha256": "9ab4fe64e57f189e45b2383b84c904044423828a06de7e2a2d3c7c59628cd236",
+          "bytes": 20607
+        }
+      ],
+      "qualification": "Exact command and exit 0 reported by the root executor. Empty original output verified. These are final source hashes, not before/after execution hashes."
+    }
+  }
+}

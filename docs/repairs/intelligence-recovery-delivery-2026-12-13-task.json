@@ -9,7 +9,7 @@
   "working_branch": "work/intelligence-recovery-delivery-20261213",
   "parent_pr": 2651,
   "intent": "Implement all 42 requirements from the December 13 Intelligence Recovery and Delivery patch, integrate concurrent changes on the existing draft PR, qualify its exact head, merge after required verification, qualify merged main and publish through the existing signed release owner.",
-  "state": "CANDIDATE_READY_FOR_HOSTED_VERIFICATION",
+  "state": "CI_CORRECTIONS_READY_HISTORY_BLOCKED",
   "scope": [
     "CON-01..06",
     "DIAG-01..06",
@@ -49,7 +49,7 @@
     },
     "android": "LOCAL_UNAVAILABLE: fixed compiler headroom could not be verified and Android SDK37 is absent; exact hosted checks required",
     "device_gateway_provider": "NOT_RUN",
-    "pr_required_checks": "PENDING_UPLOAD",
+    "pr_required_checks": "PENDING_CURRENT_HEAD",
     "merged_main_required_checks": "NOT_RUN",
     "publication": "NOT_STARTED",
     "native_runner": "PENDING_EXACT_HEAD_ANDROID_CI",
@@ -59,7 +59,63 @@
       "files": 111
     },
     "release_scope": "PASSED_STAGED",
-    "secret_scan": "PASSED"
+    "secret_scan": "WORKING_TREE_PREFLIGHT_PASSED; FULL_HISTORY_GATE_FAILED",
+    "repository_fast_correction": {
+      "status": "PASSED",
+      "tests": 1617,
+      "passed": 1607,
+      "skipped": 10,
+      "log_digest": "68f78f80bea8ec172a9f23e912ef0cc1609f17f842c27e9fb94e1ac8e4c37181",
+      "scope": "Canonical fast host validation after current code and metadata corrections; fixture outputs do not establish actual device or release success"
+    },
+    "secret_history": {
+      "status": "FAILED",
+      "local_history_findings": 115,
+      "local_history_scope": "All retained local/remote/tag refs, excluding the separate PR merge118509c74b1cfb91524c84c9d968bf3bf6d91756",
+      "ci_scope_baseline_findings": 3199,
+      "ci_scope_verified_public_matches": 3026,
+      "ci_scope_unresolved_occurrences": 173,
+      "unresolved_distinct_records": 2,
+      "canonical_integrity_cases": 3,
+      "canonical_integrity_passed": 3,
+      "actual_pin_controls": 3945,
+      "actual_pin_controls_passed": 3945,
+      "retained_original_controls": 683,
+      "public_declarations_verified": 360,
+      "unknowns_exempted": false,
+      "required_action": "Recover authentic source bytes for AP035 and the exact static failure-key derivation; the required history gate remains enforced.",
+      "ci_scope_candidate_findings": 173,
+      "ci_scope_candidate_report_complete": true,
+      "ci_scope_candidate_status": "FAILED",
+      "ci_scope_snapshot": "118509c74b1cfb91524c84c9d968bf3bf6d91756"
+    },
+    "structured_internal_tool_owner": {
+      "tests": 130,
+      "baseline_new_regression_failures": 5,
+      "candidate_failures": 0,
+      "scope": "Production AnswerValidationSession host owner; not full Android Runner or device qualification"
+    },
+    "report_renderer_isolation": {
+      "tests": 11,
+      "signing_and_incident_tests": 151,
+      "status": "PASSED",
+      "scope": "Python host with real RSA publisher tests; no live GitHub publication"
+    },
+    "changed_kotlin_correction": {
+      "status": "PASSED",
+      "files": 3,
+      "tool": "ktlint1.3.1"
+    }
   },
-  "concurrent_remote_integrated": "099fdf284dfbe8dfe48c7a9997b782aef957195a"
+  "concurrent_remote_integrated": "a02b8e83a3237cf84a7d551d9621df01e952fb91",
+  "published_draft_commit": "b69d170d71549040f7c3c0809ef71006faf60eaa",
+  "ci_corrections": [
+    "Preserve the concurrent78f7046f duplicate fake-DAO correction and regenerate exact source navigation.",
+    "Include production scanner imports and the verified metadata proof closure in isolated integrity fixtures.",
+    "Retain and validate structured final text after the last internal tool boundary without opening another writer; preserve external tool-round behavior and partial/error receipts.",
+    "Load cryptography only at authenticated publisher construction/signing; keep pure report parsing and rendering usable without signing dependencies.",
+    "Bind360public metadata declarations to immutable published Git bytes, pinned archives, exact header bytes and reproducible numeric recipes; detect both unresolved historical records.",
+    "Scan3945independent root-control commits with exact finding identities; preserve all683original controls and unchanged full-history options/deadlines.",
+    "Add all exact concurrent feature and correction paths to the scoped release manifest without changing qualification limitations."
+  ]
 }

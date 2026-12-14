@@ -6,7 +6,6 @@ contain generated test values; only classifications and counts leave this check.
 """
 import argparse
 import ast
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib.util
 import json
@@ -24,6 +23,12 @@ _architecture_spec = importlib.util.spec_from_file_location(
 _architecture_pins = importlib.util.module_from_spec(_architecture_spec)
 _architecture_spec.loader.exec_module(_architecture_pins)
 retained_architecture_declaration_cases = _architecture_pins.declaration_cases
+
+_recovery_spec = importlib.util.spec_from_file_location(
+    "recovery_public_declarations", Path(__file__).resolve().with_name("recovery_public_declarations.py"))
+_recovery_pins = importlib.util.module_from_spec(_recovery_spec)
+_recovery_spec.loader.exec_module(_recovery_pins)
+RECOVERY_FIXTURE_INPUTS = _recovery_pins.FIXTURE_INPUTS
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "8.30.1"
@@ -791,6 +796,7 @@ def architecture_history_fixture_objects():
     december_objects.update(blob for _path, blob, _checksum in _architecture_pins.DECEMBER_11_GOVERNOR_PINS)
     for identity in december_objects - objects.keys():
         objects[identity] = verified_public_object(identity, "blob")
+    objects.update(_recovery_pins.history_fixture_objects(ROOT, verified_public_object))
     return objects
 
 
@@ -816,10 +822,17 @@ def architecture_declaration_cases(alternate_digest):
 
 def verified_public_object(identity, kind):
     """Verify retained immutable Git bytes; never emit their contents on failure."""
+    if kind not in {"blob", "commit"} or re.fullmatch(r"[0-9a-f]{40}", identity) is None:
+        raise ValueError("public_reference_object_kind")
+    # Only the closed, hash-bound catalog can use a larger exact object size.
+    # Unlisted historical controls retain the existing two-MiB bound.
+    registered_size = _recovery_pins.object_limits(ROOT).get(identity) if kind == "blob" else None
+    limit = registered_size if registered_size is not None else 2 * 1024 * 1024
     result = subprocess.run(["git", "cat-file", kind, identity], cwd=ROOT,
                             env=isolated_environment(), capture_output=True, timeout=10)
     raw = result.stdout
-    if (result.returncode or len(raw) > 2 * 1024 * 1024
+    if (result.returncode or len(raw) > limit
+            or registered_size is not None and len(raw) != registered_size
             or hashlib.sha1(kind.encode() + b" " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != identity):
         raise ValueError("public_reference_object_identity")
     return raw
@@ -1074,6 +1087,153 @@ def scan_case(scanner, config, parent, environment, name, path, line, expected, 
             "exactFindingIdentity": identity, "passed": passed}
 
 
+def validate_batch_findings(cases, commits, findings, exit_code):
+    """Account for every finding by its independent root commit, rule and line."""
+    if (not isinstance(findings, list) or len(commits) != len(cases)
+            or len(set(commits.values())) != len(cases)):
+        raise ValueError("scanner_batch_identity")
+    by_commit = {identity: [] for identity in commits.values()}
+    for finding in findings:
+        if (not isinstance(finding, dict) or finding.get("Commit") not in by_commit
+                or not isinstance(finding.get("Match"), str)):
+            raise ValueError("scanner_batch_unaccounted_finding")
+        by_commit[finding["Commit"]].append(finding)
+    expected_exit = 1 if any(case["expected"] for case in cases) else 0
+    results = []
+    for case in cases:
+        observed = by_commit[commits[case["name"]]]
+        identities = sorted((item.get("RuleID"), item.get("StartLine")) for item in observed)
+        expected = sorted(tuple(item) for item in case["expected"])
+        redacted = all(item.get("Secret") == "REDACTED" and "REDACTED" in item["Match"]
+                       for item in observed)
+        identity = identities == expected and all(item.get("File") == case["path"] for item in observed)
+        passed = identity and redacted and exit_code == expected_exit
+        results.append({"case": case["name"], "expectedFindings": len(expected),
+                        "observedFindings": len(observed), "exitCode": exit_code,
+                        "redacted": redacted, "exactFindingIdentity": identity,
+                        "passed": passed})
+    return results
+
+
+def scan_case_batch(scanner, config, parent, environment, cases):
+    """Scan isolated root commits together, retaining each case's full identity.
+
+    Fast-import creates one independent history for each fixture; no case inherits
+    another case's files. The unchanged history options scan every fixture ref.
+    This avoids thousands of scanner startups without skipping any controls.
+    """
+    if not cases or len(cases) > 10000 or len({case["name"] for case in cases}) != len(cases):
+        raise ValueError("scanner_batch_cases")
+    directory = parent / "batch"
+    directory.mkdir()
+    quiet(["git", "init", "--quiet", "--template="], directory, environment)
+    marks = parent / "batch-marks"
+    stream = bytearray()
+    for index, case in enumerate(cases, 1):
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", case["name"])
+                or not case["path"] or case["path"].startswith("/")
+                or ".." in Path(case["path"]).parts or "\x00" in case["path"]):
+            raise ValueError("scanner_batch_case_path")
+        raw = ("{\n" + case["line"] + '\n  "kind": "synthetic scanner fixture"\n}\n').encode()
+        message = case["name"].encode()
+        stream.extend((f"commit refs/heads/control-{index}\nmark :{index}\n"
+                       "committer Scanner fixture <fixture@example.invalid> 1 +0000\n"
+                       f"data {len(message)}\n").encode())
+        stream.extend(message + b"\n")
+        stream.extend(("M 100644 inline " + json.dumps(case["path"], ensure_ascii=True)
+                       + f"\ndata {len(raw)}\n").encode())
+        stream.extend(raw + b"\n\n")
+        if len(stream) > 64 * 1024 * 1024:
+            raise ValueError("scanner_batch_input_budget")
+    result = subprocess.run(["git", "fast-import", "--quiet", "--export-marks=" + str(marks)],
+                            cwd=directory, env=environment, input=bytes(stream),
+                            capture_output=True, timeout=30)
+    if result.returncode:
+        raise ValueError("scanner_batch_import")
+    imported = {}
+    for row in marks.read_text(encoding="ascii").splitlines():
+        match = re.fullmatch(r":([1-9][0-9]*) ([0-9a-f]{40})", row)
+        if not match or int(match[1]) in imported:
+            raise ValueError("scanner_batch_marks")
+        imported[int(match[1])] = match[2]
+    if set(imported) != set(range(1, len(cases) + 1)):
+        raise ValueError("scanner_batch_missing_commit")
+    roots = quiet(["git", "rev-list", "--all", "--parents"], directory, environment).splitlines()
+    if len(roots) != len(cases) or set(roots) != set(imported.values()):
+        raise ValueError("scanner_batch_history_scope")
+    report = parent / "batch-findings.json"
+    result = subprocess.run(
+        [str(scanner), "git", "--config", str(config), "--redact=100", "--no-banner", "--no-color",
+         "--report-format=json", "--report-path", str(report), "--log-opts=" + HISTORY_OPTIONS, "."],
+        cwd=directory, env=environment, capture_output=True, timeout=120)
+    if report.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("scanner_batch_report_budget")
+    findings = json.loads(report.read_text(encoding="utf-8"))
+    commits = {case["name"]: imported[index] for index, case in enumerate(cases, 1)}
+    return validate_batch_findings(cases, commits, findings, result.returncode)
+
+
+def recovery_declaration_cases(alternate_digest):
+    """Every new public declaration retains path/value/field/neighbor controls."""
+    declarations = _recovery_pins.verified_declarations(ROOT, verified_public_object)
+    cases = []
+    adjacent = '"apiKey": "' + alternate_digest + '",'
+
+    def append(name, path, line, rules=(), number=2):
+        cases.append({"name": name, "path": path, "line": line,
+                      "expected": [(rule, number) for rule in rules]})
+
+    for declaration in declarations:
+        name = "recovery_" + declaration["id"]
+        path, field, value = declaration["inventory"], declaration["field"], declaration["value"]
+        if declaration["syntax"] == "json":
+            # A harmless neighboring property prevents the existing whole-line
+            # source-file rule from masking a missing new match-scoped pin.
+            line = json.dumps(field) + ": " + json.dumps(value) + ', "controlContext": true,'
+            rules = sorted({witness["rule"] for witness in declaration["witnesses"]})
+            append(name + "_exact", path, line)
+            append(name + "_path", path + ".other", line, rules)
+            append(name + "_value", path, line.replace(value, alternate_digest[:len(value)], 1), rules)
+            append(name + "_field", path, line.replace(json.dumps(field), '"other_api_key"', 1),
+                   ("generic-api-key",))
+            append(name + "_same_line_after", path, line + " " + adjacent, ("generic-api-key",))
+            append(name + "_same_line_before", path, adjacent + " " + line, ("generic-api-key",))
+            append(name + "_next_line", path, line + "\n" + adjacent, ("generic-api-key",), 3)
+            append(name + "_previous_line", path, adjacent + "\n" + line, ("generic-api-key",))
+        elif declaration["syntax"] == "python-assignment":
+            line = declaration["exact"]
+            append(name + "_exact", path, line)
+            append(name + "_path", path + ".other", line, ("generic-api-key",))
+            append(name + "_value", path, 'names = ["api_key", "' + alternate_digest + '"]',
+                   ("generic-api-key",))
+            append(name + "_field", path, line.replace("names", "other_names", 1), ("generic-api-key",))
+            append(name + "_prefix", path, "unrelated " + line, ("generic-api-key",))
+            append(name + "_suffix", path, line + " # unrelated", ("generic-api-key",))
+            append(name + "_same_line_after", path, line + " " + adjacent, ("generic-api-key",) * 2)
+            append(name + "_same_line_before", path, adjacent + " " + line, ("generic-api-key",) * 2)
+            append(name + "_next_line", path, line + "\n" + adjacent, ("generic-api-key",), 3)
+            append(name + "_previous_line", path, adjacent + "\n" + line, ("generic-api-key",))
+        else:
+            raise ValueError("recovery_scanner_syntax")
+        for index, exact in enumerate(declaration["exact_lines"]):
+            append(name + "_original_" + str(index), path, exact)
+
+    # Preserve the two unproven declarations as real negative controls. Reading
+    # their closed original identities grants no exemption and emits no values.
+    raw = (ROOT / _recovery_pins.REGISTRY_PATH).read_bytes()
+    if (len(raw) != _recovery_pins.REGISTRY_BYTES
+            or hashlib.sha256(raw).hexdigest() != _recovery_pins.REGISTRY_CHECKSUM):
+        raise ValueError("recovery_registry_identity")
+    for index, excluded in enumerate(json.loads(raw)["exclusions"]):
+        document = json.loads(verified_public_object(excluded["object"], "blob"))
+        value = document
+        for part in excluded["pointer"]:
+            value = value[part]
+        line = json.dumps(excluded["field"]) + ": " + json.dumps(value)
+        append("recovery_unproven_" + str(index), excluded["inventory"], line, ("generic-api-key",))
+    return cases, len(declarations)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scanner", required=True, type=Path)
@@ -1189,16 +1349,20 @@ def main():
         summary["portuguesePublisherBytesVerified"] = args.portuguese_tokenizer is not None
         cases.extend(architecture_declaration_cases(alternate_digest))
         summary["architectureSourceFingerprintsVerified"] = 13
-        if len({case[0] for case in cases}) != len(cases):
+        summary["retainedControlCount"] = len(cases)
+        batched = [{"name": case[0], "path": case[1], "line": case[2],
+                    "expected": [("generic-api-key", case[4] if len(case) > 4 else 2)] * case[3]}
+                   for case in cases]
+        recovery_cases, count = recovery_declaration_cases(alternate_digest)
+        batched.extend(recovery_cases)
+        summary["recoveryPublicDeclarationsVerified"] = count
+        summary["recoveryUnprovenDeclarationsStillDetected"] = 2
+        summary["controlIsolation"] = "independent root commit and exact finding identity per case"
+        if len({case["name"] for case in batched}) != len(batched):
             raise ValueError("duplicate_scanner_case")
         with tempfile.TemporaryDirectory(prefix="gitleaks-model-pin-") as temporary:
             parent = Path(temporary)
-            # Each case owns a separate repository/report. Bound concurrency to
-            # keep the expanded controls inside the existing integrity deadline;
-            # map retains input order and every case's original assertions.
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                summary["cases"] = list(pool.map(
-                    lambda case: scan_case(scanner, config, parent, environment, *case), cases))
+            summary["cases"] = scan_case_batch(scanner, config, parent, environment, batched)
         summary["passed"] = all(case["passed"] for case in summary["cases"])
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, RuntimeError, subprocess.TimeoutExpired,
             ElementTree.ParseError, zipfile.BadZipFile):

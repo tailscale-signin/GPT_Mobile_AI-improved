@@ -175,7 +175,9 @@ internal fun AgentProviderSession.withProgressWatchdog(
                                     val identity = observationIdentity()
                                     // The cohort and physical attempt must both remain unchanged.
                                     if (identity != null && identity == firstProgressIdentity) {
-                                        next.firstProgressAt?.let { first -> history.record(identity.first, first - started) }
+                                        next.firstProgressAt?.let { first ->
+                                            history.record(identity.first, first - started, dev.chungjungsoo.gptmobile.data.research.researchHash(identity.second))
+                                        }
                                     }
                                 }
                                 break

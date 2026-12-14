@@ -37,8 +37,10 @@ internal class AdaptiveProgressHistory(private val nowMillis: () -> Long = { Sys
     private data class Sample(val observedAtMillis: Long, val firstProgressMillis: Long)
 
     private val observations = linkedMapOf<String, ArrayDeque<Sample>>()
+    private val recordedAttempts = linkedMapOf<String, Long>()
 
     private fun pruneExpired(now: Long) {
+        recordedAttempts.entries.removeAll { now - it.value !in 0 until SAMPLE_LIFETIME_MILLIS }
         val cohorts = observations.values.iterator()
         while (cohorts.hasNext()) {
             val samples = cohorts.next()
@@ -48,10 +50,14 @@ internal class AdaptiveProgressHistory(private val nowMillis: () -> Long = { Sys
     }
 
     @Synchronized
-    fun record(key: String, firstProgressMillis: Long) {
-        if (firstProgressMillis <= 0) return
+    fun record(key: String, firstProgressMillis: Long, attemptIdentity: String) {
+        if (firstProgressMillis <= 0 || attemptIdentity.isBlank()) return
         val now = nowMillis()
         pruneExpired(now)
+        // A replay under another dispatch owner is still the same physical measurement.
+        // Fail closed at capacity instead of evicting an unexpired replay fence.
+        if (attemptIdentity in recordedAttempts || recordedAttempts.size >= MAX_RECORDED_ATTEMPTS) return
+        recordedAttempts[attemptIdentity] = now
         val samples: ArrayDeque<Sample> = observations.getOrPut(key) { ArrayDeque<Sample>() }
         samples.add(Sample(now, firstProgressMillis))
         while (samples.size > 8) samples.removeFirst()
@@ -73,6 +79,7 @@ internal class AdaptiveProgressHistory(private val nowMillis: () -> Long = { Sys
     companion object {
         // A stale runtime observation cannot keep extending the watchdog indefinitely.
         private const val SAMPLE_LIFETIME_MILLIS = 30 * 60 * 1000L
+        private const val MAX_RECORDED_ATTEMPTS = 4096
         val shared = AdaptiveProgressHistory()
     }
 }

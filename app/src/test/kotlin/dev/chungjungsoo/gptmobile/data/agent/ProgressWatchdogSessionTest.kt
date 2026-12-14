@@ -325,11 +325,11 @@ class ProgressWatchdogSessionTest {
     @Test
     fun adaptiveObservationsAreScopedBoundedAndNeverOverrideUserValues() {
         val history = AdaptiveProgressHistory()
-        repeat(3) { history.record("runtime-a-size-1", 150_000) }
+        repeat(3) { history.record("runtime-a-size-1", 150_000, "runtime-a-$it") }
         assertEquals(300_000L, history.firstProgressMillis("runtime-a-size-1", 180_000, ProgressDeadlineSettings()))
         assertEquals(180_000L, history.firstProgressMillis("runtime-b-size-1", 180_000, ProgressDeadlineSettings()))
         assertEquals(20_000L, history.firstProgressMillis("runtime-a-size-1", 180_000, ProgressDeadlineSettings(firstProgressMillis = 20_000)))
-        repeat(3) { history.record("slow", Long.MAX_VALUE) }
+        repeat(3) { history.record("slow", Long.MAX_VALUE, "slow-$it") }
         assertEquals(900_000L, history.firstProgressMillis("slow", 180_000, ProgressDeadlineSettings()))
     }
 
@@ -365,14 +365,14 @@ class ProgressWatchdogSessionTest {
         val settings = ProgressDeadlineSettings()
         fun allowance(cohort: String = key) = history.firstProgressMillis(cohort, 100L, settings)
 
-        suspend fun runRound(kind: String) {
+        suspend fun runRound(kind: String, freshAttempt: String = "new") {
             val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet()).apply {
                 receipts += receipt
             }
             val session = object : AgentProviderSession {
                 override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
                     if (kind in listOf("fresh", "retry", "replacement", "reused")) {
-                        dispatch.receipts += receipt.copy(physicalAttemptId = if (kind == "reused") "prior" else "new")
+                        dispatch.receipts += receipt.copy(physicalAttemptId = if (kind == "reused") "prior" else freshAttempt)
                     }
                     delay(300L)
                     emit(ProviderEvent.TextDelta("answer"))
@@ -404,11 +404,39 @@ class ProgressWatchdogSessionTest {
             repeat(3) { runRound(kind) }
             assertEquals(100L, allowance())
         }
-        repeat(3) { runRound("fresh") }
+        repeat(3) { runRound("fresh", "same-attempt") }
+        assertEquals(100L, allowance())
+        repeat(2) { runRound("fresh", "independent-$it") }
         assertEquals(600L, allowance())
         assertEquals(100L, allowance(proKey))
         assertEquals(100L, allowance(reducedKey))
         assertEquals(20L, history.firstProgressMillis(key, 100L, ProgressDeadlineSettings(firstProgressMillis = 20L)))
+    }
+
+    @Test
+    fun adaptiveObservationsRejectReplayedAttemptsAcrossCohortsAndCapacityEviction() {
+        var now = 0L
+        val history = AdaptiveProgressHistory { now }
+        val settings = ProgressDeadlineSettings()
+        fun allowance(key: String) = history.firstProgressMillis(key, 100L, settings)
+
+        history.record("first", 300L, "replay")
+        repeat(3) { history.record("second", 300L, "replay") }
+        assertEquals(100L, allowance("second"))
+        // Evict the original cohort without evicting its unexpired physical identity.
+        repeat(129) { history.record("cohort-$it", 300L, "attempt-$it") }
+        history.record("second", 300L, "replay")
+        history.record("second", 300L, "unique-1")
+        history.record("second", 300L, "unique-2")
+        assertEquals(100L, allowance("second"))
+        history.record("second", 300L, "unique-3")
+        assertEquals(600L, allowance("second"))
+        repeat(3963) { history.record("capacity", 300L, "capacity-$it") }
+        repeat(3) { history.record("overflow", 300L, "overflow-$it") }
+        assertEquals(100L, allowance("overflow"))
+        now = 1_800_000L
+        repeat(3) { history.record("overflow", 300L, "overflow-$it") }
+        assertEquals(600L, allowance("overflow"))
     }
 
     @Test
@@ -419,18 +447,18 @@ class ProgressWatchdogSessionTest {
         fun allowance(key: String = "slow", config: ProgressDeadlineSettings = settings, fallback: Long = 180_000L): Long =
             history.firstProgressMillis(key, fallback, config)
 
-        repeat(3) { history.record("slow", 450_000L) }
+        repeat(3) { history.record("slow", 450_000L, "initial-$it") }
         assertEquals(900_000L, allowance())
         now = 1_799_999L
-        history.record("slow", 100_000L)
+        history.record("slow", 100_000L, "recent")
         assertEquals(900_000L, allowance())
-        repeat(3) { history.record("other", 200_000L) }
+        repeat(3) { history.record("other", 200_000L, "other-$it") }
         now = 1_800_000L
         assertEquals(180_000L, allowance())
         assertEquals(400_000L, allowance("other"))
-        history.record("slow", 150_000L)
+        history.record("slow", 150_000L, "requalified-1")
         assertEquals(180_000L, allowance())
-        history.record("slow", 150_000L)
+        history.record("slow", 150_000L, "requalified-2")
         assertEquals(300_000L, allowance())
         assertEquals(20_000L, allowance(config = ProgressDeadlineSettings(firstProgressMillis = 20_000L)))
         assertEquals(180_000L, allowance(config = ProgressDeadlineSettings(adaptiveFirstProgress = false)))

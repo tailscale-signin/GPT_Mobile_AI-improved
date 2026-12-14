@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "791104fea4ecc73bad442730956a1d6b17f35e17bff922185376b15959d624e3",
+  "source_digest": "5c5b249df38b4dd94c82219dffc24deb49f0e3c0f3a71ba855b22b20e0ed2c08",
   "file_count": 4013,
   "indexed_line_count": 712068,
   "line_coverage_available": false,
@@ -5074,7 +5074,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparison.kt",
       "area_id": "benchmark",
       "kind": "source",
-      "sha256": "1d1903cf1b793206b0c651277999369d5e9dec863ce2843018e945c8d49437e0",
+      "sha256": "ed5ab9308d3f0f8423ca2791c2e9440c1f936c49a5ec04651f3ccadb747dfef7",
       "indexed_lines": 491
     },
     {

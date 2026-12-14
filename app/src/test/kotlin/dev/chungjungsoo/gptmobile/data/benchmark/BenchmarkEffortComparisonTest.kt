@@ -156,6 +156,41 @@ class BenchmarkEffortComparisonTest {
         assertEquals(preference, trial.profileReasoningPreference)
     }
 
+    @Test fun scoredSampleCannotSubstituteForMissingTaskUsingWarmupManifestIdentity() {
+        val manifest = cases + cases.single().copy(id = "warmup", warmup = true)
+        val projections = batch(cases = manifest).items.map { item ->
+            val sample = BenchmarkSample(
+                "one", "One", "task", BenchmarkOutcome.PASSED,
+                requestDispatched = true, terminalReceived = true, physicalRequestIds = listOf(item.runId)
+            )
+            val run = BenchmarkRun(
+                item.runId, profile.uid, profile.name, "OPENAI", profile.model, "config", false, BenchmarkMode.STANDARD, 100,
+                caseManifest = manifest, effortTrial = item.effortTrial, fixtureRotationSeed = item.effortTrial!!.fixtureRotationSeed,
+                samples = listOf(sample)
+            )
+            val metrics = BenchmarkTaskEfficiency(
+                1, 1, 0, 0, 0, null, null, null, null, null, null, 0, 1, emptyMap(), true,
+                allInElapsedMs = 1000, allInPhysicalRequests = 1
+            )
+            val valid = requireNotNull(benchmarkEffortRunProjection(run, metrics, BenchmarkEffortQuality()))
+            val invalid = requireNotNull(
+                benchmarkEffortRunProjection(run.copy(samples = listOf(sample.copy(testId = "warmup"))), metrics, BenchmarkEffortQuality())
+            )
+            assertTrue(valid.corpusMatches)
+            assertFalse(invalid.corpusMatches)
+            assertEquals(1, invalid.observation.planned)
+            assertEquals(1, invalid.observation.executed)
+            valid to invalid
+        }
+        val valid = projections.map { it.first }
+        assertTrue(benchmarkEffortComparisonsFromProjections(valid).single().matchedInputs)
+        val contaminated = benchmarkEffortComparisonsFromProjections(valid.dropLast(1) + projections.last().second).single()
+        assertFalse(contaminated.matchedInputs)
+        assertFalse(contaminated.allFiveLevelsComplete)
+        assertEquals(5, contaminated.observations.size)
+        assertTrue(contaminated.levels.all { it.strictSuccessPercent.observedRuns == 0 })
+    }
+
     @Test fun explicitFollowSliderConsentIsFrozenWithoutChangingTheSavedOffPreference() {
         val off = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
         val preserved = batch(off)

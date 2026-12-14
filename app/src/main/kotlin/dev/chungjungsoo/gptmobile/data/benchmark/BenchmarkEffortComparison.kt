@@ -305,7 +305,7 @@ internal fun benchmarkEffortRunProjection(run: BenchmarkRun, metrics: BenchmarkT
     val corpusMatches = manifest != null &&
         manifest.map { it.id }.distinct().size == manifest.size &&
         scored.map { it.testId }.distinct().size == scored.size &&
-        scored.all { sample -> manifest.any { it.id == sample.testId } } &&
+        scored.all { sample -> manifest.any { !it.warmup && it.id == sample.testId } } &&
         benchmarkHash(Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(BenchmarkCase.serializer()), manifest)) == trial.fixtureDigest &&
         (trial.fixtureRotationSeed == null || trial.fixtureRotationSeed == run.fixtureRotationSeed)
     val owners = (run.samples.flatMap { it.physicalRequestIds } + run.samples.flatMap { it.runtimeExecutions }.mapNotNull { it.physicalAttemptId }).filter(String::isNotBlank).toSet()

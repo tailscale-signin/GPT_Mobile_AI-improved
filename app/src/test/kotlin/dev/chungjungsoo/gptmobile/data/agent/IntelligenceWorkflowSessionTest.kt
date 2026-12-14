@@ -424,6 +424,30 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    @Test
+    fun uncertainAdvisoryCheckpointWriteDisablesFurtherOptionalWorkInSameOwner() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (status in listOf("STARTED", "COMPLETED")) {
+                for (committed in listOf(false, true)) {
+                    val fixture = Fixture(effort)
+                    fixture.cancelSaveStatus = status
+                    fixture.commitCanceledSave = committed
+                    val session = fixture.session()
+                    assertTrue(runCatching { session.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() is CancellationException)
+                    val before = fixture.trace.toList()
+                    val checkpoint = fixture.saved
+                    fixture.cancelSaveStatus = null
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(before + "primary", fixture.trace)
+                    assertEquals(checkpoint, fixture.saved)
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals("EXISTING_EXECUTION_OWNER", session.receipt().stopReason)
+                    assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                }
+            }
+        }
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO) {
         val task = "Implement bounded retry handling"
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
@@ -432,6 +456,8 @@ class IntelligenceWorkflowSessionTest {
         var allowed = true
         var failSave = false
         var cancelLoad = false
+        var cancelSaveStatus: String? = null
+        var commitCanceledSave = false
         var loadCalls = 0
         var context = "available source excerpts"
         var gaps = emptyList<String>()
@@ -474,7 +500,15 @@ class IntelligenceWorkflowSessionTest {
                 if (cancelLoad) throw CancellationException("checkpoint read canceled")
                 saved
             },
-            save = { if (failSave) error("unavailable") else saved = it },
+            save = {
+                if (failSave) error("unavailable")
+                val status = (it["stages"] as? JsonArray)?.lastOrNull()?.jsonObject?.text("status")
+                if (cancelSaveStatus != null && status == cancelSaveStatus) {
+                    if (commitCanceledSave) saved = it
+                    throw CancellationException("checkpoint write outcome unknown")
+                }
+                saved = it
+            },
             admit = { _, input, output ->
                 assertTrue(input > 0 && output > 0)
                 allowed

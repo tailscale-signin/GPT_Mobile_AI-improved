@@ -318,7 +318,9 @@ internal class IntelligenceWorkflowSession(
     private suspend fun persistStatus() {
         try {
             persist()
+            currentCoroutineContext().ensureActive()
         } catch (cancelled: CancellationException) {
+            stateUsable = false
             throw cancelled
         } catch (_: Exception) {
             stateUsable = false
@@ -389,7 +391,10 @@ internal class IntelligenceWorkflowSession(
         }
         try {
             persist()
+            currentCoroutineContext().ensureActive()
         } catch (cancelled: CancellationException) {
+            // The write may have committed. This owner must not admit more optional work.
+            stateUsable = false
             throw cancelled
         } catch (_: Exception) {
             stateUsable = false
@@ -466,7 +471,10 @@ internal class IntelligenceWorkflowSession(
         }
         try {
             persist()
+            currentCoroutineContext().ensureActive()
         } catch (cancelled: CancellationException) {
+            // Do not reuse output whose durable settlement is unknown to this owner.
+            stateUsable = false
             throw cancelled
         } catch (_: Exception) {
             stateUsable = false

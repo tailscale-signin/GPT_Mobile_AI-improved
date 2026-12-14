@@ -1491,6 +1491,30 @@ def target_run_selected(run, revision, apk, profile, suite_version):
     return True
 
 
+def require_object_list(value, label):
+    """Reject corrupt inventory boundaries rather than silently dropping records."""
+    if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
+        raise ValueError(f"Malformed benchmark {label}: expected an object list")
+
+
+def validate_target_collections(run):
+    # Keep missing historical collections readable as incomplete evidence, but
+    # never coerce an explicitly malformed collection into an empty inventory.
+    for field in ("samples", "caseManifest"):
+        require_object_list(run.get(field, []), field)
+    readiness = run.get("readiness")
+    if readiness is None:
+        return
+    if not isinstance(readiness, dict):
+        raise ValueError("Malformed benchmark readiness: expected an object")
+    for field in ("checks", "probes"):
+        require_object_list(readiness.get(field, []), f"readiness.{field}")
+        for row in readiness.get(field, []):
+            sample = row.get("sample")
+            if sample is not None and not isinstance(sample, dict):
+                raise ValueError(f"Malformed benchmark readiness.{field} sample: expected an object")
+
+
 def qualify(exports, revision, apk, profile, suite_version=17):
     immutable_sha(revision)
     if type(suite_version) is not int or suite_version not in SUPPORTED_SUITE_VERSIONS:
@@ -1499,8 +1523,10 @@ def qualify(exports, revision, apk, profile, suite_version=17):
         raise ValueError("An installed APK set digest and profile UID are required")
     rows, immutable = {}, {}
     for export in exports:
-        if export.get("format") != "gptmobile.benchmarks.v3":
+        if not isinstance(export, dict) or export.get("format") != "gptmobile.benchmarks.v3":
             raise ValueError("Expected a GPT Mobile benchmark export")
+        require_object_list(export.get("runs", []), "runs")
+        require_object_list(export.get("perRunMetrics", []), "perRunMetrics")
         metrics = {}
         for item in export.get("perRunMetrics", []):
             if not isinstance(item, dict) or not case_identity_valid(item, "runId"):
@@ -1508,10 +1534,14 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             key = item["runId"]
             if key in metrics:
                 raise ValueError(f"Duplicate metrics for {key}")
-            metrics[key] = item.get("acceptanceTargets") or {}
+            targets = item.get("acceptanceTargets")
+            if targets is not None and not isinstance(targets, dict):
+                raise ValueError("Malformed benchmark acceptanceTargets: expected an object")
+            metrics[key] = targets if targets is not None else {}
         for run in export.get("runs", []):
             if not target_run_selected(run, revision, apk, profile, suite_version):
                 continue
+            validate_target_collections(run)
             mode, policy = run["mode"], run["executionPolicy"]
             key = run["id"]
             checks = inspect_run(run, metrics.get(key, {}))
@@ -1580,6 +1610,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
+            "inventoryBoundaryEvidencePolicy": "typed-export-inventory-v1",
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v5",

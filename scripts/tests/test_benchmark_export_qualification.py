@@ -101,6 +101,50 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.three[1]["runs"][0]["fixtureRotationSeed"] += 1
         self.assertEqual("INCOMPLETE", self.qualify(self.three)["benchmarkTargetStatus"])
 
+    def test_malformed_export_inventory_boundaries_fail_closed(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        invalid = (None, False, True, 0, 1, "", {}, "bad", [None], [False], [0], ["bad"], [[]])
+        for field in ("runs", "perRunMetrics", "samples", "caseManifest", "checks", "probes"):
+            for value in invalid:
+                with self.subTest(field=field, value=value):
+                    reports = copy.deepcopy(self.three)
+                    export = reports[2]
+                    run = export["runs"][0]
+                    owner = (export if field in ("runs", "perRunMetrics")
+                             else run if field in ("samples", "caseManifest")
+                             else run["readiness"])
+                    owner[field] = value
+                    with self.assertRaisesRegex(ValueError, "Malformed benchmark"):
+                        self.qualify(reports)
+        for field in ("checks", "probes"):
+            for value in (False, True, 0, 1, "", [], "bad"):
+                with self.subTest(field=field, sample=value):
+                    reports = copy.deepcopy(self.three)
+                    reports[2]["runs"][0]["readiness"][field][0]["sample"] = value
+                    with self.assertRaisesRegex(ValueError, "Malformed benchmark readiness"):
+                        self.qualify(reports)
+        for value in (False, True, 0, 1, "", [], "bad"):
+            with self.subTest(readiness=value):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0]["readiness"] = value
+                with self.assertRaisesRegex(ValueError, "Malformed benchmark readiness"):
+                    self.qualify(reports)
+            with self.subTest(targets=value):
+                reports = copy.deepcopy(self.three)
+                reports[2]["perRunMetrics"][0]["acceptanceTargets"] = value
+                with self.assertRaisesRegex(ValueError, "Malformed benchmark acceptanceTargets"):
+                    self.qualify(reports)
+        reports = copy.deepcopy(self.three)
+        reports[2]["runs"][0]["readiness"] = None
+        self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
+        # An unrelated revision's malformed evidence must not contaminate this cohort.
+        unrelated = copy.deepcopy(self.three[2])
+        unrelated["runs"][0]["appCommit"] = "e" * 40
+        unrelated["runs"][0]["samples"] = False
+        self.assertEqual("MET", self.qualify(self.three + [unrelated])["benchmarkTargetStatus"])
+        self.assertEqual("MET", self.qualify(self.three + [{"format": "gptmobile.benchmarks.v3"}])["benchmarkTargetStatus"])
+
+
     def test_fixture_partition_requires_typed_warmup_and_nonblank_category(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for field, value, use_warmup in (

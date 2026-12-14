@@ -327,6 +327,24 @@ class BenchmarkEffortComparisonTest {
             assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 3 && it.allInElapsedMs.observedRuns == 3 })
             assertTrue(result.limitations.any { "missing or invalid values" in it })
         }
+        // An otherwise complete arm cannot contribute contradictory outcome counts.
+        for (invalid in listOf(
+            last.observation.copy(passed = -1),
+            last.observation.copy(passed = 3),
+            last.observation.copy(failed = -1),
+            last.observation.copy(failed = 0),
+            last.observation.copy(failed = 2)
+        )) {
+            val result = benchmarkEffortComparisonsFromProjections(
+                projected.dropLast(1) + last.copy(observation = invalid)
+            ).single()
+            assertTrue(result.allFiveLevelsComplete)
+            assertEquals(3, result.completePairedRepeats)
+            assertEquals(15, result.observations.size)
+            assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 2 && it.strictSuccessPercent.median == 50.0 })
+            assertTrue(result.levels.all { it.customScore.observedRuns == 3 && it.questionAccuracyPercent.observedRuns == 3 && it.allInElapsedMs.observedRuns == 3 })
+            assertTrue(result.limitations.any { "missing or invalid values" in it })
+        }
         for (elapsed in listOf(null, -1L)) {
             val result = benchmarkEffortComparisonsFromProjections(
                 projected.dropLast(1) + last.copy(observation = last.observation.copy(allInElapsedMs = elapsed))

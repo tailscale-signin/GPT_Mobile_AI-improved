@@ -431,7 +431,9 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
                 recorded.sumOf { it.passed }, recorded.sumOf { it.planned }, recorded.sumOf { it.executed },
                 pairedEffortVariation(repeats, completeRepeatIndices, effort) { it.quality?.customScore },
                 pairedEffortVariation(repeats, completeRepeatIndices, effort) { run ->
-                    run.planned.takeIf { it > 0 && run.passed in 0..it }?.let { 100.0 * run.passed / it }
+                    run.planned.takeIf { planned ->
+                        planned > 0 && run.passed in 0..planned && run.failed == planned - run.passed
+                    }?.let { 100.0 * run.passed / it }
                 },
                 pairedEffortVariation(repeats, completeRepeatIndices, effort) { run ->
                     run.quality?.let { quality ->

@@ -18,7 +18,7 @@
 | Evidence, diagnostics and voice | B08–B10, B12–B13, D01–D02, H03–H04 | `audit/diagnostic-evidence-20261214` |
 | Search/context budgets and integration | H01–H02, H05, H09, D04 | `audit/diagnostic-routing-20261214` |
 
-All workstreams started from the observed target head. The integration preserves concurrent commits through `c339317e341cf6625631d20ee6557b0034914ac3` and rechecks the remote head before a normal fast-forward push. No concurrent commits are replaced.
+All workstreams started from the observed target head. The integration preserves concurrent commits through `bed111c8b9e47879655cb0ffb0932e6fc1b80127` and rechecks the remote head before a normal fast-forward push. No concurrent commits are replaced.
 
 ## Qualification boundary
 
@@ -51,7 +51,7 @@ The later concurrent `c8a5df3` crawler/reporting and Android regression repairs 
 
 Concurrent `edba736`, `16254fe` and `dcaade2` were subsequently merged without replacing their commits. They tighten benchmark cutoff evidence, split primary delivery below the ART gate and reject invalid advisory settlements. Only generated audit inventories conflicted; they were regenerated from the merged production source.
 
-The subsequent `76db427` Research Intelligence implementation is also preserved. Shared invocation, research context, source-budget, crash and final-delivery boundaries were reviewed together. Its benchmark-test assertion correction was independently reproduced: the affected case and complete 115-case module passed. Fresh checks bind the combined source; earlier component receipts remain historical evidence for their original bytes. Concurrent `c339317` corrected two adaptive-workflow formatting issues and was preserved before the final gate.
+The subsequent `76db427` Research Intelligence implementation is also preserved. Shared invocation, research context, source-budget, crash and final-delivery boundaries were reviewed together. Its benchmark-test assertion correction was independently reproduced: the affected case and complete 115-case module passed. Fresh checks bind the combined source; earlier component receipts remain historical evidence for their original bytes. Concurrent `c339317` corrected two adaptive-workflow formatting issues and was preserved before the final gate. Subsequent `f8564ea` carries the evidence catalog through the split delivery function, and `b6c110f` binds benchmark assistance lineage to explicit delivery policy; both are preserved. The later `bed111c` validates retained advisory output before atomically restoring stage state; its Android execution remains part of the pending resulting-head gate. Hosted preflight also exposed CRLF backlog rows and a blank log EOF, corrected without changing parsed records or runtime/test inputs.
 
 ## Remaining implemented backlog
 
@@ -115,8 +115,9 @@ Independent review of the combined checkout found and repaired additional caller
 | Provider reasoning and selected dispatcher | 59 |
 | Actual checkpoint method integration | 8 |
 | Receiver contracts and HTTP boundary | 234 |
+| Current benchmark export qualification module | 116 |
 
-The canonical `bash scripts/validate-local.sh fast` gate passed on the merged source: **1,645 tests run, 1,635 passed, 10 skipped and zero failures**. Ktlint 1.3.1 passed across all **322 changed Kotlin files**. The existing open-issue recovery harness also compiled and passed its **17 cases** after adding the incoming real integrity owner to its inventory. The validation manifest retains original failures, replacements and exact source boundaries. Portable tests do not execute every added application regression. Full verified-session/ledger, runner, MCP mapping, diagnostic-submission and Compose/Room tests remain part of the required Android gate.
+The recorded canonical `bash scripts/validate-local.sh fast` gate passed on the merged source through `b6c110f` (before the later `bed111c` advisory change): **1,646 tests run, 1,636 passed, 10 skipped and zero failures**. Ktlint 1.3.1 passed across all **322 changed Kotlin files**. The existing open-issue recovery harness also compiled and passed its **17 cases** after adding the incoming real integrity owner to its inventory. The validation manifest retains original failures, replacements and exact source boundaries. Portable tests do not execute every added application regression. Full verified-session/ledger, runner, MCP mapping, diagnostic-submission and Compose/Room tests remain part of the required Android gate.
 
 ## Exact-source qualification (D04)
 

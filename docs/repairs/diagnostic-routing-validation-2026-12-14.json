@@ -5,7 +5,7 @@
   "pull_request": 2651,
   "target_branch": "feature/windows-native-benchmark-kit",
   "audit_head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
-  "preserved_remote_head": "c339317e341cf6625631d20ee6557b0034914ac3",
+  "preserved_remote_head": "bed111c8b9e47879655cb0ffb0932e6fc1b80127",
   "production_commit_before_inventory_and_evidence": "caa84b1c41a34e32af61391e8224b508e58a123a",
   "source_identity": "Each receipt binds the exact compiled source bytes and declares whole files, declaration slices and boundary ports. A matching branch name or an older passing CI run does not qualify later bytes. Working-tree receipts can name their parent commit; their whole-file and declaration hashes, not that parent name alone, identify the executed source.",
   "counts_are_not_additive": true,
@@ -209,19 +209,26 @@
         "skipped": 10,
         "failed": 0,
         "reason": "Complete merged production candidate before incoming c339317 formatting-only correction and source inventory regeneration."
+      },
+      {
+        "status": "PASS",
+        "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-canonical-fast-receipt.json",
+        "tests_run": 1645,
+        "skipped": 10,
+        "reason": "Earlier exact source; superseded by canonical run after f8564ea and b6c110f."
       }
     ],
-    "tests_run": 1645,
-    "passed_cases": 1635,
+    "tests_run": 1646,
+    "passed_cases": 1636,
     "skipped": 10,
     "failures": 0,
     "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-receipt.json",
-    "receipt_sha256": "a887071f3cc04912c94bc1e355fdb1623b04a0e0d1aef6bba6ea8a460361ee60",
-    "source_revision": "d1685fc7e131ffb2751f6cdab86ddaec9411ba65",
-    "subsequent_changes": "Only validation/report/scope metadata; production, tests and validation-script inputs remain unchanged.",
+    "receipt_sha256": "a0d8125615655f1bcdcdc8b753d82f54022c033bfc3aad8adec38c64aa6f572b",
+    "source_revision": "f17d150538501bc75766d0e517565ab68016d7db",
+    "subsequent_changes": "Concurrent bed111c adaptive restore validation and its Kotlin tests were preserved after this recorded canonical run. Their full Android execution remains part of pending resulting-head qualification; unchanged declared core host scopes retain their own source bindings.",
     "log": {
       "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-validation.log",
-      "sha256": "f020b552029f115a964f4eeb3e720c1c58ce03bb3a085b5bb6b0502f13b35000"
+      "sha256": "6d8edfa118d5c1d738a240ecc46c659088f853322f0c507121e8557912eb4438"
     }
   },
   "changed_kotlin_lint": {
@@ -237,7 +244,7 @@
     "files_checked": 322,
     "source_unchanged": true,
     "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint-receipt.json",
-    "receipt_sha256": "2970526873a6bff81f3ed11e7ba98fac511b6f54034b4d09cf8dabd8f3d86f9b",
+    "receipt_sha256": "e07bb1f4d7830a3e2fa0e56d349ba76f37fa089bcb7fb2762bf24528f37f04a9",
     "log": {
       "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint.log",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -250,7 +257,7 @@
       "scripts/check_release_scope.py",
       "--staged"
     ],
-    "scope_manifest_sha256": "7a89fbd88560d748c4d3852c9c89ed8b9621a7cc3850499713a3b56ea599a575",
+    "scope_manifest_sha256": "a6049f71559778393facce362be4bbaf5067d9c2065bec6c892075554014e4d9",
     "log": {
       "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/release-scope.log",
       "sha256": "9211e913e6b4fa1f10ae2b4866aee198e98707013ad8cec6919dd92f1e04bc01"
@@ -267,7 +274,17 @@
   },
   "hosted_ci": {
     "status": "REQUIRES_RESULTING_HEAD_CHECKS",
-    "old_head_results_qualify_candidate": false
+    "old_head_results_qualify_candidate": false,
+    "historical_failures": [
+      {
+        "head": "059ba968d2b3385887af31e69f70963c4d3ead42",
+        "job_id": 151557310624,
+        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49261779083/job/151557310624",
+        "step": "Whole-PR git diff --check",
+        "reason": "Backlog CSV CRLF endings and one retained JUnit log blank EOF.",
+        "remediation": "Metadata-only line-ending normalization; parsed backlog and runtime source/test inputs unchanged."
+      }
+    ]
   },
   "physical_qualification": {
     "status": "NOT_RUN",
@@ -284,11 +301,11 @@
     "qualification_backlog_item": "D04",
     "qualification_status": "PARTIAL_HOST_SCOPES_ONLY"
   },
-  "concurrent_merge_commit": "d1685fc7e131ffb2751f6cdab86ddaec9411ba65",
-  "concurrent_integration": "Research Intelligence preserved with reviewed source conflicts, expanded recovery regressions and subsequent c339317 formatting correction.",
+  "concurrent_merge_commit": "f17d150538501bc75766d0e517565ab68016d7db",
+  "concurrent_integration": "Preserves Research Intelligence, advisory formatting, f8564ea evidence-catalog delivery wiring and b6c110f benchmark assistance lineage. Also preserves bed111c atomic semantic validation of retained adaptive advisory stages.",
   "unchanged_declaration_alignment": {
     "path": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/declaration-alignment.json",
-    "sha256": "4a2af2f6413aaa70a72b3d2a617ad0b8e8c203da65a17cbd626f5a49067d55d9",
+    "sha256": "1dcbd37aa05ba1eb2df586196b2f23d593338d4e1cdf3b4b066bdcc75c93bfab",
     "new_execution_claimed": false
   },
   "supplemental_scopes": [
@@ -300,6 +317,15 @@
       "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/open-issue-receipt.json",
       "receipt_sha256": "701a5acb451ff46438168c3b160a1d4de8ad3698d134cdd956a15fdfecdfb75f",
       "scope": "URL-origin isolation, fallback and real saved-page validation/retention; checkpoint quarantine, notice serialization, Android HTTP and provider/runner integration are not qualified."
+    },
+    {
+      "id": "benchmark-export",
+      "passed_cases": 116,
+      "test_exit": 0,
+      "source_bytes_unchanged": true,
+      "receipt": "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/benchmark-receipt.json",
+      "receipt_sha256": "1bb034cf247ece80cd7f202e1f38b2bb09f90fd58cf6e6e5a31c30fd7f6275d1",
+      "scope": "Entire current benchmark export qualification module; no physical benchmark or Android qualification."
     }
   ],
   "text_artifact_normalization": [
@@ -350,13 +376,37 @@
       "operation": "Trailing blank lines removed only; runtime output content unchanged.",
       "raw_sha256": "37743fad6ccded30ec5cc0b72747b76bef093e1c8e8641c2f628f63a63b0a3d8",
       "stored_sha256": "54aa72577f497b1ddad10d5e6e6e0c6d855638cb43f7fcc13dd1890667df5026"
+    },
+    {
+      "path": "docs/repairs/diagnostic-routing-implementation-backlog-2026-12-14.csv",
+      "operation": "CRLF to LF only; all 32 parsed backlog rows and column values unchanged.",
+      "raw_sha256": "eb465008dcc80f58b08e192682e5c8715c4e05285a47e6a0eafcd08033c85020",
+      "stored_sha256": "19442084dc68d1fd4edef79d927d408fd1e974a0f4e6e63d03edf3bdcc9d06f5"
+    },
+    {
+      "path": "docs/repairs/evidence/diagnostic-routing-2026-12-14/provider-dispatch-junit.txt",
+      "operation": "Trailing blank lines removed only; recorded test output content unchanged.",
+      "raw_sha256": "aab58155f6ab86d812ded2cc01b2c354ea7f5a5ef8eb0440912380e41cf2fd2b",
+      "stored_sha256": "1258baad7960451f7e5ce723752abddfacfdb85c467ddd1b71c315b65f0455ee"
     }
   ],
   "delivery_contract": {
     "target": "Existing draft PR2651 branch",
     "force": false,
-    "expected_remote_parent": "c339317e341cf6625631d20ee6557b0034914ac3",
+    "expected_remote_parent": "bed111c8b9e47879655cb0ffb0932e6fc1b80127",
     "published_tree_must_equal_local_tree": true,
     "local_staging_commit_names": "Receipts identify local compilation snapshots; final connected-GitHub commit identity may differ while preserving the exact file tree."
+  },
+  "whole_pr_whitespace": {
+    "status": "PASS",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "command": [
+      "git",
+      "diff",
+      "--check",
+      "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+      "HEAD"
+    ],
+    "scope": "Entire PR comparison, including earlier locally committed artifacts; no gate bypass."
   }
 }

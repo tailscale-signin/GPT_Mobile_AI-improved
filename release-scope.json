@@ -7926,7 +7926,13 @@
     "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/canonical-fast-validation.log",
     "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint-receipt.json",
     "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/kotlin-lint.log",
-    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/release-scope.log"
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/release-scope.log",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-canonical-fast-receipt.json",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-canonical-fast-validation.log",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-kotlin-lint-receipt.json",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/before-delivery-merge-kotlin-lint.log",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/benchmark-receipt.json",
+    "docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/benchmark-unittest.log"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

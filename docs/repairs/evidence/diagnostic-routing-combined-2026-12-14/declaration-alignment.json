@@ -30,10 +30,14 @@
   "post_format_inventory_alignment": {
     "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt",
     "historical_enclosing_sha256": "a3a2df572624d9e60799483e2d1e087dc681852f0ff9b2a785ca05841de36789",
-    "current_enclosing_sha256": "456196c3f20bdc6785e6ac253c76a8b4c6006ee9b9100c156c8656c89190fc0e",
+    "current_enclosing_sha256": "03553f001d8a17d6d99b544651acf39859f408110dd5f1f1ab604758242f1b8d",
     "compiled_sha256": "f0230d417f9d305a5edf255b36ec8035078763cb351a17f0f032afb680ffc0b5",
     "runner": "scripts/validation/app_search_dispatch_host.py",
     "boundary": "Unique const val VALIDATOR_SOURCE_DIGEST line with recorded package/import/object wrapper.",
-    "new_execution_claimed": false
+    "new_execution_claimed": false,
+    "previous_enclosing_sha256": [
+      "456196c3f20bdc6785e6ac253c76a8b4c6006ee9b9100c156c8656c89190fc0e",
+      "2502fe618842a0538eab25db101b3f2acd0e6b20d8e561a0e2d4afe59ed53747"
+    ]
   }
 }

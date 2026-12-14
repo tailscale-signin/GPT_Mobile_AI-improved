@@ -374,6 +374,9 @@ internal fun benchmarkEffortComparisons(runs: List<BenchmarkRun>): List<Benchmar
     benchmarkUniqueRuns(runs).mapNotNull { benchmarkEffortRunProjection(it) }
 )
 
+private fun BenchmarkEffortObservation.hasCompleteExecution(): Boolean =
+    finished && unattempted == 0 && planned > 0 && executed == planned
+
 private fun pairedEffortVariation(
     repeats: Map<Int, List<BenchmarkEffortRunProjection>>,
     eligible: Set<Int>,
@@ -411,19 +414,14 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
             repeats.filterValues { group ->
                 group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() &&
                     group.all {
-                        val observed = it.observation
-                        it.physicalOwners.isNotEmpty() &&
-                            observed.finished &&
-                            observed.unattempted == 0 &&
-                            observed.planned > 0 &&
-                            observed.executed == observed.planned
+                        it.physicalOwners.isNotEmpty() && it.observation.hasCompleteExecution()
                     }
             }.keys
         }
         val completeRepeats = completeRepeatIndices.size
         val observations = same.sortedWith(compareBy({ it.trial.effort.ordinal }, { it.trial.repeatIndex })).map { it.observation }
         val levels = observations.groupBy { it.effort }.map { (effort, recorded) ->
-            val complete = recorded.filter { it.finished && it.unattempted == 0 }
+            val complete = recorded.filter { it.hasCompleteExecution() }
             // Each metric uses the same independently executed, observed repeat population
             // for every effort. Raw observations still retain missing measurements.
             BenchmarkEffortLevelSummary(

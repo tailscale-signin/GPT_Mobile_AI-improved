@@ -284,7 +284,10 @@ class BenchmarkEffortComparisonTest {
             last.copy(observation = last.observation.copy(finished = false)),
             last.copy(observation = last.observation.copy(executed = 1, unattempted = 1)),
             last.copy(observation = last.observation.copy(planned = 0, executed = 0, passed = 0, failed = 0)),
-            last.copy(observation = last.observation.copy(executed = 3))
+            last.copy(observation = last.observation.copy(executed = 3)),
+            last.copy(observation = last.observation.copy(executed = 1, unattempted = 0)),
+            last.copy(observation = last.observation.copy(executed = -1, unattempted = 0)),
+            last.copy(observation = last.observation.copy(planned = -1, executed = -1))
         )
         for (variant in variants) {
             val result = benchmarkEffortComparisonsFromProjections(projected.dropLast(1) + variant).single()
@@ -293,6 +296,9 @@ class BenchmarkEffortComparisonTest {
             assertEquals(2, result.completePairedRepeats)
             assertEquals(15, result.observations.size)
             assertTrue(result.levels.all { it.recordedRuns == 3 })
+            val affected = result.levels.single { it.effort == last.trial.effort }
+            assertEquals(if (variant.physicalOwners.isEmpty()) 3 else 2, affected.completedRuns)
+            assertTrue(result.levels.filter { it.effort != last.trial.effort }.all { it.completedRuns == 3 })
             assertTrue(result.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
             assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 2 })
             assertTrue(result.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })

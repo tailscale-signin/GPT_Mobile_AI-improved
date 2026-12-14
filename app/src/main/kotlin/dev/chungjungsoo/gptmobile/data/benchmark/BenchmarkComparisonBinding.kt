@@ -93,9 +93,10 @@ internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
  */
 internal fun benchmarkSampleHasCompleteModelObservation(sample: BenchmarkSample, local: Boolean): Boolean {
     if (local) return sample.rounds.any { round -> round.reportedModelIds.any { it.isNotBlank() } }
-    return sample.rounds.isNotEmpty() && sample.rounds.all { round ->
-        round.reportedModelIds.isNotEmpty() && round.reportedModelIds.all { it.isNotBlank() }
-    }
+    return sample.rounds.isNotEmpty() &&
+        sample.rounds.all { round ->
+            round.reportedModelIds.isNotEmpty() && round.reportedModelIds.all { it.isNotBlank() }
+        }
 }
 
 internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonBinding {

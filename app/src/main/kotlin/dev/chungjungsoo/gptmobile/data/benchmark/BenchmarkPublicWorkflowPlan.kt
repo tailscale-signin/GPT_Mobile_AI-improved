@@ -69,7 +69,8 @@ internal fun benchmarkPublicWorkflowPlan(tool: AgentToolDefinition, exchanges: L
             return null
         }
         if (
-            uncertainJob != null && !dispatchReconciled &&
+            uncertainJob != null &&
+            !dispatchReconciled &&
             (op != "reconcile" || call.arguments["job_id"] != JsonPrimitive(uncertainJob))
         ) {
             return null

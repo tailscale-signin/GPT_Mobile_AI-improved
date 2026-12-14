@@ -7950,7 +7950,20 @@ class ChatRepositoryImpl(
 
         // Keep preparation and delivery in separate coroutine state machines. The delivery
         // stage still uses this producer and its job, including cancellation and accounting.
-        suspend fun streamPrimaryAnswerDelivery() {
+        data class PrimaryDeliveryBase(
+            val groundedSession: AgentProviderSession,
+            val runnerTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentTool>,
+            val catalog: dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog?,
+            val initiallySelectedSession: AgentProviderSession,
+            val canonicalEvidenceDefinitions: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
+            val githubEffectiveTask: String,
+            val verifiedEvidence: dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook?,
+            val acceptedResumeTask: String
+        )
+
+        // Split durable preparation from the delivery continuation so every packaged
+        // coroutine remains below ART's unchanged 16,383-code-unit compilation gate.
+        suspend fun preparePrimaryDeliveryBase(): PrimaryDeliveryBase? {
             // Combined finalization owns a framed, revision-bound delivery protocol.
             // It must never be replaced by a raw research-report factory.
             val session = if (editorialPass) {
@@ -8059,6 +8072,53 @@ class ChatRepositoryImpl(
                 if (!validateSavedEvidence()) throw dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied()
                 taskScope.sourceArguments(acceptanceRequest, definition, arguments, verifiedEvidence?.snapshot()?.first.orEmpty(), canonicalEvidenceDefinitions)
             }
+            if (verificationOnlyRequested && (verifiedEvidence == null || chatToolConfig?.combined != null)) {
+                send(
+                    ApiState.Error(
+                        "Verification-only recovery requires this run's saved native GitHub workflow. Review its retained recovery details.",
+                        errorCode = "GITHUB_EVIDENCE_REQUIRED",
+                        taskOutcome = "PARTIAL",
+                        failureDetails = buildJsonObject {
+                            put("failed_stage", "acceptance_verification")
+                            put("dispatched", false)
+                            put("resume_allowed", false)
+                            put("retryable", false)
+                            put("request_replay_allowed", false)
+                        }
+                    )
+                )
+                return null
+            }
+            currentGitHubPromptContract = verifiedEvidence?.acceptedPromptContract()
+            val acceptedResumeTask = verifiedEvidence?.acceptedTaskRequest() ?: githubEffectiveTask
+            continuationContracts = currentGitHubPromptContract?.let { contract ->
+                mapOf(
+                    "github-task-resume" to dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.stageContract(contract, acceptedResumeTask),
+                    "github-execution-continuation" to dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.stageContract(contract, githubEffectiveTask)
+                )
+            }.orEmpty()
+            return PrimaryDeliveryBase(
+                groundedSession,
+                runnerTools,
+                catalog,
+                initiallySelectedSession,
+                canonicalEvidenceDefinitions,
+                githubEffectiveTask,
+                verifiedEvidence,
+                acceptedResumeTask
+            )
+        }
+
+        suspend fun streamPrimaryAnswerDelivery() {
+            val preparedDelivery = preparePrimaryDeliveryBase() ?: return
+            val groundedSession = preparedDelivery.groundedSession
+            val runnerTools = preparedDelivery.runnerTools
+            val catalog = preparedDelivery.catalog
+            val initiallySelectedSession = preparedDelivery.initiallySelectedSession
+            val canonicalEvidenceDefinitions = preparedDelivery.canonicalEvidenceDefinitions
+            val githubEffectiveTask = preparedDelivery.githubEffectiveTask
+            val verifiedEvidence = preparedDelivery.verifiedEvidence
+            val acceptedResumeTask = preparedDelivery.acceptedResumeTask
             suspend fun recoveryReadSession(primary: AgentProviderSession, gap: String?): AgentProviderSession {
                 val scope = chatToolConfig?.github ?: return primary
                 if (gap == null || !chatToolConfig.githubRecoveryExecutionAllowed || latestUser == null || verifiedEvidence == null || verificationOnlyRequested) return primary
@@ -8086,31 +8146,6 @@ class ChatRepositoryImpl(
                     }
                 )
             }
-            if (verificationOnlyRequested && (verifiedEvidence == null || chatToolConfig?.combined != null)) {
-                send(
-                    ApiState.Error(
-                        "Verification-only recovery requires this run's saved native GitHub workflow. Review its retained recovery details.",
-                        errorCode = "GITHUB_EVIDENCE_REQUIRED",
-                        taskOutcome = "PARTIAL",
-                        failureDetails = buildJsonObject {
-                            put("failed_stage", "acceptance_verification")
-                            put("dispatched", false)
-                            put("resume_allowed", false)
-                            put("retryable", false)
-                            put("request_replay_allowed", false)
-                        }
-                    )
-                )
-                return
-            }
-            currentGitHubPromptContract = verifiedEvidence?.acceptedPromptContract()
-            val acceptedResumeTask = verifiedEvidence?.acceptedTaskRequest() ?: githubEffectiveTask
-            continuationContracts = currentGitHubPromptContract?.let { contract ->
-                mapOf(
-                    "github-task-resume" to dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.stageContract(contract, acceptedResumeTask),
-                    "github-execution-continuation" to dev.chungjungsoo.gptmobile.data.github.GitHubExecutionContinuation.stageContract(contract, githubEffectiveTask)
-                )
-            }.orEmpty()
             data class GitHubAnswerSessions(
                 val advertisedSession: AgentProviderSession,
                 val reviewEvidence: dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence?,
@@ -8777,55 +8812,66 @@ class ChatRepositoryImpl(
                 }
                 return GitHubAnswerSessions(advertisedSession, reviewEvidence, githubContinuedSession as? dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession)
             }
-            val (advertisedSession, reviewEvidence, outputContinuation) = prepareGitHubAnswerSessions()
-            val executableTools = dev.chungjungsoo.gptmobile.data.agent.appendBudgetedCatalog(runnerTools, catalog)
-            recordPrimaryToolCatalog(catalog, runnerTools, executableTools)
-
-            val capabilityBinding = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(
-                JsonArray(listOf(runId, dispatchAuthority.revision, verifiedEvidence?.checkpointBinding().orEmpty()).map(::JsonPrimitive)).toString()
-            )
-            val runner = streamPrimaryAnswerRunner(
-                runId, turnKey, platform, latestUser, contextPlan, limits, budgetSettings, customRunner,
-                delegationSettings, githubEffectiveTask, taskScope, resolvedOutputCap, admission.toolContext, reservedFinalToolCalls,
-                toolBudgetSourceMessageId, dispatchAuthority, catalog, retryUndispatchedBudgetFailures,
-                resumeToolBudget, toolCallsAlreadyUsed, reviewEvidence, verifiedEvidence,
-                outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges,
-                canonicalEvidenceDefinitions, capabilityBinding, effectiveTools.takeUnless { groundedSession.handlesToolsInternally }.orEmpty()
-            )
-            if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
-                latestUser != null &&
-                kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
-                agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+            suspend fun executePrimaryDelivery(
+                advertisedSession: AgentProviderSession,
+                reviewEvidence: dev.chungjungsoo.gptmobile.data.github.GitHubReviewEvidence?,
+                outputContinuation: dev.chungjungsoo.gptmobile.data.agent.GitHubOutputContinuationSession?
             ) {
-                val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
-                    runId, platform.uid, platform.model, dispatchAuthority.revision,
-                    githubEffectiveTask, executableTools.map { it.definition }, runner.limits,
-                    chatToolConfig?.let { kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), it) } ?: kotlinx.serialization.json.JsonNull,
-                    toolCallsAlreadyUsed,
-                    capabilityBinding,
-                    admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
+                val executableTools = dev.chungjungsoo.gptmobile.data.agent.appendBudgetedCatalog(runnerTools, catalog)
+                recordPrimaryToolCatalog(catalog, runnerTools, executableTools)
+
+                val capabilityBinding = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(
+                    JsonArray(listOf(runId, dispatchAuthority.revision, verifiedEvidence?.checkpointBinding().orEmpty()).map(::JsonPrimitive)).toString()
                 )
-                val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(policy.toString())
-                requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
-                    .saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, policy, appendOnly = true)
-            }
-            actualIntelligenceToolLimit = runner.limits.maxToolCalls
-            val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
-            val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
-            try {
-                streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress).collect { send(it) }
-            } finally {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
-                        agentRunDao.replaceMeasuredUsage(runId, usage.inputTokens, usage.outputTokens, usage.totalTokens)
-                        AppLogRecorder.recordEvent(
-                            "InvocationLedger",
-                            "RUN_USAGE",
-                            mapOf("runId" to runId, "unmeasuredInvocations" to usage.unmeasuredInvocations, "measuredSubtotalTokens" to usage.measuredSubtotalTokens, "completeTotalKnown" to (usage.totalTokens != null), "totalTokens" to usage.totalTokens, "usageBasis" to usage.basis, "includesPrivatePasses" to true)
-                        )
+                val runner = streamPrimaryAnswerRunner(
+                    runId, turnKey, platform, latestUser, contextPlan, limits, budgetSettings, customRunner,
+                    delegationSettings, githubEffectiveTask, taskScope, resolvedOutputCap, admission.toolContext, reservedFinalToolCalls,
+                    toolBudgetSourceMessageId, dispatchAuthority, catalog, retryUndispatchedBudgetFailures,
+                    resumeToolBudget, toolCallsAlreadyUsed, reviewEvidence, verifiedEvidence,
+                    outputContinuation, verificationOnlyRequested, recoveredArgumentRepairReceipts, recoveredInvestigationExchanges,
+                    canonicalEvidenceDefinitions, capabilityBinding, effectiveTools.takeUnless { groundedSession.handlesToolsInternally }.orEmpty()
+                )
+                if ((chatToolConfig?.github != null || admission.intelligencePlan != null && workspace != null) &&
+                    latestUser != null &&
+                    kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null &&
+                    agentPersistenceDao.getChatRoom(latestUser.chatId)?.isTemporary == false
+                ) {
+                    val policy = dev.chungjungsoo.gptmobile.data.github.GitHubRunPolicySnapshot.capture(
+                        runId, platform.uid, platform.model, dispatchAuthority.revision,
+                        githubEffectiveTask, executableTools.map { it.definition }, runner.limits,
+                        chatToolConfig?.let { kotlinx.serialization.json.Json.encodeToJsonElement(ChatMcpToolConfig.serializer(), it) } ?: kotlinx.serialization.json.JsonNull,
+                        toolCallsAlreadyUsed,
+                        capabilityBinding,
+                        admission.intelligencePlan?.receipt(limits.contextTokens, admission.resolvedOutputCap, budgetSettings.adaptiveToolCatalog, budgetSettings.repetitionGuardEnabled)
+                    )
+                    val key = "github-run-policy:$runId:" + dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(policy.toString())
+                    requireNotNull(workspace) { "GITHUB_POLICY_STORAGE_UNAVAILABLE: The engineering tool loop was not started." }
+                        .saveProtectedSynthesisCheckpoint(key, latestUser.chatId, runId, policy, appendOnly = true)
+                }
+                actualIntelligenceToolLimit = runner.limits.maxToolCalls
+                val executionSession = if (ordinaryIntelligenceAccounting) advertisedSession else prepareIntelligence(advertisedSession)
+                val agentEvents = runner.run(executionSession, executableTools, dynamicTools = { effectiveTools.flatMap { it.dynamicTools?.invoke().orEmpty() }.map(::bindGitHubTarget) }, selectDefinitions = { definitions -> catalog?.selected(definitions, observeAuthorization = true) ?: definitions })
+                try {
+                    streamAgentEvents(agentEvents, platform, runId, resolvedTools.size, trace, chatToolConfig?.combined != null, resolvedOutputCap, dispatchAuthority, githubChat = chatToolConfig?.github != null, githubProgress = githubProgress).collect { send(it) }
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        invocationLedger?.measuredRunUsage(turnKey, runId)?.let { usage ->
+                            agentRunDao.replaceMeasuredUsage(runId, usage.inputTokens, usage.outputTokens, usage.totalTokens)
+                            AppLogRecorder.recordEvent(
+                                "InvocationLedger",
+                                "RUN_USAGE",
+                                mapOf("runId" to runId, "unmeasuredInvocations" to usage.unmeasuredInvocations, "measuredSubtotalTokens" to usage.measuredSubtotalTokens, "completeTotalKnown" to (usage.totalTokens != null), "totalTokens" to usage.totalTokens, "usageBasis" to usage.basis, "includesPrivatePasses" to true)
+                            )
+                        }
                     }
                 }
             }
+            val answerSessions = prepareGitHubAnswerSessions()
+            executePrimaryDelivery(
+                answerSessions.advertisedSession,
+                answerSessions.reviewEvidence,
+                answerSessions.outputContinuation
+            )
         }
         streamPrimaryAnswerDelivery()
     }

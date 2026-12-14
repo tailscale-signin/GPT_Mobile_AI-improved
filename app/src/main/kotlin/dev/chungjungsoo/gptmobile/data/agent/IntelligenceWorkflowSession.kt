@@ -590,14 +590,18 @@ internal class IntelligenceWorkflowSession(
         }
         val resolvedInvocationId = lineage.invocationId ?: invocationId
         val transportComplete = completed && !failed && text.isNotBlank() && !outputLimited
-        val usable = transportComplete && when (role) {
-            PLAN_ROLE -> parsePlan(text.toString()) != null
-            REVIEW_ROLE -> {
-                val (_, candidateDigest, evidenceDigest) = key.split(':')
-                parseReview(text.toString(), candidateDigest, evidenceDigest) != null
+        val usable = if (transportComplete) {
+            when (role) {
+                PLAN_ROLE -> parsePlan(text.toString()) != null
+                REVIEW_ROLE -> {
+                    val (_, candidateDigest, evidenceDigest) = key.split(':')
+                    parseReview(text.toString(), candidateDigest, evidenceDigest) != null
+                }
+                REPAIR_ROLE -> true
+                else -> false
             }
-            REPAIR_ROLE -> true
-            else -> false
+        } else {
+            false
         }
         if (transportComplete && !usable) reasons += "ADVISORY_OUTPUT_INVALID"
         stages[index] = buildJsonObject {
@@ -651,7 +655,9 @@ internal class IntelligenceWorkflowSession(
                     val item = (issue as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                     item == null || item.isBlank() || item.length !in 1..400
                 }
-            ) return null
+            ) {
+                return null
+            }
             if (value.text("verdict") == "CONSISTENT" && issues.isNotEmpty() || value.text("verdict") != "CONSISTENT" && issues.isEmpty()) return null
             value
         }.getOrNull()

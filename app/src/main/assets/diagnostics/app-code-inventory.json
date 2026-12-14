@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "860a710f380924a14f86aa5c88d2250de27f242b2f5a41c4975840137f1a0741",
+  "source_digest": "5b2f00be17d9c3e0ce7a30972445ecfaa669f46093058d82fb3b9a45b6bac050",
   "file_count": 3992,
-  "indexed_line_count": 709697,
+  "indexed_line_count": 709703,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 345,
-      "indexed_line_count": 67182
+      "indexed_line_count": 67188
     },
     {
       "id": "agent_tools",
@@ -2085,8 +2085,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "021400e3c5ad3f2d2f9d4bb653f7f36ac655f399082a497657328775e522d9a7",
-      "indexed_lines": 661
+      "sha256": "d7e7047fb430415f09f2ea944abe0bfc51e7ee3d85b3561bf87c0add23eb7311",
+      "indexed_lines": 667
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt",

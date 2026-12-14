@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -12,6 +13,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -160,7 +162,7 @@ internal class SearchCrawlStage(
             // The semantic owner receives raw captures; dedicated crawler responses retain compact, cited findings.
             val retained = if (managed && !acquisitionOnly) result.content else result.retainedContent ?: result.content
             val payload = retained.researchPayload()
-            val text = pageText(payload).ifBlank { retained.researchText() }
+            val text = pageText(payload).ifBlank { plainPageText(retained) }
             if (text.isBlank() || looksLikeConsentOrScriptShell(text)) continue
             val envelope = payload as? JsonObject
             val rows = envelope?.get("results") as? JsonArray
@@ -198,6 +200,17 @@ internal class SearchCrawlStage(
             )
         }
         return null
+    }
+
+    /** Structured diagnostics are not page evidence; ordinary Markdown can still contain source links. */
+    private fun plainPageText(content: ToolResultContent): String {
+        val text = (content as? ToolResultContent.Text)?.text ?: return ""
+        if (runCatching { Json.parseToJsonElement(text) }.isSuccess) return ""
+        val structuredLines = text.lineSequence().filter(String::isNotBlank).all { line ->
+            val value = runCatching { Json.parseToJsonElement(line) }.getOrNull()
+            value is JsonObject || value is JsonArray
+        }
+        return if (structuredLines) "" else text
     }
 
     private fun failed(url: String, reason: String): JsonObject = buildJsonObject {

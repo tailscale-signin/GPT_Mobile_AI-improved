@@ -627,6 +627,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.append("PROVIDER_QUOTA_GROUP_V1")
         additions.extend(["GITHUB_POLICY_SELECTION_FIELDS_V1", "VOICE_FOCUS_RETRY_COUNT_V1", "VOICE_FOCUS_RETRY_COUNT_V2", "FAILED_EVENT_OUTPUT_FIELDS_V1"])
         additions.append("DEVICE_PRIVACY_POLICY_CHANGE_V1")
+        additions.append("CRAWLER_POLICY_FIELDS_V1")
         additions.append("VOICE_FALLBACK_CAUSES_V1")
         additions.append("STAGED_DISPATCH_EVIDENCE_V1")
         additions.append("APPLICATION_FAILURE_CAUSES_V1")
@@ -808,6 +809,46 @@ class IssueReportHttpTest(unittest.TestCase):
                 self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
                 self.assertIn("| changed_policy_field_count | `" + str(len(names)) + "` |", self.issued[-1]["body"])
         self.assertEqual(6, len(self.issued))
+
+    def test_crawler_policy_fields_require_extended_support_and_preserve_exact_approved_reports(self):
+        from authentication import incident_report_contract as capsule
+        from scripts.check_issue_reporting_configuration import check_readiness
+        feature = "CRAWLER_POLICY_FIELDS_V1"
+        legacy = self.client.get("/health/ready")
+        ready = self.client.get("/health/ready?capabilities=extended")
+        self.assertNotIn(feature, legacy.json()["reportDiagnosticFeatures"])
+        self.assertIn(feature, ready.json()["reportDiagnosticFeatures"])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertLessEqual(len(ready.content), 4096)
+        older = ready.json()
+        older["reportDiagnosticFeatures"].remove(feature)
+        self.assertIn("PROFILE_BEHAVIOR_CHANGE_V1", older["reportDiagnosticFeatures"])
+        with self.assertRaisesRegex(ValueError, "reportDiagnosticFeatures"):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(",", ":")).encode())
+        check_readiness(self.origin, lambda _: ready.content)
+        new_names = {"profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence"}
+        cases = [[name] for name in sorted(new_names)] + [sorted(capsule.POLICY_FIELD_NAMES)[:count] for count in (86, 87)]
+        for names in cases:
+            with self.subTest(names=names):
+                self.now += 601
+                retained = sorted(names)[:8]
+                omitted = len(names) - len(retained)
+                if omitted:
+                    self.assertTrue(new_names.isdisjoint(retained))
+                values = {"changed_policy_fields": retained, "changed_policy_field_count": len(names),
+                          "changed_policy_unknown_count": 0, "changed_policy_malformed_count": 0,
+                          "changed_policy_omitted_count": omitted, "changed_policy_observation": "PARTIAL" if omitted else "OBSERVED"}
+                capture = self.diagnostics("INCIDENT", values)
+                capture["schemaVersion"] = 3
+                capture["unavailableFields"] = sorted(capsule.CORE - values.keys())
+                report = {**self.manual(), "context": self.context(schemaVersion=7, source="CHAT_FAILURE", diagnostics=capture)}
+                approved = json.dumps(report, separators=(",", ":"))
+                response = self.submit(report)
+                self.assertEqual(200, response.status_code, response.text)
+                self.assertEqual(report["reportId"], response.json()["reportId"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                self.assertIn("| changed_policy_field_count | `" + str(len(names)) + "` |", self.issued[-1]["body"])
+        self.assertEqual(4, len(self.issued))
 
     def test_grouped_tool_prechecks_keep_bounded_call_evidence_at_the_http_receiver(self):
         feature = "TOOL_PRECHECK_GROUP_V1"

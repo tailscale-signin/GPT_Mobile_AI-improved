@@ -67,6 +67,49 @@ class AgentRunnerTerminalPublicationTest {
         assertAlreadyPublished(closedContinuation())
     }
 
+    @Test fun freshBatchUserStopBeforeAnotherResultCannotPublishReadyReceipts() = runBlocking {
+        var nativeCompletions = 0
+        var rounds = 0
+        var stopped = false
+        val stop = ProviderEvent.Failed("User stopped this run.", errorCode = "GITHUB_USER_STOP", taskOutcome = "BLOCKED")
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("read_fixture", "Bounded fixture read", JsonObject(emptyMap()))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                val userStop = callId == "first-stop"
+                stopped = stopped || userStop
+                return AgentToolResult(callId, ToolResultContent.Text("Retained read result"), userStop, errorCode = "GITHUB_USER_STOP".takeIf { userStop }, dispatched = !userStop)
+            }
+        }
+        val session = object : AgentProviderSession {
+            override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = if (stopped) {
+                flow {
+                    nativeCompletions++
+                    emit(ProviderEvent.Completed)
+                }
+            } else {
+                null
+            }
+
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                if (++rounds == 1) {
+                    emit(ProviderEvent.ToolCall("first-stop", tool.definition.name, JsonObject(emptyMap())))
+                    emit(ProviderEvent.ToolCall("later-read", tool.definition.name, JsonObject(emptyMap())))
+                    emit(ProviderEvent.Completed)
+                } else {
+                    emit(stop)
+                }
+            }
+
+            override fun retainedFailureResponse(failure: ProviderEvent.Failed) = flow { emit(failure) }
+        }
+        val checkpoint = ToolBatchCheckpoint(null, "fresh-batch-stop")
+        val events = AgentRunner(AgentRunLimits(githubTask = true), checkpoint = checkpoint).run(session, listOf(tool)).toList().providerEvents()
+        assertEquals(0, nativeCompletions)
+        assertEquals(stop, events.last())
+        assertFalse(events.any { it == ProviderEvent.Completed })
+        assertEquals(2, checkpoint.pending().size)
+    }
+
     @Test fun reviewRefusalPreservesThePublishedAnswerAndOriginalFailureWithoutFallback() = runBlocking {
         assertAlreadyPublished(reviewRefusal())
     }

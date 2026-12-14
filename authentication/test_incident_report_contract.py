@@ -3256,6 +3256,37 @@ class IncidentReportContractTest(unittest.TestCase):
                 with self.assertRaises(ReportError):
                     issue_from_report(self.report(raw_value))
 
+    def test_crawler_policy_names_preserve_approved_bytes_and_reject_values_and_lookalikes(self):
+        for name in ("crawlerSettingsVersion", "crawlerIntelligence"):
+            field = "profileBehavior." + name
+            with self.subTest(field=field):
+                fields = {"changed_policy_fields": [field], "changed_policy_field_count": 1,
+                          "changed_policy_unknown_count": 0, "changed_policy_malformed_count": 0,
+                          "changed_policy_omitted_count": 0, "changed_policy_observation": "OBSERVED"}
+                capture = self.capture(values=fields)
+                self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+                report = self.report(capture)
+                approved = json.dumps(report, separators=(",", ":"))
+                _, issue = issue_from_report(report)
+                self.assertIn(field, issue["body"])
+                self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
+                self.assertNotIn("request_replay_allowed", capture["values"])
+                self.assertNotIn("remoteAcceptance", report["context"])
+                for unknown in (field + ".profileUid", field + "=PRIVATE_POLICY_VALUE", name):
+                    with self.subTest(unknown=unknown):
+                        rejected = self.capture(values={**fields, "changed_policy_fields": [unknown]})
+                        with self.assertRaises(ValueError):
+                            validate_diagnostics(rejected)
+                        with self.assertRaises(ReportError):
+                            issue_from_report(self.report(rejected))
+                for value in ("PRIVATE_POLICY_VALUE", 1, {"profileUid": "PRIVATE_PROFILE"}):
+                    with self.subTest(value=value):
+                        rejected = self.capture(values={**fields, field: value})
+                        with self.assertRaises(ValueError):
+                            validate_diagnostics(rejected)
+                        with self.assertRaises(ReportError):
+                            issue_from_report(self.report(rejected))
+
     def test_policy_field_vocabulary_matches_native_and_actual_production_producers(self):
         root = Path(__file__).resolve().parents[1]
         base = root / "app/src/main/kotlin/dev/chungjungsoo/gptmobile"
@@ -3277,12 +3308,12 @@ class IncidentReportContractTest(unittest.TestCase):
         self.assertEqual(19, len(override_keys))
         behavior_source = (base / "data/model/ProfileBehaviorSettings.kt").read_text(encoding="utf-8").split("data class ProfileBehaviorSettings(", 1)[1].split(") {", 1)[0]
         behavior_keys = {"profileBehavior." + name for name in re.findall(r"\bval (\w+):", behavior_source)}
-        self.assertEqual(9, len(behavior_keys))
+        self.assertEqual(11, len(behavior_keys))
         private_turn = (base / "data/privacy/PrivateTurn.kt").read_text(encoding="utf-8")
         privacy_keys = set(re.findall(r'DispatchPolicyChangedException\(listOf\("([A-Za-z]+)"\)\)', private_turn))
         self.assertEqual({"devicePrivacy"}, privacy_keys)
         self.assertEqual(policy_keys | profile_keys | override_keys | behavior_keys | privacy_keys | {"profile.removed", "tool_inventory", "providerPermissions"}, capsule.POLICY_FIELD_NAMES)
-        self.assertEqual(85, len(capsule.POLICY_FIELD_NAMES))
+        self.assertEqual(87, len(capsule.POLICY_FIELD_NAMES))
 
     def test_replay_capacity_reason_and_estimates_are_bounded_incident_fields(self):
         code = "REPLAY_EVIDENCE_REQUIRED"

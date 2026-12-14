@@ -66,6 +66,7 @@ class GatewayEngineeringOutputTest {
         coEvery { store.bindings(any(), any()) } answers { listOf(saved) }
         coEvery { store.bindingHeader(request.requestId) } answers { saved }
         coEvery { client.principal(any(), requireReady = false) } returns "owner"
+        coEvery { client.requireReadHandoff(match { it.gatewayReadRoute == null }) } returns Unit
         coEvery { history.identity(any()) } returns GatewayScopeIdentity("gateway", "owner")
         coEvery { client.artifactPage(any(), jobId, artifact, 0, checksum) } returns page
     }
@@ -73,6 +74,23 @@ class GatewayEngineeringOutputTest {
     @Test fun temporaryConversationCannotFetchOrRetainAnOutput() = runTest {
         coEvery { store.permitsOutputRetention(8) } returns false
         assertTrue(runCatching { repository.exportOutput(request.requestId, output, { error("No destination") }) }.isFailure)
+        assertTrue(vault.values.isEmpty())
+        coVerify(exactly = 0) { client.artifactPage(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { history.identity(any()) }
+    }
+
+    @Test fun readHandoffRefusalCannotFetchRetainOrExportAnOutput() = runTest {
+        coEvery { client.requireReadHandoff(match { it.gatewayReadRoute == null }) } throws IllegalStateException("Original read route unavailable")
+        var opened = false
+        assertTrue(
+            runCatching {
+                repository.exportOutput(request.requestId, output, {
+                    opened = true
+                    ByteArrayOutputStream()
+                })
+            }.isFailure
+        )
+        assertFalse(opened)
         assertTrue(vault.values.isEmpty())
         coVerify(exactly = 0) { client.artifactPage(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { history.identity(any()) }

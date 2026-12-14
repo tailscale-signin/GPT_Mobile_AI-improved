@@ -106,6 +106,7 @@ def create_app(public_url, reporter, rate_key):
                 "VOICE_FOCUS_RETRY_COUNT_V2",
                 "FAILED_EVENT_OUTPUT_FIELDS_V1",
                 "DEVICE_PRIVACY_POLICY_CHANGE_V1",
+                "CRAWLER_POLICY_FIELDS_V1",
                 "VOICE_FALLBACK_CAUSES_V1",
                 "STAGED_DISPATCH_EVIDENCE_V1",
                 "APPLICATION_FAILURE_CAUSES_V1",

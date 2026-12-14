@@ -178,6 +178,7 @@ internal class IssueReportSubmission(
             IssueReportDiagnostics.PRECHECK_GROUP_FEATURE,
             IssueReportDiagnostics.POLICY_SELECTION_FEATURE,
             IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE,
+            IssueReportDiagnostics.CRAWLER_POLICY_FEATURE,
             "AUDIO_FOCUS_MODE_V1",
             IssueReportDiagnostics.VOICE_FOCUS_RETRIES_FEATURE,
             IssueReportDiagnostics.VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE,

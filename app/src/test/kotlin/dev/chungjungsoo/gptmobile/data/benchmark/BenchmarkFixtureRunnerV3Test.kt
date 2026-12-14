@@ -209,7 +209,7 @@ class BenchmarkFixtureRunnerV3Test {
         }
     }
 
-    @Test fun assistedFormatRepairUsesOnlyPreviouslyVerifiedCode() = runBlocking {
+    @Test fun verifiedPublicCodeCorrectsAssistedDeliveryWithoutAnotherModelRequest() = runBlocking {
         var opened = 0
         var code: String? = null
         val runner = BenchmarkRunner(openSession = { _, repairTools ->
@@ -232,16 +232,22 @@ class BenchmarkFixtureRunnerV3Test {
         }, allowAssistedFinalRepair = true)
         val test = GitHubEngineeringBenchmarkSuite.cases(autonomous = true).single { it.id.endsWith(":copilot-default-off") }
         val sample = withContext(BenchmarkRequestContext(executionPolicy = BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1)) { runner.run(test, true) }
-        assertEquals(2, opened)
+        assertEquals(1, opened)
         assertEquals(BenchmarkOutcome.FAILED, sample.outcome)
         assertEquals("MODEL_OUTPUT_FORMAT", sample.failureCategory)
         assertEquals(true, sample.toolAssessment?.workflowCompleted)
         assertEquals(false, sample.toolAssessment?.strictContractPassed)
         assertEquals(true, sample.toolAssessment?.firstPassWorkflowCompleted)
         assertEquals("Verified result: $code", sample.canonicalAnswer)
-        assertEquals("PASSED", sample.assistedOutcome?.repair?.outcome)
-        assertEquals("final_reported", sample.assistedOutcome?.repair?.inputTokenConfidence)
-        assertEquals(0, sample.assistedOutcome?.repair?.toolsAdvertised)
+        val assisted = requireNotNull(sample.assistedOutcome)
+        assertEquals("AUTHORIZED_PUBLIC_TOOL_RESULT", assisted.deliverySource)
+        assertEquals("FIXTURE_CODE", assisted.publicField)
+        assertEquals(true, assisted.verifiedWorkflow)
+        assertEquals(true, assisted.deliveredAnswerMatches)
+        assertEquals(true, assisted.correctedFormat)
+        assertEquals(benchmarkHash(requireNotNull(code)), assisted.correctedAnswerDigest)
+        assertEquals(sample.fixtureCallReceipts.map { it.callIdHash }, assisted.sourceReceiptIds)
+        assertNull(assisted.repair)
     }
 
     @Test fun authenticationFailureCannotBecomeAnOutputBudgetFailure() = runBlocking {

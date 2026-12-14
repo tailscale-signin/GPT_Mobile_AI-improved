@@ -131,10 +131,10 @@ The evidence directory is
 Each receipt binds the sources actually exercised. Counts from older runs are
 not added to their reruns.
 
-* `managed-host.json` and `.log`: 46 passing Kotlin/JVM tests of production
+* `managed-host.json` and `.log`: 66 passing Kotlin/JVM tests of production
   coordination, evidence, source policy, persistence and search routing. The
   runner declares Android, HTTP, Room and other boundary ports explicitly.
-* `settings-host.json` and `.log`: 32 passing settings, migration, import/backup
+* `settings-host.json` and `.log`: 33 passing settings, migration, import/backup
   and presentation cases, with zero skips.
 * `settings-ui-symbol-review.json`: source-level inspection of current Compose,
   Hilt, network and call signatures. This is not compiler or device evidence.
@@ -194,11 +194,62 @@ repairs observed integration defects without promoting broader acceptance:
 - Keep exact-call replay and unfinished-operation recovery idempotent. A new call can retry an exhausted partial acquisition; pending model inference keeps its original operation and submission.
 - Reject ambiguous saved Gateway identities and render one disabled menu choice per duplicate identity. Unknown legacy retrieval times are shown explicitly.
 
-The retained current host receipts record 125 Retrieval tests, 58 managed-crawler
-tests, 43 acquisition tests and 33 settings/presentation tests. These suites
+That integration stage recorded 125 Retrieval tests, 58 managed-crawler
+tests, 43 acquisition tests and 33 settings/presentation tests. The subsequent
+source-bound refresh is recorded below. These suites
 overlap; their counts are separate observations, not a unique-test total.
 Compilation and execution succeeded against the recorded working-tree source
 hashes and approved dependencies. The baseline Android APK and Kotlin-lint
 workflows on `172af9a4` passed; those baseline results do not qualify the follow-up
 source. Exact follow-up hosted CI, independent main checks and verified public
 artifacts remain mandatory.
+
+
+## December 14 crawler authority, reporting and Android CI repair
+
+Remote reader identity now includes the saved MCP configuration and encrypted
+credential-record revision. A newly constructed resolver cannot reuse captures
+from an older account under the same connection identifier. Live reuse also
+rechecks that revision. Unidentified remote authority is excluded from managed
+reuse, while local readers retain their stable identity. Existing captures remain
+history; old unfinished jobs do not silently resume through a different account.
+No plaintext credential is read or written into the evidence identity.
+
+Search acquisition now distinguishes a page body from an empty, pending,
+partial or failed structured crawler envelope. A JSON status object cannot
+become a completed source passage through the generic text fallback. Actual
+plain text and Markdown page bodies remain supported. Three new negative
+controls fail before the repair and pass afterwards, alongside the ordinary
+page-body control.
+
+The two new serialized crawler policy names are part of the same closed Android
+and receiver vocabulary. Reports containing either name, or clipped evidence
+whose distinct-name count exceeds the previous 85-name contract, require the
+extended `CRAWLER_POLICY_FIELDS_V1` capability. Existing
+`PROFILE_BEHAVIOR_CHANGE_V1` alone is insufficient. The legacy readiness response
+is unchanged. A compatible receiver gets the exact user-approved bytes;
+unsupported servers are rejected before POST. This repository change does not
+claim that a deployed reporting service has been updated.
+
+The early Android run on `42e65d1889f8e47812da8185cb1eaa0e434af2fc`
+reported 39 failures. Repairs retain exact receipt events, current causal incident
+identity, capability negotiation, admitted workspace observations and caption
+terminal-evidence behavior. Three production controls additionally prevent
+receipt-based success after a fresh user stop, preserve explicit local reasoning
+ON/OFF against the Instant cache preference, and avoid retaining a Gemini
+thinking reservation when the actual request did not enable that control.
+Benchmark fixtures separately verify canonical data fidelity, real streaming
+privacy projection and an authorized public result without an extra model call.
+
+The current scoped crawler runs pass 66 managed tests, 51 acquisition tests,
+125 Retrieval tests and eight MCP revision/live-reuse checks. Their source hashes
+were compared with the integrated working tree after preserving commits
+`012500013180b4b544ed0da81951f03408c14290` and
+`e0afdfab80a41865b0409fb5dcf061921ddc7ba3`. The original stale-authority
+reproduction and before/after controls are retained. The separate Android repair
+receipt distinguishes whole portable tests from exact-method tests and classes
+that still require the hosted Android run. Counts overlap and are not summed.
+See [`evidence/crawler-ci-repair-2026-12-14/index.json`](evidence/crawler-ci-repair-2026-12-14/index.json)
+for the exact 39-test inventory, source bindings, negative controls and explicit
+qualification limits. The main-branch and paired-publication requirements above
+remain unchanged.

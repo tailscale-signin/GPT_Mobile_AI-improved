@@ -140,13 +140,21 @@ class ProviderSessionDispatcherTest {
         assertEquals(ClientType.entries.toSet(), routes.keys)
         for ((type, route) in routes) {
             val seen = mutableListOf<Invocation>()
-            val dispatcher = dispatcher(seen)
+            var collectedRounds = 0
+            val marker = ProviderEvent.TextDelta("Selected provider response")
+            val delegate = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = kotlinx.coroutines.flow.flow {
+                    collectedRounds++
+                    emit(marker)
+                }
+            }
+            val dispatcher = dispatcher(seen, delegate = delegate)
             val profile = PlatformV2(name = "Selected", uid = "selected", compatibleType = type, model = "unchanged-model", apiUrl = "http://selected.invalid", token = "fixture")
             val constraints = RequestConstraints(maxOutputTokens = 317, allowTools = false, allowReasoning = false, lockSelectedRoute = true, requestRole = "research-review", permissionRevision = "accepted-authority")
             val returned = dispatcher.openSession(turns, profile, constraints)
-            if (type == ClientType.LITERT_LM) assertSame(session, returned)
-            assertEquals(session.handlesToolsInternally, returned.handlesToolsInternally)
-            assertTrue(returned.streamRound(emptyList(), emptyList()).toList().isEmpty())
+            assertEquals(delegate.handlesToolsInternally, returned.handlesToolsInternally)
+            assertEquals(listOf(marker), returned.streamRound(emptyList(), emptyList()).toList())
+            assertEquals(1, collectedRounds)
             val invocation = seen.single()
             assertEquals(route, invocation.route)
             assertSame(turns, invocation.turns)
@@ -289,16 +297,16 @@ class ProviderSessionDispatcherTest {
         override suspend fun execute(callId: String, arguments: JsonObject): dev.chungjungsoo.gptmobile.data.agent.AgentToolResult = error("Admission must not execute a tool")
     }
 
-    private fun dispatcher(seen: MutableList<Invocation>, failure: Exception? = null): ProviderSessionDispatcher {
+    private fun dispatcher(seen: MutableList<Invocation>, failure: Exception? = null, delegate: AgentProviderSession = session): ProviderSessionDispatcher {
         fun remote(route: String) = RemoteProviderSessionFactory { turns, profile, constraints ->
             seen += Invocation(route, turns, profile, constraints)
             if (failure != null) throw failure
-            session
+            delegate
         }
         return ProviderSessionDispatcher(remote("responses"), remote("compatible"), remote("anthropic"), remote("gemini")) { turns, profile, constraints, options ->
             seen += Invocation("local", turns, profile, constraints, options)
             if (failure != null) throw failure
-            session
+            delegate
         }
     }
 

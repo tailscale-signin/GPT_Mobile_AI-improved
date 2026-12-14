@@ -7,7 +7,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "starting_head": "2f578618b0b45cadcbc431c914d4cc3b77154ce5",
   "intent": "Implement every accepted Crawler Intelligence feature: dedicated profile and independent processing strategy, shared acquisition/inference pools, Gateway processing, evidence/cache/budget/checkpoints, settings/progress and matched validation; push draft, qualify current PR, merge, qualify main and publish.",
-  "state": "qualifying_hosted_after_ci_repairs",
+  "state": "ready_for_integrated_local_and_hosted_qualification",
   "authorization": "User authorized implementation, draft push, merge only after all checks pass, and publication only after main passes; preserve concurrent commits.",
   "requirements": [
     "Dedicated eligible saved Gateway profile by default and explicitly configured fallback only",
@@ -27,13 +27,13 @@
   "validation": [
     {
       "suite": "managed Kotlin/JVM production-owner harness",
-      "tests_passed": 46,
+      "tests_passed": 66,
       "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/managed-host.json",
       "qualification": "scoped; declared Android/HTTP/Room ports"
     },
     {
       "suite": "settings/migration/backup/presentation harness",
-      "tests_passed": 32,
+      "tests_passed": 33,
       "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/settings-host.json",
       "qualification": "scoped; not full Compose/Hilt"
     },
@@ -72,7 +72,7 @@
     },
     {
       "suite": "combined page acquisition Kotlin/JVM harness",
-      "tests_passed": 33,
+      "tests_passed": 51,
       "skipped": 0,
       "source_binding": "docs/repairs/retrieval-acquisition-host-2026-12-13.json",
       "qualification": "whole production coordination owners; explicit host boundaries"
@@ -125,6 +125,15 @@
       "findings": 0,
       "source_binding": "docs/repairs/secret-history-release-153-2026-12-13.json",
       "qualification": "All retained local refs on the exact combined commit; hosted complete-ref scan remains required."
+    },
+    {
+      "suite": "Crawler policy vocabulary and negotiated old-server compatibility",
+      "authentication_tests_passed": 282,
+      "configuration_checker_tests_passed": 24,
+      "bounded_kotlin_tests_passed": 20,
+      "negative_control_failures": 4,
+      "source_binding": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/crawler-policy-repair.json",
+      "qualification": "Exact source hashes; full Android submission classes remain hosted."
     }
   ],
   "publication": {
@@ -141,7 +150,10 @@
     "fc7a1aba0c9e3811dfe2a06ce3b63b9438d01977",
     "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
     "8a6d24635279ee351d508ddf843b5e91ab61cd78",
-    "ea775a895928b52b205a607883e1162477fed5af"
+    "ea775a895928b52b205a607883e1162477fed5af",
+    "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+    "012500013180b4b544ed0da81951f03408c14290",
+    "e0afdfab80a41865b0409fb5dcf061921ddc7ba3"
   ],
   "integration_decisions": [
     "Direct managed crawler calls retain the dedicated semantic owner when enabled; generic crawler Retrieval applies only when dedicated processing is disabled.",
@@ -174,5 +186,18 @@
     "uploaded_tree_matches_local": true,
     "preserved_remote_parent": "ea775a895928b52b205a607883e1162477fed5af",
     "gateway_source_binding": "Only manifest sourceCommit is rebound to the uploaded identical package source; test receipt preserves its original tested manifest hash."
+  },
+  "android_ci_repair": {
+    "observed_failed_head": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "observed_failures": 39,
+    "status": "implemented_pending_full_hosted_tests",
+    "evidence": "docs/repairs/evidence/crawler-ci-repair-2026-12-14/index.json",
+    "additional_defects": [
+      "Cross-account MCP crawler capture reuse after resolver recreation",
+      "Pending or failed structured crawl metadata accepted as successful raw page text",
+      "Two new crawler policy fields missing from the closed reporting vocabulary and old-server negotiation"
+    ],
+    "merged": false,
+    "published": false
   }
 }

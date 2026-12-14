@@ -1454,7 +1454,7 @@ class IssueReportSubmissionTest {
                         methods += request.method
                         if (request.method == "GET") {
                             assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                            val advertised = (legacyReadyFeatures + GitHubAcceptancePublicationEvidence.FEATURE + newFeatures).filter { compatible || it != feature }
+                            val advertised = (legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + GitHubAcceptancePublicationEvidence.FEATURE + newFeatures).filter { compatible || it != feature }
                             val ready = buildJsonObject {
                                 put("service", "gpt-mobile-issue-reporter")
                                 put("version", 2)
@@ -1520,7 +1520,7 @@ class IssueReportSubmissionTest {
                     methods += request.method
                     if (request.method == "GET") {
                         assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                        val advertised = legacyReadyFeatures + listOf(
+                        val advertised = legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + listOf(
                             GitHubAcceptancePublicationEvidence.FEATURE,
                             IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
                             IssueReportIncidentCapsule.TOOL_EVENT_PERSISTENCE_FEATURE,
@@ -1672,7 +1672,7 @@ class IssueReportSubmissionTest {
                 methods += request.method
                 if (request.method == "GET") {
                     assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                    val advertised = legacyReadyFeatures + listOf(
+                    val advertised = legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + listOf(
                         GitHubAcceptancePublicationEvidence.FEATURE,
                         GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
                         IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
@@ -1774,7 +1774,7 @@ class IssueReportSubmissionTest {
                 methods += request.method
                 if (request.method == "GET") {
                     assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                    val advertised = legacyReadyFeatures + listOf(
+                    val advertised = legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + listOf(
                         GitHubAcceptancePublicationEvidence.FEATURE,
                         GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
                         IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
@@ -1845,7 +1845,7 @@ class IssueReportSubmissionTest {
                 methods += request.method
                 if (request.method == "GET") {
                     assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
-                    val advertised = legacyReadyFeatures + listOf(
+                    val advertised = legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + listOf(
                         GitHubAcceptancePublicationEvidence.FEATURE,
                         GitHubAcceptancePublicationEvidence.OBSERVATION_FEATURE,
                         IssueReportIncidentCapsule.REPEAT_ADMISSION_FEATURE,
@@ -1903,7 +1903,7 @@ class IssueReportSubmissionTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             if (request.method == "GET") {
-                val features = legacyReadyFeatures + IssueReportIncidentCapsule.GITHUB_SEARCH_VALIDATION_FEATURE + if (compatible) listOf(IssueReportIncidentCapsule.GITHUB_SEARCH_ARGUMENT_FEATURE) else emptyList()
+                val features = legacyReadyFeatures + IncidentEpisodeDiagnostics.FEATURE + IssueReportIncidentCapsule.GITHUB_SEARCH_VALIDATION_FEATURE + if (compatible) listOf(IssueReportIncidentCapsule.GITHUB_SEARCH_ARGUMENT_FEATURE) else emptyList()
                 response(
                     request,
                     200,
@@ -2715,6 +2715,76 @@ class IssueReportSubmissionTest {
         assertEquals(listOf(payload), posted)
     }
 
+    @Test fun crawlerPolicyNamesAndClippedCountsRequireNewCapabilityBeforePostingApprovedBytes() {
+        val feature = IssueReportDiagnostics.CRAWLER_POLICY_FEATURE
+        val newNames = setOf("profileBehavior.crawlerSettingsVersion", "profileBehavior.crawlerIntelligence")
+        val oldNames = IssueReportIncidentCapsule.policyFieldNames - newNames
+        assertEquals(85, oldNames.size)
+        val cases = listOf(oldNames.sorted() to false) + newNames.sorted().map { listOf(it) to true } +
+            (86..87).map { IssueReportIncidentCapsule.policyFieldNames.sorted().take(it) to true }
+        for ((names, needsUpdate) in cases) {
+            val context = IssueReportContext.fromFields(
+                "CHAT_FAILURE",
+                IssueReportIncidentCapsule.fields(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", mapOf("changed_policy_fields" to names)),
+                1_000L
+            )
+            val diagnostics = requireNotNull(context.diagnostics)
+            assertEquals(needsUpdate, feature in diagnostics.requiredServiceFeatures())
+            if (names.size > 85) {
+                assertTrue((diagnostics.values["changed_policy_fields"] as JsonArray).none { it in newNames.map(::JsonPrimitive) })
+            }
+            val approved = report.copy(context = context)
+            val payload = approved.approvedPayload()
+            var supportsCrawlerFields = false
+            var dispatched = 0
+            val methods = mutableListOf<String>()
+            val posted = mutableListOf<String>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                methods += request.method
+                if (request.method == "GET") {
+                    assertEquals("$origin/health/ready?capabilities=extended", request.url.toString())
+                    val features = legacyReadyFeatures + listOf(
+                        IncidentEpisodeDiagnostics.FEATURE,
+                        IssueReportDiagnostics.PROFILE_BEHAVIOR_FEATURE,
+                        IssueReportDiagnostics.POLICY_SELECTION_FEATURE,
+                        IssueReportDiagnostics.DEVICE_PRIVACY_POLICY_FEATURE
+                    ) + if (supportsCrawlerFields) listOf(feature) else emptyList()
+                    response(
+                        request,
+                        200,
+                        buildJsonObject {
+                            put("service", "gpt-mobile-issue-reporter")
+                            put("version", 2)
+                            put("reportContextVersions", JsonArray((1..7).map(::JsonPrimitive)))
+                            put("reportDiagnosticFeatures", JsonArray(features.map(::JsonPrimitive)))
+                        }.toString()
+                    )
+                } else {
+                    posted += body(request)
+                    response(request, 200, """{"reportId":"${report.reportId}","number":943}""")
+                }
+            }.build()
+            val submission = IssueReportSubmission(origin, client)
+            if (needsUpdate) {
+                val blocked = submission.send(report.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+                assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", blocked.code)
+                assertFalse(blocked.automaticRetry)
+                assertEquals(listOf("GET"), methods)
+                assertEquals(0, dispatched)
+                assertTrue(posted.isEmpty())
+                assertEquals(payload, approved.approvedPayload())
+                supportsCrawlerFields = true
+            }
+            assertEquals(IssueReportSubmission.Confirmed(943), submission.send(report.reportId, payload) { dispatched++ })
+            assertEquals(if (needsUpdate) listOf("GET", "GET", "POST") else listOf("GET", "POST"), methods)
+            assertEquals(1, dispatched)
+            assertEquals(listOf(payload), posted)
+            assertEquals(payload, approved.approvedPayload())
+        }
+        assertEquals(1022, ready(false).encodeToByteArray().size)
+    }
+
     @Test fun changedPolicyFieldsRequireTheirOwnCapabilityAndKeepApprovedBytes() {
         for (code in listOf("CHAT_FAILED", "DISPATCH_POLICY_CHANGED")) {
             val context = IssueReportContext.fromFields(
@@ -2729,7 +2799,7 @@ class IssueReportSubmissionTest {
             )
             val enriched = report.copy(context = context)
             val payload = enriched.approvedPayload()
-            var features = "[\"DISPATCH_POLICY_DIAGNOSTICS_V1\"]"
+            var features = "[\"DISPATCH_POLICY_DIAGNOSTICS_V1\",\"${IncidentEpisodeDiagnostics.FEATURE}\"]"
             val posted = mutableListOf<String>()
             var dispatched = 0
             val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -2750,7 +2820,7 @@ class IssueReportSubmissionTest {
             assertTrue(posted.isEmpty())
             assertEquals(0, dispatched)
             assertEquals(payload, enriched.approvedPayload())
-            features = "[\"DISPATCH_POLICY_DIAGNOSTICS_V1\",\"CHANGED_POLICY_FIELDS_V1\"]"
+            features = "[\"DISPATCH_POLICY_DIAGNOSTICS_V1\",\"CHANGED_POLICY_FIELDS_V1\",\"${IncidentEpisodeDiagnostics.FEATURE}\"]"
             assertEquals(IssueReportSubmission.Confirmed(941), submission.send(report.reportId, payload) { dispatched++ })
             assertEquals(listOf(payload), posted)
             assertEquals(1, dispatched)
@@ -2767,12 +2837,13 @@ class IssueReportSubmissionTest {
         val enriched = report.copy(context = context)
         val payload = enriched.approvedPayload()
         var versions = "[1,2,3,4,5,6]"
+        var features = listOf(IncidentEpisodeDiagnostics.FEATURE)
         val posted = mutableListOf<String>()
         var dispatched = 0
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             if (request.method == "GET") {
-                response(request, 200, """{"service":"gpt-mobile-issue-reporter","reportContextVersions":$versions}""")
+                response(request, 200, """{"service":"gpt-mobile-issue-reporter","reportContextVersions":$versions,"reportDiagnosticFeatures":${JsonArray(features.map(::JsonPrimitive))}}""")
             } else {
                 posted += body(request)
                 response(request, 200, """{"reportId":"${report.reportId}","number":742}""")
@@ -2790,6 +2861,14 @@ class IssueReportSubmissionTest {
             assertEquals(payload, enriched.approvedPayload())
         }
         versions = "[1,2,3,4,5,6,7]"
+        features = emptyList()
+        val missingEpisode = submission.send(report.reportId, payload) { dispatched++ } as IssueReportSubmission.Failure
+        assertEquals("REPORT_SERVICE_UPDATE_REQUIRED", missingEpisode.code)
+        assertFalse(missingEpisode.automaticRetry)
+        assertTrue(posted.isEmpty())
+        assertEquals(0, dispatched)
+        assertEquals(payload, enriched.approvedPayload())
+        features = listOf(IncidentEpisodeDiagnostics.FEATURE)
         assertEquals(IssueReportSubmission.Confirmed(742), submission.send(report.reportId, payload) { dispatched++ })
         assertEquals(listOf(payload), posted)
         assertEquals(1, dispatched)

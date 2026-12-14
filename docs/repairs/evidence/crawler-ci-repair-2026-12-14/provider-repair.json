@@ -1,0 +1,99 @@
+{
+  "schema": "early-android-repair-host.v1",
+  "head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "source_binding": "EXACT_WORKING_TREE_SHA256",
+  "source_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "dc6f31b3a8b515e2c342618454fdfd5ae7646c314e07ce936c0341c3b7d64f43",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt": "e806fdfa0fba67d29cea1bf1486310cd9fa8aeb63ac609f11ffc8831a10571a7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunProviderWaitTest.kt": "4d2430be40c89c6defb46bbba1db9f0eb5f524dc62dcb0b7139c079a1c777486",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerFailureBoundaryTest.kt": "0b6b5fd1c04a2e19a025bcdc317d123a90c05ee7d2cc9746db4118a33cdccc18",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt": "92243be30a9ff6747a420e663491071246675b5a37f661e17de2a588ab724562",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdaptersTest.kt": "deb1fda00610c330edc003b45171fa91048801f1faa9265afea5bf5489fd1b77",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcherTest.kt": "8cc6e6997ae8bc179a962bd859ff0bdc5ef3dcc7086f35425e900bbddf597f35",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringOutputTest.kt": "4966aa3c13763771fdc7e25d1f3ed5d3b1061da6f0a405b325d0a4342f56f066"
+  },
+  "repaired_early_android_failures": 14,
+  "repairs": [
+    {
+      "class": "AgentRunProviderWaitTest",
+      "failures": 4,
+      "kind": "strict fixture setup",
+      "change": "No persisted interactive room is supplied by these recovery fixtures; explicitly return null for fetchChatRoom(1). Privacy, wait ownership and terminal assertions remain strict."
+    },
+    {
+      "class": "AgentRunnerFailureBoundaryTest",
+      "failures": 1,
+      "kind": "stale expectation",
+      "change": "Title-only output without settled evidence now asserts one request, FINAL_RESPONSE_REQUIRED and zero Completed. Existing bounded synthesis contract requires settled receipts, explicit session support, owner and checkpoint allowance."
+    },
+    {
+      "class": "AgentRunnerTerminalPublicationTest",
+      "failures": 1,
+      "kind": "production ordering defect",
+      "change": "Pass the fresh exchange into receipt completion and check every result for GITHUB_USER_STOP before state is finalized. Do not scan old restored history. Existing user-stop/budget-stop regression unchanged; new batch-order regression."
+    },
+    {
+      "class": "ProviderAdaptersTest",
+      "failures": 4,
+      "kind": "two production control defects and two stale effort matrices",
+      "change": "Explicit ON/OFF cannot be marked as cached Instant-Reasoning eligible. Gemini adaptive budget is omitted unless the actual request admitted includeThoughts. Router and Anthropic expectations follow current independent permission/intensity policy; Gemini native levels follow current advertised model capability. Caps and disable assertions retained."
+    },
+    {
+      "class": "ProviderSessionDispatcherTest",
+      "failures": 1,
+      "kind": "stale raw identity assertion",
+      "change": "All routes now use the intentional delivery wrapper. Assert exact delegated marker and one collected round plus unchanged original route, turns, profile and normalized constraints."
+    },
+    {
+      "class": "GatewayEngineeringOutputTest",
+      "failures": 3,
+      "kind": "strict fixture setup",
+      "change": "Stub the real no-op requireReadHandoff only for an original route with no alternate gatewayReadRoute; add failure control proving no fetch, retention, identity lookup or destination opening after refusal."
+    }
+  ],
+  "verification": [
+    {
+      "receipt": "/workspace/scratch/7c85990fc278/ci-audit/early-android-repair/profile-policy/receipt.json",
+      "sha256": "c1644e3d391de0240d5a7ea78078bff58065ed7b880738f318608f11323cfba9",
+      "tests": 58,
+      "status": "PASS",
+      "scope": "Execute profile reasoning, provider control serialization and frozen dispatch on the host JVM.\n\nWhole policy and receipt owners are compiled. Source-exact declarations supply pure output\nadmission and wire DTOs. Ports isolate Android/tool/orchestration types; no Android UI,\nprovider effectiveness, network dispatch or persisted database behavior is qualified here.\n"
+    },
+    {
+      "receipt": "/workspace/scratch/7c85990fc278/ci-audit/early-android-repair/controls-positive/receipt.json",
+      "sha256": "1f4bf1fa1424b3e603405fa2d9c281aae06d536f71f106547a6c88700e490ccf",
+      "tests": 10,
+      "status": "PASS",
+      "scope": "Execute source-exact adapter controls and receipt completion with explicit host ports.\n\nThe full AgentRunner, ProviderAdapters, Android lifecycle, network and MockK tests\nare not compiled here. Whole portable policy owners come from the separately\nverified profile_reasoning_host run. Its Android/inference ports remain ports.\n"
+    },
+    {
+      "receipt": "/workspace/scratch/7c85990fc278/ci-audit/early-android-repair/output-export/receipt.json",
+      "sha256": "fbb4b0ca002e5304717fa339fa5bc59ce4fc895de0ba25558830a4823e31a8d3",
+      "tests": 8,
+      "status": "PASS",
+      "scope": "Run the unchanged output-export JUnit class against the whole portable download store.\n\nRepository output/configuration/workspace-route methods are exact source slices.\nAndroid profiles, retained-job DTOs, repository constructors and HTTP/Room boundaries\nare declared host ports. No real HTTP, Android vault encryption or lifecycle is run.\n"
+    }
+  ],
+  "negative_control": {
+    "receipt": "/workspace/scratch/7c85990fc278/ci-audit/early-android-repair/controls-before-guards/receipt.json",
+    "sha256": "db26598a0b954887958b63c30d722c19c5a94c232e5524fcdea10d399b3b6ff9",
+    "tests": 10,
+    "expected_failures": 3,
+    "mutation": "Only remove the new fresh-stop, no-admitted-Gemini-budget and explicit-mode Instant-eligibility guards in scratch source."
+  },
+  "formatting": {
+    "ktlint": "1.3.1",
+    "command_result": "PASS",
+    "log": "/workspace/scratch/7c85990fc278/ci-audit/early-android-repair/ktlint.log",
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diff_check": "PASS"
+  },
+  "not_qualified": [
+    "Full Android Gradle/JUnit execution was not attempted; original memory guard retained.",
+    "AgentRunProviderWaitTest Robolectric lifecycle, full AgentRunner dispatch/checkpoint integration and full ProviderAdapters network/attachment integration were not run locally.",
+    "Source-exact method/expression harnesses declare DTO, Android, HTTP and inference-admission ports; the scope does not establish full application behavior.",
+    "Live provider effectiveness, physical devices, remote CI, merging and publication are outside this child receipt."
+  ],
+  "repository_writes_frozen": true,
+  "git_or_generated_or_docs_mutations": false
+}

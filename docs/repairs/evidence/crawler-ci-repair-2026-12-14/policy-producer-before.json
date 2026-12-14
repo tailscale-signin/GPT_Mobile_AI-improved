@@ -1,0 +1,24 @@
+{
+  "command": [
+    "python3",
+    "-B",
+    "-m",
+    "unittest",
+    "authentication.test_incident_report_contract.IncidentReportContractTest.test_policy_field_vocabulary_matches_native_and_actual_production_producers"
+  ],
+  "exit_code": 1,
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b3e5b1771d6b99a50b14b145588a1121c130d49d4cd2c6d9f1a0feaf9fea78ce",
+    "authentication/incident_report_contract.py": "5a9fa2d8a8a86c4cb8668944629ab3be1a54bd1367976921507ebfcae7f56a0d",
+    "authentication/test_incident_report_contract.py": "ca6c8583f772d67e252c47cb591a80477ec7108a4d5fb2c40f8f2ba442ee95cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "36977c2533ecc885cdf9f491f65f2fa843d3883858659b77cde6a95f4328f777",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "5d260623bf058b57dd61d78eb4430ad39271b1af9251a2f81062299106c43106",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "57c44a724c90ea127efe8c6d517d68d5030f2138a0f91d12f5fc32de8db308c7",
+    "authentication/issue_report_app.py": "3cb8a2efa29560b6d85bcba17b68603b6b8b2887313a301b817beebfe810aa05",
+    "authentication/test_app.py": "4d96ebb3ab4fb4abbcfaa99cbd518e7d51d4bc51c48139461071bcf26e50c56a",
+    "scripts/check_issue_reporting_configuration.py": "976811ab6a7ae84f39165d4f82bd77f0bc9df4c15ac1dc4c81ebfdec36bbed9f",
+    "scripts/tests/test_issue_reporting_configuration.py": "b7ca05935f86d7e5be65b742fceb48b9ebe6f8b9971fa334ccdfa79199bc35f6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt": "26a2a6244cae6f4969510040dc940802b5f57d255e538376704442f741e63006",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubPolicyReportSubmissionTest.kt": "6bc49cf52e030c0bdc3a76792e6897645158fb239eeafa963e2dfeaa262f3bdb"
+  }
+}

@@ -1073,8 +1073,9 @@ class IssueReportIncidentsTest {
         LocalDiagnosticsPolicy.setEnabled(true)
         val codes = listOf("DNS_RESOLUTION_FAILED", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "NETWORK_TIMEOUT", "TLS_FAILURE")
         for (code in codes) {
-            AppLogRecorder.record("MCP", "private connection details", "E", reportCode = code)
-            AppLogRecorder.record("Tool", "private tool details", "E", reportCode = code)
+            val fields = mapOf("run_id" to "transport-run", "call_id" to "transport-$code", "phase" to "tool_execution")
+            AppLogRecorder.record("MCP", "private connection details", "E", reportCode = code, reportFields = fields)
+            AppLogRecorder.record("Tool", "private tool details", "E", reportCode = code, reportFields = fields)
         }
 
         assertEquals(codes, IssueReportIncidents.pending.value.map { it.errorCode })

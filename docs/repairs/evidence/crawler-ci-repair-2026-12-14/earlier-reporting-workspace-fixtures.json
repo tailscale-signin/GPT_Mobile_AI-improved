@@ -1,0 +1,77 @@
+{
+  "scope": "Four test fixtures repaired for 11 early Android failures. Production admission, causal dedup, validation, paging and authority guards remain unchanged.",
+  "head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "files_before": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt": "239b7bf27d4ff32b923143bbe390ebd37b8c03f18f42f3d35925f637294baab2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "fb8d0be560008f4cb1f16f1c20a335314ffd8f4265d71204553fa4f512114e76",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt": "b77efaef273e1157e905fb7620384d1377baf7d4a2fb5134c70a0d4dabd99499",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt": "dbc7e9a5c8166292cc5ea715f6c87ff0e953714c0ece7fcb16bacb532fdd3d32"
+  },
+  "files_after": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentsTest.kt": "8502566f05a32c125a67962aecc388f306c5b6d8b4b58098e976d947e6d0f2a2",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "57c44a724c90ea127efe8c6d517d68d5030f2138a0f91d12f5fc32de8db308c7",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayAgentWorkspaceViewModelTest.kt": "afe80d56e3f93379888430528fd88e2193c0318c9b7f8a6751e1201a13f619b3",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModelTest.kt": "1644aa32db54716afffa002c269e06a48fbd61eb4e91807ed15add58495596bb"
+  },
+  "production_owners_reviewed_not_modified": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidents.kt": "457ddabdf15815ebbb12b825de2d1a904b9799fdae7c4dabc69f80f419a2bb03",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt": "a487e4d0a8170c63840a76f0463c3a612dacdaa215dfe42e9ca9fa0e9311d803",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b3e5b1771d6b99a50b14b145588a1121c130d49d4cd2c6d9f1a0feaf9fea78ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "36977c2533ecc885cdf9f491f65f2fa843d3883858659b77cde6a95f4328f777",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IncidentEpisodeDiagnostics.kt": "0442eec37d4fe7eb8990c218cac9689db6ad583ce263e6886bb08746406262cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "5d260623bf058b57dd61d78eb4430ad39271b1af9251a2f81062299106c43106",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayEngineeringRepository.kt": "78f03ce0918a7afdc6273d99b7119551e22942b1c43957eecabfa737ac1661cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayObservationPolicy.kt": "6bad09f9efd7c26d50b6d86c9028755e90f7431ec72a9451a1ca1f13dbc95362",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayEngineeringViewModel.kt": "77c57cb11b6ad546a2f1c2e53690871e182d1e8376de82ec335a5b6b79934062"
+  },
+  "root_causes": {
+    "IssueReportIncidentsTest": "Duplicate MCP/Tool emitters supplied no concrete run+call identity. Add the same per-code call identity to both emitter fixtures; do not coalesce unrelated same-code incidents.",
+    "IssueReportSubmissionTest": "Eight positive readiness fixtures lacked INCIDENT_EPISODE_EVIDENCE_V1 now present in every projected capsule. Explicitly advertise it without changing the legacy readiness list or each feature-under-test negative case. Numeric schema 7 plus missing episode capability is still rejected before dispatch with approved payload retained.",
+    "GatewayAgentWorkspaceViewModelTest": "Automatic refresh routes through admitted observeVisible, observeWorkspace and observeWorkspaceCommand. Mock the admitted callback and saved receipt update. Verify two scheduled observations but one status reconciliation, no explicit control/retry.",
+    "GatewayEngineeringViewModelTest": "Explicit opening calls repository.openWorkspace, which owns live/history fallback. Offline fixture must throw at that boundary, preserving request identity and local activity paging; old page/cursor remains on failed page read and cross-chat result is discarded."
+  },
+  "evidence": {
+    "readiness_before": {
+      "receipt": "readiness-before/receipt.json",
+      "tests": 16,
+      "failures": 8
+    },
+    "readiness_after": {
+      "receipt": "readiness-after/receipt.json",
+      "tests": 16,
+      "failures": 0,
+      "description": "Exact contextSupport/constant slices, eight actual fixture advertised-feature expressions, six whole IncidentEpisodeDiagnostics tests and two scoped contract tests. Not full IssueReportSubmissionTest."
+    },
+    "server_contract": {
+      "receipt": "server-contract.json",
+      "tests": 2,
+      "failures": 0
+    },
+    "workspace_contract": {
+      "receipt": "workspace-final/receipt.json",
+      "tests": 72,
+      "failures": 0,
+      "description": "Existing portable workspace suite with exact production owners and repository slices; ViewModel execution is explicitly excluded."
+    },
+    "format": {
+      "tool": "ktlint1.3.1",
+      "jar_sha256": "ea7590217143ce897584f067826a2f75bd639f00547f7bd9d0eb8bf4498af061",
+      "exit_code": 0
+    },
+    "diff_check": {
+      "exit_code": 0
+    }
+  },
+  "host_runner": {
+    "path": "readiness_host.py",
+    "sha256": "6fb46f32d3ca8608472c30ed9d8f8a4ea29303765e16a7e8487a4a4409f908f8"
+  },
+  "not_run": [
+    "Full IssueReportSubmissionTest with all serialization/projection owners",
+    "Robolectric AppLogRecorder/IssueReportIncidentsTest",
+    "Full GatewayAgentWorkspaceViewModelTest/GatewayEngineeringViewModelTest and Android lifecycle",
+    "Full Android compile/test memory gate; hosted execution remains required"
+  ],
+  "all_current_source_bindings_match": true,
+  "source_writes_frozen": true
+}

@@ -1,0 +1,138 @@
+{
+  "scope": "Exact crawler policy-field vocabulary and old-server compatibility repair. No arbitrary policy names or values accepted. Legacy readiness body unchanged.",
+  "files_before": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b3e5b1771d6b99a50b14b145588a1121c130d49d4cd2c6d9f1a0feaf9fea78ce",
+    "authentication/incident_report_contract.py": "5a9fa2d8a8a86c4cb8668944629ab3be1a54bd1367976921507ebfcae7f56a0d",
+    "authentication/test_incident_report_contract.py": "ca6c8583f772d67e252c47cb591a80477ec7108a4d5fb2c40f8f2ba442ee95cd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "36977c2533ecc885cdf9f491f65f2fa843d3883858659b77cde6a95f4328f777",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "5d260623bf058b57dd61d78eb4430ad39271b1af9251a2f81062299106c43106",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "57c44a724c90ea127efe8c6d517d68d5030f2138a0f91d12f5fc32de8db308c7",
+    "authentication/issue_report_app.py": "3cb8a2efa29560b6d85bcba17b68603b6b8b2887313a301b817beebfe810aa05",
+    "authentication/test_app.py": "4d96ebb3ab4fb4abbcfaa99cbd518e7d51d4bc51c48139461071bcf26e50c56a",
+    "scripts/check_issue_reporting_configuration.py": "976811ab6a7ae84f39165d4f82bd77f0bc9df4c15ac1dc4c81ebfdec36bbed9f",
+    "scripts/tests/test_issue_reporting_configuration.py": "b7ca05935f86d7e5be65b742fceb48b9ebe6f8b9971fa334ccdfa79199bc35f6",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt": "26a2a6244cae6f4969510040dc940802b5f57d255e538376704442f741e63006",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubPolicyReportSubmissionTest.kt": "6bc49cf52e030c0bdc3a76792e6897645158fb239eeafa963e2dfeaa262f3bdb"
+  },
+  "files_after": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b890b0b3d0b46524d655f985d68461937d942a18d320d7d40bd7f752ae42a2b9",
+    "authentication/incident_report_contract.py": "3547b62968218cb79777173f37441c427400f9484475a9853bb43515d1a406f8",
+    "authentication/test_incident_report_contract.py": "9f7eb4b25ae473606ab597d471db39e8372a7e808b58c3b3f9ac0e231863a97e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "5458f8b5b88c60d8518e9886cc3805ce97e055a067afe2f5b3be9907096dd0f2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "cf07581eb2e125e49d944bdf1e4d6810eaaab4ec6cb0ca325ed371f9d6e613f0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "5f6a39823c38fa0945454fece7ea1f9aa9a40ccb55f4adaf7011189aec4b8ad6",
+    "authentication/issue_report_app.py": "2b6bd47b316a48e890dcf4eff16bf3b62eaf8acf863fb552e59829bd2823ceaa",
+    "authentication/test_app.py": "de67b6771a02fcdd3c33ed4ec93ac27c02d3dd1c18546c01762615688a367481",
+    "scripts/check_issue_reporting_configuration.py": "65407f248e5bc74092a913cf6e89548824edde08f54df40c7bd5725e3fda96fa",
+    "scripts/tests/test_issue_reporting_configuration.py": "d3c39eb4157607ee31bde7272655d105b0f2ae1925499ded6dfd7fc72c90f9ef",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsuleTest.kt": "77489e21f1483e342363d9c1fb07e566f81a6c91eed039c8c55810a33b4e6f3f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GitHubPolicyReportSubmissionTest.kt": "40c7eba329250ecda185fb1ef0317fd3a2a3aa3cda080aa7d50180bee57751e9"
+  },
+  "vocabulary": {
+    "serialized_profile_behavior_fields": 11,
+    "closed_policy_names": 87,
+    "added_exact_names": [
+      "profileBehavior.crawlerSettingsVersion",
+      "profileBehavior.crawlerIntelligence"
+    ]
+  },
+  "negotiation": {
+    "feature": "CRAWLER_POLICY_FIELDS_V1",
+    "advertisement": "extended readiness only",
+    "required_for": "Either retained exact crawler name, or distinct retained-plus-omitted policy count greater than85",
+    "preserves_legacy_85_names": true,
+    "legacy_readiness_bytes": 1022,
+    "old_profile_behavior_feature_alone_sufficient": false
+  },
+  "validation": {
+    "original_failure": {
+      "receipt": "before.json",
+      "tests": 1,
+      "failures": 1
+    },
+    "bounded_kotlin_before": {
+      "receipt": "final-host/readiness-before/receipt.json",
+      "tests": 20,
+      "failures": 4,
+      "qualification": "Archived pre-compatibility policy requirement and companion fixture declarations with current expanded vocabulary reproduce missing new capability, stale85 total, accidentally83 historical names and wrong legacy readiness path."
+    },
+    "bounded_kotlin_after": {
+      "receipt": "final-host/readiness-after/receipt.json",
+      "tests": 20,
+      "failures": 0,
+      "qualification": "Exact policy projection, requirement and readiness gate declarations; eight previous readiness fixtures; whole six episode tests; companion count/name-expression assertions and readiness expectation executing against actual OkHttp request. Full Android test classes remain unrun here."
+    },
+    "authentication": {
+      "receipt": "authentication-full.json",
+      "tests": 282,
+      "failures": 0,
+      "skips": 0
+    },
+    "configuration_checker": {
+      "receipt": "configuration-checker.json",
+      "tests": 24,
+      "failures": 0
+    },
+    "ktlint": {
+      "version": "1.3.1",
+      "exit_code": 0
+    },
+    "diff_check": {
+      "exit_code": 0
+    }
+  },
+  "runner": {
+    "path": "readiness_final_host.py",
+    "sha256": "7959529539729929d8a9601b00d15c1eba8d8fdab028503bfe7366822d515da3"
+  },
+  "limitations": [
+    "Full Android IssueReportSubmissionTest execution remains hosted; bounded JVM uses exact behavior slices and constant declarations with explicit fixture/JSON boundaries.",
+    "No live deployed reporter was mutated or claimed upgraded. New fields remain blocked on old servers until supported."
+  ],
+  "supersedes_current_source_binding_for": [
+    "early-android-fixtures readiness-after and server-contract receipts; their historical before/after results remain retained, and this final host reruns all eight prior fixture checks against current sources."
+  ],
+  "other_three_previous_test_files_unchanged": true,
+  "all_current_source_bindings_match": true,
+  "source_writes_frozen": true,
+  "companion_test_repairs": {
+    "IssueReportIncidentCapsuleTest": "Current87 names and explicit two-name crawler capability assertion, all per-name authority invariants retained.",
+    "GitHubPolicyReportSubmissionTest": "Historical81 and clipped82..84 exclude the later crawler additions; episode capability explicitly required and extended readiness expected even for legacy names."
+  },
+  "release_audit": {
+    "source_files": {
+      ".github/workflows/release-build.yml": "47522809ad88b787f61cf4141affdc89135540164126bc6a1ddc6a943d4c9a48",
+      ".github/workflows/unsigned-release-build.yml": "658244f4a0201d471f45cf7420e2212485390b5b769b7d51cb5ed05aa6aa31f7",
+      "scripts/check_issue_reporting_configuration.py": "65407f248e5bc74092a913cf6e89548824edde08f54df40c7bd5725e3fda96fa",
+      "authentication/README.md": "c00fbfd461fe55ab5cec5f598b17b270ec46970f7b34e28b5666ec0eeaaccd58",
+      ".github/workflows/README.md": "742dc8e1bb679547b48ec223c9bc8ecb637e47aa068f1b851002b3f35d4e38a1",
+      "app/build.gradle.kts": "e6d6de0e54a30b3b9006473a577d9cb76e50a059a62838aeeb20de427f3dc7c7",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt": "6c158a6d202642eca3a1cc3c669bd60782be13ae0fbca4a3518cbc7f40fb198c"
+    },
+    "live_probe_condition": "Nonempty ISSUE_REPORT_ORIGIN and --probe-service. Signed validate and unsigned build run this command; signed publication depends on validate success.",
+    "configured_service": "CRAWLER_POLICY_FIELDS_V1 must be present in extended readiness before configured-origin publication proceeds.",
+    "native_only": "Empty origin plus enabled native GitHub reporting remains valid; no hosted reporter probe or deployment is required.",
+    "last_observed_signed_preflight": {
+      "head": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+      "run_id": 49236051670,
+      "job_id": 151471868845,
+      "step_succeeded_at_utc": "2026-12-14T07:43:15Z",
+      "nativeGitHub": true,
+      "reportingService": false,
+      "origin_classification": "empty",
+      "reportingServiceReady_present": false,
+      "evidence_provider": "release_audit agent read-only job log inspection",
+      "whole_job_later_cancelled_after_head_advanced": true
+    },
+    "current_preflight": {
+      "head_prefix": "e0afdfab",
+      "run_id": 49242689181,
+      "job_id": 151495477808,
+      "state_when_reviewed": "queued with no steps",
+      "configuration_observed": false
+    },
+    "deployment_mechanism": "Existing project-owned host: pinned dependencies, authentication.issue_report_app:from_environment uvicorn factory, persistent private database and configured HTTPS proxy. Repository explicitly has no hosted-service deployment workflow; no provider access or deployment authorization beyond existing route inferred.",
+    "mirrors": "Both production closed name vocabularies are updated; native GitHub uses the common current diagnostic validator, not a separate service-capability enumeration. Extended readiness exact-order fixture/checker updated; legacy1022-byte body unchanged.",
+    "mutations": "No deployment, repository-variable, live-report, network-state or Git mutations."
+  }
+}

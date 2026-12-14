@@ -2484,6 +2484,9 @@ class AgentToolResolver @Inject constructor(
         val records = census?.tools.orEmpty().associateBy { it.name }
         val history = if (inventorySource != null && inventorySource.settings.toolReliabilityRanking) inventoryMetadata { registry?.health(inventorySource.key) }.orEmpty() else emptyMap()
         if (!inventoryCurrent()) return emptyList()
+        // Bind reusable evidence independently of optional inventory discovery. The vault revision
+        // changes when encrypted credentials are replaced without changing the connection row.
+        val reuseRevision = mcpConfigurationRevision(connection, secretVault)
         val janNafta = AmazonJanNaftaTool.recognizes(connection, remoteTools.map { it.name }.toSet())
         return remoteTools
             .filter { it.name in selectedNames }
@@ -2634,9 +2637,10 @@ class AgentToolResolver @Inject constructor(
                     realToolName = remoteTool.name,
                     modelToolName = tool.definition.name,
                     shareableReadOnly = approvedReadOnly,
+                    authorizationIdentity = reuseRevision,
                     operationEffect = if (approvedReadOnly) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN,
                     historicalReliability = records[remoteTool.name]?.let { history[it.fingerprint]?.reliability } ?: 50,
-                    canReuseResult = if (approvedReadOnly) {
+                    canReuseResult = if (approvedReadOnly && reuseRevision != null) {
                         (
                             {
                                 val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext)
@@ -2646,6 +2650,7 @@ class AgentToolResolver @Inject constructor(
                                     !currentProfile.disableRemoteTools &&
                                     live == features &&
                                     toolConnectionRepository.getConnection(connection.connectionUid) == connection &&
+                                    mcpConfigurationRevision(connection, secretVault) == reuseRevision &&
                                     recoveryBindingGrants(toolConnectionRepository.listBindingsWithConnections(profileUid).filter { it.binding.connectionUid == connection.connectionUid && it.binding.toolName == remoteTool.name }) == recoveryBindingGrants(bindings.filter { it.binding.toolName == remoteTool.name })
                             }
                             )

@@ -1,0 +1,61 @@
+{
+  "scope": "Five observed early Android test failures; test-only corrections in three complete test sources. Production, policy, memory and release gates unchanged.",
+  "baseHead": "5b5d1e2a13fabcf72b47c5a48da4921365f2f886",
+  "changedSourceHashes": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkFixtureRunnerV3Test.kt": "67e9a63a72c4a0a2d82ca291c46a4d47e40c671a00aad091f69c2c35374e4871",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkNormalizedExportTest.kt": "3403b09dac0ce89f8c40cd4fbf00b43d7384bd502df47e5736ac9f7e8bc45ccb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "7cb27a140b132ef7d9a03a9d9baa87b51ac82db4921155a4fc43e59222f1a8c3"
+  },
+  "causes": [
+    {
+      "test": "BenchmarkFixtureRunnerV3Test.assistedFormatRepairUsesOnlyPreviouslyVerifiedCode",
+      "replacement": "verifiedPublicCodeCorrectsAssistedDeliveryWithoutAnotherModelRequest",
+      "cause": "Actual authorized public-scalar evidence completes the separate assisted outcome; the production final-repair selector intentionally avoids a second model call. Strict grade and original model answer remain failed/unchanged.",
+      "assertions": "Exactly one session; strict MODEL_OUTPUT_FORMAT failure; actual source scalar digest; exact originating fixture receipt hashes; authorized-public-tool source; no repair receipt."
+    },
+    {
+      "test": "BenchmarkNormalizedExportTest.repeatedAttemptAndReadinessBodiesResolveExactlyAndUseStableReceiptIdentities",
+      "cause": "Streaming export applies real diagnostic privacy policy: text above 16KiB is intentionally omitted. Canonical-reference fidelity and privacy projection were conflated.",
+      "assertions": "Retains exact 90KiB canonical-record restoration, stable IDs, reference counts and size bound; adds complete streaming projection roundtrip for ordinary and oversized values against the real redactor, with original source immutability."
+    },
+    {
+      "test": "PocketCaptionFactoryTest.englishBenchmarkReusesTheInstalledSharedPackWithoutInstallingLegacyAttentionWeights",
+      "cause": "Memory rejection has terminal diagnostic evidence but intentionally emits no empty caption replacement.",
+      "assertions": "Wait for MEMORY_NOT_ADMITTED; count zero callbacks through close; retain actual shared pack reuse/no downloads, pre-native memory probe, exact PCM/fallback cues and native-evidence absence."
+    },
+    {
+      "test": "PocketCaptionFactoryTest.multilingualBenchmarkUsesItsVerifiedForcedPackAndMemoryProbeBeforeNativeLoad",
+      "cause": "Memory rejection has terminal diagnostic evidence but intentionally emits no empty caption replacement.",
+      "assertions": "Same bounded wait and complete admission/pack/fallback checks as English, retaining French language and verified forced-pack identity."
+    },
+    {
+      "test": "PocketCaptionFactoryTest.everyCpuPocketFactoryPreservesContinuousInputAndWarmReuseRefreshesTheObserver",
+      "cause": "Unavailable pack emits terminal diagnostic evidence without empty caption replacement.",
+      "assertions": "Wait for PACK_UNAVAILABLE; zero callbacks through both streams and close; preserve continuous input, PCM cue timing, warm native reuse, changed observer/voice/language and failed-voice-switch checks."
+    }
+  ],
+  "validation": [
+    {
+      "receipt": "/workspace/scratch/7c85990fc278/ci-audit/normalized-export-host/receipt.json",
+      "result": "PASS",
+      "testCount": 8,
+      "scope": "Complete actual BenchmarkNormalizedExportTest and whole canonical normalization/streaming/pricing owners; exact real bounded diagnostic redactor and declaration helpers, explicit healthy-host memory observation boundary."
+    },
+    {
+      "receipt": "/workspace/scratch/7c85990fc278/ci-audit/caption-contract-host/receipt.json",
+      "result": "PASS",
+      "testCount": 50,
+      "scope": "Current whole portable production caption completion, availability, wrapper and prefix contract tests; explicit unexercised Android model-store/JNI boundaries. Does not run PocketCaptionFactoryTest."
+    },
+    {
+      "result": "PASS",
+      "scope": "Pinned ktlint 1.3.1 formatting for all three changed files and scoped git diff --check."
+    }
+  ],
+  "notRun": [
+    "The renamed full BenchmarkFixtureRunnerV3 method: historical actual-owner harness no longer compiles due current dependency/model declaration drift; failed compile is retained and not counted as a source failure.",
+    "The three full MediaPipe factory methods require the Android/JNI construction environment; production callback contract was verified independently.",
+    "Complete Android, provider, native inference and physical-device qualification remain hosted gates."
+  ],
+  "failedHarnessEvidence": "/workspace/scratch/7c85990fc278/ci-audit/benchmark-fixture-host/compile.log"
+}

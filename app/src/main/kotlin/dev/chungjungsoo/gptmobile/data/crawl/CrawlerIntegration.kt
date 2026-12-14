@@ -35,7 +35,10 @@ internal object CrawlerIntegration {
             if (config.crawlerNative && ":read_url" in selected) add(CrawlEngine("native", "Native HTML / PDF / Office", cached, allowed, nativeCaching))
             if (config.crawlerJina && ":jina_crawler_fetch" in selected) add(CrawlEngine("jina", "Jina Reader", JinaCrawlerReader(), allowed))
             tools.filter { it.selectionId() in selected && it.shareableReadOnly && it.canReuseResult != null && crawlerArguments(it.tool.definition, "https://example.org/") != null }.forEach { resolved ->
-                add(CrawlEngine(resolved.selectionId(), resolved.connectionName ?: resolved.realToolName, resolved.tool, allowed = { allowed() && resolved.canReuseResult?.invoke() == true }))
+                // A remote tool without durable authority remains directly callable, but cannot
+                // supply reusable managed evidence or resume a previous account's crawler job.
+                val engineId = crawlerEngineIdentity(resolved.selectionId(), resolved.connectionUid, resolved.authorizationIdentity) ?: return@forEach
+                add(CrawlEngine(engineId, resolved.connectionName ?: resolved.realToolName, resolved.tool, allowed = { allowed() && resolved.canReuseResult?.invoke() == true }))
             }
         }.distinctBy { it.id }.take(8)
         val intelligence = network?.takeIf { intelligenceSettings.enabled }?.let { CrawlerIntelligenceController.create(store, acceptedScope, intelligenceSettings, profiles, primary, it, allowed) }

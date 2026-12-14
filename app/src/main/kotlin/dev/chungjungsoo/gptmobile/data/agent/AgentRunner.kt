@@ -1202,7 +1202,7 @@ class AgentRunner(
                 remainingCalls, toolCallCount, restoredDispatched, restoredRetained, restoredCompleted, roundLimitReached, finalResponseRequested,
                 retriedWithoutTools, executionToolCallLimit, suppressedReadRounds, unproductiveDiscoveryRounds, unknownOutcomes, retainedUnknownOutcome, automaticRecovery, ciInvestigation, investigation,
                 admittedReplayLimit, consumedCallIds, deliveredResultDigests
-            ) { fresh -> completeFromReceipts(session, exchanges + fresh, state) } ?: return false
+            ) { fresh -> completeFromReceipts(session, exchanges + fresh, state, fresh) } ?: return false
             exchanges.lastOrNull()?.let { recordCompletedGitHubOperations(it, completedOperations) }
             executableToolByName = completed.tools
             exposedDefinitions = completed.definitions
@@ -1355,13 +1355,17 @@ class AgentRunner(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.completeFromReceipts(
         session: AgentProviderSession,
         exchanges: List<AgentToolExchange>,
-        state: LoopState
+        state: LoopState,
+        freshExchange: AgentToolExchange? = null
     ): Boolean {
+        // This batch has not yet recorded its finalResponseReason. A stop from
+        // an older, separately resumed run remains history, not a fresh stop.
         if (!limits.githubTask ||
             verificationOnlyRequested ||
             state.intelligenceRequest != null ||
             state.intelligenceControl?.snapshot()?.pending != null ||
             state.finalResponseReason == GitHubIntegrationFinalization.Reason.USER_STOP ||
+            freshExchange?.results.orEmpty().any { it.errorCode == "GITHUB_USER_STOP" } ||
             state.restoredCalls.isNotEmpty() ||
             state.retainedUnknownOutcome ||
             state.unknownOutcomes.isNotEmpty()

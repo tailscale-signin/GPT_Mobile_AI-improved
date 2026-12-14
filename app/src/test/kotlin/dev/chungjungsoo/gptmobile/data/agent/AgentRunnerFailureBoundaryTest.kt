@@ -69,16 +69,17 @@ class AgentRunnerFailureBoundaryTest {
         assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
     }
 
-    @Test fun titleOnlyCompletionRecoversOnceWithoutRepeatingTools() = runBlocking {
+    @Test fun titleOnlyCompletionWithoutSettledEvidenceStopsWithoutAnotherRequest() = runBlocking {
         var attempts = 0
         val session = provider {
             emit(ProviderEvent.TextDelta(if (attempts++ == 0) "<!-- chat_subject: Greeting -->" else "Hi! How can I help?"))
             emit(ProviderEvent.Completed)
         }
         val events = AgentRunner().run(session, listOf(unusedTool)).toList().providerEvents()
-        assertEquals(2, attempts)
-        assertEquals(1, events.count { it == ProviderEvent.Completed })
-        assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("How can I help") })
+        assertEquals(1, attempts)
+        assertEquals(0, events.count { it == ProviderEvent.Completed })
+        assertEquals("FINAL_RESPONSE_REQUIRED", events.filterIsInstance<ProviderEvent.Failed>().single().errorCode)
+        assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text.contains("How can I help") })
     }
 
     private fun provider(block: suspend FlowCollector<ProviderEvent>.(List<AgentToolDefinition>) -> Unit) = object : AgentProviderSession {

@@ -6,6 +6,10 @@ Add dedicated Crawler Intelligence profiles, independent Fast/Adaptive/Deep proc
 
 Retain stable capture identifiers and timestamps across restarts, isolate findings per job, and apply HTTP cache rules to search-stage and completed-job reuse. Duplicate saved-profile identities are shown as unavailable and cannot silently select another Gateway.
 
+Bind remote crawler reuse to the current MCP configuration and credential revision, including after a resolver restart. Keep pending or failed crawler metadata out of completed page evidence. Negotiate the exact crawler policy-field reporting capability before submitting approved diagnostics to older servers.
+
+Repair the observed early Android regression fixtures while retaining receipt, privacy, routing and caption assertions. Fresh user stops now block receipt-based success; explicit reasoning ON/OFF retains precedence; Gemini reserves only admitted thinking controls. The source-bound repair inventory records local coverage and the remaining hosted Android gates.
+
 Crawler Intelligence has source-bound JVM/Python and synthetic matched-corpus evidence. These tests do not establish live model accuracy, provider latency or paid-provider bills, physical handset behavior, native GPU scheduling, full Android/Compose/Hilt execution or signed publication. Exact-source hosted workflows, independent main checks and verified release artifacts remain required.
 
 See `docs/repairs/crawler-ai-workforce-2026-12-13.md` for the requirement map, retained test evidence and configuration boundaries.

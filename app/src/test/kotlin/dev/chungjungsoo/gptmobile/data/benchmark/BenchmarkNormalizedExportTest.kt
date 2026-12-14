@@ -80,6 +80,27 @@ class BenchmarkNormalizedExportTest {
         return Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject to bytes.size()
     }
 
+    /** Canonical references preserve arbitrary retained bytes before export privacy policy is applied. */
+    private fun normalizeCanonicalRecords(root: JsonObject): Pair<JsonObject, Int> {
+        val fields = linkedMapOf<String, JsonElement>()
+        val output = object : BenchmarkExportOutput {
+            override fun put(name: String, value: JsonElement) {
+                fields[name] = value
+            }
+            override fun put(name: String, records: BenchmarkExportRecords) {
+                val values = mutableListOf<JsonElement>()
+                records.writeTo(values::add)
+                fields[name] = JsonArray(values)
+            }
+        }
+        val normalized = BenchmarkNormalizedExportOutput(output)
+        normalized.put("format", "gptmobile.benchmarks.v3")
+        root.forEach { (key, value) -> if (key != "format") normalized.put(key, value) }
+        normalized.put("normalization", normalized.descriptor())
+        val result = JsonObject(fields)
+        return result to result.toString().toByteArray(Charsets.UTF_8).size
+    }
+
     @Test fun repeatedAttemptAndReadinessBodiesResolveExactlyAndUseStableReceiptIdentities() {
         val measured = sample("measured", "retained redacted text ".repeat(4096))
         val readiness = sample("readiness")
@@ -134,7 +155,7 @@ class BenchmarkNormalizedExportTest {
                 )
             )
         }
-        val (normalized, size) = normalize(root)
+        val (normalized, size) = normalizeCanonicalRecords(root)
         val attempt = normalized.getValue("attempts").jsonArray.single().jsonObject
         assertEquals(JsonNull, attempt["sample"])
         assertTrue(attempt.containsKey("benchmarkSampleRef"))
@@ -147,6 +168,44 @@ class BenchmarkNormalizedExportTest {
         assertEquals(timing.getValue("benchmarkRequestId"), cache.getValue("benchmarkRequestId"))
         assertNotEquals(timing.getValue("benchmarkReceiptId"), cache.getValue("benchmarkReceiptId"))
         assertEquals("2", normalized.getValue("normalization").jsonObject.getValue("referencedSamples").jsonPrimitive.content)
+    }
+
+    @Test fun streamingPrivacyProjectionIsPreservedExactlyAcrossCanonicalReferences() {
+        for (text in listOf("retained approved answer", "retained redacted text ".repeat(4096))) {
+            val original = sample("observed", text)
+            val root = buildJsonObject {
+                put(
+                    "runs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", "run")
+                                put("samples", JsonArray(listOf(original)))
+                            }
+                        )
+                    )
+                )
+                put(
+                    "attempts",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", "attempt")
+                                put("sample", original)
+                            }
+                        )
+                    )
+                )
+            }
+            val expected = redactBenchmarkExport(root)
+            val (normalized, _) = normalize(root)
+            val restored = restoreBenchmarkNormalizedExport(normalized)
+            assertEquals(expected, JsonObject(restored - "format" - "normalization"))
+            val answer = restored.getValue("attempts").jsonArray.single().jsonObject.getValue("sample").jsonObject.getValue("canonicalAnswer")
+            assertEquals(JsonPrimitive(if (text.length > 16 * 1024) "[oversized diagnostic message omitted]" else text), answer)
+            assertEquals(JsonPrimitive(text), original.getValue("canonicalAnswer"))
+            assertEquals(JsonNull, normalized.getValue("attempts").jsonArray.single().jsonObject["sample"])
+        }
     }
 
     @Test fun missingReferenceAndReusedIdentityAreRejectedAndLegacyDocumentsRemainReadable() {

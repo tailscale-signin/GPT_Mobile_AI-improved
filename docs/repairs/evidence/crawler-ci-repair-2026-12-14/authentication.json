@@ -1,0 +1,29 @@
+{
+  "command": [
+    "python3",
+    "-B",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "authentication",
+    "-t",
+    ".",
+    "-p",
+    "test_*.py",
+    "-v"
+  ],
+  "exit_code": 0,
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportIncidentCapsule.kt": "b890b0b3d0b46524d655f985d68461937d942a18d320d7d40bd7f752ae42a2b9",
+    "authentication/incident_report_contract.py": "3547b62968218cb79777173f37441c427400f9484475a9853bb43515d1a406f8",
+    "authentication/test_incident_report_contract.py": "9f7eb4b25ae473606ab597d471db39e8372a7e808b58c3b3f9ac0e231863a97e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "5458f8b5b88c60d8518e9886cc3805ce97e055a067afe2f5b3be9907096dd0f2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "cf07581eb2e125e49d944bdf1e4d6810eaaab4ec6cb0ca325ed371f9d6e613f0",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "5f6a39823c38fa0945454fece7ea1f9aa9a40ccb55f4adaf7011189aec4b8ad6",
+    "authentication/issue_report_app.py": "2b6bd47b316a48e890dcf4eff16bf3b62eaf8acf863fb552e59829bd2823ceaa",
+    "authentication/test_app.py": "de67b6771a02fcdd3c33ed4ec93ac27c02d3dd1c18546c01762615688a367481",
+    "scripts/check_issue_reporting_configuration.py": "65407f248e5bc74092a913cf6e89548824edde08f54df40c7bd5725e3fda96fa",
+    "scripts/tests/test_issue_reporting_configuration.py": "d3c39eb4157607ee31bde7272655d105b0f2ae1925499ded6dfd7fc72c90f9ef"
+  }
+}

@@ -145,18 +145,19 @@ class PocketCaptionFactoryTest {
                     false
                 }
                 assertTrue(factory.hasAcousticWordTiming)
+                val captionUpdates = AtomicInteger()
                 factory.create(files.root, "unused", 2).use { engine ->
                     engine.setCaptionAlignmentEnabled(true)
                     val cues = mutableListOf<VoiceWordCue>()
-                    val completed = CountDownLatch(1)
                     var frames = 0
-                    engine.streamCaptioned(text, 0, 1f, { completed.countDown() }) { chunk ->
+                    engine.streamCaptioned(text, 0, 1f, { captionUpdates.incrementAndGet() }) { chunk ->
                         frames += chunk.samples.size
                         cues += chunk.wordCues.filter(VoiceWordCue::finalEnd)
                         true
                     }
                     assertEquals(4_800, frames)
-                    assertTrue(completed.await(3, TimeUnit.SECONDS))
+                    awaitCaptionEvidence { engine.captionAlignmentEvidence?.status == "MEMORY_NOT_ADMITTED" }
+                    assertEquals("Rejected alignment cannot clear retained captions with an empty update", 0, captionUpdates.get())
                     assertEquals(listOf(false), admission)
                     val expectedCues = listOf(VoiceWordCue(0, text.toByteArray(Charsets.UTF_8).size, 0L, 4_800L, VoiceWordCueProvenance.SYNTHESIS_SEGMENT))
                     assertEquals(expectedCues, cues)
@@ -167,6 +168,7 @@ class PocketCaptionFactoryTest {
                     assertEquals(1, engine.captionAlignmentEvidence?.fallbackSegments)
                     assertNull(engine.executionEvidence)
                 }
+                assertEquals("Closing rejected alignment cannot publish an empty replacement", 0, captionUpdates.get())
             }
             assertEquals(downloadsBeforeBenchmark, downloads)
             forced.remove()
@@ -409,6 +411,15 @@ class PocketCaptionFactoryTest {
 
     private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    private fun awaitCaptionEvidence(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (System.nanoTime() < deadline) {
+            if (condition()) return
+            Thread.sleep(1)
+        }
+        throw AssertionError("Caption worker did not publish its bounded fixture evidence")
+    }
+
     @Test fun compiledGpuAndNpuPathsTimePhrasesAfterTheirRealTempoProcessor() {
         for (backend in listOf(VoiceSpeechBackend.POCKET_GPU, VoiceSpeechBackend.POCKET_NPU)) {
             for (speed in listOf(.5f, 1f, 2f)) {
@@ -492,6 +503,7 @@ class PocketCaptionFactoryTest {
                 val other = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = nextVoice, onValidatedSynthesis = { voice, _ -> reused += voice }) { error("Warm reuse must not reopen native speech") }
                 val unavailable = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = "unavailable") { error("A failed voice switch must not reopen native speech") }
                 assertEquals(factory.residentIdentity, other.residentIdentity)
+                val captionUpdates = AtomicInteger()
                 factory.create(files.root, "unused", 2).use { engine ->
                     assertTrue(engine is PocketCaptionVoicePhraseEngine)
                     assertTrue(engine.supportsIncrementalInput)
@@ -501,14 +513,14 @@ class PocketCaptionFactoryTest {
                     assertTrue(engine.supportsIncrementalInput)
                     val frames = VoiceStreamFrames("Bonjour")
                     val final = mutableListOf<VoiceWordCue>()
-                    val caption = CountDownLatch(1)
-                    engine.streamCaptioned("Bonjour", 0, 1f, { caption.countDown() }) {
+                    engine.streamCaptioned("Bonjour", 0, 1f, { captionUpdates.incrementAndGet() }) {
                         frames.accept(it)
                         final += it.wordCues.filter(VoiceWordCue::finalEnd)
                         true
                     }
                     frames.finish()
-                    assertTrue(caption.await(3, TimeUnit.SECONDS))
+                    awaitCaptionEvidence { engine.captionAlignmentEvidence?.status == "PACK_UNAVAILABLE" }
+                    assertEquals("Unavailable refinement cannot publish an empty replacement", 0, captionUpdates.get())
                     assertEquals(1, final.size)
                     assertEquals(VoiceWordCueProvenance.ESTIMATED, final.single().provenance)
                     assertEquals(2_400L, final.single().endFrame)
@@ -517,9 +529,9 @@ class PocketCaptionFactoryTest {
                     assertEquals("PACK_UNAVAILABLE", engine.captionAlignmentEvidence?.status)
                     assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
                     other.prepareForPlayback(engine)
-                    val nextCaption = CountDownLatch(1)
-                    engine.streamCaptioned("Again", 0, 1f, { nextCaption.countDown() }) { true }
-                    assertTrue(nextCaption.await(3, TimeUnit.SECONDS))
+                    engine.streamCaptioned("Again", 0, 1f, { captionUpdates.incrementAndGet() }) { true }
+                    awaitCaptionEvidence { engine.captionAlignmentEvidence?.status == "PACK_UNAVAILABLE" }
+                    assertEquals(0, captionUpdates.get())
                     assertEquals(listOf(model.defaultVoice), first)
                     assertEquals(listOf(nextVoice), reused)
                     val language = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "fr-FR" else "en-US"
@@ -530,6 +542,7 @@ class PocketCaptionFactoryTest {
                     engine.setCaptionAlignmentEnabled(false)
                     assertTrue(engine.supportsIncrementalInput)
                 }
+                assertEquals("Warm reuse and close cannot publish an unavailable refinement", 0, captionUpdates.get())
                 store.remove(type)
                 assertFalse(store.isReady(type))
             } finally {

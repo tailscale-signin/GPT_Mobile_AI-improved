@@ -5,6 +5,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentRunEvent
 import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.provider.LiteRtLmAdapter
@@ -2151,6 +2152,7 @@ class ChatRepositoryImplTest {
                 ApiState.Loading,
                 ApiState.Thinking("Plan"),
                 ApiState.Success("Answer", OutputLineage(OutputOrigin.MODEL_TEXT)),
+                deliveryNotice("test-run", answerBytes = 6, reasoningBytes = 4, completed = true),
                 ApiState.Done
             ),
             states
@@ -2227,6 +2229,7 @@ class ChatRepositoryImplTest {
                 ApiState.Notice(LiteRtLmAdapter.DEFAULT_LOADING_MODEL),
                 ApiState.Thinking("plan"),
                 ApiState.Success("hello", OutputLineage(OutputOrigin.MODEL_TEXT, reportedModelId = localPlatform().model)),
+                deliveryNotice("local-run", answerBytes = 5, reasoningBytes = 4, completed = true),
                 ApiState.Done
             ),
             states
@@ -2415,6 +2418,7 @@ class ChatRepositoryImplTest {
                 ApiState.ToolCall(toolSequence = 0),
                 ApiState.ToolCall(toolSequence = 0),
                 ApiState.Success("after", OutputLineage(OutputOrigin.MODEL_TEXT, reportedModelId = localPlatform().model)),
+                deliveryNotice("run-local-tool", answerBytes = 11, completed = true),
                 ApiState.Done
             ),
             states.map { if (it is ApiState.ToolCall) it.copy(metrics = null) else it }
@@ -2551,6 +2555,7 @@ class ChatRepositoryImplTest {
             listOf(
                 ApiState.Loading,
                 ApiState.Thinking("Still reasoning"),
+                deliveryNotice(runId, reasoningBytes = 15, completed = false),
                 ApiState.Error(
                     "Groq reached the model output limit before producing a final answer.",
                     errorCode = "OUTPUT_LIMIT",
@@ -2598,6 +2603,7 @@ class ChatRepositoryImplTest {
                 ApiState.Loading,
                 ApiState.Thinking("Secret"),
                 ApiState.Success("Visible", OutputLineage(OutputOrigin.MODEL_TEXT)),
+                deliveryNotice("test-run", answerBytes = 7, reasoningBytes = 6, completed = true),
                 ApiState.Done
             ),
             states
@@ -2687,6 +2693,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
+                deliveryNotice(runId, completed = false),
                 ApiState.Error(
                     "Gemini safety settings blocked the prompt: SAFETY",
                     failureDetails = buildJsonObject {
@@ -2730,6 +2737,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
+                deliveryNotice(runId, completed = false),
                 ApiState.Error(
                     "Gemini safety settings blocked the response.",
                     failureDetails = buildJsonObject {
@@ -2805,7 +2813,15 @@ class ChatRepositoryImplTest {
             runId = "test-run"
         ).toList().filterNot { it is ApiState.AssistStatus || it is ApiState.GatewayProgressChanged || it is ApiState.ProgressCheckpoint || (it is ApiState.Notice && (it.message.startsWith("Context estimate:") || it.message.startsWith("Context: no app-imposed limit."))) }
 
-        assertEquals(listOf(ApiState.Loading, ApiState.Success("Answer", OutputLineage(OutputOrigin.MODEL_TEXT)), ApiState.Done), states)
+        assertEquals(
+            listOf(
+                ApiState.Loading,
+                ApiState.Success("Answer", OutputLineage(OutputOrigin.MODEL_TEXT)),
+                deliveryNotice("test-run", answerBytes = 6, completed = true),
+                ApiState.Done
+            ),
+            states
+        )
         assertEquals(1, openAIAPI.streamChatCompletionCalls)
     }
 
@@ -2938,6 +2954,7 @@ class ChatRepositoryImplTest {
         assertEquals(
             listOf(
                 ApiState.Loading,
+                deliveryNotice(runId, completed = false),
                 ApiState.Error(
                     "Service temporarily unavailable due to high error rates. Please wait a moment before trying again.",
                     errorCode = "CIRCUIT_BREAKER_OPEN",
@@ -3467,6 +3484,24 @@ class ChatRepositoryImplTest {
         assertTrue(rejected.isFailure)
         assertEquals(0, api.streamChatCompletionCalls)
     }
+
+    /** Exact stream observations belong before completion/error; persistence and provider completion remain unknown. */
+    private fun deliveryNotice(runId: String, answerBytes: Int = 0, reasoningBytes: Int = 0, completed: Boolean): ApiState.Notice = ApiState.Notice(
+        "",
+        answerDelivery = AnswerDeliveryReceipt(
+            runId = runId,
+            streamCompleted = completed,
+            observedTextBytes = answerBytes,
+            reasoningBytes = reasoningBytes,
+            filteredProgressBytes = 0,
+            emittedTextBytes = answerBytes,
+            emittedAnswerBytes = answerBytes,
+            emittedReportBytes = 0,
+            emittedRetainedBytes = 0,
+            emittedUnattributedBytes = 0,
+            bufferFlushed = completed
+        )
+    )
 
     private fun persistenceFixture(): dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao =
         mockk<dev.chungjungsoo.gptmobile.data.database.dao.AgentPersistenceDao>(relaxed = true).also { dao ->

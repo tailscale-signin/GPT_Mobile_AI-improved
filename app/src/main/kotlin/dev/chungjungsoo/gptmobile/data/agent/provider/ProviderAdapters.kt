@@ -588,6 +588,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             reasoningMode = constraints.reasoningModeOverride ?: llamaReasoning,
             preferCachedInstantReasoning = isLlama &&
                 constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+                constraints.reasoningModeOverride in setOf(null, dev.chungjungsoo.gptmobile.data.context.ReasoningMode.AUTO) &&
                 constraints.preferredIntelligenceEffort() != null &&
                 constraints.requestRole in setOf(null, "primary") &&
                 constraints.finalResponseSchemaJson == null &&
@@ -2057,10 +2058,10 @@ class GeminiAdapter @Inject constructor(
                         configuredProfileReasoning = platform.reasoning,
                         requestedIntelligenceEffort = constraints.intelligenceEffort,
                         reasoningPreferenceSource = constraints.reasoningPreferenceSource,
-                        geminiAdaptiveBudget = if (newlyEnabledThinking) {
-                            GeminiAdaptiveEffort.explicitOnBudget(platform.apiUrl, platform.model, effectiveOutputTokens, constraints)
-                        } else {
-                            GeminiAdaptiveEffort.target(platform.apiUrl, platform.model, platform.reasoning, constraints)
+                        geminiAdaptiveBudget = when {
+                            request.generationConfig?.thinkingConfig?.includeThoughts != true -> null
+                            newlyEnabledThinking -> GeminiAdaptiveEffort.explicitOnBudget(platform.apiUrl, platform.model, effectiveOutputTokens, constraints)
+                            else -> GeminiAdaptiveEffort.target(platform.apiUrl, platform.model, platform.reasoning, constraints)
                         },
                         providerType = platform.compatibleType.name,
                         selectedModel = platform.model,

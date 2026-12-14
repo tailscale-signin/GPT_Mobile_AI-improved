@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "-B",
+    "-m",
+    "unittest",
+    "scripts.tests.test_issue_reporting_configuration",
+    "-v"
+  ],
+  "exit_code": 0,
+  "tests": 24,
+  "whole_files": {
+    "scripts/check_issue_reporting_configuration.py": "65407f248e5bc74092a913cf6e89548824edde08f54df40c7bd5725e3fda96fa",
+    "scripts/tests/test_issue_reporting_configuration.py": "d3c39eb4157607ee31bde7272655d105b0f2ae1925499ded6dfd7fc72c90f9ef"
+  }
+}

@@ -281,9 +281,12 @@ class GatewayEngineeringViewModelTest {
     @Test fun offlineActivityPagingKeepsOnlyOneWindowAndFailedReadsKeepThePreviousCursor() = runTest(dispatcher) {
         model.bind(first.chatId)
         runCurrent()
-        coEvery { repository.observe(first.request.requestId) } throws java.io.IOException("Gateway offline")
+        coEvery { repository.openWorkspace(first.request.requestId) } throws java.io.IOException("Gateway offline")
         model.openWorkspace(first)
         runCurrent()
+        assertEquals(first.request.requestId, model.state.value.workspaceRequestId)
+        assertNull(model.state.value.workspace)
+        assertEquals("Gateway offline", model.state.value.error)
         val older = GatewayEngineeringActivityPage(first.request.requestId, 302, listOf(GatewayEngineeringUpdate(301, "READ", "Saved observation", 301.0)), true)
         coEvery { repository.activityPage(first.request.requestId, 302) } returns older
         model.activityPage(first, 302)
@@ -304,7 +307,8 @@ class GatewayEngineeringViewModelTest {
         runCurrent()
         assertNull(model.state.value.activityPage)
         assertEquals(listOf<Int?>(null), model.state.value.activityCursors)
-        coVerify(exactly = 1) { repository.observe(any()) }
+        coVerify(exactly = 1) { repository.openWorkspace(first.request.requestId) }
+        coVerify(exactly = 0) { repository.observe(any()) }
         coVerify(exactly = 0) { repository.reconnect(any(), any()) }
         coVerify(exactly = 0) { repository.workspace(any()) }
     }
@@ -312,7 +316,7 @@ class GatewayEngineeringViewModelTest {
     @Test fun lateHistoryPageCannotEnterAnotherChat() = runTest(dispatcher) {
         model.bind(first.chatId)
         runCurrent()
-        coEvery { repository.observe(first.request.requestId) } throws java.io.IOException("Gateway offline")
+        coEvery { repository.openWorkspace(first.request.requestId) } throws java.io.IOException("Gateway offline")
         model.openWorkspace(first)
         runCurrent()
         val ready = CompletableDeferred<Unit>()

@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRequest
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringSettings
+import dev.chungjungsoo.gptmobile.data.github.GatewayObservationPolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceCommandReceipt
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceHistory
 import dev.chungjungsoo.gptmobile.data.github.GatewayWorkspacePendingCommand
@@ -100,7 +101,12 @@ class GatewayAgentWorkspaceViewModelTest {
         val command = GatewayWorkspacePendingCommand("pending", job.id, sha, 2, "worker_status")
         saved = saved.copy(workspaceCommand = command)
         val receipt = GatewayWorkspaceCommandReceipt(1, job.id, command.commandId, sha, "COMPLETED", result = JsonObject(emptyMap()))
-        coEvery { repository.reconcileWorkspaceCommand(request.requestId) } coAnswers {
+        coEvery { repository.observeVisible(8, any(), any()) } coAnswers {
+            thirdArg<suspend () -> Unit>().invoke()
+            GatewayObservationPolicy.Observation(GatewayObservationPolicy.Status.OBSERVED, 60_000)
+        }
+        coEvery { repository.observeWorkspace(request.requestId) } returns board
+        coEvery { repository.observeWorkspaceCommand(request.requestId) } coAnswers {
             saved = saved.copy(workspaceCommand = command.copy(receipt = receipt))
             receipt
         }
@@ -110,7 +116,11 @@ class GatewayAgentWorkspaceViewModelTest {
             advanceTimeBy(5_000)
             runCurrent()
             assertTrue(model.state.value.bindings.single().workspaceCommand?.settled == true)
-            coVerify(exactly = 1) { repository.reconcileWorkspaceCommand(request.requestId) }
+            assertEquals(receipt, model.state.value.workspaceReceipt)
+            assertNull(model.state.value.error)
+            coVerify(exactly = 2) { repository.observeVisible(8, any(), any()) }
+            coVerify(exactly = 1) { repository.observeWorkspaceCommand(request.requestId) }
+            coVerify(exactly = 0) { repository.reconcileWorkspaceCommand(any(), any()) }
             coVerify(exactly = 0) { repository.workspaceCommand(any(), any(), any(), any()) }
             coVerify(exactly = 0) { repository.retryWorkspaceCommand(any()) }
         } finally {

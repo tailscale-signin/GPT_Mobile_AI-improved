@@ -338,4 +338,95 @@ class SearchCrawlStageTest {
         assertEquals(10, calls.size)
         assertEquals(10, policy.usedPages)
     }
+
+    @Test fun managedMetadataWithoutCapturedResultsNeverBecomesCompletedPageEvidence() = runTest {
+        for (state in listOf("RUNNING", "PARTIAL")) {
+            val payload = buildJsonObject {
+                put("jobId", "pending-job")
+                put("state", state)
+                put("jobReuse", "IN_FLIGHT")
+                put("evidenceOutcome", "PARTIAL")
+                put("results", JsonArray(emptyList()))
+            }
+            for (content in listOf(ToolResultContent.Json(payload), ToolResultContent.Text(payload.toString()))) {
+                val original = crawler(mutableListOf())
+                val reader = original.copy(
+                    realToolName = "crawler",
+                    modelToolName = "crawler",
+                    tool = object : AgentTool by original.tool {
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = AgentToolResult(callId, content, false, sharedResult = true)
+                    }
+                )
+                val result = SearchCrawlStage(listOf(reader), 1).execute("pending", listOf(source("https://example.org/pending")))
+                assertEquals(state + " " + content.javaClass.simpleName, JsonPrimitive(0), result["completedPages"])
+                assertEquals(JsonPrimitive(0), result["retainedBytes"])
+                val page = (result["results"] as JsonArray).single() as JsonObject
+                assertEquals(JsonPrimitive("failed"), page["status"])
+                assertFalse(page.toString().contains("pending-job"))
+            }
+        }
+    }
+
+    @Test fun structuredReaderFailuresFallThroughToUsablePlaintextAlternative() = runTest {
+        for (status in listOf("unavailable", "failed", "error")) {
+            val payload = buildJsonObject {
+                put("status", status)
+                put("content", "Reader diagnostic without captured source")
+            }
+            for (content in listOf(ToolResultContent.Json(payload), ToolResultContent.Text(payload.toString()))) {
+                val original = crawler(mutableListOf())
+                val rejected = original.copy(
+                    tool = object : AgentTool by original.tool {
+                        override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = AgentToolResult(callId, content, false)
+                    }
+                )
+                val alternativeCalls = mutableListOf<String>()
+                val result = SearchCrawlStage(listOf(rejected, crawler(alternativeCalls)), 1).execute("fallback", listOf(source("https://example.org/source")))
+                assertEquals(status + " " + content.javaClass.simpleName, 1, alternativeCalls.size)
+                assertEquals(JsonPrimitive(1), result["completedPages"])
+                val page = (result["results"] as JsonArray).single() as JsonObject
+                assertEquals(JsonPrimitive("Page contents"), page["content"])
+                assertFalse(page.toString().contains("Reader diagnostic"))
+            }
+        }
+    }
+
+    @Test fun jsonLineMetadataIsNotRetainedAsSourceEvidence() = runTest {
+        val metadata = """
+            {"status":"unavailable","content":"No document was captured"}
+
+            {"state":"RUNNING","results":[]}
+        """.trimIndent()
+        val original = crawler(mutableListOf())
+        val reader = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = AgentToolResult(callId, ToolResultContent.Text(metadata), false)
+            }
+        )
+        val result = SearchCrawlStage(listOf(reader), 1).execute("json-lines", listOf(source("https://example.org/metadata")))
+        assertEquals(JsonPrimitive(0), result["completedPages"])
+        assertEquals(JsonPrimitive(0), result["retainedBytes"])
+        assertFalse(result.toString().contains("No document was captured"))
+    }
+
+    @Test fun plainTextAndMarkdownArticlesRetainTheirOriginalSourceBody() = runTest {
+        val markdown = """
+            # Field observations
+            [Supporting source](https://example.org/reference)
+            Detailed measurements collected during the field survey.
+        """.trimIndent()
+        for (body in listOf("A plain source paragraph with measured observations.", markdown)) {
+            val original = crawler(mutableListOf())
+            val reader = original.copy(
+                tool = object : AgentTool by original.tool {
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = AgentToolResult(callId, ToolResultContent.Text(body), false)
+                }
+            )
+            val result = SearchCrawlStage(listOf(reader), 1).execute("plaintext", listOf(source("https://example.org/article")))
+            assertEquals(JsonPrimitive(1), result["completedPages"])
+            val page = (result["results"] as JsonArray).single() as JsonObject
+            assertEquals(JsonPrimitive(body), page["content"])
+            assertEquals(JsonPrimitive("SUCCESS"), page["evidenceOutcome"])
+        }
+    }
 }

@@ -297,6 +297,174 @@ class CrawlCacheIsolationTest {
         }
     }
 
+    @Test fun recreatedControllersReuseOnlyTheSameRemoteAuthority() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-stable-authority").toFile()
+        try {
+            val revision = "a".repeat(64)
+            val engineId = requireNotNull(crawlerEngineIdentity("connection:read_url", "connection", revision))
+            var reads = 0
+            val remote = reader { callId, arguments ->
+                reads++
+                AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put("url", arguments.getValue("url"))
+                            put("content", "Source captured under the same remote authority")
+                        }
+                    ),
+                    false
+                )
+            }
+            val robots = reader { callId, _ -> AgentToolResult(callId, ToolResultContent.Text(""), false) }
+            val args = buildJsonObject {
+                put("action", "fetch")
+                put("url", "https://stable-authority.example/page")
+            }
+            fun controller(store: CrawlStore, currentScope: CrawlScope) = MultiCrawlerTool(
+                store,
+                currentScope,
+                listOf(CrawlEngine(requireNotNull(crawlerEngineIdentity("connection:read_url", "connection", revision)), "Remote", remote)),
+                robots,
+                1,
+                0,
+                { true },
+                budgetBound = true
+            )
+            assertFalse(controller(CrawlStore(directory), scope).execute("original", args).isError)
+            val restored = CrawlStore(directory)
+            val original = restored.list(scope).single()
+            assertEquals(listOf(engineId), original.engineIds)
+            val replay = controller(restored, scope).execute("recreated", args)
+            assertFalse(replay.content.toString(), replay.isError)
+            assertTrue(replay.sharedResult)
+            assertFalse(replay.dispatched)
+            val nextTurn = scope.copy(turnId = "73:2:101")
+            val next = controller(restored, nextTurn).execute("new-turn", args)
+            assertFalse(next.content.toString(), next.isError)
+            assertEquals(1, reads)
+            val nextJob = restored.list(nextTurn).single { it.scope.turnId == nextTurn.turnId }
+            assertEquals(1, nextJob.cacheHits)
+            assertEquals(restored.page(scope, original.pageIds.single())!!.captureId, restored.page(nextTurn, nextJob.pageIds.single())!!.captureId)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun rotatedRemoteAuthorityRequiresFreshAcquisitionAndKeepsEarlierEvidence() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-rotated-authority").toFile()
+        try {
+            val store = CrawlStore(directory)
+            var revision = "a".repeat(64)
+            var reads = 0
+            val robots = reader { callId, _ -> AgentToolResult(callId, ToolResultContent.Text(""), false) }
+            fun controller(acceptedRevision: String, content: String): MultiCrawlerTool {
+                val remote = reader { callId, arguments ->
+                    reads++
+                    AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("url", arguments.getValue("url"))
+                                put("content", content)
+                            }
+                        ),
+                        false
+                    )
+                }
+                return MultiCrawlerTool(
+                    store,
+                    scope,
+                    listOf(CrawlEngine(requireNotNull(crawlerEngineIdentity("connection:read_url", "connection", acceptedRevision)), "Remote", remote, allowed = { revision == acceptedRevision })),
+                    robots,
+                    1,
+                    0,
+                    { true },
+                    budgetBound = true
+                )
+            }
+            val args = buildJsonObject {
+                put("action", "fetch")
+                put("url", "https://rotated-authority.example/page")
+            }
+            val first = controller(revision, "Earlier account evidence")
+            assertFalse(first.execute("first-account", args).isError)
+            val original = store.list(scope).single()
+            val captured = requireNotNull(store.page(scope, original.pageIds.single()))
+            revision = "b".repeat(64)
+            val rejected = first.execute("first-account", args)
+            assertTrue(rejected.isError)
+            assertFalse(rejected.dispatched)
+            val next = controller(revision, "Current account evidence").execute("new-account", args)
+            assertFalse(next.content.toString(), next.isError)
+            assertEquals(2, reads)
+            val refreshed = store.list(scope).single { it.id != original.id }
+            assertEquals(0, refreshed.cacheHits)
+            assertNotEquals(original.engineIds, refreshed.engineIds)
+            assertEquals("Current account evidence", store.page(scope, refreshed.pageIds.single())!!.content)
+            assertEquals(captured, store.page(scope, original.pageIds.single()))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun remoteAuthorityRotationRefusesLegacyAndBoundUnfinishedJobs() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-unfinished-authority").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val newId = requireNotNull(crawlerEngineIdentity("connection:read_url", "connection", "b".repeat(64)))
+            val remote = reader { _, _ -> error("Changed authority must not resume an earlier job") }
+            val robots = reader { _, _ -> error("Changed authority must not dispatch robots") }
+            val current = MultiCrawlerTool(store, scope, listOf(CrawlEngine(newId, "Remote", remote)), robots, 1, 0, { true }, budgetBound = true)
+            for (oldEngineId in listOf("connection:read_url", requireNotNull(crawlerEngineIdentity("connection:read_url", "connection", "a".repeat(64))))) {
+                val id = crawlHash("old-authority-job:$oldEngineId")
+                val previous = store.update(id) {
+                    CrawlJob(id, scope, listOf(oldEngineId), "quick", 1, 0, setOf("unfinished-authority.example"), listOf(CrawlTarget("https://unfinished-authority.example/page")), state = "PAUSED")
+                }
+                val result = current.execute(
+                    "resume-$id",
+                    buildJsonObject {
+                        put("action", "resume")
+                        put("jobId", id)
+                    }
+                )
+                assertTrue(result.isError)
+                assertFalse(result.dispatched)
+                assertEquals(previous, store.read(id))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun unknownRemoteAuthorityIsExcludedWhileLocalReadersKeepTheirIdentity() = runBlocking {
+        for (revision in listOf(null, "", "unknown", "a".repeat(63), "A".repeat(64))) {
+            assertNull(crawlerEngineIdentity("connection:read_url", "connection", revision))
+            assertEquals(":read_url", crawlerEngineIdentity(":read_url", null, revision))
+        }
+        assertEquals("native", crawlerEngineIdentity("native", null, null))
+        assertEquals("jina", crawlerEngineIdentity("jina", null, null))
+        val directory = Files.createTempDirectory("crawler-unknown-authority").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val remote = reader { _, _ -> error("Unknown authority must not dispatch a managed reader") }
+            val engines = listOfNotNull(crawlerEngineIdentity("connection:read_url", "connection", null)?.let { CrawlEngine(it, "Remote", remote) })
+            val tool = MultiCrawlerTool(store, scope, engines, remote, 1, 0, { true }, budgetBound = true)
+            val result = tool.execute(
+                "unknown-authority",
+                buildJsonObject {
+                    put("action", "fetch")
+                    put("url", "https://unknown-authority.example/page")
+                }
+            )
+            assertTrue(result.isError)
+            assertFalse(result.dispatched)
+            assertTrue(store.list(scope).isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun reader(read: suspend (String, JsonObject) -> AgentToolResult) = object : AgentTool {
         override val definition = AgentToolDefinition(
             "read_url",

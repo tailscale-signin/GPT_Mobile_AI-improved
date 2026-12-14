@@ -33,6 +33,13 @@ internal class CrawlerRunContext(private val original: CrawlScope) : kotlin.coro
     }
 }
 
+/** Remote evidence needs an opaque, durable authority; unknown authority is never reusable. */
+internal fun crawlerEngineIdentity(selectionId: String, connectionUid: String?, authorizationIdentity: String?): String? {
+    if (connectionUid == null) return selectionId
+    if (authorizationIdentity?.matches(Regex("[a-f0-9]{64}")) != true) return null
+    return crawlHash("crawler-engine:v1:$selectionId:$authorizationIdentity")
+}
+
 internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
     suspend fun read(callId: String, url: String): CrawlPage {
         check(allowed()) { "Crawler engine permission changed" }

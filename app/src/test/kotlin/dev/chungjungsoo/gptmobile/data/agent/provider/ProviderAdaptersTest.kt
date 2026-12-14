@@ -967,9 +967,16 @@ class ProviderAdaptersTest {
                     val config = api.configs.single()
                     val receipt = dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt.fromPayload(requestJson(request).toString(), config)
                     if (mode == on && allowed) {
-                        assertEquals(if (model == known) "low" else null, request.reasoning?.effort)
+                        val expectedEffort = when (effort) {
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT,
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "low".takeIf { model == known }
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> null
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> "high".takeIf { model in setOf(known, highOnly) }
+                        }
+                        assertEquals("$effort / $model", expectedEffort, request.reasoning?.effort)
                         assertFalse(receipt.transmitsDisable)
-                        if (model != known) assertNull(request.reasoning)
+                        if (expectedEffort == null) assertNull(request.reasoning)
                     } else {
                         assertEquals(false, request.reasoning?.enabled)
                         assertTrue(receipt.transmitsDisable)
@@ -2883,7 +2890,8 @@ class ProviderAdaptersTest {
                     val expectedType = supportedType.takeIf { mode == on && permitted && cap >= 2048 }
                     assertEquals(expectedType, thinking?.get("type")?.jsonPrimitive?.content)
                     if (expectedType == "enabled") {
-                        assertEquals(cap / 2, thinking?.get("budget_tokens")?.jsonPrimitive?.content?.toInt())
+                        val expectedBudget = if (effort in setOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST)) 1024 else cap / 2
+                        assertEquals(expectedBudget, thinking?.get("budget_tokens")?.jsonPrimitive?.content?.toInt())
                     } else {
                         assertNull(thinking?.get("budget_tokens"))
                     }
@@ -3543,7 +3551,18 @@ class ProviderAdaptersTest {
                     val disabled = kind == "budget" && (!permitted || mode == off)
                     if (enabled) {
                         assertEquals(true, thinking?.includeThoughts)
-                        assertNull(thinking?.thinkingLevel)
+                        val expectedLevel = if (kind == "level") {
+                            when (effort) {
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> "MINIMAL"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> "LOW"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> "MEDIUM"
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> "HIGH"
+                            }
+                        } else {
+                            null
+                        }
+                        assertEquals(expectedLevel, thinking?.thinkingLevel)
                     } else if (disabled) {
                         assertEquals(0, thinking?.thinkingBudget)
                     } else {

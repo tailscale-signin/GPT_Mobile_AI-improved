@@ -44,7 +44,8 @@ jobs:
     needs: [candidate, profiles]
     if: needs.candidate.outputs.build == 'true'
     name: Build Release APKs and AAB (unsigned)
-    runs-on: ubuntu-latest
+    # Keep advancecomp installation on the supported Ubuntu LTS image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       ISSUE_REPORT_ORIGIN: ${{ vars.ISSUE_REPORT_ORIGIN }}

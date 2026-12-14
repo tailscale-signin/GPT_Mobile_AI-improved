@@ -249,7 +249,8 @@ jobs:
     outputs:
       inventory: ${{ steps.stage.outputs.inventory }}
       artifact_id: ${{ steps.transfer.outputs.artifact-id }}
-    runs-on: ubuntu-latest
+    # Keep advancecomp installation on the supported Ubuntu LTS image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       ISSUE_REPORT_ORIGIN: ${{ vars.ISSUE_REPORT_ORIGIN }}

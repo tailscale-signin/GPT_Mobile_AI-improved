@@ -64,7 +64,8 @@ jobs:
           PY
       - name: Install native build prerequisites
         timeout-minutes: 8
-        run: bash scripts/install_android_native_dependencies.sh --release-apks
+        # The generator APK is not recompressed; only the final release needs advzip.
+        run: bash scripts/install_android_native_dependencies.sh
       - name: Compile unminified generator target in admitted separate JVMs
         env:
           PROFILE_RUNTIME: ${{ inputs.runtime }}

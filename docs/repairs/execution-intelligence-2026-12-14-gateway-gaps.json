@@ -26,7 +26,7 @@
     "nonready_devices": 0,
     "gateway_engineering_token_configured": false
   },
-  "candidate_rule": "Every mandatory scenario must record PASSED at a full candidate source SHA. Source-tree diffs allow only the qualification ledger, recorded scenario receipt JSON files, and append-only release-scope allowedPaths entries for those receipts. Ordinary documentation, test, host-receipt or code commits are not exempt.",
+  "candidate_rule": "For publication of the Gateway 20 generation: Every mandatory scenario must record PASSED at a full candidate source SHA. Source-tree diffs allow only the qualification ledger, recorded scenario receipt JSON files, and append-only release-scope allowedPaths entries for those receipts. Ordinary documentation, test, host-receipt or code commits are not exempt.",
   "outstanding_scenarios": [
     {
       "scenario": "Terminate Android during work",
@@ -623,5 +623,16 @@
     "Create/evaluate the missing live qualification harnesses and fixture targets for the other unqualified scenarios; do not manufacture receipts from unit tests.",
     "Re-run all 11 historical passed scenarios on the same candidate source as well.",
     "Record actual source-bound receipts and only then run the unchanged strict release gate."
-  ]
+  ],
+  "applicability_review": {
+    "reviewed_remote_commit": "b9a89d797ce74aa326a93278f1bdc1b39f9ca25a",
+    "android_version": "0.9.66.19",
+    "gateway_version": "18.1.6",
+    "release_qualification": "scoped",
+    "gateway_20_gate_applies_to_current_version": false,
+    "policy_source": ".github/workflows/release-build.yml",
+    "policy_sha256": "47522809ad88b787f61cf4141affdc89135540164126bc6a1ddc6a943d4c9a48",
+    "condition": "Non-pull-request release and v14.VERSION matches 20.*",
+    "interpretation": "The historical forced --require-release-qualification result below describes the Gateway 20 milestone. It is not a failed automatically applicable gate for the current Android 0.9.66.19 / Gateway 18.1.6 scoped publication request. Existing current-head/main CI, source scope, signing and publication gates remain unchanged; unfinished milestones are not promoted."
+  }
 }

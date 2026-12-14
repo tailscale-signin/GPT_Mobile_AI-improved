@@ -1,0 +1,32 @@
+{
+  "scenario": "Reject artifact with wrong signing identity",
+  "end_to_end_status": "PASSED",
+  "source_revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "environment": "Linux / Android build-tools 37.0.0",
+  "entry_point": "scripts/verify_release_identity.py",
+  "expected_signer": "5e2460c3a89f62e0a9830d90177cec1fbd02781cbce8a7605b7b6f781e1f8830",
+  "scope": "Release identity gate with generated app-metadata-matched APKs and signed AAB. Two disposable signing keys.",
+  "observations": {
+    "approved": {
+      "apk_sha256": "1b3868c450be0600adaefb328b80f28469f1c674733929d199eef6df7f863bb1",
+      "certificate_sha256": "5e2460c3a89f62e0a9830d90177cec1fbd02781cbce8a7605b7b6f781e1f8830",
+      "exit_code": 0,
+      "provenance_created": true
+    },
+    "different": {
+      "apk_sha256": "148228b83488dfe503684fbea462011b6829c02f594bed8100dfb7d1d1ec69aa",
+      "certificate_sha256": "f7d906ffb2ffd91c5488d58d414a0aee24c907d1b6909327770cfb3a003be311",
+      "exit_code": 1,
+      "provenance_created": false
+    }
+  },
+  "source_sha256": {
+    "scripts/validation/qualify_release_signer.py": "026b9022d50ab0ff865d8ddc2e5e8365dff550720deee6e2f64924debb9f89cd",
+    "scripts/verify_release_identity.py": "90aad83acc328e218c725e5ac2471a73816a79a6639050793fe22e02d14fa58c",
+    "scripts/bundle_signer.py": "797f3bf124c7eaec689966bbcb2406a52f59ca23fcd27e0b80b21d6f192dfff2",
+    "scripts/VerifyBundleSigner.java": "fb023f6c94dfc7a3dd886e0bc98ff734f2277082c1dcc507366ab61dd9d7d4ef",
+    "scripts/release_identity.py": "184c527b7c1e32894d54c7db592b55fa3e85d30d255b69307fc67c8e1ea52d1b",
+    "scripts/release_evidence.py": "d275ffc217c5298dbfb9209e652388cafbe1b60b5c5291e6adae6d8aa7c75b38",
+    "app/build.gradle.kts": "e6d6de0e54a30b3b9006473a577d9cb76e50a059a62838aeeb20de427f3dc7c7"
+  }
+}

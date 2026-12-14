@@ -6591,7 +6591,7 @@
             "android-progress-cancellationClearsPendingWorkAndClosesUpstream",
             "android-progress-upstreamFailureDoesNotDeliverStaleProgressAfterTheFailure"
           ],
-          "implementation_scope": "Chat renders the current room’s latest progress at 100 ms intervals and immediately displays changes in run membership, phase and recovery. Home and conversation structure observe stable membership. Host tests count delivered frames. Physical Compose frame timing is unmeasured."
+          "implementation_scope": "Chat renders the current room\u2019s latest progress at 100 ms intervals and immediately displays changes in run membership, phase and recovery. Home and conversation structure observe stable membership. Host tests count delivered frames. Physical Compose frame timing is unmeasured."
         },
         {
           "id": "AF10",
@@ -8623,7 +8623,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
       "case": "test_short_pages_follow_links_on_original_scoped_resource",
-      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller’s original path and filters.",
+      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller\u2019s original path and filters.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "537b817a993d9e714e946bb099fb80c541bd32a45760d8121a23ab916318e215",
         "gateway/v14/engineering_backend.py": "64a9023a04c8a751e4db7028157234bca18787bfba9dbb4501958caa1d3b4372",
@@ -9085,7 +9085,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
       "case": "test_repository_policy_and_requested_validation_remain_independent",
-      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration’s successful result.",
+      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration\u2019s successful result.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "c3a9d7fd1568783dc493dc2f16d0b4f9dbb3636234e98385484b9ac3014ca6e5",
         "gateway/v14/engineering_backend.py": "64a9023a04c8a751e4db7028157234bca18787bfba9dbb4501958caa1d3b4372",
@@ -9813,7 +9813,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_ci_attempt.py",
       "case": "test_oversized_log_preserves_failed_step_and_independent_job_evidence",
-      "scope": "An oversized log remains unavailable without losing the failed step or a second job’s confirmed source diagnostic.",
+      "scope": "An oversized log remains unavailable without losing the failed step or a second job\u2019s confirmed source diagnostic.",
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "9209a7d90a7996db19964f4c5af604d19187c2c5cb4f771d726eb811d2a478e7",
@@ -10192,7 +10192,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_http.py",
       "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
-      "scope": "The HTTP job readback reports the selected revision’s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
+      "scope": "The HTTP job readback reports the selected revision\u2019s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "ae20c162b845a68903c169020579c3bebedcd9764d1e44a0b8810ebde4a6890a",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
@@ -45856,13 +45856,23 @@
         "scope": "Read-only access to an interrupted chat job and a previously completed result while its real selected inference process is down. Continued execution of a pending deterministic stage within the original engineering task remains unverified."
       },
       "end_to_end_receipt": {
-        "revision": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
         "environment": "Linux Gateway engineering service with SQLite, pinned Git source and real CPU llama.cpp",
-        "path": "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json",
-        "sha256": "df045772a1a3391d1d28d0cf99901e3f404382a7cd781b52b7eebc392942b212",
+        "path": "docs/architecture/qualification/gateway-20-inference-42aec14f.json",
+        "sha256": "536bc04938cf9099b48144861b4c925a4c27b10507ba2e16cbf02151460f2db6",
         "qualifier": "scripts/validation/qualify_gateway_inference_interruption.py",
         "qualifier_sha256": "00a6caca4d82052932d04f5538a533c706c9e92bde4a7fc269a5c90cb66d04be"
-      }
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "revision": "cf0eb85b6e3de0fc718e2d6b5c5d359842eed565",
+          "environment": "Linux Gateway engineering service with SQLite, pinned Git source and real CPU llama.cpp",
+          "path": "docs/architecture/qualification/gateway-20-inference-cf0eb85b.json",
+          "sha256": "df045772a1a3391d1d28d0cf99901e3f404382a7cd781b52b7eebc392942b212",
+          "qualifier": "scripts/validation/qualify_gateway_inference_interruption.py",
+          "qualifier_sha256": "00a6caca4d82052932d04f5538a533c706c9e92bde4a7fc269a5c90cb66d04be"
+        }
+      ]
     },
     {
       "scenario": "Index thousands of source files",
@@ -45879,19 +45889,19 @@
         "graph-warm",
         "graph-incremental-serialization"
       ],
-      "end_to_end_status": "PASSED",
+      "end_to_end_status": "FAILED",
       "host_benchmark_receipt": {
         "path": "docs/architecture/qualification/gateway-20-repository-index.json",
         "sha256": "5707a01149399eb321d855377badb9d47bcd2d67d59a7ccbb9a8d16898b4638c",
         "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e"
       },
       "end_to_end_receipt": {
-        "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
-        "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-live-index-e33b1566e.json",
-        "sha256": "8e18b4b9a16d338a0602196de2ebf7b7f4c1cee051ae70575cb088dc28f4baef",
-        "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
-        "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+        "environment": "GitHub Actions ubuntu-latest; packaged Gateway over loopback HTTP and real public GitHub source",
+        "path": "docs/architecture/qualification/gateway-20-index-failure-42aec14f.json",
+        "sha256": "fadc7cb2404a3a3e1709b6a5ecc107cdc56a64fb7727aac33dc6f7d0dfbce037",
+        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+        "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab"
       },
       "previous_end_to_end_attempts": [
         {
@@ -45918,6 +45928,14 @@
           "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
           "path": "docs/architecture/qualification/gateway-20-live-index-a2cab9bd8.json",
           "sha256": "49b6f9dad2099a4439922e246d2eab94d190d0c8b7700721283cd42a2bb0e0d8",
+          "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
+          "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
+        },
+        {
+          "revision": "e33b1566ef19aff850b1f45d5ac45b2e99a4025b",
+          "environment": "Linux, real Gateway HTTP client, persistent SQLite, live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-live-index-e33b1566e.json",
+          "sha256": "8e18b4b9a16d338a0602196de2ebf7b7f4c1cee051ae70575cb088dc28f4baef",
           "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
           "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
         }
@@ -46149,16 +46167,26 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
-        "revision": "5e7e85d3c126aeae5a8f34a616d754616d5a7f70",
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
         "environment": "Linux packaged Gateway over loopback HTTP and production publisher gate with authenticated live Actions inventory",
-        "path": "docs/architecture/qualification/gateway-20-ci-freshness.json",
-        "sha256": "504d5df60f1d434a3226e080e09fc21762ac229ec361d2346f1f82719a0b0b63",
+        "path": "docs/architecture/qualification/gateway-20-ci-freshness-42aec14f.json",
+        "sha256": "3e58fd3e4333d38509684fe5d9eb635d40e041fbaa6df7d5362c5badf521b659",
         "qualifier": "scripts/validation/qualify_release_ci_freshness.py",
-        "qualifier_sha256": "b890a0b1a05bc41ae13be044c2dd4b9674c5e397b61250eecab2a9aa96a5992f",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48717117230/job/149754265389",
-        "artifact_id": 16487759677,
-        "artifact_archive_sha256": "d6339d791ed36309704b8d44e79d5197873bad9f389780f402fc4317730a7899"
-      }
+        "qualifier_sha256": "b890a0b1a05bc41ae13be044c2dd4b9674c5e397b61250eecab2a9aa96a5992f"
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "revision": "5e7e85d3c126aeae5a8f34a616d754616d5a7f70",
+          "environment": "Linux packaged Gateway over loopback HTTP and production publisher gate with authenticated live Actions inventory",
+          "path": "docs/architecture/qualification/gateway-20-ci-freshness.json",
+          "sha256": "504d5df60f1d434a3226e080e09fc21762ac229ec361d2346f1f82719a0b0b63",
+          "qualifier": "scripts/validation/qualify_release_ci_freshness.py",
+          "qualifier_sha256": "b890a0b1a05bc41ae13be044c2dd4b9674c5e397b61250eecab2a9aa96a5992f",
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48717117230/job/149754265389",
+          "artifact_id": 16487759677,
+          "artifact_archive_sha256": "d6339d791ed36309704b8d44e79d5197873bad9f389780f402fc4317730a7899"
+        }
+      ]
     },
     {
       "scenario": "Withhold publication when protection is unavailable",
@@ -46184,17 +46212,27 @@
         "scope": "The production draft promotion method blocked a write when the live selected base protection could not be read. Authenticated end-to-end publication and active rules visibility were outside the run."
       },
       "end_to_end_receipt": {
-        "revision": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
         "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
-        "path": "docs/architecture/qualification/gateway-20-live-branch-policy.json",
-        "sha256": "7d35facaf691f6b477df8fdc7ed453f9feb28be881b057c445c0dc8031901442",
+        "path": "docs/architecture/qualification/gateway-20-branch-policy-42aec14f.json",
+        "sha256": "8f41325a8c17288b87fda5fe3e9c4341e5e800764d93dde106e3c7588f72b5fc",
         "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
-        "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4",
-        "workflow_run_id": 48868940555,
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48868940555/job/150279851962",
-        "artifact_id": 16564759886,
-        "artifact_archive_sha256": "e0ab7402ad6e8e585f9f4feda4336f624ea56ca34397d25e5ce5385e84eb1141"
-      }
+        "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4"
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "revision": "187c83edde0e554881975ab8d7c1ca7b233c0f0d",
+          "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
+          "path": "docs/architecture/qualification/gateway-20-live-branch-policy.json",
+          "sha256": "7d35facaf691f6b477df8fdc7ed453f9feb28be881b057c445c0dc8031901442",
+          "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
+          "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4",
+          "workflow_run_id": 48868940555,
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48868940555/job/150279851962",
+          "artifact_id": 16564759886,
+          "artifact_archive_sha256": "e0ab7402ad6e8e585f9f4feda4336f624ea56ca34397d25e5ce5385e84eb1141"
+        }
+      ]
     },
     {
       "scenario": "Reject artifact with wrong signing identity",
@@ -46206,11 +46244,19 @@
       ],
       "end_to_end_status": "PASSED",
       "end_to_end_receipt": {
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
         "environment": "Linux / Android build-tools 37.0.0",
-        "revision": "0da591c0b70cea2218b5141a175e3097c855bf98",
-        "path": "docs/architecture/qualification/gateway-20-release-signer.json",
-        "sha256": "888dcca38195c4bf9b725ce53089ff0e88ce06e671e497e377d3cee55708c71e"
-      }
+        "path": "docs/architecture/qualification/gateway-20-signer-42aec14f.json",
+        "sha256": "f8b02e4d646bd76c973f757d50278ece170e97d85a5b32eb0ffabbfe3ed8d2e9"
+      },
+      "previous_end_to_end_attempts": [
+        {
+          "environment": "Linux / Android build-tools 37.0.0",
+          "revision": "0da591c0b70cea2218b5141a175e3097c855bf98",
+          "path": "docs/architecture/qualification/gateway-20-release-signer.json",
+          "sha256": "888dcca38195c4bf9b725ce53089ff0e88ce06e671e497e377d3cee55708c71e"
+        }
+      ]
     },
     {
       "scenario": "Continue original task",
@@ -46263,13 +46309,21 @@
           "sha256": "ce082b92b05f88148f29d3c9891c26e0eefc2e9185379860dd0e3cfded3f8bf4",
           "qualifier": "scripts/validation/qualify_gateway_context_http.py",
           "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
+        },
+        {
+          "revision": "173597d7060ccff91724a729ffb4241ad618caf3",
+          "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
+          "path": "docs/architecture/qualification/gateway-20-context-173597d7.json",
+          "sha256": "35c45499d7660c3dfb104210483a428722094a4f7f2a42b88068643bd8b061a3",
+          "qualifier": "scripts/validation/qualify_gateway_context_http.py",
+          "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
         }
       ],
       "end_to_end_receipt": {
-        "revision": "173597d7060ccff91724a729ffb4241ad618caf3",
+        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
         "environment": "Linux packaged Gateway over HTTP with CPU llama.cpp and SmolLM2-135M-Instruct",
-        "path": "docs/architecture/qualification/gateway-20-context-173597d7.json",
-        "sha256": "35c45499d7660c3dfb104210483a428722094a4f7f2a42b88068643bd8b061a3",
+        "path": "docs/architecture/qualification/gateway-20-context-42aec14f.json",
+        "sha256": "ce7b5ff96f0b3d8bb904f43f49e3069ed9963e7ef9bbcd456a2fe0e26c60b0e9",
         "qualifier": "scripts/validation/qualify_gateway_context_http.py",
         "qualifier_sha256": "3e67f445bc68cc9286d10c847860b1a658258d5e90a393e8a5fb701a6f3883e5"
       }

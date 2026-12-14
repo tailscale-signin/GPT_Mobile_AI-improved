@@ -454,11 +454,11 @@
     "scope": "Whole-source owners and exact-declaration host scopes retain explicit ports and exclusions in immutable receipts. Overlapping test populations are not additive.",
     "host_evidence": "docs/repairs/evidence/execution-intelligence-2026-12-14/",
     "composed_replay": "docs/repairs/execution-intelligence-2026-12-14-qa-replay.json",
-    "full_android": "HOSTED_COMPILER_IDENTIFIED_UI_SCOPE_REFERENCE_FIXED_AWAITING_FOLLOWUP_CI",
+    "full_android": "HOSTED_B9A89D79_PRODUCTION_COMPILE_PASSED_IN_THREE_SCOPES_AND_GENIEX_UNIT_TEST_COMPILE_PASSED_EXECUTION_PENDING_FOLLOWUP_REQUIRES_OWN_CI",
     "matched_quality_benchmark": "NOT_RUN",
     "physical_device_gateway": "NOT_RUN_NO_CONNECTED_DEVICE_OR_SELECTED_RUNTIME",
     "gateway_release_gaps": "docs/repairs/execution-intelligence-2026-12-14-gateway-gaps.json",
-    "draft_push": "PUSHED_e894aa45a426a9369b7437df524b7b0d69e9d18b",
+    "draft_push": "PUSHED_42aec14f5b24277463490b40c4347a298992ecb7",
     "exact_candidate_checks": "PENDING_FOLLOWUP_PUSH_AND_CI",
     "merge": "PENDING",
     "main_checks": "PENDING",
@@ -474,9 +474,22 @@
       "files": 95
     },
     "release_scope": "PASS_SCOPED",
-    "whitespace": "PASS"
+    "whitespace": "PASS",
+    "gateway20_gate_applicability": "Only applies when v14.VERSION is20.*; current18.1.6 scoped publication retains its actual gates",
+    "gateway_cursor_followup": {
+      "new_regressions": 4,
+      "adjacent_tests": 181,
+      "result": "PASS_SCOPED",
+      "receipt": "docs/repairs/execution-intelligence-2026-12-14-gateway-index/repair-receipt.json"
+    },
+    "canonical_fast_followup": {
+      "result": "PASS",
+      "tests_run": 1670,
+      "skipped": 10,
+      "receipt": "docs/repairs/evidence/execution-intelligence-2026-12-14/validation-followup-20261214.json"
+    }
   },
-  "concurrent_remote_preserved": "7e770790e968351ce8fee070af3dc25b16f91718",
+  "concurrent_remote_preserved": "b9a89d797ce74aa326a93278f1bdc1b39f9ca25a",
   "delivery_history": [
     {
       "commit": "e894aa45a426a9369b7437df524b7b0d69e9d18b",
@@ -489,6 +502,30 @@
       "commit": "7e770790e968351ce8fee070af3dc25b16f91718",
       "status": "CONCURRENT_UPDATE_PRESERVED",
       "change": "Initialize durable ordinary result allowance before independent-source dispatch"
+    },
+    {
+      "commit": "42aec14f5b24277463490b40c4347a298992ecb7",
+      "tree": "544ffe7163fb7add2e622e3a022ac43d8066c7e3",
+      "parent": "7e770790e968351ce8fee070af3dc25b16f91718",
+      "status": "PUSHED_AND_FETCH_VERIFIED",
+      "change": "Composer scope correction and exact-head qualification workflows"
+    },
+    {
+      "commit": "5e6ee27dfe0abd425fb9b200299ebb63449d5f67",
+      "status": "CONCURRENT_UPDATE_PRESERVED",
+      "change": "Reject contradictory final HTTP benchmark success"
+    },
+    {
+      "commit": "b9a89d797ce74aa326a93278f1bdc1b39f9ca25a",
+      "status": "CONCURRENT_UPDATE_PRESERVED",
+      "change": "Reject advisory output at or beyond accepted deadline"
     }
-  ]
+  ],
+  "release_target": {
+    "android": "0.9.66.19",
+    "versionCode": 153,
+    "gateway": "18.1.6",
+    "qualification": "scoped",
+    "gateway20_complete_milestone_claimed": false
+  }
 }

@@ -605,7 +605,8 @@
     "Normalize protected evidence bodies with scoped content addressing and reference-aware cleanup; add authenticated semantic export, exact-input checklist reuse, phase measurements and safe crash/capture diagnostics.",
     "Repair actual analysis reserve/finish persistence, saved-report recovery and receiver compatibility; negotiate the closed C1 causal-identity contract within the unchanged 4096-byte readiness limit and expose opaque LiteRT required-analysis unavailability.",
     "Repair December 14 Android build stability: split AgentRunner tool admission/execution with unchanged dispatch semantics, measure project DEX before native assembly, retain bounded stage metrics and failed candidates, preserve running artifact builds, repair issue-report protocol and stale regression fixtures, reconcile source/scope metadata, and losslessly encode five identical drawable resources. Current-head Android and final package size qualification remain required; no runtime, ABI, checksum, memory admission or release budget is removed.",
-    "Integrate the 72-item execution-intelligence backlog: repair retrieval permission serialization and native CI log preservation; type and bind saved continuations; compact verifier evidence, preserve qualified partial answers and exact claim coverage; separate CI status feeds and traversal identity; persist budget debt; expose effective profile settings, diagnostic intervals and revision-aware incident grouping. Reconcile exact shared search/crawler and diagnostic-intelligence source, test and evidence paths already present on this PR, preserving concurrent benchmark and search compilation fixes."
+    "Integrate the 72-item execution-intelligence backlog: repair retrieval permission serialization and native CI log preservation; type and bind saved continuations; compact verifier evidence, preserve qualified partial answers and exact claim coverage; separate CI status feeds and traversal identity; persist budget debt; expose effective profile settings, diagnostic intervals and revision-aware incident grouping. Reconcile exact shared search/crawler and diagnostic-intelligence source, test and evidence paths already present on this PR, preserving concurrent benchmark and search compilation fixes.",
+    "Repair persistent graph cursor validation before cross-revision fragment reuse, retaining stale-cursor, retry, authority and same-revision concurrency fences. Strengthen the Android restart qualifier with a candidate-bound read-only saved-graph observer and same-signer instrumentation prerequisites; refresh exact-head qualification workflow triggers and preserve executed successes, the observed index failure and explicit unqualified scopes."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8268,7 +8269,29 @@
     "docs/repairs/execution-intelligence-2026-12-14.md",
     "scripts/validation/saved_evidence_pipeline_host.py",
     "docs/repairs/evidence/execution-intelligence-2026-12-14/canonical-fast.log",
-    "docs/repairs/evidence/execution-intelligence-2026-12-14/validation-summary.json"
+    "docs/repairs/evidence/execution-intelligence-2026-12-14/validation-summary.json",
+    "docs/architecture/qualification/gateway-20-context-42aec14f.json",
+    "docs/architecture/qualification/gateway-20-inference-42aec14f.json",
+    "docs/architecture/qualification/gateway-20-signer-42aec14f.json",
+    "docs/architecture/qualification/gateway-20-branch-policy-42aec14f.json",
+    "docs/architecture/qualification/gateway-20-ci-freshness-42aec14f.json",
+    "docs/architecture/qualification/gateway-20-index-failure-42aec14f.json",
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayWorkspaceObservationProbeTest.kt",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/after-tests.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/before-fix.json",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/before-tests.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/repair-receipt.json",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/targeted-tests.json",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_graph_context.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_graph_effectiveness.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_graph_fragments.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_graph_index_jobs.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_graph_recovery.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_intelligence_evidence.py.log",
+    "docs/repairs/execution-intelligence-2026-12-14-gateway-index/test_gateway_v14_code_graph.py.log",
+    "gateway/tests/test_gateway_graph_cursor_continuation.py",
+    "docs/repairs/evidence/execution-intelligence-2026-12-14/canonical-fast-followup-20261214.log",
+    "docs/repairs/evidence/execution-intelligence-2026-12-14/validation-followup-20261214.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

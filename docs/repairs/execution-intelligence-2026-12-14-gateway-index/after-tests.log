@@ -1,0 +1,9 @@
+test_explicit_failed_source_retry_is_not_replaced_by_older_healthy_cache (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_explicit_failed_source_retry_is_not_replaced_by_older_healthy_cache) ... ok
+test_rate_parked_original_job_reopens_and_completes_from_matching_blobs (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_rate_parked_original_job_reopens_and_completes_from_matching_blobs) ... ok
+test_same_revision_progress_still_rejects_a_stale_cursor_before_source_reads (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_same_revision_progress_still_rejects_a_stale_cursor_before_source_reads) ... ok
+test_saved_cursor_survives_cross_revision_reuse_and_store_reopen (test_gateway_graph_cursor_continuation.GraphCursorContinuationTests.test_saved_cursor_survives_cross_revision_reuse_and_store_reopen) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.224s
+
+OK

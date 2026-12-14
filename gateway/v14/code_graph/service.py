@@ -284,9 +284,10 @@ class GraphService:
                 break
 
     def snapshot(self, namespace, request, root, *, retained=None, rebuild_guard=None):
+        """Load the selected revision before adding cross-revision cache entries."""
         previous = self.store.load(namespace, request['commit_sha'], retained=retained, rebuild_guard=rebuild_guard)
         if previous and previous.get('manifest_extractor') == EXTRACTOR_VERSION:
-            return self.reuse_fragments(namespace, previous)
+            return previous
         tree = self.backend.api(root + '/git/trees/' + request['commit_sha'] + '?recursive=1')
         snapshot = {'schema_version': SCHEMA_VERSION, 'repository': request['repository'], 'branch': request['branch'],
                     'sha': request['commit_sha'], 'manifest': {}, 'manifest_extractor': EXTRACTOR_VERSION, 'fragments': {},
@@ -308,7 +309,7 @@ class GraphService:
                         previous['manifest'][path], snapshot['manifest'][path], fragment):
                     snapshot['fragments'][path] = fragment
             snapshot['index_metrics']['cache_hits'] += len(snapshot['fragments'])
-        return self.reuse_fragments(namespace, snapshot)
+        return snapshot
 
     def rebuild_snapshot(self, namespace, request, root):
         from .engine import MAX_GRAPH_BYTES
@@ -369,11 +370,14 @@ class GraphService:
             guard = {}
             snapshot = self.snapshot(namespace, request, root, retained=retained, rebuild_guard=guard)
         snapshot.setdefault('index_metrics', {'cache_hits': len(snapshot['fragments']), 'parsed_files': 0, 'read_bytes': 0, 'index_ms': 0.0})
-        if request.get('retry_failed') is True and not request.get('index_cursor'):
-            snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
+        # Admit the issued cursor against the persisted selected revision before
+        # reuse adds matching blobs from another revision to this checkpoint.
         expected_cursor = index_cursor(namespace, snapshot)
         if request.get('index_cursor') and request['index_cursor'] != expected_cursor:
             raise IndexFailure('INDEX_CURSOR_CHANGED', cursor=request['index_cursor'])
+        snapshot = self.reuse_fragments(namespace, snapshot)
+        if request.get('retry_failed') is True and not request.get('index_cursor'):
+            snapshot['fragments'] = {p: f for p, f in snapshot['fragments'].items() if f['status'] != 'failed' and not f.get('retryable')}
         if snapshot.get('tree_frontier'):
             self.discover(snapshot, request, root)
         started = time.perf_counter()
@@ -1025,6 +1029,7 @@ class GraphService:
                         not cached.snapshot.get('tree_frontier') and (not pending or requested and not requested.intersection(pending))):
                     return namespace, cached.snapshot, provider, 0
             snapshot = self.snapshot(namespace, request, root)
+            snapshot = self.reuse_fragments(namespace, snapshot)
             before = len(snapshot['fragments'])
             if self.public_service and not self.origins.enterprise and not snapshot.get('derived_rebuild'):
                 metadata = self.backend.api(root)

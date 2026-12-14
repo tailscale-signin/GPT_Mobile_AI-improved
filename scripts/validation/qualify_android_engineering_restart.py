@@ -1,13 +1,17 @@
 """Observe an accepted engineering task through Android process death on a selected test device.
 
-Open the job's chat and leave the device unlocked. The qualifier reads the paired
-Gateway and stops and reopens only the selected app. It never submits a job.
+Open the accepted job's Workspace once to retain its graph, then return to its
+chat and leave the device unlocked. Install a matching, same-signer candidate
+test APK beforehand. The qualifier only reads the saved graph and paired Gateway
+and stops and reopens the selected app. It never submits a job or installs APKs.
 """
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
+import secrets
+import shlex
 import subprocess
 import sys
 import time
@@ -17,6 +21,66 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from qualify_connected_chat import digest
 from qualify_device_performance import installed_apks
+
+PROBE_CLASS = 'dev.chungjungsoo.gptmobile.data.github.GatewayWorkspaceObservationProbeTest#observeSelectedRetainedGraph'
+PROBE_FIELDS = {'schema', 'challenge', 'source_revision', 'target_package', 'probe_package', 'signature_match',
+                'pid', 'selection_sha256', 'owner_sha256', 'graph_sha256', 'observed_at_ms', 'stored_revision',
+                'requirement_count', 'task_count', 'graph_complete', 'details_complete',
+                'source_matches_saved_job', 'revision_matches_saved_job', 'authority_cleared'}
+GRAPH_IDENTITY_FIELDS = ('owner_sha256', 'graph_sha256', 'observed_at_ms', 'stored_revision',
+                         'requirement_count', 'task_count', 'graph_complete', 'details_complete')
+
+
+def graph_selection_digest(args, job, nonce):
+    selection = [nonce, args.command, job['job_id'], args.conversation, job['gateway_id'],
+                 job['principal_id'], str(args.room), args.model]
+    return digest(json.dumps(selection, ensure_ascii=False, separators=(',', ':')))
+
+
+def saved_graph_probe(adb, args, job, nonce, source):
+    before = app_processes(adb, args.package)
+    if args.package not in before:
+        raise ValueError('GRAPH_PROBE_TARGET_NOT_RUNNING')
+    challenge = secrets.token_hex(32)
+    command = ['am', 'instrument', '--no-restart', '-w', '-r', '-e', 'class', PROBE_CLASS,
+               '-e', 'gatewayGraphProbe', 'observe', '-e', 'gatewayGraphCommand', args.command,
+               '-e', 'gatewayGraphRoom', str(args.room), '-e', 'gatewayGraphNonce', nonce,
+               '-e', 'gatewayGraphChallenge', challenge, '-e', 'gatewayGraphSource', source,
+               args.package + '.test/androidx.test.runner.AndroidJUnitRunner']
+    try:
+        output = adb('shell', shlex.join(command))
+    except Exception:
+        raise ValueError('GRAPH_PROBE_UNAVAILABLE') from None
+    if app_processes(adb, args.package) != before:
+        raise ValueError('GRAPH_PROBE_RESTARTED_APP')
+    if len(output) > 65_536 or not re.search(r'^INSTRUMENTATION_CODE: -1\s*$', output, re.MULTILINE):
+        raise ValueError('GRAPH_PROBE_UNAVAILABLE')
+    statuses = re.findall(r'^INSTRUMENTATION_STATUS_CODE: (-?\d+)\s*$', output, re.MULTILINE)
+    if not statuses or '0' not in statuses or any(int(value) < 0 for value in statuses):
+        raise ValueError('GRAPH_PROBE_DID_NOT_PASS')
+    rows = re.findall(r'^INSTRUMENTATION_STATUS: gateway_workspace_graph_observation=(\{[^\r\n]*\})$', output, re.MULTILINE)
+    if len(rows) != 1 or len(rows[0]) > 4096:
+        raise ValueError('GRAPH_PROBE_OBSERVATION_UNAVAILABLE')
+    try:
+        observation = json.loads(rows[0])
+    except ValueError:
+        raise ValueError('GRAPH_PROBE_OBSERVATION_INVALID') from None
+    if (set(observation) != PROBE_FIELDS or observation['schema'] != 'gateway.android.saved-graph-observation.v1'
+            or observation['challenge'] != challenge or observation['source_revision'] != source
+            or observation['target_package'] != args.package or observation['probe_package'] != args.package + '.test'
+            or observation['signature_match'] is not True or observation['authority_cleared'] is not True
+            or observation['graph_complete'] is not True or type(observation['pid']) is not int
+            or observation['pid'] != int(before[args.package])
+            or observation['selection_sha256'] != graph_selection_digest(args, job, nonce)
+            or any(not isinstance(observation[key], str) or not re.fullmatch('[a-f0-9]{64}', observation[key])
+                   for key in ('owner_sha256', 'graph_sha256'))
+            or any(type(observation[key]) is not bool for key in
+                   ('details_complete', 'source_matches_saved_job', 'revision_matches_saved_job'))
+            or any(type(observation[key]) is not int or observation[key] < minimum or observation[key] > maximum
+                   for key, minimum, maximum in (('observed_at_ms', 1, 100_000_000_000_000), ('stored_revision', 0, 2_147_483_647),
+                                                 ('requirement_count', 1, 256), ('task_count', 1, 80)))):
+        raise ValueError('GRAPH_PROBE_OBSERVATION_MISMATCH')
+    return observation
 
 
 def task_snapshot(client, args, owner):
@@ -94,8 +158,14 @@ def app_processes(adb, package):
 
 
 def qualify(args, client, adb, report):
-    if args.room < 1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+', args.package):
+    if (args.room < 1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+', args.package)
+            or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', args.command)):
         raise ValueError('INVALID_INSTALL_OR_ROOM')
+    if not re.fullmatch('[a-f0-9]{64}', getattr(args, 'expected_probe_apk_set_sha256', '')):
+        raise ValueError('GRAPH_PROBE_CANDIDATE_REQUIRED')
+    source = report.get('source_revision') or subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if not re.fullmatch('[a-f0-9]{40}', source):
+        raise ValueError('GRAPH_PROBE_SOURCE_REQUIRED')
     if adb('get-state') != 'device' or adb('get-serialno') != args.serial:
         raise ValueError('SELECTED_DEVICE_UNAVAILABLE')
     owner = client.identity()
@@ -105,9 +175,16 @@ def qualify(args, client, adb, report):
         raise ValueError('GATEWAY_BUILD_MISMATCH')
     if artifact['apkSetSha256'] != args.expected_apk_set_sha256:
         raise ValueError('CANDIDATE_APK_MISMATCH')
+    try:
+        probe_artifact = installed_apks(adb, args.package + '.test', allow_test_version_zero=True)
+    except Exception:
+        raise ValueError('GRAPH_PROBE_APK_UNAVAILABLE') from None
+    if probe_artifact['apkSetSha256'] != args.expected_probe_apk_set_sha256:
+        raise ValueError('GRAPH_PROBE_APK_MISMATCH')
     report['gateway_build'] = gateway_build
     component = args.package + '/dev.chungjungsoo.gptmobile.presentation.ui.main.MainActivity'
     report.update(device_sha256=digest(args.serial), apk_set_sha256=artifact['apkSetSha256'],
+                  probe_apk_set_sha256=probe_artifact['apkSetSha256'],
                   version_code=artifact['versionCode'], os_build_sha256=digest(adb('shell', 'getprop ro.build.fingerprint')))
     initial, objective, binding = task_snapshot(client, args, owner)
 
@@ -124,11 +201,17 @@ def qualify(args, client, adb, report):
     initial_processes = app_processes(adb, args.package)
     if args.package not in initial_processes or not visible(initial):
         raise ValueError('OPEN_THE_ORIGINAL_JOB_IN_CHAT')
+    nonce = secrets.token_hex(32)
+    graph_before = saved_graph_probe(adb, args, initial, nonce, source)
+    if installed_apks(adb, args.package) != artifact or installed_apks(adb, args.package + '.test', allow_test_version_zero=True) != probe_artifact:
+        raise ValueError('INSTALLED_APP_CHANGED')
+    if not visible(initial):
+        raise ValueError('GRAPH_PROBE_CHANGED_VISIBLE_TASK')
     before = read_bound()
     active_states = {'PLAN', 'READ', 'IMPLEMENT', 'REVIEW', 'COMMIT', 'OPEN_PR', 'CI', 'PROMOTE', 'VERIFY'}
     if before['revision'] != initial['revision'] or before['state'] not in active_states:
         raise ValueError('ACTIVE_CHECKPOINT_NOT_OBSERVED')
-    report.update(task_binding_sha256=binding, before_revision=before['revision'], before_state=before['state'])
+    report.update(task_binding_sha256=binding, before_revision=before['revision'], before_state=before['state'], graph_before=graph_before)
     try:
         adb('shell', 'am', 'force-stop', args.package)
         if app_processes(adb, args.package):
@@ -167,8 +250,17 @@ def qualify(args, client, adb, report):
                 raise ValueError('GATEWAY_BUILD_MISMATCH')
             if installed_apks(adb, args.package) != artifact:
                 raise ValueError('INSTALLED_APP_CHANGED')
+            if installed_apks(adb, args.package + '.test', allow_test_version_zero=True) != probe_artifact:
+                raise ValueError('GRAPH_PROBE_APK_CHANGED')
+            graph_after = saved_graph_probe(adb, args, reopened, nonce, source)
+            if any(graph_before[key] != graph_after[key] for key in GRAPH_IDENTITY_FIELDS):
+                raise ValueError('ORIGINAL_TASK_GRAPH_CHANGED')
+            if installed_apks(adb, args.package) != artifact or installed_apks(adb, args.package + '.test', allow_test_version_zero=True) != probe_artifact:
+                raise ValueError('INSTALLED_APP_CHANGED')
+            if not visible(reopened):
+                raise ValueError('GRAPH_PROBE_CHANGED_VISIBLE_TASK')
             report.update(reopened_revision=reopened['revision'], reopened_state=reopened['state'],
-                          end_to_end_status='PASSED')
+                          graph_after=graph_after, original_graph_restored=True, end_to_end_status='PASSED')
             return
         time.sleep(1)
     raise ValueError('FRESH_ORIGINAL_JOB_NOT_VISIBLE')
@@ -179,14 +271,16 @@ if __name__ == '__main__':
     for field in ('serial', 'conversation', 'command', 'model'):
         parser.add_argument('--' + field, required=True)
     parser.add_argument('--expected-apk-set-sha256', required=True, help='APK set digest from the selected candidate artifact')
+    parser.add_argument('--expected-probe-apk-set-sha256', required=True,
+                        help='Installed same-signer candidate Android test APK set digest; this script never installs it')
     parser.add_argument('--package', default='dev.melo.gptmobile.improved')
     parser.add_argument('--room', type=int, required=True)
     parser.add_argument('--gateway-root', type=Path, required=True)
     parser.add_argument('--wait-seconds', type=int, default=120)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    if not re.fullmatch(r'[a-f0-9]{64}', args.expected_apk_set_sha256):
-        parser.error('Supply the SHA-256 digest of the selected APK set.')
+    if any(not re.fullmatch(r'[a-f0-9]{64}', value) for value in (args.expected_apk_set_sha256, args.expected_probe_apk_set_sha256)):
+        parser.error('Supply SHA-256 digests of both selected candidate APK sets.')
     if not 1 <= args.wait_seconds <= 600:
         parser.error('Wait must be between one and 600 seconds.')
 
@@ -204,7 +298,7 @@ if __name__ == '__main__':
         qualify(args, Client(args.gateway_root), adb, result)
     except Exception as error:
         reason = str(error)
-        if reason in {'ORIGINAL_TASK_CHANGED', 'ORIGINAL_JOB_FAILED_WHILE_DETACHED', 'FRESH_ORIGINAL_JOB_NOT_VISIBLE'}:
+        if reason in {'ORIGINAL_TASK_CHANGED', 'ORIGINAL_JOB_FAILED_WHILE_DETACHED', 'FRESH_ORIGINAL_JOB_NOT_VISIBLE', 'ORIGINAL_TASK_GRAPH_CHANGED'}:
             result['end_to_end_status'] = 'FAILED'
         result['reason'] = reason if re.fullmatch('[A-Z_]{1,80}', reason) else type(error).__name__
     args.output.parent.mkdir(parents=True, exist_ok=True)

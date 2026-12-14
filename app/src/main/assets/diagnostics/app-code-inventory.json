@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "ece27182228a752f1a889d96f472e014d771d6cad47d53710daaca6456589994",
+  "source_digest": "673b7c0fdce4b88f75028c15c691d7dcb4a9ec323be18d49cb72a79659c906ab",
   "file_count": 4042,
-  "indexed_line_count": 717594,
+  "indexed_line_count": 717600,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 729,
-      "indexed_line_count": 126348
+      "indexed_line_count": 126349
     },
     {
       "id": "accessibility_and_localization",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 385,
-      "indexed_line_count": 138045
+      "indexed_line_count": 138050
     },
     {
       "id": "authentication_service",
@@ -18773,8 +18773,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/GPTMobileApp.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "81eda90d845a3127bc4db7b31afca7b8b5d285db8e2922f158bd2ab8a4c24d53",
-      "indexed_lines": 332
+      "sha256": "c90ef72251e9336c60ca8225b6797bc504e8675f76c7d7cd46043ccb405e27e2",
+      "indexed_lines": 333
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/StartupRecoveryGate.kt",
@@ -26669,8 +26669,8 @@
       "path": "gateway/v14/code_graph/service.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b0f6d71215da209bc82195ea7a3199725de1bced4434c821c5cb35eaddc71134",
-      "indexed_lines": 1183
+      "sha256": "6ba275a4124e8453b7b75c1337a6e3cf035910e2aa06489ab395774ce5dcf155",
+      "indexed_lines": 1188
     },
     {
       "path": "gateway/v14/code_graph/source_roles.py",

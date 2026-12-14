@@ -319,6 +319,7 @@ class GPTMobileApp :
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface StartupDependencies {
+    fun gatewayEngineeringRepository(): dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringRepository
     fun pendingLocalPlatformActivator(): PendingLocalPlatformActivator
     fun localModelRepository(): LocalModelRepository
     fun settingRepository(): SettingRepository

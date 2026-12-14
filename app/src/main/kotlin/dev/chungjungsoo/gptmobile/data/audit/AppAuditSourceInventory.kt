@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "3fa311804fcc218e6057cdf24e42300f8f69d82abd6fee41f267219ecc534c5b"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "ece27182228a752f1a889d96f472e014d771d6cad47d53710daaca6456589994"
+    val sourceDigest: String = "673b7c0fdce4b88f75028c15c691d7dcb4a9ec323be18d49cb72a79659c906ab"
     val fileCount: Int = 4042
-    val lineCount: Int = 717594
+    val lineCount: Int = 717600
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,7 +28,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9048),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 729, 126348),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 729, 126349),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 205, 9363),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 355, 69061),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 124, 30203),
@@ -49,7 +49,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 292, 50958),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 385, 138045),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 385, 138050),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3150),
         AppAuditSourceArea("external_integrations", "External integration servers", 66, 7376),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2905)

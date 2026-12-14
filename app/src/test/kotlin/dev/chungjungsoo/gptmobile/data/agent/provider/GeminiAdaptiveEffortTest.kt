@@ -77,8 +77,18 @@ class GeminiAdaptiveEffortTest {
             val root = wire("\"thinkingBudget\":$zero")
             assertEquals(budget(root), budget(applyOutputAllowance(root, "GOOGLE", 4096, 8192)))
         }
-        val level = wire("\"thinkingLevel\":\"LOW\"")
-        assertNull(budget(applyOutputAllowance(level, "GOOGLE", 4096, 8192)))
+        for (value in listOf("\"MINIMAL\"", "\"LOW\"", "\"MEDIUM\"", "\"HIGH\"", "\"UNKNOWN\"", "null", "true", "0", "{}")) {
+            val level = wire("\"thinkingLevel\":$value")
+            val rejected = runCatching { applyOutputAllowance(level, "GOOGLE", 4096, 8192) }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+            assertTrue(rejected?.message.orEmpty().contains("GEMINI_ADAPTIVE_CONTROLS_CONFLICT"))
+            val unowned = applyOutputAllowance(level, "GOOGLE", 4096)
+            assertNull(budget(unowned))
+            assertEquals(
+                (level["generationConfig"] as JsonObject)["thinkingConfig"],
+                (unowned["generationConfig"] as JsonObject)["thinkingConfig"]
+            )
+        }
     }
 
     @Test fun hiddenThoughtsCannotBypassOwnedBudgetReserve() {

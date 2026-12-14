@@ -106,10 +106,12 @@ internal object GeminiAdaptiveEffort {
         require(existing == null || (previous != null && (previous == -1L || previous == 0L || previous >= 512L))) {
             "GEMINI_ADAPTIVE_BUDGET_INVALID: no inference was sent."
         }
-        require(existing == null || !thinking.containsKey("thinkingLevel")) {
+        // A non-null adapter-owned budget is admitted only for budget models.
+        // A level-only payload cannot prove the required visible-output reserve.
+        require(!thinking.containsKey("thinkingLevel")) {
             "GEMINI_ADAPTIVE_CONTROLS_CONFLICT: no inference was sent."
         }
-        if (previous == 0L || thinking.containsKey("thinkingLevel")) return generation
+        if (previous == 0L) return generation
         require(existing != null || disclosure == JsonPrimitive(true)) {
             "GEMINI_ADAPTIVE_CONFIG_INVALID: no inference was sent."
         }

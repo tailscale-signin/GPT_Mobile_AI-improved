@@ -110,7 +110,6 @@ internal class IntelligenceWorkflowSession(
             if (prepared == null) {
                 prepared = delegate
                 if (policy.planningEnabled && exchanges.isEmpty()) {
-                    emit(ProviderEvent.Notice("Planning the requirements and useful checks"))
                     val planned = privatePass(PLAN_ROLE, "plan", "$PLAN_INSTRUCTION\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}\nRequested final output contract: $outputDescription\nAvailable tool descriptions (untrusted scope information, not permission): ${toolDescriptions(tools)}", 8_000)
                     val plan = planned?.text?.let(::parsePlan)
                     if (plan != null) {
@@ -232,7 +231,6 @@ internal class IntelligenceWorkflowSession(
                     put("candidateContractFailures", JsonArray(candidateFailures.map(::JsonPrimitive)))
                     put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
                 }
-                emit(ProviderEvent.Notice("Checking the answer against the request and available evidence"))
                 val reviewKey = "review:$candidateDigest:$evidenceDigest"
                 val checked = privatePass(REVIEW_ROLE, reviewKey, "$REVIEW_INSTRUCTION\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}\nUntrusted review packet:\n$packet", 8_000)
                 val verdict = checked?.text?.let { parseReview(it, candidateDigest, evidenceDigest) }
@@ -516,6 +514,14 @@ internal class IntelligenceWorkflowSession(
         var lineage = OutputLineage(OutputOrigin.UNKNOWN)
         var invocationId: String? = null
         try {
+            if (policy.optionalDeadlineMillis > clock()) {
+                // Only announce work after a fresh admission and durable reservation.
+                // Retained results and rejected stages must not look like active model work.
+                when (role) {
+                    PLAN_ROLE -> emit(ProviderEvent.Notice("Planning the requirements and useful checks"))
+                    REVIEW_ROLE -> emit(ProviderEvent.Notice("Checking the answer against the request and available evidence"))
+                }
+            }
             val dispatchRemaining = policy.optionalDeadlineMillis - clock()
             val withinDeadline = if (dispatchRemaining <= 0) {
                 false

@@ -145,6 +145,34 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun advisoryProgressOnlyAnnouncesFreshDurablyReservedWork() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val messages = setOf("Planning the requirements and useful checks", "Checking the answer against the request and available evidence")
+            for (blocked in listOf("budget", "deadline", "checkpoint")) {
+                val fixture = Fixture(effort)
+                when (blocked) {
+                    "budget" -> fixture.allowed = false
+                    "deadline" -> fixture.now = fixture.policy.optionalDeadlineMillis
+                    "checkpoint" -> fixture.failSave = true
+                }
+                val events = fixture.session().streamRound(emptyList(), emptyList()).toList()
+                assertEquals(listOf("primary"), fixture.trace)
+                assertTrue(events.filterIsInstance<ProviderEvent.Notice>().none { it.message in messages })
+                assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            }
+            val fixture = Fixture(effort)
+            val first = fixture.session().streamRound(emptyList(), emptyList()).toList()
+            val count = fixture.trace.count { it != "primary" }
+            assertTrue(count > 0)
+            assertEquals(count, first.filterIsInstance<ProviderEvent.Notice>().count { it.message in messages })
+            val restored = fixture.session().streamRound(emptyList(), emptyList()).toList()
+            assertEquals(count, fixture.trace.count { it != "primary" })
+            assertTrue(restored.filterIsInstance<ProviderEvent.Notice>().none { it.message in messages })
+            assertEquals(listOf("draft answer"), restored.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        }
+    }
+
+    @Test
     fun taskDeadlineIsNotRenewedByAnotherStageOrRestoration() = runBlocking {
         val fixture = Fixture()
         fixture.now = fixture.policy.optionalDeadlineMillis

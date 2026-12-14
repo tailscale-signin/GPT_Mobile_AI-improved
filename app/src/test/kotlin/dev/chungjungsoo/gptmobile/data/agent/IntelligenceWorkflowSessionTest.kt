@@ -713,7 +713,9 @@ class IntelligenceWorkflowSessionTest {
                 val last = (it["stages"] as? JsonArray)?.lastOrNull()?.jsonObject
                 val status = last?.text("status")
                 if (reviewSaveFailed) writesAfterReviewFailure++
-                if (!reviewSaveFailed && failReviewSaveStatus != null && status == failReviewSaveStatus &&
+                if (!reviewSaveFailed &&
+                    failReviewSaveStatus != null &&
+                    status == failReviewSaveStatus &&
                     last?.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE
                 ) {
                     reviewSaveFailed = true

@@ -109,7 +109,10 @@ class BenchmarkAssistedEfficiencyTest {
 
     @Test fun retainedAssistedRepairCutoffCannotQualifyZeroBudgetFailures() {
         val sample = BenchmarkSample(
-            "repair", "Repair", "text", BenchmarkOutcome.PASSED,
+            "repair",
+            "Repair",
+            "text",
+            BenchmarkOutcome.PASSED,
             requestDispatched = true,
             terminalReceived = true,
             finishReason = "stop"
@@ -117,7 +120,9 @@ class BenchmarkAssistedEfficiencyTest {
         for (reason in listOf("length", " MAX_TOKENS ", "output_limit", "stop", null)) {
             val repaired = sample.copy(
                 assistedOutcome = BenchmarkAssistedOutcome(
-                    false, false, false,
+                    false,
+                    false,
+                    false,
                     repair = repair().copy(outcome = "FAILED", finishReason = reason)
                 )
             )

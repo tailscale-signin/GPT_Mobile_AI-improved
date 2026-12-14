@@ -17,6 +17,49 @@ internal object ToolFailureMetadata {
 
     val authorityStopCodes = authorityInvalidationCodes + dev.chungjungsoo.gptmobile.data.privacy.UnverifiedServiceTransport.CODE
 
+    /** A local, bound decision wait keeps its existing control signal without becoming a failed action. */
+    fun waitingForUserChoice(result: AgentToolResult, tool: String? = null): Boolean {
+        val name = tool ?: (result.executionReceipt?.get("tool") as? JsonPrimitive)?.content
+        if (name != "github_decide" || !result.isError || result.dispatched || result.errorCode != "GITHUB_CHOICE_PENDING" || !localOutcomeUncontradicted(result)) return false
+        val payload = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        val prompt = (payload["choice_prompt_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
+        return payload["status"] == JsonPrimitive("GITHUB_CHOICE_PENDING") && prompt.matches(Regex("[a-f0-9]{64}"))
+    }
+
+    /** These local handlers completed without a remote dispatch; arbitrary undispatched results remain unknown. */
+    fun localOperationCompleted(result: AgentToolResult, tool: String? = null): Boolean {
+        val name = tool ?: (result.executionReceipt?.get("tool") as? JsonPrimitive)?.content
+        return !result.isError && !result.dispatched && name in setOf("discover_available_tools", "github_decide") && localOutcomeUncontradicted(result)
+    }
+
+    private fun localOutcomeUncontradicted(result: AgentToolResult): Boolean {
+        if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) return false
+        val receipt = result.executionReceipt ?: return true
+        if (listOf("requires_reconciliation", "dispatched", "checkpoint_dispatched", "command_outcome_unknown", "remote_outcome_unknown").any { key -> key in receipt && receipt[key] != JsonPrimitive(false) }) return false
+        if (listOf("reconciliation_original_code", "cause_code", "error_code").any { (receipt[it] as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes }) return false
+        if (listOf("execution_state", "phase").any { receipt[it] == JsonPrimitive("UNKNOWN_OUTCOME") }) return false
+        val observed = receipt[ObservedExecutionOutcome.FIELD] as? JsonObject
+        return observed?.get("recovery") != JsonPrimitive("RECONCILE") && observed?.get("dispatch") != JsonPrimitive("DISPATCHED")
+    }
+
+    fun completionMetadata(result: AgentToolResult, tool: String): JsonObject = buildJsonObject {
+        when {
+            waitingForUserChoice(result, tool) -> {
+                put("tool", tool)
+                put("execution_state", "WAITING_FOR_USER")
+                put("execution_kind", "LOCAL_USER_DECISION")
+                put("remote_dispatch", "NOT_APPLICABLE")
+                put("local_operation_completion", "WAITING_FOR_USER")
+            }
+            localOperationCompleted(result, tool) -> {
+                put("tool", tool)
+                put("execution_kind", "LOCAL")
+                put("remote_dispatch", "NOT_APPLICABLE")
+                put("local_operation_completion", "COMPLETED")
+            }
+        }
+    }
+
     private fun causes(error: Throwable) = generateSequence(error) { current -> current.cause?.takeUnless { it === current } }.take(16)
 
     fun authorityCode(error: Throwable): String? = causes(error).firstNotNullOfOrNull { cause ->
@@ -146,7 +189,10 @@ internal object ToolFailureMetadata {
 
     fun receipt(result: AgentToolResult, tool: String, diagnosticCode: String? = null, replaySafe: Boolean? = null): AgentToolResult {
         val normalized = normalize(result)
-        if (!normalized.isError) return normalized
+        if (!normalized.isError) {
+            val local = completionMetadata(normalized, tool)
+            return if (local.isEmpty()) normalized else normalized.copy(executionReceipt = JsonObject(normalized.executionReceipt.orEmpty() + local))
+        }
         val classified = if (replaySafe == null) normalized else normalized.copy(executionReceipt = JsonObject(normalized.executionReceipt.orEmpty() + ("replay_safe" to JsonPrimitive(replaySafe))))
         val fields = buildJsonObject {
             put("schema", "gptmobile.tool-execution.v1")
@@ -162,7 +208,7 @@ internal object ToolFailureMetadata {
             if (observedGitHubPrecheck(classified)) put("failed_stage", "tool_precheck")
         }
         // Domain receipts carry stronger remote-state evidence and must keep every existing field.
-        val merged = fields + classified.executionReceipt.orEmpty()
+        val merged = fields + classified.executionReceipt.orEmpty() + completionMetadata(classified, tool)
         // An outer local approval can be withdrawn. Historical/domain retry
         // hints cannot restore it; dispatch and outcome evidence stay intact.
         val currentReplay = if (replaySafe == false) merged + ("retryable" to JsonPrimitive(false)) else merged

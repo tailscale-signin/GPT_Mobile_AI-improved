@@ -1,0 +1,10 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/49559c8e4331/analysis/validation/mcp-catalogue-final-1435/sources/LegacyMcpDeclarations.kt:91:36: warning: 'suspend fun ByteReadChannel.readUTF8Line(max: Int = ...): String?' is deprecated. Use readLineStrict or readLine instead. See deprecation notes for more details.
+                val line = channel.readUTF8Line(MAX_BYTES)
+                                   ^^^^^^^^^^^^
+/workspace/scratch/49559c8e4331/analysis/validation/mcp-catalogue-final-1435/sources/ModernMcpTransport.kt:510:70: warning: 'suspend fun ByteReadChannel.readUTF8Line(max: Int = ...): String?' is deprecated. Use readLineStrict or readLine instead. See deprecation notes for more details.
+                        withMcpStreamIdleDeadline(30_000L) { channel.readUTF8Line(1_048_576) }
+                                                                     ^^^^^^^^^^^^
+/workspace/scratch/49559c8e4331/analysis/validation/mcp-catalogue-final-1435/sources/ModernMcpTransport.kt:512:33: warning: 'suspend fun ByteReadChannel.readUTF8Line(max: Int = ...): String?' is deprecated. Use readLineStrict or readLine instead. See deprecation notes for more details.
+                        channel.readUTF8Line(1_048_576)
+                                ^^^^^^^^^^^^

@@ -99,8 +99,7 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             val effortLimits = RetrievalLimits.forEffort(effort, config)
             val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
             val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
-            val selections = listOfNotNull(config.defaultProfile, config.fallbackProfile).distinct()
-            val routes = selections.map { RetrievalProfileResolver.resolve(it, active.uid, profiles, gateways) }
+            val routes = RetrievalProfileResolver.routes(config.defaultProfile, config.fallbackProfile, active.uid, profiles, gateways)
             val comparisonAuthority = if (!completeAuthority) {
                 null
             } else {
@@ -230,6 +229,8 @@ class RetrievalRuntimeFactory @Inject internal constructor(
                         put("routeStatus", routes.first().reason)
                         put("routeBlockReasons", kotlinx.serialization.json.JsonArray(routeFailures.sorted().take(16).map { kotlinx.serialization.json.JsonPrimitive(it) }))
                         put("fallbackConfigured", config.fallbackProfile != null)
+                        put("effectiveInferenceRoutes", routes.count { it.available })
+                        put("distinctFallbackAvailable", routes.drop(1).any { it.available })
                     }
                 }, progress = progress, budget = budget, sharedInference = sharedInference,
                 loadCached = { store.loadCached(chatId, cacheIdentity, it, retain) },

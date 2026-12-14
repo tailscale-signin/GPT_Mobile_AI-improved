@@ -91,6 +91,7 @@ internal object ResearchSemanticStageCache {
 ''')
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     sources = [base + 'research/' + name + '.kt' for name in ['ResearchTaskRecoverySnapshot', 'ResearchRootRuntimeStore', 'ResearchRootRuntime', 'ResearchCompletionFeasibility', 'ResearchTaskStore', 'ResearchTaskIndex', 'ResearchStorageGate', 'ResearchAtomicFiles', 'ResearchAttempt', 'ResearchSchemaCompatibility', 'ResearchReportPublication', 'ResearchEvidenceManifest', 'ResearchEvidencePages', 'ResearchEvidenceBodyFiles']]
+    sources += [base + 'diagnostics/' + name + '.kt' for name in ['IntelligenceMemoryPressure', 'DiagnosticCaptureMemoryPolicy', 'DiagnosticExportMemory']]
     sources += [base + 'backup/CompleteBackupResearchFiles.kt', 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskRecoverySnapshotTest.kt', 'app/src/testHost/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskRecoveryPersistenceHostTest.kt', 'app/src/testHost/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidencePersistenceHostTest.kt']
     source_hashes = {name: sha((root / name).read_bytes()) for name in sources}
     dep_cp = ':'.join(str(cache / name) for name in names)

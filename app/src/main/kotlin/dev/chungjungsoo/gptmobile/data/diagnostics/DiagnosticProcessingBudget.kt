@@ -13,7 +13,35 @@ internal object DiagnosticProcessingBudget {
     const val MAXIMUM_NODES = 256
     const val MAXIMUM_DEPTH = 32
 
-    private val admission = Admission(IntelligenceMemoryPressure::diagnosticBand, IntelligenceMemoryPressure::enterDiagnosticEmergency, IntelligenceMemoryPressure::admittedDiagnosticWork)
+    internal val admission = Admission(IntelligenceMemoryPressure::diagnosticBand, IntelligenceMemoryPressure::enterDiagnosticEmergency, IntelligenceMemoryPressure::admittedDiagnosticWork)
+
+    /** One additional producer may publish only a fixed-size critical metadata projection. */
+    internal val criticalMetadataAdmission = Admission(IntelligenceMemoryPressure::diagnosticBand, IntelligenceMemoryPressure::enterDiagnosticEmergency, maximumProducers = 1)
+
+    /** Closed, content-free reasons. A diagnostic budget is independent of a model's context budget. */
+    enum class Reason {
+        PRESSURE_CONSTRAINED,
+        PRESSURE_EMERGENCY,
+        PRODUCER_BUSY,
+        INPUT_CHARACTERS,
+        INPUT_BYTES,
+        TRAVERSAL_CHARACTERS,
+        TRAVERSAL_BYTES,
+        NODE_LIMIT,
+        DEPTH_LIMIT,
+        OUTPUT_CHARACTERS,
+        OUTPUT_BYTES,
+        JSON_INCOMPLETE,
+        JSON_INVALID,
+        SERIALIZATION_UNAVAILABLE,
+        PROCESSING_EXCEPTION,
+        LINKAGE_UNAVAILABLE,
+        SOURCE_CONTENT_OMITTED,
+        SOURCE_TRUNCATED,
+        RECORDING_RESERVE
+    }
+
+    data class Counters(val remainingNodes: Int, val remainingCharacters: Int, val remainingBytes: Int)
 
     internal class Allowance(val constrained: Boolean) {
         private var nodes = MAXIMUM_NODES
@@ -21,25 +49,35 @@ internal object DiagnosticProcessingBudget {
         private var bytes = 128 * 1024
         var exhausted = false
             private set
+        var reason: Reason? = null
+            private set
+
+        fun reject(value: Reason): Boolean {
+            if (reason == null) reason = value
+            return false
+        }
+
+        private fun exhaust(value: Reason): Boolean {
+            reject(value)
+            exhausted = true
+            return false
+        }
+
+        fun counters() = Counters(nodes.coerceAtLeast(0), characters.coerceAtLeast(0), bytes.coerceAtLeast(0))
 
         fun node(depth: Int): Boolean {
-            if (exhausted || depth > MAXIMUM_DEPTH || --nodes < 0) {
-                exhausted = true
-                return false
-            }
+            if (exhausted) return false
+            if (depth > MAXIMUM_DEPTH) return exhaust(Reason.DEPTH_LIMIT)
+            if (--nodes < 0) return exhaust(Reason.NODE_LIMIT)
             return true
         }
 
         fun text(value: String): Boolean {
-            if (exhausted || value.length > MAXIMUM_INPUT_CHARACTERS || value.length > characters) {
-                exhausted = true
-                return false
-            }
+            if (exhausted) return false
+            if (value.length > MAXIMUM_INPUT_CHARACTERS) return exhaust(Reason.INPUT_CHARACTERS)
+            if (value.length > characters) return exhaust(Reason.TRAVERSAL_CHARACTERS)
             val count = diagnosticUtf8Length(value, minOf(bytes, MAXIMUM_INPUT_BYTES))
-            if (count < 0) {
-                exhausted = true
-                return false
-            }
+            if (count < 0) return exhaust(if (bytes < MAXIMUM_INPUT_BYTES) Reason.TRAVERSAL_BYTES else Reason.INPUT_BYTES)
             characters -= value.length
             bytes -= count
             return true
@@ -49,44 +87,88 @@ internal object DiagnosticProcessingBudget {
     /** Nested sanitizers share one allowance and one producer slot. No caller waits on logging. */
     fun <T> optional(block: (Allowance) -> T): T? = admission.optional(block)
 
+    internal fun reject(reason: Reason): Boolean = admission.reject(reason)
+
     /** The production instance above is the only runtime owner; injected observations enable fault tests. */
     internal class Admission(
         private val pressure: () -> DiagnosticCaptureMemoryPolicy.Pressure,
         private val emergency: () -> Unit,
-        private val admitted: (DiagnosticCaptureMemoryPolicy.Pressure) -> Unit = {}
+        private val admitted: (DiagnosticCaptureMemoryPolicy.Pressure) -> Unit = {},
+        private val maximumProducers: Int = 2
     ) {
+        init {
+            require(maximumProducers > 0)
+        }
         private val active = AtomicInteger()
+        private val rejectionCounts = java.util.concurrent.atomic.AtomicLongArray(Reason.entries.size)
         private val current = ThreadLocal<Allowance?>()
 
-        fun <T> optional(block: (Allowance) -> T): T? {
+        /** Process-lifetime gate refusals; nested calls are separate observations, never source-record counts. */
+        fun rejectionCounts(): Map<String, Long> = Reason.entries.mapNotNull { reason ->
+            rejectionCounts.get(reason.ordinal).takeIf { it > 0 }?.let { reason.name to it }
+        }.toMap()
+
+        fun <T> optional(block: (Allowance) -> T): T? = observed(null, block)
+
+        fun reject(reason: Reason): Boolean = current.get()?.reject(reason) ?: false
+
+        /** Reports only a closed reason and counters; exception messages and source text never escape. */
+        fun <T> observed(unavailable: ((Reason, Counters?) -> Unit)?, block: (Allowance) -> T): T? {
             var acquired = false
             var installed = false
+            var allowance: Allowance? = null
+            var rejection: Reason? = null
+            var completed = false
             try {
-                current.get()?.let { return if (it.exhausted) null else block(it) }
+                current.get()?.let {
+                    allowance = it
+                    if (it.exhausted) {
+                        rejection = it.reason ?: Reason.SERIALIZATION_UNAVAILABLE
+                        return null
+                    }
+                    return block(it).also { value -> completed = value != null }
+                }
                 val observedPressure = pressure()
-                if (observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY) return null
-                val maximum = if (observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED) 1 else 2
+                if (observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY) {
+                    rejection = Reason.PRESSURE_EMERGENCY
+                    return null
+                }
+                val maximum = if (observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED) 1 else maximumProducers
                 while (true) {
                     val before = active.get()
-                    if (before >= maximum) return null
+                    if (before >= maximum) {
+                        rejection = Reason.PRODUCER_BUSY
+                        return null
+                    }
                     if (active.compareAndSet(before, before + 1)) break
                 }
                 acquired = true
-                val allowance = Allowance(observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED)
-                current.set(allowance)
+                val activeAllowance = Allowance(observedPressure == DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED)
+                allowance = activeAllowance
+                current.set(activeAllowance)
                 installed = true
                 admitted(observedPressure)
-                return block(allowance)
+                return block(activeAllowance).also { value -> completed = value != null }
             } catch (failure: VirtualMachineError) {
+                // Do not allocate an observation or attempt a fallback while propagating a fatal error.
+                completed = true
                 try {
                     emergency()
                 } finally {
                     throw failure
                 }
+            } catch (failure: ThreadDeath) {
+                completed = true
+                throw failure
             } catch (failure: Exception) {
-                if (failure is java.util.concurrent.CancellationException) throw failure
+                if (failure is java.util.concurrent.CancellationException) {
+                    completed = true
+                    throw failure
+                }
+                rejection = Reason.PROCESSING_EXCEPTION
                 return null
             } catch (_: LinkageError) {
+                rejection = Reason.LINKAGE_UNAVAILABLE
                 return null
             } finally {
                 // Keep the ThreadLocal entry; repeatedly removing it allocates a replacement on resume.
@@ -95,12 +177,24 @@ internal object DiagnosticProcessingBudget {
                 } finally {
                     if (acquired) active.decrementAndGet()
                 }
+                if (!completed) {
+                    val reason = rejection ?: allowance?.reason ?: Reason.SERIALIZATION_UNAVAILABLE
+                    rejectionCounts.incrementAndGet(reason.ordinal)
+                    unavailable?.invoke(reason, allowance?.counters())
+                }
             }
         }
     }
 
     fun text(value: String, block: (Allowance) -> String): String = optional { allowance ->
-        if (allowance.constrained || !allowance.text(value)) OMITTED else block(allowance)
+        if (allowance.constrained) {
+            allowance.reject(Reason.PRESSURE_CONSTRAINED)
+            OMITTED
+        } else if (!allowance.text(value)) {
+            OMITTED
+        } else {
+            block(allowance)
+        }
     } ?: OMITTED
 }
 
@@ -138,11 +232,13 @@ internal class DiagnosticTextSink(
     fun append(value: CharSequence, start: Int = 0, end: Int = value.length): Boolean {
         if (overflow || end - start > maximumCharacters - output.length) {
             overflow = true
+            DiagnosticProcessingBudget.reject(DiagnosticProcessingBudget.Reason.OUTPUT_CHARACTERS)
             return false
         }
         val count = diagnosticUtf8Length(value, maximumBytes - bytes, start, end)
         if (count < 0) {
             overflow = true
+            DiagnosticProcessingBudget.reject(DiagnosticProcessingBudget.Reason.OUTPUT_BYTES)
             return false
         }
         output.append(value, start, end)

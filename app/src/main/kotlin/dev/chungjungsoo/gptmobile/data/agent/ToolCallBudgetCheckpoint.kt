@@ -45,8 +45,28 @@ class ToolCallBudgetCheckpoint(
         next
     }
 
+    /** The same protected task row owns a separate metadata-request counter and absolute clock. */
+    internal suspend fun metadataState(proposed: ToolMetadataBudget.State, now: Long, reserve: Boolean): ToolMetadataBudget.State = lock.withLock {
+        val row = checkNotNull(read()) { "Tool budget checkpoint is unavailable; no metadata may be dispatched." }
+        used(row) // Validate the established task checkpoint before extending its typed counters.
+        check(row["version"] != JsonPrimitive(2) || row["metadata_requests"] is JsonObject) { "The retained metadata allowance is unreadable; it cannot be renewed." }
+        val retained = row["metadata_requests"]?.let { ToolMetadataBudget.State.from(it as? JsonObject ?: error("Invalid metadata allowance")) }
+        val current = if (retained == null) {
+            proposed
+        } else {
+            retained.copy(
+                limit = minOf(retained.limit, proposed.limit),
+                deadlineAtMillis = minOf(retained.deadlineAtMillis, proposed.deadlineAtMillis)
+            )
+        }
+        if (reserve) ToolMetadataBudget.requireAvailable(current, now)
+        val next = if (reserve) current.copy(used = current.used + 1) else current
+        if (row["metadata_requests"] != next.json()) write(JsonObject(row + mapOf("version" to JsonPrimitive(2), "metadata_requests" to next.json())))
+        next
+    }
+
     private fun used(state: JsonObject): Int {
-        require(state["version"] == JsonPrimitive(1)) { "Unsupported tool budget checkpoint." }
+        require(state["version"] in setOf(JsonPrimitive(1), JsonPrimitive(2))) { "Unsupported tool budget checkpoint." }
         return requireNotNull((state["used"] as? JsonPrimitive)?.intOrNull).also { require(it >= 0) }
     }
 

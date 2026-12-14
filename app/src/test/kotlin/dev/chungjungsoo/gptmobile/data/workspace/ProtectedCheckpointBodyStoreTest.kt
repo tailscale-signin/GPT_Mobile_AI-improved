@@ -1,6 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -191,5 +197,113 @@ class ProtectedCheckpointBodyStoreTest {
         assertEquals(source, reader.read(7, "row", metadata) { authorized })
         authorized = false
         assertNull(reader.read(7, "row", metadata) { authorized })
+    }
+
+    @Test fun concurrentReadersHydrateOneGenerationWhileEveryCallerChecksCurrentAuthority() = runBlocking {
+        val storage = Storage()
+        val source = buildJsonObject { put("state", "protected") }
+        val ref = "workspace-memory-7-generation"
+        val bytes = source.toString().encodeToByteArray()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var reads = 0
+        var cacheHits = 0
+        val authorityChecks = IntArray(32)
+        val reader = ProtectedCheckpointReader(
+            ProtectedCheckpointReadCache(),
+            read = {
+                reads++
+                entered.complete(Unit)
+                release.await()
+                bytes.copyOf()
+            },
+            revision = { ProtectedCheckpointBodies.hash(bytes) }
+        )
+        val metadata = storage.metadata(ref, source)
+        val first = async {
+            reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) {
+                authorityChecks[0]++
+                true
+            }
+        }
+        entered.await()
+        val waiting = (1 until 32).map { caller ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) {
+                    authorityChecks[caller]++
+                    true
+                }
+            }
+        }
+        assertEquals(1, reads)
+        release.complete(Unit)
+        assertTrue((listOf(first) + waiting).awaitAll().all { it == source })
+        assertEquals(1, reads)
+        assertEquals(31, cacheHits)
+        assertTrue(authorityChecks.all { it >= 2 })
+    }
+
+    @Test fun queuedReaderCannotInheritAnotherReadersAuthorization() = runBlocking {
+        val storage = Storage()
+        val source = buildJsonObject { put("state", "protected") }
+        val ref = "workspace-memory-7-generation"
+        val bytes = source.toString().encodeToByteArray()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var authorized = true
+        var cacheHits = 0
+        val reader = ProtectedCheckpointReader(
+            ProtectedCheckpointReadCache(),
+            read = {
+                entered.complete(Unit)
+                release.await()
+                bytes.copyOf()
+            },
+            revision = { ProtectedCheckpointBodies.hash(bytes) }
+        )
+        val metadata = storage.metadata(ref, source)
+        val owner = async { reader.read(7, "row", metadata) { true } }
+        entered.await()
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) { authorized }
+        }
+        authorized = false
+        release.complete(Unit)
+        assertEquals(source, owner.await())
+        assertNull(waiting.await())
+        assertEquals(0, cacheHits)
+    }
+
+    @Test fun cancelledHydrationReleasesWaitingReaderAndNeverPublishesPartialBody() = runBlocking {
+        val storage = Storage()
+        val source = buildJsonObject { put("state", "protected") }
+        val ref = "workspace-memory-7-generation"
+        val bytes = source.toString().encodeToByteArray()
+        val entered = CompletableDeferred<Unit>()
+        var reads = 0
+        var cacheHits = 0
+        val reader = ProtectedCheckpointReader(
+            ProtectedCheckpointReadCache(),
+            read = {
+                if (++reads == 1) {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+                bytes.copyOf()
+            },
+            revision = { ProtectedCheckpointBodies.hash(bytes) }
+        )
+        val metadata = storage.metadata(ref, source)
+        val cancelled = async { reader.read(7, "row", metadata) { true } }
+        entered.await()
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) { true }
+        }
+        cancelled.cancelAndJoin()
+        assertEquals(source, waiting.await())
+        assertEquals(2, reads)
+        assertEquals(0, cacheHits)
+        assertEquals(source, reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) { true })
+        assertEquals(1, cacheHits)
     }
 }

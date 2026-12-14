@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +16,17 @@ internal class ProtectedCheckpointReader(
     private val read: suspend (String) -> ByteArray?,
     private val revision: suspend (String) -> String?
 ) {
-    suspend fun read(chatId: Int, recordId: String, metadata: JsonObject, authorized: suspend () -> Boolean): JsonObject? {
+    // Fixed stripes bound coordinator memory even when callers inspect many rows.
+    // Only duplicate hydration is shared; every waiter still checks its own live
+    // authorization and the ciphertext generation before receiving plaintext.
+    private val hydration = Array(8) { Mutex() }
+
+    suspend fun read(chatId: Int, recordId: String, metadata: JsonObject, cacheHit: () -> Unit = {}, authorized: suspend () -> Boolean): JsonObject? {
+        val stripe = (recordId.hashCode() and Int.MAX_VALUE) % hydration.size
+        return hydration[stripe].withLock { readCurrent(chatId, recordId, metadata, cacheHit, authorized) }
+    }
+
+    private suspend fun readCurrent(chatId: Int, recordId: String, metadata: JsonObject, cacheHit: () -> Unit, authorized: suspend () -> Boolean): JsonObject? {
         if (chatId <= 0 || !authorized()) {
             cache.clear()
             return null
@@ -36,6 +49,13 @@ internal class ProtectedCheckpointReader(
                 if (currentRevision() != initial || !authorized()) {
                     cache.clear()
                     return null
+                }
+                try {
+                    cacheHit()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Optional timing metadata cannot turn a valid read into a failure.
                 }
                 return cached
             }

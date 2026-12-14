@@ -20,6 +20,42 @@ import org.junit.Test
 class ToolExecutionContractIdentityTest {
     private val schema = Json.parseToJsonElement("""{"type":"object","properties":{"page":{"type":"integer"}},"required":["page"]}""").jsonObject
 
+    @Test fun localDiscoveryCompletesWithoutInventingRemoteDispatchTaskCompletionOrDelivery() = runBlocking {
+        val backend = object : AgentTool {
+            override val definition = AgentToolDefinition("discover_available_tools", "Local inventory", schema)
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("Catalog metadata"), false, dispatched = false)
+        }
+        val result = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2)).bind(backend).execute("local", Json.parseToJsonElement("""{"page":1}""").jsonObject)
+        val receipt = requireNotNull(result.executionReceipt)
+        assertEquals(JsonPrimitive("COMPLETED"), receipt["local_operation_completion"])
+        assertEquals(JsonPrimitive("NOT_APPLICABLE"), receipt["remote_dispatch"])
+        assertEquals(JsonPrimitive("SUCCEEDED"), (receipt["tool_contract_chain"] as JsonArray).last().jsonObject["outcome"])
+        val observed = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as JsonObject)
+        assertEquals(ObservedExecutionOutcome.Dispatch.NOT_APPLICABLE, observed.dispatch)
+        assertEquals("COMPLETED", observed.localOperationCompletion)
+        assertEquals(ObservedExecutionOutcome.Completion.UNKNOWN, observed.completion)
+        assertEquals(ObservedExecutionOutcome.Delivery.UNKNOWN, observed.delivery)
+        assertEquals(JsonPrimitive("completed_locally"), ToolResultEnvelope.document("discover_available_tools", result).getValue("execution").jsonObject["outcome"])
+    }
+
+    @Test fun boundDecisionWaitSurvivesContractAndObservedProjectionWithoutBecomingRetryable() {
+        val definition = AgentToolDefinition("github_decide", "Saved decision", schema)
+        val arguments = Json.parseToJsonElement("""{"page":1}""").jsonObject
+        val contract = ToolContractIdentity("original-choice", definition, null, definition, definition, arguments, arguments, "HOST_AUTOMATION_OR_UNOBSERVED")
+        val pending = AgentToolResult("original-choice", ToolResultContent.Json(Json.parseToJsonElement("""{"status":"GITHUB_CHOICE_PENDING","choice_prompt_id":"${"a".repeat(64)}"}""")), true, dispatched = false, sharedResult = true, errorCode = "GITHUB_CHOICE_PENDING")
+        val result = ObservedExecutionOutcome.attach(contract.attach(pending), ToolOperationEffect.UNKNOWN)
+        assertTrue(result.isError) // Existing orchestration control semantics are retained.
+        assertFalse(ToolFailureMetadata.retryable(result))
+        assertEquals("WAITING_FOR_USER", ToolResultEnvelope.executionState(result))
+        val receipt = requireNotNull(result.executionReceipt)
+        assertEquals(JsonPrimitive("WAITING_FOR_USER"), (receipt["tool_contract_chain"] as JsonArray).last().jsonObject["outcome"])
+        val observed = ObservedExecutionOutcome.fromJson(receipt[ObservedExecutionOutcome.FIELD] as JsonObject)
+        assertEquals(ObservedExecutionOutcome.Recovery.WAIT_FOR_USER, observed.recovery)
+        assertEquals(ObservedExecutionOutcome.Dispatch.NOT_APPLICABLE, observed.dispatch)
+        assertEquals(ObservedExecutionOutcome.Completion.UNKNOWN, observed.completion)
+        assertEquals(ObservedExecutionOutcome.Delivery.UNKNOWN, observed.delivery)
+    }
+
     @Test fun timeoutSynthesizedByTheBudgetRetainsTheExecutedContractIdentity() = runTest {
         var executions = 0
         val backend = object : AgentTool, ApprovedReadOnlyAgentTool {

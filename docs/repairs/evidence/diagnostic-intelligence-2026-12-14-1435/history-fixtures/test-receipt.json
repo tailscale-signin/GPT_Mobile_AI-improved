@@ -1,0 +1,40 @@
+{
+  "tests": [
+    {
+      "test_file": "scripts/tests/test_gitleaks_method_label.py",
+      "source_sha256": "e4cd6cc3d27f41f3f3e9e67447c738672e340a09b2da329ad57543cbcec8620d",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_gitleaks_method_label.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "output_log": "/workspace/scratch/49559c8e4331/analysis/history-object-recovery-1435/test_gitleaks_method_label.log"
+    },
+    {
+      "test_file": "scripts/tests/test_recovery_public_declarations.py",
+      "source_sha256": "47cc863c4eb663d36aee3e186653b43d62ee061b765982a7166356ff2aee9c53",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_recovery_public_declarations.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "output_log": "/workspace/scratch/49559c8e4331/analysis/history-object-recovery-1435/test_recovery_public_declarations.log"
+    }
+  ],
+  "git_head": "c4a0bc99ff4f8fb1664566762ea2ec352a669daa",
+  "recovery_provenance_sha256": "878d5ea3de739dc62dacb08418b9d98569e7eb082fa1e3157391e89ef4624284"
+}

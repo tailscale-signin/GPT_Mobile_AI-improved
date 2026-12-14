@@ -64,10 +64,21 @@ internal class GitHubEvidenceBook(
     private val attempts = mutableMapOf<AttemptKey, AttemptHistory>()
     private val mutex = Mutex()
     private val records = GitHubReceiptLedger()
-    private val evidencePhases = GitHubEvidencePhase { span ->
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", JsonObject(span + ("binding_sha256" to JsonPrimitive(digest(binding)))).toString())
-    }
+    private val evidencePhases = GitHubEvidencePhase(
+        trace = { kind ->
+            dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.begin(
+                "github_evidence_${kind.name.lowercase(java.util.Locale.ROOT)}",
+                dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner(runId = sourceRunId)
+            )?.let { token -> { dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.end(token) } }
+        },
+        observe = { span ->
+            dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", JsonObject(span + ("binding_sha256" to JsonPrimitive(digest(binding)))).toString())
+        }
+    )
     private val checklistCache = GitHubEvidenceEpochCache()
+    private val checklistMemoryOwner = dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner(checklistCache::releaseOptionalMemory).also {
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(it)
+    }
     private val attemptedRetainedProof = mutableSetOf<String>()
     private val trustObservations = mutableMapOf<String, GitHubAcceptancePublicationEvidence.TrustFailure>()
     private var bytes = 0L
@@ -1473,9 +1484,13 @@ internal class GitHubEvidenceBook(
             put("accepted_contract", accepted ?: JsonNull)
             put("execution_plan", executionPlan ?: JsonNull)
         }
-        val cached = checklistCache.get(key)
-        return evidencePhases.measure(GitHubEvidencePhase.Kind.CHECKLIST_EVALUATION, cached != null) {
-            cached ?: GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget, accepted, executionPlan).also { checklistCache.retain(key, it) }
+        var cacheHit = false
+        return evidencePhases.measure(GitHubEvidencePhase.Kind.CHECKLIST_EVALUATION, observedCacheHit = { cacheHit }) {
+            val (value, reused) = checklistCache.resolve(key) {
+                GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget, accepted, executionPlan)
+            }
+            cacheHit = reused
+            value
         }
     }
 

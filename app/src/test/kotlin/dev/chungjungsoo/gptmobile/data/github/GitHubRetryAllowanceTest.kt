@@ -48,4 +48,43 @@ class GitHubRetryAllowanceTest {
         assertTrue(runCatching { ledger.operation("read", 60_000).claim("/other") }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
         assertEquals(JsonPrimitive(4000), resumed.receipt()["deadline_ms"])
     }
+
+    @Test fun aNarrowerParentDeadlineImmediatelyFencesPreviouslyOpenedScopes() {
+        var now = 1000L
+        val ledger = GitHubRetryAllowance(null, "task") { now }
+        val original = ledger.operation("read", 10_000)
+        original.claim("/read")
+        original.retainCooldown(1100)
+        now = 2000
+        val narrower = ledger.operation("read", 500)
+        assertEquals(JsonPrimitive(2500), original.receipt()["deadline_ms"])
+        assertEquals(JsonPrimitive(2100), narrower.receipt()["retry_not_before_ms"])
+        assertEquals(JsonPrimitive(1), narrower.receipt()["physical_attempts"])
+        now = 2100
+        narrower.claim("/read")
+        assertEquals(JsonPrimitive(1), original.receipt()["retries_used"])
+        now = 2500
+        for (scope in listOf(original, narrower, ledger.operation("read", 60_000))) {
+            assertTrue(runCatching { scope.claim("/other") }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+            assertEquals(JsonPrimitive(2500), scope.receipt()["deadline_ms"])
+        }
+    }
+
+    @Test fun journalResumeNarrowsTheSameRootAllowanceWithoutRenewingDebtOrDeadline() {
+        var now = 1000L
+        val ledger = GitHubRetryAllowance(null, "task") { now }
+        val original = ledger.operation("read", 20_000)
+        original.claim("/read")
+        original.claim("/read")
+        now = 2000
+        val resumed = ledger.resumeOperation(original.rootOperationKey, 750)
+        assertEquals(JsonPrimitive(2750), original.receipt()["deadline_ms"])
+        assertEquals(JsonPrimitive(1), resumed.receipt()["retries_used"])
+        assertEquals(JsonPrimitive(2), resumed.receipt()["physical_attempts"])
+        now = 2250
+        assertEquals(JsonPrimitive(2750), ledger.resumeOperation(original.rootOperationKey, 60_000).receipt()["deadline_ms"])
+        now = 2750
+        assertTrue(runCatching { original.claim("/new-target") }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+        assertTrue(runCatching { resumed.claim("/read") }.exceptionOrNull() is GitHubRetryAllowanceExhausted)
+    }
 }

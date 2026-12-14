@@ -12,6 +12,46 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObservedExecutionOutcomeTest {
+    @Test fun pendingAndLocalSuccessCannotHideContradictoryRemoteReconciliationDebt() {
+        val payload = buildJsonObject {
+            put("status", "GITHUB_CHOICE_PENDING")
+            put("choice_prompt_id", "a".repeat(64))
+        }
+        for (tool in listOf("github_decide", "discover_available_tools")) {
+            val waiting = tool == "github_decide"
+            val receipt = buildJsonObject {
+                put("tool", tool)
+                put("dispatched", false)
+                put("requires_reconciliation", true)
+                put("reconciliation_original_code", "DISPATCH_OUTCOME_UNKNOWN")
+            }
+            val result = AgentToolResult("c", ToolResultContent.Json(payload), waiting, dispatched = false, errorCode = if (waiting) "GITHUB_CHOICE_PENDING" else null, executionReceipt = receipt)
+            assertFalse(ToolFailureMetadata.waitingForUserChoice(result, tool))
+            assertFalse(ToolFailureMetadata.localOperationCompleted(result, tool))
+            assertTrue(ToolFailureMetadata.completionMetadata(result, tool).isEmpty())
+            val outcome = ObservedExecutionOutcome.tool(result, ToolOperationEffect.UNKNOWN)
+            assertEquals(ObservedExecutionOutcome.Recovery.RECONCILE, outcome.recovery)
+            assertEquals(ObservedExecutionOutcome.Dispatch.NOT_DISPATCHED, outcome.dispatch)
+            assertEquals("DISPATCH_OUTCOME_UNKNOWN", outcome.originalCode)
+            assertNull(outcome.localOperationCompletion)
+            assertNull(outcome.remoteDispatch)
+            assertEquals(ObservedExecutionOutcome.Completion.UNKNOWN, outcome.completion)
+            val historical = result.copy(executionReceipt = JsonObject(receipt - "requires_reconciliation"))
+            assertFalse(ToolFailureMetadata.localOperationCompleted(historical, tool))
+            assertEquals(ObservedExecutionOutcome.Recovery.RECONCILE, ObservedExecutionOutcome.tool(historical, ToolOperationEffect.UNKNOWN).recovery)
+        }
+    }
+
+    @Test fun arbitraryUndispatchedSuccessAndUnboundPendingCodeDoNotBecomeLocalCompletion() {
+        val result = AgentToolResult("c", ToolResultContent.Text("saved"), false, dispatched = false)
+        val observed = ObservedExecutionOutcome.tool(result, ToolOperationEffect.UNKNOWN)
+        assertEquals(ObservedExecutionOutcome.Dispatch.UNKNOWN, observed.dispatch)
+        assertNull(observed.localOperationCompletion)
+        val pending = result.copy(isError = true, errorCode = "GITHUB_CHOICE_PENDING")
+        assertFalse(ToolFailureMetadata.waitingForUserChoice(pending, "github_decide"))
+        assertEquals("PRECHECK_REJECTED", ToolResultEnvelope.executionState(pending))
+    }
+
     @Test fun absentAndMalformedFactsNeverBecomeNoEffectProof() {
         val absent = ObservedExecutionOutcome.fromJson(null)
         assertFalse(absent.supported)

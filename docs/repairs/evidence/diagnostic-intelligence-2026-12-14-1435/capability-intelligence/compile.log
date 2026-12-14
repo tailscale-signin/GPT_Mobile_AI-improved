@@ -1,0 +1,4 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/49559c8e4331/validation/capability-intelligence-current/sources/ToolCatalogAdmission.kt:237:21: warning: condition is always 'false'.
+                    tool === discovery || ProgressiveToolCatalog.isGitHubTool(tool) -> false
+                    ^^^^^^^^^^^^^^^^^^

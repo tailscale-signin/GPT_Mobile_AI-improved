@@ -168,7 +168,25 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
             }
             owner?.let { dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(it, kind, role, invocationId = invocation, physicalAttemptId = attempt, elapsedMillis = elapsed) }
         }
-        trace.onCompletion { successful, elapsed -> researchTrace?.transportFinished(attempt, successful, elapsed) }
+        trace.onCompletion { successful, elapsed ->
+            researchTrace?.transportFinished(attempt, successful, elapsed)
+            captureEpoch?.let { epoch ->
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordCapturedEvent(
+                    epoch,
+                    "Agent",
+                    "PROVIDER_TRANSPORT_TERMINAL",
+                    trace.evidence().diagnosticFields() + mapOf(
+                        "runId" to owner,
+                        "invocationId" to invocation,
+                        "physicalAttemptId" to attempt,
+                        "transport_outcome" to if (successful) "COMPLETED" else "FAILED",
+                        "elapsedMs" to elapsed.coerceAtLeast(0),
+                        "inference_success" to "NOT_MEASURED"
+                    ),
+                    level = if (successful) "I" else "W"
+                )
+            }
+        }
         attemptTraces[attempt] = trace
         armCurrentHttpTrace(trace)
     }

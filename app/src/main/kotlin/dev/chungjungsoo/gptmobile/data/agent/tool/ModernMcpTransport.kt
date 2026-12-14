@@ -39,6 +39,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
     private val safeHttp = http.config {
         followRedirects = false
         expectSuccess = false
+        install(McpDiscoveryRequestBudget)
     }
     private val json = Json { ignoreUnknownKeys = true }
     private data class Endpoint(val identity: String, val discovery: JsonObject?, val checkedAt: Long)
@@ -154,6 +155,7 @@ internal class ModernMcpTransport(private val http: HttpClient, private val inte
                 else -> throw error
             }
         } catch (error: Exception) {
+            error.metadataBudgetFailure()?.let { throw it }
             if (error !is McpProtocolConfigurationException) dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.recordFailure(config.endpointUrl, error)
             // Transport failure says nothing about protocol support. Never open a second
             // legacy connection to a host that did not answer discovery.

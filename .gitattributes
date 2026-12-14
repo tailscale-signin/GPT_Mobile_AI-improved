@@ -6,6 +6,9 @@ gateway/desktop/assets/navigation/*.png binary
 app/src/main/assets/voice-benchmark/*.mulaw binary
 # Preserve the captured JUnit stdout bytes bound by these execution receipts.
 # JUnit emits a final empty line; it is evidence content, not source formatting.
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/junit.log text eol=lf -whitespace
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/tests.log text eol=lf -whitespace
+docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/**/test.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-android-continuation-2026-12-12/kotlin.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-issue-intelligence-2026-12-12/junit.log text eol=lf -whitespace
 docs/repairs/evidence/gateway20-issue-resolution-2026-12-12/junit.log text eol=lf -whitespace

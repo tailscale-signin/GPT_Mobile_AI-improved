@@ -33,11 +33,13 @@ internal data class ObservedExecutionOutcome(
     val requiredCriteria: Int? = null,
     val verifiedCriteria: Int? = null,
     val supported: Boolean = true,
-    private val retained: JsonObject? = null
+    private val retained: JsonObject? = null,
+    val localOperationCompletion: String? = null,
+    val remoteDispatch: String? = null
 ) {
-    enum class Dispatch { UNKNOWN, NOT_DISPATCHED, DISPATCHED }
+    enum class Dispatch { UNKNOWN, NOT_DISPATCHED, DISPATCHED, NOT_APPLICABLE }
     enum class Acceptance { UNKNOWN, ACCEPTED, REJECTED }
-    enum class Recovery { UNKNOWN, NONE, RETRY_READ_ELIGIBLE, RECONCILE, WAIT_FOR_CAPABILITY, RESTORE_SAVED_ANSWER, SYNTHESIZE_ANSWER, BLOCKED }
+    enum class Recovery { UNKNOWN, NONE, RETRY_READ_ELIGIBLE, RECONCILE, WAIT_FOR_CAPABILITY, WAIT_FOR_USER, RESTORE_SAVED_ANSWER, SYNTHESIZE_ANSWER, BLOCKED }
     enum class Completion { UNKNOWN, INCOMPLETE, VERIFIED }
     enum class Delivery { UNKNOWN, NONE, BUFFERED, EMITTED, PERSISTED, STATUS_PERSISTED, RENDERED }
 
@@ -56,6 +58,8 @@ internal data class ObservedExecutionOutcome(
                 recoveryReason?.let { put("recovery_reason", it) }
                 put("completion", completion.name)
                 put("delivery", delivery.name)
+                localOperationCompletion?.let { put("local_operation_completion", it) }
+                remoteDispatch?.let { put("remote_dispatch", it) }
                 originalCode?.let { put("original_code", it) }
                 observedStage?.let { put("observed_stage", it) }
                 operationHash?.let { put("operation_hash", it) }
@@ -81,7 +85,7 @@ internal data class ObservedExecutionOutcome(
         const val SCHEMA = "gptmobile.observed-outcome.v1"
         const val VERSION = 1
         private val digest = Regex("[a-f0-9]{64}")
-        private val knownFields = setOf("schema", "version", "dispatch", "dispatch_scope", "acceptance", "effect", "recovery", "recovery_reason", "completion", "delivery", "original_code", "observed_stage", "operation_hash", "attempt_hash", "original_attempt_hash", "parent_attempt_hash", "owner", "calls_used", "calls_limit", "output_bytes_used", "output_bytes_limit", "unresolved_operations", "required_criteria", "verified_criteria", "execution_authority", "budget_authority")
+        private val knownFields = setOf("schema", "version", "dispatch", "dispatch_scope", "acceptance", "effect", "recovery", "recovery_reason", "completion", "delivery", "local_operation_completion", "remote_dispatch", "original_code", "observed_stage", "operation_hash", "attempt_hash", "original_attempt_hash", "parent_attempt_hash", "owner", "calls_used", "calls_limit", "output_bytes_used", "output_bytes_limit", "unresolved_operations", "required_criteria", "verified_criteria", "execution_authority", "budget_authority")
         private val code = Regex("[A-Za-z0-9_:.\\-]{1,96}")
 
         fun fromJson(value: JsonObject?): ObservedExecutionOutcome {
@@ -102,6 +106,8 @@ internal data class ObservedExecutionOutcome(
                 recoveryReason = label("recovery_reason"),
                 completion = enumValue(text("completion"), Completion.UNKNOWN),
                 delivery = enumValue(text("delivery"), Delivery.UNKNOWN),
+                localOperationCompletion = text("local_operation_completion")?.takeIf { it in setOf("COMPLETED", "WAITING_FOR_USER") },
+                remoteDispatch = text("remote_dispatch")?.takeIf { it == "NOT_APPLICABLE" },
                 originalCode = label("original_code"),
                 observedStage = label("observed_stage"),
                 operationHash = hash("operation_hash"),
@@ -124,24 +130,39 @@ internal data class ObservedExecutionOutcome(
 
         fun tool(result: AgentToolResult, effect: ToolOperationEffect, owner: String? = null): ObservedExecutionOutcome {
             val receipt = result.executionReceipt
-            val unresolved = result.errorCode in ToolResultEnvelope.unknownOutcomeCodes || receipt?.get("requires_reconciliation") == JsonPrimitive(true)
+            val unresolved = result.errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+                receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
+                (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.contentOrNull in ToolResultEnvelope.unknownOutcomeCodes
             val dispatch = (receipt?.get("dispatched") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             val retry = ToolFailureMetadata.retryable(result)
+            val waiting = ToolFailureMetadata.waitingForUserChoice(result)
+            val local = ToolFailureMetadata.localOperationCompleted(result)
             return ObservedExecutionOutcome(
-                dispatch = when (dispatch) {
-                    true -> Dispatch.DISPATCHED
-                    false -> Dispatch.NOT_DISPATCHED
-                    null -> Dispatch.UNKNOWN
+                dispatch = if (local || waiting) {
+                    Dispatch.NOT_APPLICABLE
+                } else {
+                    when (dispatch) {
+                        true -> Dispatch.DISPATCHED
+                        false -> Dispatch.NOT_DISPATCHED
+                        null -> Dispatch.UNKNOWN
+                    }
                 },
-                dispatchScope = "TOOL_INVOCATION",
+                dispatchScope = if (local || waiting) "REMOTE_OPERATION" else "TOOL_INVOCATION",
                 effect = effect,
                 recovery = when {
                     unresolved -> Recovery.RECONCILE
+                    waiting -> Recovery.WAIT_FOR_USER
                     !result.isError -> Recovery.NONE
                     effect == ToolOperationEffect.READ_ONLY && retry -> Recovery.RETRY_READ_ELIGIBLE
                     else -> Recovery.BLOCKED
                 },
                 recoveryReason = result.errorCode,
+                localOperationCompletion = when {
+                    waiting -> "WAITING_FOR_USER"
+                    local -> "COMPLETED"
+                    else -> null
+                },
+                remoteDispatch = "NOT_APPLICABLE".takeIf { local || waiting },
                 originalCode = (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.contentOrNull ?: (receipt?.get("cause_code") as? JsonPrimitive)?.contentOrNull ?: result.errorCode,
                 observedStage = (receipt?.get("failed_stage") as? JsonPrimitive)?.contentOrNull,
                 operationHash = (receipt?.get("operation_hash") as? JsonPrimitive)?.contentOrNull,

@@ -34,17 +34,30 @@ internal fun structuredDiagnosticLine(
     incidentId: String? = null,
     incidentRoot: Boolean = true,
     exportedAtMillis: Long? = null,
-    incidentOutcome: String? = null
-): String = DiagnosticProcessingBudget.optional { allowance ->
-    if (allowance.constrained || !allowance.text(line)) {
-        OMITTED_EXPORT_RECORD
-    } else {
-        val record = structuredDiagnosticLineAdmitted(line, captureSource, duplicate, parentEventId, sequence, captureIdentity, incidentId, incidentRoot, exportedAtMillis, incidentOutcome)
-        diagnosticTreeForStorage(record, maximumCharacters = 16 * 1024, maximumBytes = 32 * 1024) ?: OMITTED_EXPORT_RECORD
+    incidentOutcome: String? = null,
+    sourceLine: Long? = null,
+    processing: DiagnosticProcessingBudget.Admission = DiagnosticProcessingBudget.admission
+): String {
+    val envelope = DiagnosticEventEnvelope.capture(line, captureSource, duplicate, parentEventId, sequence, captureIdentity, incidentId, incidentRoot, exportedAtMillis, sourceLine, incidentOutcome)
+    if (envelope.sourceOmitted) return envelope.omitted(DiagnosticProcessingBudget.Reason.SOURCE_CONTENT_OMITTED)
+    var reason = DiagnosticProcessingBudget.Reason.SERIALIZATION_UNAVAILABLE
+    var counters: DiagnosticProcessingBudget.Counters? = null
+    val rendered = processing.observed({ rejected, remaining ->
+        reason = rejected
+        counters = remaining
+    }) { allowance ->
+        if (allowance.constrained) {
+            allowance.reject(DiagnosticProcessingBudget.Reason.PRESSURE_CONSTRAINED)
+            null
+        } else if (!allowance.text(line)) {
+            null
+        } else {
+            val record = structuredDiagnosticLineAdmitted(line, captureSource, duplicate, parentEventId, sequence, captureIdentity, incidentId, incidentRoot, exportedAtMillis, incidentOutcome, sourceLine)
+            diagnosticTreeForStorage(record, maximumCharacters = 16 * 1024, maximumBytes = 32 * 1024)
+        }
     }
-} ?: OMITTED_EXPORT_RECORD
-
-private const val OMITTED_EXPORT_RECORD = "{\"schema\":7,\"contentOmitted\":true,\"classification\":\"UNAVAILABLE\",\"observedFailure\":false,\"countAsIssue\":false,\"diagnosticProcessing\":\"BUDGET_UNAVAILABLE\"}"
+    return rendered ?: envelope.omitted(reason, counters)
+}
 
 private fun structuredDiagnosticLineAdmitted(
     line: String,
@@ -56,10 +69,11 @@ private fun structuredDiagnosticLineAdmitted(
     incidentId: String?,
     incidentRoot: Boolean,
     exportedAtMillis: Long?,
-    incidentOutcome: String?
+    incidentOutcome: String?,
+    sourceLine: Long?
 ): JsonObject {
     val limit = if (captureSource == "runtime_incident_history") 32 * 1024 else 8000
-    val sourceTruncated = "truncatedAtSource=true" in line || "reasonTruncated=true" in line || Regex("(?i)\\[truncated\\]").containsMatchIn(line)
+    val sourceTruncated = "truncatedAtSource=true" in line || "truncatedAtSnapshot=true" in line || "truncatedAtRing=true" in line || "reasonTruncated=true" in line || Regex("(?i)\\[truncated\\]").containsMatchIn(line)
     val safe = redactLogMessage(line).take(limit)
     val match = recordPattern.matchEntire(safe)
     val message = match?.groupValues?.get(4) ?: safe
@@ -92,11 +106,13 @@ private fun structuredDiagnosticLineAdmitted(
         parentEventId?.let { put("parentEventId", it) }
         put("sequence", sequence)
         put("captureSource", captureSource)
+        put("sourceLine", sourceLine)
+        put("sourceOccurrenceCount", 1)
         put("duplicate", duplicate)
         put("observedFailure", !duplicate && match != null && classification.actionable)
         put("countAsIssue", !duplicate && incidentRoot && match != null && classification.actionable)
-        put("incidentOutcome", incidentOutcome?.takeIf { it == "RECOVERED_METADATA_READ" || it == "METADATA_RETRY_EXHAUSTED" })
-        put("unresolvedIssue", !duplicate && incidentRoot && match != null && classification.actionable && incidentOutcome != "RECOVERED_METADATA_READ")
+        put("incidentOutcome", incidentOutcome?.takeIf { it in setOf("RECOVERED_METADATA_READ", "METADATA_RETRY_EXHAUSTED", "RECOVERED_TOOL_DISCOVERY") })
+        put("unresolvedIssue", !duplicate && incidentRoot && match != null && classification.actionable && incidentOutcome !in setOf("RECOVERED_METADATA_READ", "RECOVERED_TOOL_DISCOVERY"))
         put("issueCountingUnit", "CORRELATED_INCIDENT")
         put(
             "classification",
@@ -150,10 +166,32 @@ private fun structuredDiagnosticLineAdmitted(
         put("truncated", line.length > limit || sourceTruncated)
         put("truncatedAtSource", sourceTruncated)
         put("truncatedAtExport", line.length > limit)
-        put("originalLength", line.length)
+        put("originalLength", number("originalLength") ?: line.length.toLong().takeUnless { safe.contains(DiagnosticProcessingBudget.OMITTED) || sourceTruncated })
         put("retainedLength", safe.length)
+        put("inputLength", line.length)
+        put("originalLengthKnown", number("originalLength") != null || !safe.contains(DiagnosticProcessingBudget.OMITTED) && !sourceTruncated)
+        put("sanitizedLength", safe.length)
+        put("contentOmitted", safe.contains(DiagnosticProcessingBudget.OMITTED) || parsedFields["executionReceipt"].isUnavailableDiagnosticReceipt())
+        put(
+            "bodyAvailability",
+            when {
+                parsedFields["executionReceipt"].isUnavailableDiagnosticReceipt() -> "PARTIAL_RECEIPT"
+                safe.contains(DiagnosticProcessingBudget.OMITTED) -> "PARTIAL_SOURCE"
+                else -> "RETAINED_SANITIZED"
+            }
+        )
+        put(
+            "omissionReason",
+            when {
+                parsedFields["executionReceipt"].isUnavailableDiagnosticReceipt() -> "RECEIPT_PROJECTION_UNAVAILABLE"
+                safe.contains(DiagnosticProcessingBudget.OMITTED) -> "SOURCE_CONTENT_OMITTED"
+                else -> null
+            }
+        )
         put("kind", if (match == null) "continuation" else "event")
-        put("message", message)
+        // The typed receipt has its own field. Re-redacting a JSON-bearing string
+        // duplicates work and can turn a complete projection into a half-JSON prefix.
+        put("message", diagnosticMessageWithoutReceipt(message, parsedFields))
         put(
             "eventName",
             if (trace != null) {
@@ -225,6 +263,7 @@ internal fun diagnosticFields(message: String): JsonObject {
             val value = if (key in boundedTokenFields) formattedValue.takeWhile { !it.isWhitespace() && it != '·' } else formattedValue
             val nested = if (value.startsWith('{') || value.startsWith('[')) parseDiagnosticJson(value) else null
             when {
+                key == "executionReceipt" -> put(key, (nested as? JsonObject)?.let(::diagnosticReceiptProjection) ?: unavailableDiagnosticReceipt(value))
                 nested is JsonObject || nested is JsonArray -> put(key, diagnosticJsonValue(nested))
                 value == "true" || value == "false" -> put(key, value.toBooleanStrict())
                 value == "null" -> put(key, null as String?)

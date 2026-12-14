@@ -16,9 +16,11 @@ internal class DiagnosticCoalescer(private val now: () -> Long = { System.nanoTi
         var lastObservedAt: Long = at
     )
     private val groups = linkedMapOf<String, Group>()
+    private val phases = DiagnosticPhaseAggregation(now)
     private val replayMetrics = Regex("(?:^|[ ·])(?<metric>rawTokens|replayTokens|compactionUs)=(?<value>[0-9]+)")
 
-    @Synchronized fun accept(tag: String, message: String, level: String): List<Triple<String, String, String>> {
+    @Synchronized fun accept(tag: String, message: String, level: String, epoch: Long? = null): List<Triple<String, String, String>> {
+        phases.accept(epoch, tag, message, level)?.let { return it }
         val key = when {
             level in setOf("E", "F") -> null
             tag == "ToolCatalog" && "PERSONAL_DATA_LOCAL_ONLY" in message -> "privacy-local-only"
@@ -101,7 +103,10 @@ internal class DiagnosticCoalescer(private val now: () -> Long = { System.nanoTi
 
     /** An export racing a capture change cannot consume the successor's metadata counts. */
     @Synchronized fun drain(epoch: Long? = null): List<Triple<String, String, String>> =
-        groups.values.filter { epoch == null || it.captureEpoch == null || it.captureEpoch == epoch }.mapNotNull(::summary)
+        groups.values.filter { epoch == null || it.captureEpoch == null || it.captureEpoch == epoch }.mapNotNull(::summary) + phases.drain(epoch)
 
-    @Synchronized fun clear() = groups.clear()
+    @Synchronized fun clear() {
+        groups.clear()
+        phases.clear()
+    }
 }

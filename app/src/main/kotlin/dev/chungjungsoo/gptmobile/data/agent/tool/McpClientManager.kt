@@ -35,7 +35,6 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
@@ -332,12 +331,13 @@ class McpClientManager internal constructor(
         dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.requireUnprotectedTransport()
         val discoveryContext = kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryContext]
             ?: McpDiscoveryContext(if (forceRefresh) McpDiscoveryTrigger.EXPLICIT_UNSPECIFIED else McpDiscoveryTrigger.AUTOMATIC_RESOLUTION)
+        val requestOwner = McpDiscoveryRequestScope.capture(kotlinx.coroutines.currentCoroutineContext())
         return if (discoveryContext.beforeOwnedDispatch == null) {
-            acquireCatalogue(config, forceRefresh, awaitCompletion, passiveBackoff, discoveryContext, catalogueScope)
+            acquireCatalogue(config, forceRefresh, awaitCompletion, passiveBackoff, discoveryContext, catalogueScope, requestOwner)
         } else {
             // Joining existing work does not transfer ownership. A producer started here
             // remains a child of the bounded audit probe and stops with that probe.
-            supervisorScope { acquireCatalogue(config, forceRefresh, awaitCompletion, passiveBackoff, discoveryContext, this) }
+            supervisorScope { acquireCatalogue(config, forceRefresh, awaitCompletion, passiveBackoff, discoveryContext, this, requestOwner) }
         }
     }
 
@@ -347,7 +347,8 @@ class McpClientManager internal constructor(
         awaitCompletion: Boolean,
         passiveBackoff: Boolean,
         discoveryContext: McpDiscoveryContext,
-        producerScope: CoroutineScope
+        producerScope: CoroutineScope,
+        requestOwner: McpDiscoveryRequestScope?
     ): McpDiscoveryReceipt {
         var cacheReason = McpCatalogueCacheReason.NOT_EVALUATED
         fun recordDecision(decision: McpDiscoveryDecision) = AppLogRecorder.record("MCP", mcpDiscoveryDiagnostic(config, discoveryContext.trigger, forceRefresh, decision, cacheReason))
@@ -442,41 +443,53 @@ class McpClientManager internal constructor(
                 recordDecision(McpDiscoveryDecision.SHARED_PRODUCER)
                 return@synchronized shared to McpDiscoverySource.SHARED
             }
-            val owned = producerScope.async(context = discoveryContext + privacy, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val owned = producerScope.async(context = discoveryContext + privacy + (requestOwner ?: kotlin.coroutines.EmptyCoroutineContext), start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                requestOwner?.requireAvailable()
+                val ownerRemaining = requestOwner?.remainingMillis() ?: Long.MAX_VALUE
+                val taskLimitsProducer = ownerRemaining <= catalogueTimeoutMs
+                val ownedTimeout = minOf(catalogueTimeoutMs, ownerRemaining)
                 recordDecision(McpDiscoveryDecision.START_ACQUISITION)
-                withTimeout(catalogueTimeoutMs) {
-                    val epoch = catalogue.epoch
-                    discoveryContext.beforeOwnedDispatch?.invoke()
-                    discoveryContext.onOwnedConfigurationRevision(config.configurationRevision)
-                    val tools = fetchCatalogue(config, forceRefresh).toList()
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    val bytes = validateMcpCatalogue(tools)
-                    check(policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch) { "MCP readiness invalidated during acquisition." }
-                    val published = synchronized(catalogueMutation) {
+                AppLogRecorder.record("MCP", "CATALOGUE_OWNER · owner=${if (requestOwner == null) "BOUNDED_BACKGROUND" else "ORIGINAL_TASK"} · timeoutMs=$ownedTimeout · joiningCallerCharged=false")
+                val acquired = withContext(McpDiscoveryTaskDeadline(taskLimitsProducer)) {
+                    withTimeoutOrNull(ownedTimeout) {
+                        val epoch = catalogue.epoch
+                        discoveryContext.beforeOwnedDispatch?.invoke()
+                        discoveryContext.onOwnedConfigurationRevision(config.configurationRevision)
+                        val tools = fetchCatalogue(config, forceRefresh).toList()
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val bytes = validateMcpCatalogue(tools)
+                        check(policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch) { "MCP readiness invalidated during acquisition." }
+                        val published = synchronized(catalogueMutation) {
+                            requireCatalogueRevision(config.connectionUid, inventoryRevision)
+                            catalogue.publish(key, tools, bytes, epoch).also { published ->
+                                if (published) {
+                                    if (catalogueIdentities.size >= 16) catalogueIdentities.keys.firstOrNull()?.let(catalogueIdentities::remove)
+                                    catalogueIdentities[config.connectionUid] = policyEpoch to key
+                                }
+                            }
+                        }
+                        if (published) {
+                            try {
+                                savedCatalogues?.save(config.connectionUid, config.catalogueIdentity(), tools, nowMs()) {
+                                    catalogueRevision(config.connectionUid) == inventoryRevision && policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch && epoch == catalogue.epoch
+                                }
+                                synchronized(catalogueMutation) {
+                                    if (catalogueRevision(config.connectionUid) == inventoryRevision) invalidatedSavedCatalogues.remove(config.connectionUid)
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                AppLogRecorder.record("MCP", "CATALOG_PERSIST_UNAVAILABLE · connection=${config.connectionUid} · reason=${failure.javaClass.simpleName} · liveCatalogRetained=true", "W")
+                            }
+                        }
                         requireCatalogueRevision(config.connectionUid, inventoryRevision)
-                        catalogue.publish(key, tools, bytes, epoch).also { published ->
-                            if (published) {
-                                if (catalogueIdentities.size >= 16) catalogueIdentities.keys.firstOrNull()?.let(catalogueIdentities::remove)
-                                catalogueIdentities[config.connectionUid] = policyEpoch to key
-                            }
-                        }
+                        tools
                     }
-                    if (published) {
-                        try {
-                            savedCatalogues?.save(config.connectionUid, config.catalogueIdentity(), tools, nowMs()) {
-                                catalogueRevision(config.connectionUid) == inventoryRevision && policyEpoch == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch && epoch == catalogue.epoch
-                            }
-                            synchronized(catalogueMutation) {
-                                if (catalogueRevision(config.connectionUid) == inventoryRevision) invalidatedSavedCatalogues.remove(config.connectionUid)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            AppLogRecorder.record("MCP", "CATALOG_PERSIST_UNAVAILABLE · connection=${config.connectionUid} · reason=${failure.javaClass.simpleName} · liveCatalogRetained=true", "W")
-                        }
-                    }
-                    requireCatalogueRevision(config.connectionUid, inventoryRevision)
-                    tools
+                }
+                acquired ?: if (taskLimitsProducer) {
+                    throw dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetExceeded("TOOL_METADATA_DEADLINE_REACHED")
+                } else {
+                    throw McpCatalogueTimeoutException(catalogueTimeoutMs)
                 }
             }.also { next ->
                 catalogueProducers[key] = next
@@ -490,10 +503,17 @@ class McpClientManager internal constructor(
         // Interactive resolution may use a cached snapshot, but a health check must
         // observe the completed catalogue before claiming the endpoint has no tools.
         val result = if (awaitCompletion) {
+            val remaining = requestOwner?.remainingMillis() ?: Long.MAX_VALUE
             try {
-                withTimeout(catalogueTimeoutMs) { producer.await() }
+                withTimeoutOrNull(minOf(catalogueTimeoutMs, remaining)) { producer.await() }
+                    ?: if (remaining <= catalogueTimeoutMs) {
+                        throw dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetExceeded("TOOL_METADATA_DEADLINE_REACHED")
+                    } else {
+                        throw McpCatalogueTimeoutException(catalogueTimeoutMs)
+                    }
             } catch (deadline: kotlinx.coroutines.TimeoutCancellationException) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (requestOwner?.knownDeadlineExpired == true) throw dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetExceeded("TOOL_METADATA_DEADLINE_REACHED", deadline)
                 throw McpCatalogueTimeoutException(catalogueTimeoutMs)
             }
         } else {
@@ -528,10 +548,26 @@ class McpClientManager internal constructor(
                 listToolsUnchecked(config, forceRefresh, observation)
             }
         } catch (cancelled: CancellationException) {
-            AppLogRecorder.record("MCP", "CATALOG_ACQUISITION_CANCELLED · connection=${config.connectionUid} · owner=APPLICATION_DISCOVERY · reason=${if (cancelled is kotlinx.coroutines.TimeoutCancellationException) "CATALOG_DEADLINE" else "OWNER_CANCELLED_OR_INVALIDATED"} · transportFailure=${cancelled is kotlinx.coroutines.TimeoutCancellationException}")
-            if (cancelled is kotlinx.coroutines.TimeoutCancellationException) recordFailure(config.connectionUid, McpCatalogueTimeoutException(catalogueTimeoutMs), observation = observation, stage = "discovery")
+            val taskExpired = (cancelled is kotlinx.coroutines.TimeoutCancellationException && kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryTaskDeadline]?.limitsProducer == true) ||
+                kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryRequestScope]?.knownDeadlineExpired == true
+            AppLogRecorder.record(
+                "MCP",
+                "CATALOG_ACQUISITION_CANCELLED · connection=${config.connectionUid} · owner=${if (kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryRequestScope] == null) "APPLICATION_DISCOVERY" else "ORIGINAL_TASK"} · reason=${if (taskExpired) {
+                    "TASK_DEADLINE"
+                } else if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                    "CATALOG_DEADLINE"
+                } else {
+                    "OWNER_CANCELLED_OR_INVALIDATED"
+                }} · transportFailure=${cancelled is kotlinx.coroutines.TimeoutCancellationException && !taskExpired}"
+            )
+            if (cancelled is kotlinx.coroutines.TimeoutCancellationException && !taskExpired) recordFailure(config.connectionUid, McpCatalogueTimeoutException(catalogueTimeoutMs), observation = observation, stage = "discovery")
             throw cancelled
         } catch (error: Exception) {
+            error.metadataBudgetFailure()?.let { budgetFailure ->
+                // Exhausting a caller's allowance is not evidence that a server failed.
+                healthOrder.publish(observation) { if (!observation.responseObserved) retained?.restore(config.connectionUid) }
+                throw budgetFailure
+            }
             if (error.isLocalPrivacyPolicyRejection()) {
                 healthOrder.publish(observation) {
                     if (!observation.responseObserved) retained?.restore(config.connectionUid)
@@ -1178,6 +1214,7 @@ class McpClientManager internal constructor(
                     throw cancelled
                 }
                 if (error.isLocalPrivacyPolicyRejection()) throw error
+                error.metadataBudgetFailure()?.let { throw it }
                 if (generateSequence<Throwable>(error) { it.cause }.take(16).any { it is StreamableHttpError }) {
                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation]?.responded()
                 }
@@ -1249,7 +1286,7 @@ class McpClientManager internal constructor(
                 val connectivity = dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared
                 val lease = connectivity.acquire(endpointHost) ?: error("DNS_RECOVERY: MCP connection is waiting for the single connectivity probe; retryAfterMs=${connectivity.recoveryDelayMillis(endpointHost)}.")
                 try {
-                    val declarations = LegacyMcpDeclarations()
+                    val declarations = LegacyMcpDeclarations(kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryRequestScope])
                     val transport = StreamableHttpClientTransport(legacyHttp, config.endpointUrl) {
                         declarations.mark(this)
                         responseEvidence?.let { attributes.put(dev.chungjungsoo.gptmobile.data.network.MetadataResponseObservation.requestAttribute, it) }
@@ -1274,9 +1311,13 @@ class McpClientManager internal constructor(
                         catalogueScope.async { toolsChanged(config) }
                     }
                     try {
-                        val connected = withTimeoutOrNull(effectiveSessionTimeoutMs) {
-                            withContext(dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt(0, observation.operationId)) { client.connect(transport) }
-                            true
+                        val connected = try {
+                            withTimeoutOrNull(effectiveSessionTimeoutMs) {
+                                withContext(dev.chungjungsoo.gptmobile.data.network.LocalMetadataReadAttempt(0, observation.operationId)) { client.connect(transport) }
+                                true
+                            }
+                        } finally {
+                            declarations.initializationComplete()
                         }
                         if (connected == true) {
                             responseEvidence?.responded()
@@ -1294,6 +1335,7 @@ class McpClientManager internal constructor(
                         if (causes.any { it is StreamableHttpError }) connectivity.success(endpointHost)
                         val httpStatus = causes.take(8).filterIsInstance<StreamableHttpError>().firstOrNull()?.code
                         withContext(NonCancellable) { runCatching { withTimeoutOrNull(2_000) { client.close() } } }
+                        error.metadataBudgetFailure()?.let { throw it }
                         val reportedFailure = when {
                             causes.any { it is StreamableHttpError && it.code == 400 } && !isMcpQuotaFailure(error.message.orEmpty()) ->
                                 mcpInitializationRejection(causes.filterIsInstance<StreamableHttpError>().first { it.code == 400 })
@@ -1332,7 +1374,7 @@ class McpClientManager internal constructor(
             }
             result.fold(
                 onSuccess = { recordSuccess(config.connectionUid, latencyMs = nowMs() - connectStartedAtMs, observation = observation) },
-                onFailure = { error -> if (recordFailures && error !is CancellationException && !error.isMcpUnauthorized()) recordFailure(config.connectionUid, error, observation = observation, stage = "initialization") }
+                onFailure = { error -> if (recordFailures && error !is CancellationException && !error.isMcpUnauthorized() && error.metadataBudgetFailure() == null) recordFailure(config.connectionUid, error, observation = observation, stage = "initialization") }
             )
             return result.getOrThrow()
         }

@@ -38,7 +38,8 @@ class ResearchRootRuntime internal constructor(
     initial: ResearchRootRecord,
     private val persist: suspend (ResearchRootRecord) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
-    private val onTerminal: (String) -> Unit = {}
+    private val onTerminal: (String) -> Unit = {},
+    workPressure: () -> ResearchWorkScheduler.Pressure = { ResearchWorkScheduler.Pressure.NORMAL }
 ) {
     private val mutex = Mutex()
 
@@ -47,7 +48,7 @@ class ResearchRootRuntime internal constructor(
     val controls = mutableControl.asStateFlow()
 
     @Volatile private var poisoned = false
-    internal val scheduler = ResearchWorkScheduler(policy.acquisitionWorkers.coerceAtMost(8), policy.inferenceSlots.coerceAtMost(2))
+    internal val scheduler = ResearchWorkScheduler(policy.acquisitionWorkers.coerceAtMost(8), policy.inferenceSlots.coerceAtMost(2), workPressure)
     internal val budget = RetrievalBudget(
         cloudLimitMicros = policy.cloudBudgetMicros,
         pageLimit = policy.pageAttemptLimit,

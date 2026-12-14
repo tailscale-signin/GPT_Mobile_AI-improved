@@ -56,12 +56,12 @@ internal class HttpAttemptTrace(private val record: (RunDiagnosticKind, Long) ->
         completed(false)
     }
 
-    fun mark(kind: RunDiagnosticKind) {
+    fun mark(kind: RunDiagnosticKind, requestBodyBytes: Long? = null) {
         if (kind == RunDiagnosticKind.HTTP_CALL_START) callStarted.set(true)
         if (kind == RunDiagnosticKind.REQUEST_BODY_END || kind == RunDiagnosticKind.RESPONSE_HEADERS) connectionOrRequestStarted.set(true)
         when (kind) {
             RunDiagnosticKind.HTTP_CALL_START -> phase(HttpAttemptPhase.CALL_STARTED)
-            RunDiagnosticKind.REQUEST_BODY_END -> phase(HttpAttemptPhase.REQUEST_BODY_COMPLETE)
+            RunDiagnosticKind.REQUEST_BODY_END -> transport.requestBodyCompleted(requestBodyBytes)
             RunDiagnosticKind.RESPONSE_HEADERS -> phase(HttpAttemptPhase.RESPONSE_HEADERS)
             else -> Unit
         }
@@ -89,6 +89,9 @@ internal object ReadinessHttpTrace {
             override fun callStart(call: Call) {
                 trace?.mark(RunDiagnosticKind.HTTP_CALL_START)
             }
+            override fun dnsStart(call: Call, domainName: String) {
+                trace?.phase(HttpAttemptPhase.DNS_LOOKUP)
+            }
             override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
                 trace?.connectionOrRequestStarted()
                 trace?.phase(HttpAttemptPhase.CONNECTING)
@@ -115,7 +118,7 @@ internal object ReadinessHttpTrace {
                 trace?.completed(true)
             }
             override fun requestBodyEnd(call: Call, byteCount: Long) {
-                trace?.mark(RunDiagnosticKind.REQUEST_BODY_END)
+                trace?.mark(RunDiagnosticKind.REQUEST_BODY_END, byteCount)
             }
             override fun responseHeadersEnd(call: Call, response: Response) {
                 trace?.mark(RunDiagnosticKind.RESPONSE_HEADERS)

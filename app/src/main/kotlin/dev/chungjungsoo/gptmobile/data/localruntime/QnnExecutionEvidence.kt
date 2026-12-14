@@ -17,7 +17,8 @@ internal object QnnExecutionEvidence {
 
     fun record(requestId: String, event: String, stage: QnnRuntimeStage, detail: String) {
         if (event == "QNN_INIT_BEGIN" || "status=FAILED" in detail || "status=NOT_QUALIFIED" in detail || "status=CANCELLED" in detail) executionQualified = false
-        if ("status=QUALIFIED" in detail) executionQualified = true
+        // Diagnostic detail can include native exception text. It is never
+        // authority to promote backend, output or cleanup qualification.
         lastStatus = "$event · requestId=$requestId · stage=$stage · ${safeQnnDetail(detail)}"
         AppLogRecorder.checkpoint("QNN", "$lastStatus · appCommit=${BuildConfig.APP_COMMIT} · litert=${BuildConfig.LITERT_LM_VERSION} · qairt=${BuildConfig.QAIRT_VERSION} · vendor_log_available=false")
     }

@@ -199,7 +199,7 @@ class ToolEventRecorder @Inject constructor(
                 precheckArgumentShape(startedEvent?.arguments, normalizedResult) +
                 " · executionState=${dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.executionState(normalizedResult)} · retryable=${dev.chungjungsoo.gptmobile.data.agent.ToolFailureMetadata.retryable(normalizedResult)}" +
                 (if (waitingForChoice) " · waitingForChoice=true" else "") +
-                (normalizedResult.executionReceipt?.let { " · executionReceipt=$it · causalIncidentId=${(it["incident_id"] as? JsonPrimitive)?.content.orEmpty()}" }.orEmpty()) +
+                (normalizedResult.executionReceipt?.let { " · executionReceipt=${dev.chungjungsoo.gptmobile.data.diagnostics.diagnosticReceiptProjection(it)} · causalIncidentId=${(it["incident_id"] as? JsonPrimitive)?.content.orEmpty()}" }.orEmpty()) +
                 if (failure) " · diagnosticPayloadRef=toolEvent:$eventId · displayPreviewTruncated=${safeError.orEmpty().length > 240} · reasonPreview=${dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(safeError.orEmpty()).take(240)}" else "",
             if (failure && !archivedSourceFailure || withheldRead) "E" else "I",
             reportCode = (

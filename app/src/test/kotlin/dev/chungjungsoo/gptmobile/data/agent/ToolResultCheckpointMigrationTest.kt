@@ -13,6 +13,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultCheckpointMigrationTest {
+    @Test fun boundWaitingCheckpointReadsNewAndLegacyStatesButRejectsForeignCallIdentity() {
+        val payload = buildJsonObject {
+            put("status", "GITHUB_CHOICE_PENDING")
+            put("choice_prompt_id", "a".repeat(64))
+        }
+        val pending = AgentToolResult("original", ToolResultContent.Json(payload), true, dispatched = false, errorCode = "GITHUB_CHOICE_PENDING")
+        val recorded = requireNotNull(ToolFailureMetadata.receipt(pending, "github_decide").executionReceipt)
+        for (state in listOf("WAITING_FOR_USER", "PRECHECK_REJECTED")) {
+            val receipt = JsonObject(recorded + mapOf("run_id" to JsonPrimitive("run"), "event_id" to JsonPrimitive("event"), "execution_state" to JsonPrimitive(state)))
+            val waiting = event(receipt).copy(toolName = "github_decide", modelToolName = "github_decide", result = ToolResultCheckpoint.encode(payload.toString(), "JSON", "Saved question", executionReceipt = receipt), status = ToolEventStatus.WAITING_FOR_USER)
+            assertTrue(ToolResultCheckpoint.waitingForUserChoice(waiting))
+            assertFalse(waiting.isToolFailure())
+            assertFalse(ToolResultCheckpoint.waitingForUserChoice(waiting.copy(callId = "foreign")))
+        }
+    }
+
     private fun receipt() = buildJsonObject {
         put("schema", "github.dispatch.v1")
         put("call_id", "original")

@@ -41,7 +41,7 @@ object ToolResultCheckpoint {
             receipt["tool"] != JsonPrimitive(name) ||
             receipt["error_code"] != JsonPrimitive(pending) ||
             receipt["dispatched"] != JsonPrimitive(false) ||
-            receipt["execution_state"] != JsonPrimitive("PRECHECK_REJECTED") ||
+            receipt["execution_state"] !in setOf(JsonPrimitive("PRECHECK_REJECTED"), JsonPrimitive("WAITING_FOR_USER")) ||
             receipt["requires_reconciliation"] != JsonPrimitive(false)
         ) {
             return false

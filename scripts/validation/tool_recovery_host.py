@@ -34,7 +34,7 @@ def port(name,s):
     (src/name).write_text(s); ports[name]=hashlib.sha256(s.encode()).hexdigest()
 def imports(s):
     return '\n'.join(l for l in s.splitlines() if l.startswith('package ') or l.startswith('import '))+'\n'
-for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
+for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolMetadataBudget','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
     add(base+'agent/'+n+'.kt')
 add(base+'permissions/ScopedToolGrant.kt')
 for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
@@ -309,7 +309,7 @@ port('CheckpointNetworkPort.kt','''package dev.chungjungsoo.gptmobile.data.netwo
 class GitHubProviderCheckpoint(val binding: String) { fun matches(checkpoint: kotlinx.serialization.json.JsonObject): Boolean = error("Provider checkpoint outside fixture") }
 ''')
 port('CheckpointToolPort.kt','''package dev.chungjungsoo.gptmobile.data.agent.tool
-object GitHubDecisionTool { const val NAME = "github_decision"; const val PENDING = "GITHUB_WAITING_FOR_USER" }
+object GitHubDecisionTool { const val NAME = "github_decide"; const val PENDING = "GITHUB_CHOICE_PENDING" }
 ''')
 port('CheckpointHeapPort.kt','''package dev.chungjungsoo.gptmobile.data.diagnostics
 object JavaHeapWorkGate { suspend fun <T> run(name: String, estimatedAllocationBytes: Long, action: suspend () -> T): T = action() }

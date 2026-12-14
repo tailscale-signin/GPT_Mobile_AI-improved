@@ -61,6 +61,44 @@ class ResearchRootRuntimeTest {
         assertEquals(0, runtime.scheduler.observation().activeInference)
     }
 
+    @Test fun pressureFeedbackCannotResetAcceptedPolicyChargesRouteOrDeadline() = runBlocking {
+        val policy = policy(64)
+        var saved = initial(policy)
+        var clock = 1000L
+        var pressure = ResearchWorkScheduler.Pressure.EMERGENCY
+        val runtime = ResearchRootRuntime(policy, saved, { saved = it }, { clock }, workPressure = { pressure })
+        val first = scope(runtime)
+        withContext(first) { PhysicalAttemptBoundary.dispatch(receipt()) }
+        first.finish()
+        assertEquals(1, runtime.scheduler.observation().effectiveInference)
+        pressure = ResearchWorkScheduler.Pressure.NORMAL
+        val writer = scope(runtime, "research-report-initial")
+        withContext(writer) { PhysicalAttemptBoundary.dispatch(receipt()) }
+        writer.finish()
+        assertEquals(policy.inferenceSlots.coerceAtMost(2), runtime.scheduler.observation().effectiveInference)
+        assertEquals(64L, saved.budget.chargedCloudMicros)
+        assertEquals(2, saved.budget.physicalAttempts)
+        assertEquals(policy.digest(), runtime.policy.digest())
+        assertEquals(policy.digest(), saved.policyDigest)
+        assertEquals(policy.deadlineAtMillis, saved.deadlineAtMillis)
+        val blocked = scope(runtime, "research-report-initial")
+        try {
+            withContext(blocked) { PhysicalAttemptBoundary.dispatch(receipt()) }
+            fail("Pressure recovery cannot create more budget")
+        } catch (error: RetrievalBudgetRejected) {
+            assertEquals("RETRIEVAL_CLOUD_BUDGET_EXHAUSTED", error.code)
+        } finally {
+            blocked.finish()
+        }
+        clock = policy.deadlineAtMillis
+        try {
+            runtime.requireAdmission(completion = true)
+            fail("Pressure recovery cannot extend the accepted deadline")
+        } catch (error: PhysicalAttemptRejected) {
+            assertEquals("RESEARCH_DEADLINE_REACHED", error.reason)
+        }
+    }
+
     @Test fun provablyUndispatchedDenialRefundsOnlyThatPhysicalReservation() = runBlocking {
         val policy = policy(64)
         val runtime = ResearchRootRuntime(policy, initial(policy), {}, { 1000 })

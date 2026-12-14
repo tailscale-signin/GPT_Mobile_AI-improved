@@ -11,6 +11,14 @@ internal data class RetrievalProfileResolution(val profile: PlatformV2?, val rea
 
 /** Resolve identities, never names or list positions. No implicit primary/cloud fallback. */
 internal object RetrievalProfileResolver {
+    /** A different selector is not a different fallback when it resolves to the same profile. */
+    fun routes(primary: RetrievalProfileSelection, fallback: RetrievalProfileSelection?, activeUid: String, profiles: List<PlatformV2>, verifiedGateways: Set<String>): List<RetrievalProfileResolution> {
+        val identities = hashSetOf<String>()
+        return listOfNotNull(primary, fallback).distinct()
+            .map { resolve(it, activeUid, profiles, verifiedGateways) }
+            .filter { it.profile?.uid?.let(identities::add) != false }
+    }
+
     fun resolve(selection: RetrievalProfileSelection, activeUid: String, profiles: List<PlatformV2>, verifiedGateways: Set<String>): RetrievalProfileResolution {
         val selected = when (selection.mode) {
             RetrievalProfileMode.ACTIVE_CHAT -> profiles.filter { activeUid.isNotBlank() && it.uid == activeUid }

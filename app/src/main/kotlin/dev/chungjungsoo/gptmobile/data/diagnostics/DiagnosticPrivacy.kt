@@ -53,6 +53,12 @@ private fun redactDiagnosticSegments(message: String, credentials: Boolean, allo
         val end = diagnosticJsonEnd(message, start)
         val value = end?.let { parseDiagnosticJson(message.substring(start, it)) }
         if (value == null) {
+            if (prefix.trimEnd().endsWith("executionReceipt=")) {
+                // An older/oversized receipt may already be an incomplete prefix.
+                // Preserve a parseable metadata object without guessing its missing outcome.
+                if (!sink.append(unavailableDiagnosticReceipt(message.substring(start)).toString())) return DiagnosticProcessingBudget.OMITTED
+                break
+            }
             if (!sink.append(redactDiagnosticText(message.substring(start), credentials))) return DiagnosticProcessingBudget.OMITTED
             break
         }
@@ -106,6 +112,38 @@ internal fun diagnosticJsonEnd(line: String, start: Int): Int? {
     return null
 }
 
+/** Identify the rejected bound without retaining parser messages or untrusted source fragments. */
+internal fun diagnosticJsonRejection(value: String): DiagnosticProcessingBudget.Reason {
+    if (value.length > DiagnosticProcessingBudget.MAXIMUM_INPUT_CHARACTERS) return DiagnosticProcessingBudget.Reason.INPUT_CHARACTERS
+    if (diagnosticUtf8Length(value, DiagnosticProcessingBudget.MAXIMUM_INPUT_BYTES) < 0) return DiagnosticProcessingBudget.Reason.INPUT_BYTES
+    var depth = 0
+    var nodes = 0
+    var quoted = false
+    var escaped = false
+    for (character in value) {
+        if (quoted) {
+            if (escaped) {
+                escaped = false
+            } else if (character == '\\') {
+                escaped = true
+            } else if (character == '"') {
+                quoted = false
+            }
+        } else {
+            when (character) {
+                '"' -> quoted = true
+                '{', '[' -> {
+                    if (++depth > DiagnosticProcessingBudget.MAXIMUM_DEPTH) return DiagnosticProcessingBudget.Reason.DEPTH_LIMIT
+                    if (++nodes > DiagnosticProcessingBudget.MAXIMUM_NODES) return DiagnosticProcessingBudget.Reason.NODE_LIMIT
+                }
+                ',', ':' -> if (++nodes > DiagnosticProcessingBudget.MAXIMUM_NODES) return DiagnosticProcessingBudget.Reason.NODE_LIMIT
+                '}', ']' -> if (--depth < 0) return DiagnosticProcessingBudget.Reason.JSON_INVALID
+            }
+        }
+    }
+    return if (depth != 0 || quoted) DiagnosticProcessingBudget.Reason.JSON_INCOMPLETE else DiagnosticProcessingBudget.Reason.JSON_INVALID
+}
+
 private fun writeDiagnosticTree(value: JsonElement, credentials: Boolean, allowance: DiagnosticProcessingBudget.Allowance, sink: DiagnosticTextSink, depth: Int): Boolean {
     if (!allowance.node(depth)) return false
     return when (value) {
@@ -119,7 +157,7 @@ private fun writeDiagnosticTree(value: JsonElement, credentials: Boolean, allowa
                 if (!sink.quoted(key) || !sink.append(":")) return false
                 val normalized = key.lowercase(Locale.ROOT).replace('-', '_')
                 val written = when {
-                    privateJsonKey.containsMatchIn(normalized) -> sink.quoted("[private payload redacted]")
+                    privateJsonKey.containsMatchIn(normalized) && !safeDiagnosticPayloadMetadata(normalized, child) -> sink.quoted("[private payload redacted]")
                     credentials && secretJsonKey.matches(normalized) && !diagnosticSemanticAuthorization(value, key, child) -> sink.quoted("[redacted]")
                     else -> writeDiagnosticTree(child, credentials, allowance, sink, depth + 1)
                 }
@@ -145,7 +183,10 @@ private fun writeDiagnosticTree(value: JsonElement, credentials: Boolean, allowa
 
 /** Serialize only while every node and escaped output fragment fits the current allowance. */
 internal fun diagnosticTreeForStorage(value: JsonElement, maximumCharacters: Int, maximumBytes: Int): String? = DiagnosticProcessingBudget.optional { allowance ->
-    if (allowance.constrained) return@optional null
+    if (allowance.constrained) {
+        allowance.reject(DiagnosticProcessingBudget.Reason.PRESSURE_CONSTRAINED)
+        return@optional null
+    }
     val sink = DiagnosticTextSink(maximumCharacters, maximumBytes)
     if (writeDiagnosticTree(value, credentials = true, allowance, sink, 0)) sink.finish() else null
 }
@@ -169,9 +210,21 @@ private fun redactDiagnosticText(message: String, credentials: Boolean): String 
     return if (credentials) redactDiagnosticCredentials(payloadSafe) else payloadSafe
 }
 
-internal fun diagnosticMessageForStorage(message: String, tag: String? = null): String = DiagnosticProcessingBudget.optional { allowance ->
-    if (allowance.constrained) DiagnosticProcessingBudget.OMITTED else admittedDiagnosticMessageForStorage(message, tag)
-} ?: DiagnosticProcessingBudget.OMITTED
+internal fun diagnosticMessageForStorage(message: String, tag: String? = null): String {
+    var reason = DiagnosticProcessingBudget.Reason.SERIALIZATION_UNAVAILABLE
+    val safe = DiagnosticProcessingBudget.admission.observed({ rejected, _ -> reason = rejected }) { allowance ->
+        if (allowance.constrained) {
+            allowance.reject(DiagnosticProcessingBudget.Reason.PRESSURE_CONSTRAINED)
+            null
+        } else {
+            admittedDiagnosticMessageForStorage(message, tag).takeUnless { it == DiagnosticProcessingBudget.OMITTED }
+        }
+    }
+    return safe ?: diagnosticOmissionMarker(reason, message.length)
+}
+
+internal fun diagnosticOmissionMarker(reason: DiagnosticProcessingBudget.Reason, originalLength: Int): String =
+    "${DiagnosticProcessingBudget.OMITTED} · diagnosticOmissionReason=${reason.name} · originalLength=$originalLength"
 
 private fun admittedDiagnosticMessageForStorage(message: String, tag: String?): String {
     if (tag.equals("chats", ignoreCase = true)) return "[redacted chat collection]"

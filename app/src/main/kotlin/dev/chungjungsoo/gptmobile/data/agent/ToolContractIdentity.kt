@@ -64,12 +64,19 @@ internal class ToolContractIdentity(
             put("normalized_arguments_sha256", ToolContractFingerprint.exact(normalized))
             put("normalization_applied", submitted != normalized)
             put("dispatched", executed)
-            put("outcome", if (result.isError) "FAILED" else "SUCCEEDED")
+            put(
+                "outcome",
+                when {
+                    ToolFailureMetadata.waitingForUserChoice(result, executor.name) -> "WAITING_FOR_USER"
+                    result.isError -> "FAILED"
+                    else -> "SUCCEEDED"
+                }
+            )
             put("authority_granted_by_identity", false)
         }
         val receipt = result.executionReceipt.orEmpty()
         val previous = (receipt["tool_contract_chain"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-        return result.copy(executionReceipt = JsonObject(receipt + ("tool_contract_chain" to JsonArray((previous + identity).distinct().takeLast(8)))))
+        return result.copy(executionReceipt = JsonObject(receipt + ToolFailureMetadata.completionMetadata(result, executor.name) + ("tool_contract_chain" to JsonArray((previous + identity).distinct().takeLast(8)))))
     }
 
     companion object {

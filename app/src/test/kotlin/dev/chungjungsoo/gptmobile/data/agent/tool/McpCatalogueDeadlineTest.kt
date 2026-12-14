@@ -34,6 +34,118 @@ class McpCatalogueDeadlineTest {
 
     @org.junit.After fun cleanup() = LocalServiceHealth.networkChanged()
 
+    @Test fun sharedTaskDiscoveryKeepsTheOriginatingPhysicalAllowanceAndDoesNotChargeJoiners() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val joined = CompletableDeferred<McpDiscoverySource>()
+        val requests = AtomicInteger()
+        val originalBudget = dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudget(2, 10_000)
+        val joiningBudget = dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudget(0, 10_000)
+        val client = HttpClient(
+            MockEngine { request ->
+                requests.incrementAndGet()
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val result = if (body.getValue("method").jsonPrimitive.content == "server/discover") {
+                    Json.parseToJsonElement("""{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}""")
+                } else {
+                    started.complete(Unit)
+                    release.await()
+                    Json.parseToJsonElement("""{"tools":[{"name":"read","inputSchema":{"type":"object"}}]}""")
+                }
+                respond(
+                    buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", body.getValue("id"))
+                        put("result", result)
+                    }.toString(),
+                    headers = headersOf("Content-Type", "application/json")
+                )
+            }
+        )
+        val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+        val config = McpConnectionConfig("task-shared", "https://task-shared.example/mcp", false)
+        try {
+            val owner = async {
+                withContext(dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetScope(originalBudget)) {
+                    manager.listToolsWithReceipt(config, true, true, false)
+                }
+            }
+            withTimeout(2000) { started.await() }
+            val reader = async {
+                withContext(dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetScope(joiningBudget) + McpDiscoveryContext(McpDiscoveryTrigger.AUTOMATIC_RESOLUTION, onSource = { joined.complete(it) })) {
+                    manager.listToolsWithReceipt(config, true, true, false)
+                }
+            }
+            assertEquals(McpDiscoverySource.SHARED, withTimeout(2000) { joined.await() })
+            reader.cancelAndJoin()
+            assertFalse(owner.isCompleted)
+            assertEquals(0, joiningBudget.snapshot().used)
+            release.complete(Unit)
+            assertEquals(listOf("read"), owner.await().tools.map { it.name })
+            assertEquals(2, requests.get())
+            assertEquals(2, originalBudget.snapshot().used)
+            val failure = withContext(dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetScope(originalBudget)) {
+                runCatching { manager.listToolsWithReceipt(config, true, true, false) }.exceptionOrNull()
+            }
+            assertEquals("TOOL_METADATA_REQUEST_LIMIT", failure?.metadataBudgetFailure()?.code)
+            assertEquals(2, requests.get())
+            assertEquals(null, manager.healthSnapshot(config.connectionUid).lastErrorCode)
+            assertEquals(listOf("read"), manager.listTools(config).map { it.name })
+        } finally {
+            release.complete(Unit)
+            manager.closeAll()
+            client.close()
+        }
+    }
+
+    @Test fun originalTaskDeadlineCancelsItsProducerWithoutMarkingTheEndpointUnreachable() = runBlocking {
+        val stopped = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val budget = dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudget(4, 10_000)
+        val client = HttpClient(
+            MockEngine { request ->
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                if (body.getValue("method").jsonPrimitive.content == "server/discover") {
+                    respond(
+                        buildJsonObject {
+                            put("jsonrpc", "2.0")
+                            put("id", body.getValue("id"))
+                            put("result", Json.parseToJsonElement("""{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}"""))
+                        }.toString(),
+                        headers = headersOf("Content-Type", "application/json")
+                    )
+                } else {
+                    started.complete(Unit)
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        stopped.complete(Unit)
+                    }
+                }
+            }
+        )
+        val manager = McpClientManager(client, modern = ModernMcpTransport(client), catalogueTimeoutMs = 5000)
+        val config = McpConnectionConfig("task-deadline", "https://task-deadline.example/mcp", false)
+        try {
+            budget.narrowDeadline(500)
+            val owner = async {
+                withContext(dev.chungjungsoo.gptmobile.data.agent.ToolMetadataBudgetScope(budget)) {
+                    runCatching { manager.listToolsWithReceipt(config, true, true, false) }.exceptionOrNull()
+                }
+            }
+            withTimeout(2000) { started.await() }
+            assertEquals("TOOL_METADATA_DEADLINE_REACHED", withTimeout(2000) { owner.await() }?.metadataBudgetFailure()?.code)
+            withTimeout(2000) { stopped.await() }
+            withTimeout(2000) { while (manager.catalogueAvailability(config).refreshing) delay(10) }
+            assertEquals(null, manager.healthSnapshot(config.connectionUid).lastErrorCode)
+            assertFalse(manager.catalogueAvailability(config).executionAvailable)
+            assertEquals(2, budget.snapshot().used)
+        } finally {
+            manager.closeAll()
+            client.close()
+        }
+    }
+
     @Test fun auditOwnsItsProducerAndSharedCallerDoesNotMarkAnotherDispatch() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val stopped = CompletableDeferred<Unit>()

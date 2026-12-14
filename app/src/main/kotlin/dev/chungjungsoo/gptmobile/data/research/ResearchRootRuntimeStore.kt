@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.data.research
 
 import android.util.AtomicFile
+import dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticCaptureMemoryPolicy
+import dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure
 import dev.chungjungsoo.gptmobile.data.retrieval.RetrievalBudgetSnapshot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +80,19 @@ internal class ResearchRootRuntimeStore(private val directory: File) {
             }
             mutableControls.value = mutableControls.value + (key to value.control)
         }
-        val runtime = ResearchRootRuntime(policy, initial, ::persist, onTerminal = ResearchSemanticStageCache.shared::clear)
+        val runtime = ResearchRootRuntime(
+            policy,
+            initial,
+            ::persist,
+            onTerminal = ResearchSemanticStageCache.shared::clear,
+            workPressure = {
+                when (IntelligenceMemoryPressure.diagnosticBand()) {
+                    DiagnosticCaptureMemoryPolicy.Pressure.NORMAL -> ResearchWorkScheduler.Pressure.NORMAL
+                    DiagnosticCaptureMemoryPolicy.Pressure.CONSTRAINED -> ResearchWorkScheduler.Pressure.CONSTRAINED
+                    DiagnosticCaptureMemoryPolicy.Pressure.EMERGENCY -> ResearchWorkScheduler.Pressure.EMERGENCY
+                }
+            }
+        )
         if (existing == null) persist(initial) else runtime.reconcileRestoredAttempts()
         live[key] = persistent to runtime
         mutableControls.value = mutableControls.value + (key to runtime.control)

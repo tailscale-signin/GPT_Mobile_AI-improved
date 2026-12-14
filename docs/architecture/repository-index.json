@@ -1106,6 +1106,7 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpConnectivityLease.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryContext.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryOAuthRefresh.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpFailurePresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpHealthObservationOrder.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpInitializationRejection.kt",

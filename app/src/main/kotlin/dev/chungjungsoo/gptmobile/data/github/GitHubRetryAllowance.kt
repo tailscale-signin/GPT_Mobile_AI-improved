@@ -81,19 +81,29 @@ internal class GitHubRetryAllowance(
         if (remainingMillis <= 0) throw GitHubRetryAllowanceExhausted("The accepted task deadline expired; no request was sent.")
         val key = GitHubEvidenceBook.digest(binding + ":" + identity)
         val state = read()
-        if (key !in state.operations) {
+        val retained = state.operations[key]
+        val deadline = epochAfter(now(), remainingMillis.coerceAtMost(MAX_OPERATION_MILLIS))
+        if (retained == null) {
             if (state.operations.size >= 1024) throw GitHubRetryAllowanceExhausted("Retry operation capacity reached; no request was sent.")
-            val duration = remainingMillis.coerceIn(1, 24 * 60 * 60 * 1000L)
-            write(state.copy(operations = state.operations + (key to Operation(epochAfter(now(), duration)))))
+            write(state.copy(operations = state.operations + (key to Operation(deadline))))
+        } else if (deadline < retained.deadline) {
+            // A continuation may narrow its accepted parent allowance. Every
+            // already-open scope observes this same durable deadline at claim.
+            write(state.copy(operations = state.operations + (key to retained.copy(deadline = deadline))))
         }
         OperationScope(this, key)
     }
 
     /** Reopen an identity from the retained tool journal without granting a new deadline or retry. */
     fun resumeOperation(key: String, remainingMillis: Long): OperationScope = synchronized(lock) {
-        if (remainingMillis <= 0 || !key.matches(Regex("[a-f0-9]{64}")) || key !in read().operations) {
+        if (remainingMillis <= 0 || !key.matches(Regex("[a-f0-9]{64}"))) {
             throw GitHubRetryAllowanceExhausted("The retained read retry allowance is unavailable; no request was sent.")
         }
+        val state = read()
+        val retained = state.operations[key]
+            ?: throw GitHubRetryAllowanceExhausted("The retained read retry allowance is unavailable; no request was sent.")
+        val deadline = epochAfter(now(), remainingMillis.coerceAtMost(MAX_OPERATION_MILLIS))
+        if (deadline < retained.deadline) write(state.copy(operations = state.operations + (key to retained.copy(deadline = deadline))))
         OperationScope(this, key)
     }
 
@@ -175,6 +185,7 @@ internal class GitHubRetryAllowance(
     }
 
     companion object {
+        private const val MAX_OPERATION_MILLIS = 24 * 60 * 60 * 1000L
         private val locks = ConcurrentHashMap<String, Any>()
         private val deleted = ConcurrentHashMap.newKeySet<String>()
 

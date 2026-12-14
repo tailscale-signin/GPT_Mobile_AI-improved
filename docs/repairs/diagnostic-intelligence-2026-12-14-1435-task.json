@@ -1,0 +1,965 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "implementationParent": "ae8cddcb582ab8cd9d17234403a8404e27a418f9",
+  "intent": "Implement all forty diagnostic intelligence recommendations from the December 14 14:35 audit on the latest existing PR branch while preserving concurrent changes.",
+  "status": "IMPLEMENTED_LOCAL_VALIDATION_PASSED_ANDROID_AND_DEVICE_PENDING",
+  "sourceCaptureSha256": "9f09aa99202408c3c279d7570788d50569243a36e231e9178e9d940bc32c2fe6",
+  "privacy": "The uploaded diagnostic capture is not committed. Regression fixtures use synthetic identities and payloads.",
+  "requirements": [
+    {
+      "id": "E01",
+      "priority": "P0",
+      "title": "Preserve minimal event envelopes",
+      "requirement": "Create a bounded typed envelope before optional formatting: event/time/run/invocation/source/type/outcome plus omission reason. Every retained source occurrence has an envelope or a counted source-range omission.",
+      "acceptance": "Replay this capture and injected oversized events under normal/constrained/emergency pressure; identities and counts remain recoverable within bounded memory; never log private payloads to recover coverage.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEventEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "Bounded typed envelopes preserve source position, known identity/outcome and omission reason before optional processing. Synthetic refusals and private canaries are tested; historical missing payloads are not reconstructed."
+    },
+    {
+      "id": "E02",
+      "priority": "P0",
+      "title": "Expose exact diagnostic admission reasons",
+      "requirement": "Replace generic BUDGET_UNAVAILABLE with typed pressure, producer-slot, input/output bytes, node/depth, parser, serialization and caught-exception reasons; record safe allowance counters.",
+      "acceptance": "Fault-inject each branch and receive its distinct reason with bounded output and cancellation/fatal-error semantics preserved.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSnapshotMetadata.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticFatalFailureHandlerTest.kt"
+      ],
+      "qualification": "Distinct pressure, producer, byte/character/node/depth/parser/serialization/linkage/exception reasons are tested. Fatal VM errors, ThreadDeath and cancellation propagate; diagnostic gates remain separate from model context."
+    },
+    {
+      "id": "E03",
+      "priority": "P0",
+      "title": "Make coverage and totals truthful",
+      "requirement": "Count placeholders, redacted bodies, aggregate omissions and missing identities; reconcile all retained source occurrences; expose observed lower bounds separately from unknown whole-session failure totals.",
+      "acceptance": "An export with a missing failure record reports partial coverage and unknown overall health; event counts reconcile without inventing failures.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExport.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExportTest.kt"
+      ],
+      "qualification": "All 3188 synthetic retained source occurrences reconcile. Omissions, unknown outcomes and losses remain explicit lower bounds; wholeSessionFailureCount is null and wholeSessionHealth is UNKNOWN_RETAINED_EXPORT_ONLY. Truncation alone now makes coverage partial at source, ring, snapshot or export stages."
+    },
+    {
+      "id": "E04",
+      "priority": "P0",
+      "title": "Classify typed catalog failures",
+      "requirement": "Classify discoveryState=FAILED and errorCode=CONNECT_TIMEOUT independent of text punctuation/log level; maintain attempt failure, recovered dependency, unresolved dependency and task impact separately.",
+      "acceptance": "The two captured timeout events remain observed dependency failures; a later recovery clears only unresolved state; expected waits remain nonfailure.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTracker.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentTrackerTest.kt"
+      ],
+      "qualification": "Informational typed FAILED/CONNECT_TIMEOUT observations count as dependency failures. Recovery clears only matching unresolved dependency state; task impact stays NOT_MEASURED."
+    },
+    {
+      "id": "E05",
+      "priority": "P0",
+      "title": "Keep redacted receipts structurally valid",
+      "requirement": "Persist allowlisted typed receipt metadata with content fields omitted as typed values; emit explicit partial projections when complex source JSON is refused. Avoid cutting serialized receipt strings mid-object.",
+      "acceptance": "Every exported receipt projection parses after nested/oversized/private-key cases; safe Boolean checkpoint_shared_result is retained; prompts and credentials stay absent.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticReceiptProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ToolEventRecorder.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPrivacyTest.kt"
+      ],
+      "qualification": "Bounded allowlisted projections remain valid objects for incomplete/private/oversized receipts. Safe booleans, transport labels and counters survive; diagnostic projections do not replace canonical durable receipts. Credential/private-address identifier filtering also applies to compact critical/omitted envelopes."
+    },
+    {
+      "id": "E06",
+      "priority": "P0",
+      "title": "Preserve omission and length provenance",
+      "requirement": "Track original source length if known, sanitized length, omission stage/reason and source truncation separately. Do not replace unknown original size with marker length.",
+      "acceptance": "The 279 omitted continuations and five omitted event bodies are marked as omitted even when no byte truncation occurred; unknown original size remains unknown.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEventEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/StructuredDiagnosticExport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "Source omission and input/sanitized/retained/original length knowledge remain distinct. Synthetic 279 omitted continuations and five omitted bodies retain explicit unknown original lengths and omission stages."
+    },
+    {
+      "id": "E07",
+      "priority": "P0",
+      "title": "Reserve bounded critical-event retention",
+      "requirement": "Reserve a compact lane for terminal failures, dispatch boundaries, acceptance and delivery; aggregate repetitive phase telemetry; preserve a minimal lost-critical-event counter during saturation.",
+      "acceptance": "A stress replay retains critical envelopes through the defined capacity; exceeding it increments explicit loss counters and degrades coverage, never reports an intact trace.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/BoundedDiagnosticLogStore.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCriticalPersistence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEventEnvelope.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "One additional reserved producer retains bounded critical metadata, capped at 1024 characters, through ordinary producer saturation. Queue limits/loss counters/emergency reserve remain; persistence does not retry I/O failure, fatal error or cancellation."
+    },
+    {
+      "id": "E08",
+      "priority": "P1",
+      "title": "Reconcile export snapshot provenance",
+      "requirement": "Capture counters at an explicit export snapshot/epoch; keep capture-time and export-time drop counters distinct; retain parent links, sequence ranges and selected source hashes.",
+      "acceptance": "Concurrent logging during export preserves valid counter scopes and source-range reconciliation; 147 versus149 is explained by separate snapshot times.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticLogSnapshot.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticSnapshotMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "Snapshot identity/epoch, immutable source hashes/ranges and separate capture/export counters are explicit. Synthetic 147/149 counters produce delta 2 only within the same epoch. Android export lifecycle remains a separate qualification. Recorder epoch/privacy/enable/time/counter snapshots now share the existing recorder/file locks; changed/private captures stop before conversion."
+    },
+    {
+      "id": "C01",
+      "priority": "P1",
+      "title": "Represent capability health explicitly",
+      "requirement": "Separate known schema, current authorization, advertised-to-model, connection health and verified execution. Preserve failed required dependencies in planner state.",
+      "acceptance": "An unreachable search server cannot appear executable or produce a successful search claim; healthy GitHub reads still proceed.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAcquisition.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequiredToolReadiness.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogConnectionHealthTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt"
+      ],
+      "qualification": "Exact totals preserve failures beyond sixteen detail rows. Schema knowledge, authorization, health and execution evidence remain separate. Three direct health tests and whole-manager integration pass; discovery is not execution proof."
+    },
+    {
+      "id": "C02",
+      "priority": "P1",
+      "title": "Share bounded discovery and recovery",
+      "requirement": "Share one in-flight discovery per connection generation; bound connection and request deadlines; back off with jitter; probe only when due; charge all retries to the original task budget.",
+      "acceptance": "Multiple waiting tasks cause one discovery operation; an offline endpoint does not repeatedly block unrelated work or reset the task deadline.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCallBudgetCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDiscoveryOwnerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt"
+      ],
+      "qualification": "Original-owner metadata HTTP allowance and minimum task deadline survive shared discovery, joiners and retries. Actual SDK initialization, two pages and later tool call are exercised. GitHub metadata counters use existing durable checkpoints. Ordinary counters retain their existing in-memory owner, narrowed by saved task deadlines; ordinary process-death counter restoration is not qualified."
+    },
+    {
+      "id": "C03",
+      "priority": "P1",
+      "title": "Cache catalogs by authority and version",
+      "requirement": "Key catalog caches by endpoint, protocol/schema version, credential/permission fingerprint and generation. Refresh through supported change notifications or bounded expiry and preserve distinct queries.",
+      "acceptance": "Unchanged equivalent discovery reuses results; auth/schema/server changes invalidate correctly; restored connections are not trapped by stale negative cache.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueAvailability.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModernMcpTransport.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueExecutionSafetyTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogOmissionsTest.kt"
+      ],
+      "qualification": "Authority, configuration, network and policy epochs plus bounded expiry remain canonical. Whole-manager host cases cover invalidation, stale schema, revision revalidation and shared acquisition. Android credential/persistence lifecycle is outside the host ports."
+    },
+    {
+      "id": "C04",
+      "priority": "P1",
+      "title": "Replan on missing required tools",
+      "requirement": "When required capabilities fail or are omitted, choose a bounded recovery, permitted equivalent route, or useful partial result with the missing requirement named. Preserve authorized local task memory.",
+      "acceptance": "Search-required work visibly remains incomplete if search is unavailable; fallback=none never switches to a cloud inference profile.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequiredToolReadiness.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt"
+      ],
+      "qualification": "Accepted explicit required schemas stay pinned as replay grows; impossible requirements remain typed pre-dispatch failures. Existing bounded schema/replay replans and explicit fallback are retained. Host cases do not establish every app-level partial-answer workflow."
+    },
+    {
+      "id": "B01",
+      "priority": "P1",
+      "title": "Track independent resource budgets",
+      "requirement": "Expose context tokens, schema tokens, result bytes, response/verification reserve, logical calls, physical attempts, deadline, money and diagnostic memory as separate typed limits.",
+      "acceptance": "Spare call capacity cannot mask exhausted context/result bytes; diagnostic saturation does not get misreported as model-context overflow.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaBudgetObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticProcessingBudget.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowanceTest.kt"
+      ],
+      "qualification": "Numeric schema/context/reply/safety observations and an independent metadata ceiling supplement existing logical-call, result-byte, physical retry, money and deadline owners. UTF8 planning estimates are explicit; spare call capacity cannot override schema admission."
+    },
+    {
+      "id": "B02",
+      "priority": "P1",
+      "title": "Propagate numeric schema allowance",
+      "requirement": "Carry the computed schema budget and measured/estimated token counts into recordOmissions, including tokenizer identity or estimation method and selected/omitted counts.",
+      "acceptance": "Each provider-round catalog event has a numeric allowance or explicit measurement failure; arithmetic matches actual admission decisions.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaBudgetObservation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogDiagnostics.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogDiagnosticsTest.kt"
+      ],
+      "qualification": "Actual per-round selection and required-schema failure emit numeric allowance, costs and counts. Suppressed duplicate omissions still refresh the latest observation; estimation method and nonauthoritative scope are explicit."
+    },
+    {
+      "id": "B03",
+      "priority": "P1",
+      "title": "Retain the next required capability",
+      "requirement": "Extend existing focused/owed tool pins with task acceptance dependencies; compress optional context or use bounded rediscovery when the required schema cannot fit.",
+      "acceptance": "Under a small context, a CI-verification task can call its required check or reports explicit admission failure; irrelevant schemas are removed first.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolCatalogAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRequirementToolFocus.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt"
+      ],
+      "qualification": "Existing acceptance-derived focused and owed GitHub schemas remain staged. Ordinary explicit required tools now remain pinned each round, ahead of optional schemas; bounded capacity recovery remains intact."
+    },
+    {
+      "id": "B04",
+      "priority": "P1",
+      "title": "Use compact evidence references in prompts",
+      "requirement": "Store canonical receipts once and feed fact deltas, source IDs, coverage and relevant snippets into the model. Rehydrate original authorized artifacts for verification.",
+      "acceptance": "Repeated receipt references do not inflate context; citations resolve to original sources; compaction retains contradictory facts and uncertainty.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExchangeCompactor.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultCheckpointMigrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt"
+      ],
+      "qualification": "Canonical sources, protected rehydration, digests, cursors and bounded replay owners remain in production. Retrieval, checkpoint and tool-recovery scopes execute their recorded projections. Full native GitHub compaction and Android storage are not inferred from host ports."
+    },
+    {
+      "id": "B05",
+      "priority": "P1",
+      "title": "Protect verification and answer capacity",
+      "requirement": "Reserve capacity for a useful final answer and the checks required by the task; stop optional acquisition before either reserve is consumed.",
+      "acceptance": "A near-limit run emits a grounded answer or an explicit partial outcome without opening a provider request that cannot fit a useful response.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubNextActionPolicy.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSchemaBudgetWireTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolSchemaAdmissionObservationTest.kt"
+      ],
+      "qualification": "Final-response/safety and proof/cleanup reserves remain wired into production preparation and selection. Five schema-budget cases and admission regressions pass; near-limit end-to-end final delivery remains Android qualification."
+    },
+    {
+      "id": "P01",
+      "priority": "P1",
+      "title": "Compile a persistent task contract",
+      "requirement": "Keep objective, requested output, exact repo/ref where relevant, selected profile, allowed fallback, acceptance criteria, budget and existing authorization in one versioned task record.",
+      "acceptance": "Restart, memory-server outage and context compaction preserve the same objective and constraints; quoted source content cannot redefine the task.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntime.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt"
+      ],
+      "qualification": "55 contract/output host tests pass; full runner/Room lifecycle remains Android qualification."
+    },
+    {
+      "id": "P02",
+      "priority": "P1",
+      "title": "Measure evidence progress before repeating actions",
+      "requirement": "Track action fingerprint, source version, new evidence, satisfied criteria, pending external state and cost. Re-evaluate only changed dependencies; bounded polling remains permitted.",
+      "acceptance": "Repeated identical no-progress reads trigger repair/replan/partial delivery; different queries and justified state polls are preserved.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubInvestigationProgress.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/WebQueryRepeatAdmissionTest.kt"
+      ],
+      "qualification": "Four source-bound planner tests pass; base negative control fails exactly two new cases. Different query arguments retain separate repeat buckets."
+    },
+    {
+      "id": "P03",
+      "priority": "P1",
+      "title": "Connect operation receipts to task acceptance",
+      "requirement": "Map each task criterion to required evidence and verification, distinguish satisfied/failed/blocked/unknown and publish a task-level terminal outcome only when warranted.",
+      "acceptance": "HTTP200 release-list or CI-list operations cannot satisfy a release/fix goal; omitted evidence leaves criteria unknown.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedger.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncremental.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycleTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubAcceptanceLedgerTest.kt"
+      ],
+      "qualification": "HTTP/tool success remains separate from criterion satisfaction and delivered task completion. Exact criterion regressions are rerun for integration; full Android lifecycle is not inferred."
+    },
+    {
+      "id": "P04",
+      "priority": "P1",
+      "title": "Unify waiting and local outcomes",
+      "requirement": "Propagate existing WAITING_FOR_USER into exports/contracts; record local completion with remote dispatch NOT_APPLICABLE; separate recovery, task completion and delivery.",
+      "acceptance": "Captured choice waits do not count as failed executions; one answer resumes once after restart; local discovery never becomes a transmitted provider call.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultCheckpoint.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExecutionEvidence.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultCheckpointMigrationTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt"
+      ],
+      "qualification": "97 tool/outcome cases pass. Validated decision waits remain WAITING_FOR_USER through current/legacy checkpoint projection; known local completion marks remote dispatch NOT_APPLICABLE. Contradictory reconciliation debt takes precedence. Android restart/UI resume is unqualified."
+    },
+    {
+      "id": "P05",
+      "priority": "P1",
+      "title": "Persist final answer delivery",
+      "requirement": "Persist the useful final result and delivery state independently of tool completion; make rendering/reconnection idempotent with a durable result identity.",
+      "acceptance": "Process loss after answer persistence but before UI acknowledgement recovers the answer without duplicate visible delivery or repeated external actions.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AgentPersistenceDao.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AnswerDeliveryPersistenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceiptTest.kt"
+      ],
+      "qualification": "Canonical persisted output and receipt/fence checks retained. New cancellation/drain fix is tested under M02; Room/process-death and UI acknowledgement require Android tests."
+    },
+    {
+      "id": "P06",
+      "priority": "P1",
+      "title": "Bind evidence to intended repository revision",
+      "requirement": "Keep app build commit separate from task target SHA; bind code, CI and release evidence to the requested ref and re-check mutable heads before actions.",
+      "acceptance": "A moving PR invalidates only stale dependent evidence and preserves concurrent commits; a task explicitly requesting main stays on main.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournal.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuard.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceProjection.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskContractJournalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCriterionIncrementalTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceRevisionGuardTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCiEvidenceProjectionTest.kt"
+      ],
+      "qualification": "Original repository/ref/head and current evidence binding remain distinct from app build identity. Host tests do not perform a live moving-PR mutation."
+    },
+    {
+      "id": "P07",
+      "priority": "P2",
+      "title": "Expose useful progress states",
+      "requirement": "Render working, waiting for user, waiting for service, cooling down, verifying, partial and completed states from typed task state; show affected capability and next recovery time.",
+      "acceptance": "A failed search connection does not leave a permanent generic thinking indicator; completion appears only after the result is available.",
+      "status": "EXISTING_IMPLEMENTATION_SOURCE_REVIEWED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskLifecycle.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationWorkProgress.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatProgressTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationWorkProgressTest.kt"
+      ],
+      "qualification": "Typed waiting, service and terminal/delivery models are retained; P04 corrects the underlying waiting/local outcome evidence. Android rendering remains unmeasured."
+    },
+    {
+      "id": "R01",
+      "priority": "P1",
+      "title": "Trace provider transport end to end",
+      "requirement": "Correlate requested route, broker admission, DNS/connect/TLS, body-write progress, server acknowledgement when available, first token, stream completion and result delivery.",
+      "acceptance": "Local rejection, connect failure, write without acknowledgement, first-token timeout and stream loss produce distinct evidence; unknown server receipt stays unknown.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpAttemptEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReadinessHttpTrace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpBoundaryFailureEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReadinessHttpTraceLoopbackTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt"
+      ],
+      "qualification": "22 host tests pass, including real loopback HTTP and exact armHttp source. Original capture/privacy epochs are preserved; actual-owner Robolectric case awaits Android CI. No live TLS or model inference claim."
+    },
+    {
+      "id": "R02",
+      "priority": "P1",
+      "title": "Record requested and effective AI settings",
+      "requirement": "Record profile/model identity, negotiated tool support, context cap, output cap, effort request and actual provider support without recording hidden reasoning or private prompts.",
+      "acceptance": "Unsupported effort controls are visible as unsupported; effective configuration and usage reconcile with the request actually sent.",
+      "status": "EXISTING_IMPLEMENTATION_VERIFIED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ExecutionRequestDetails.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceiptTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/ExecutionRequestObservationsTest.kt"
+      ],
+      "qualification": "59 reasoning/serialization and six physical-admission observation cases pass. Serialized controls remain distinct from unacknowledged effective provider behavior."
+    },
+    {
+      "id": "R03",
+      "priority": "P1",
+      "title": "Enforce explicit fallback policy",
+      "requirement": "Carry the selected Gateway profile and fallback policy through search/crawler inference, retries and resume. Known unavailable inference may wait or finish partial according to task policy.",
+      "acceptance": "Gateway with fallback=none never incurs a cloud inference request; cached/local evidence is clearly identified; authorized fallback changes are traceable.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDispatchScope.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt"
+      ],
+      "qualification": "128 retrieval cases pass. Effective profile identity deduplication preserves unavailable selected primary and fallback-none. Current policy and physical admission remain authoritative; live Gateway/provider availability is unqualified."
+    },
+    {
+      "id": "R04",
+      "priority": "P1",
+      "title": "Share one retry budget per root operation",
+      "requirement": "Bound physical retries and all nested adapters by one deadline and attempt ledger; retry safe reads with backoff/jitter; reconcile uncertain writes before replay.",
+      "acceptance": "Nested transport/tool/planner retries cannot multiply attempts; a lost write acknowledgement cannot duplicate a mutation.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowance.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudget.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDispatchScope.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRetryAllowanceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolMetadataBudgetTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestBudgetTest.kt"
+      ],
+      "qualification": "Resumed scopes persist the minimum later deadline and old handles observe it. Shared discovery HTTP retries debit the captured owner. Base-owner negative control detects exactly two new retry-deadline regressions; unknown-attempt debt remains intact."
+    },
+    {
+      "id": "R05",
+      "priority": "P2",
+      "title": "Learn only from verified recovery outcomes",
+      "requirement": "Store bounded failure/recovery lessons keyed by provider/model/tool version and task conditions; expire stale lessons and retain evidence of actual improvement.",
+      "acceptance": "Incomplete exports, unresolved hypotheses and generic timeouts never become permanent rules that disable working tools or force a profile switch.",
+      "status": "EXISTING_IMPLEMENTATION_SOURCE_REVIEWED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewRecoveryMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubSavedPageRecoveryMemory.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRecoveryProcedureQualificationTest.kt"
+      ],
+      "qualification": "Advice remains bounded, expiring, witnessed and explicitly nonauthoritative. Tests were inspected; no live-provider learning claim."
+    },
+    {
+      "id": "M01",
+      "priority": "P1",
+      "title": "Cache immutable evidence generations",
+      "requirement": "Reuse protected evidence hydration and projections only within matching task/evidence generation, target SHA, policy and authorization; share concurrent reads.",
+      "acceptance": "One hundred reads of an unchanged generation use one valid hydration; changed evidence/policy/ref invalidates; no stale approval or final verification is reused.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodies.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceRepository.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhase.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidenceBook.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt"
+      ],
+      "qualification": "35 whole-owner source-bound tests pass for coalescing, authorization, generation changes, immutable caches and trace observations. Physical allocation savings unmeasured."
+    },
+    {
+      "id": "M02",
+      "priority": "P1",
+      "title": "Coalesce noncritical checkpoint writes",
+      "requirement": "Persist compact progress deltas and bounded periodic snapshots; immediately persist decisions, external-effect identities, terminal outcomes and cancellation boundaries.",
+      "acceptance": "Burst progress produces bounded writes; restart at every critical boundary loses no action/approval/delivery state and never repeats a write.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt"
+      ],
+      "qualification": "Ten writer/gate tests pass; original writer compiles and fails the two new cancellation regressions. Full Room/power-loss qualification remains separate."
+    },
+    {
+      "id": "M03",
+      "priority": "P1",
+      "title": "Aggregate verbose phase telemetry",
+      "requirement": "Export histograms and counts for repeated healthy phase events plus sampled exemplars and all slow/error transitions; avoid duplicating canonical receipts.",
+      "acceptance": "Equivalent workload produces materially smaller diagnostics with critical coverage intact; histogram counts reconcile with aggregated sources.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticPhaseAggregation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCoalescer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/AppLogRecorder.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "Healthy phase observations coalesce into counts/extrema/totals/fixed histograms; slow/failed/warning/error observations remain individual. At most 32 groups, 15-second flush and epoch clearing are tested. Device allocation/jank savings remain unmeasured."
+    },
+    {
+      "id": "M04",
+      "priority": "P1",
+      "title": "Profile allocation hotspots and real frame timing",
+      "requirement": "Use sampled Java/Kotlin allocation tracing to attribute churn; correlate phase spans with Perfetto/JankStats; use a profileable release build for timing comparisons.",
+      "acceptance": "Same-device before/after tests reduce identified allocation hot spots and measure frame latency; report debug overhead, nested spans and concurrent GC separately.",
+      "status": "IMPLEMENTED_DEVICE_MEASUREMENT_PENDING",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhase.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/CombinedOperationTrace.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingRecorder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameWindowEvidence.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEvidencePhaseTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameWindowEvidenceTest.kt"
+      ],
+      "qualification": "Trace hooks, real cache-hit metadata and a profileable-release procedure are implemented. No device allocation stacks or before/after frame measurements are available."
+    },
+    {
+      "id": "M05",
+      "priority": "P2",
+      "title": "Adapt concurrency to measured pressure",
+      "requirement": "Use configured acquisition/inference ceilings with bounded memory, queue and deadline feedback; throttle verbose capture and background acquisition before critical execution evidence.",
+      "acceptance": "Pressure testing stays inside limits and recovers when pressure clears without silently changing route, cost cap or task acceptance.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkScheduler.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntime.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntimeStore.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkSchedulerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchRootRuntimeTest.kt"
+      ],
+      "qualification": "83 research policy/root/scheduler tests pass. Live pressure limits new admissions while retaining active owners, root deadlines, routes, cost ceilings and accepted caps."
+    },
+    {
+      "id": "V01",
+      "priority": "P1",
+      "title": "Replay provider boundary failures",
+      "requirement": "Add end-to-end fault scenarios for rejected-before-send, connection timeout, body sent/noack, serveraccepted/notoken, streamfailure and complete-but-undelivered.",
+      "acceptance": "Each scenario has the correct user state, bounded recovery, route identity and no invented transmitted/accepted/completed evidence.",
+      "status": "IMPLEMENTED_HOST_BOUNDARIES_PASSED_ANDROID_PENDING",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpAttemptEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderTransportFailure.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/RequestDispatchContext.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/HttpBoundaryFailureEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReadinessHttpTraceLoopbackTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderTransportCaptureOwnershipTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/AnswerDeliveryPersistenceTest.kt"
+      ],
+      "qualification": "Local rejection, connection/post-write timeout and accepted partial stream boundaries are tested. Complete app user-state/delivery/restart scenarios remain Android qualification."
+    },
+    {
+      "id": "V02",
+      "priority": "P2",
+      "title": "Compare effective Instant and Pro behavior",
+      "requirement": "Use identical representative tasks and report pre-model overhead, firsttoken, total latency, relevant calls, tokens, cost, task correctness and explicit limitations by effective mode.",
+      "acceptance": "Instant performs minimal sufficient work on simple tasks;Pro improves agreed complex-task quality;labels alone never qualify a mode.",
+      "status": "HARNESS_VERIFIED_LIVE_COMPARISON_PENDING",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparison.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsage.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkElapsedAccounting.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMatchedModes.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsageTest.kt"
+      ],
+      "qualification": "45 effort-enrollment/usage and 32 observability tests pass. No live Instant/Pro latency, cost or task-quality results were manufactured."
+    },
+    {
+      "id": "V03",
+      "priority": "P0",
+      "title": "Make the captured export a regression fixture",
+      "requirement": "Build a privacy-preserving fixture matching this capture’s structure and seven partial receipts; cover pressure,node/byte limits,concurrency,omissions and summary reconciliation.",
+      "acceptance": "All JSONL records parse, receipts have valid projections, failure lower bounds survive and incomplete coverage never reports whole-run health.",
+      "status": "IMPLEMENTED_LOCAL_REGRESSIONS_PASSED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticEventEnvelope.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticExportSummary.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticReceiptProjection.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticCriticalPersistence.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIntelligenceCoverageTest.kt"
+      ],
+      "qualification": "146 diagnostic host cases pass, including the synthetic shape of 2634 refusals, 279 omitted continuations, five omitted bodies and seven incomplete receipts. Uploaded private content is not committed."
+    },
+    {
+      "id": "V04",
+      "priority": "P1",
+      "title": "Qualify degraded-capability workflows",
+      "requirement": "Test unavailable search/memory,small-context required CI verification,pending choice/resume,moving PR head and final delivery using production wiring.",
+      "acceptance": "Each run either satisfies its acceptance criteria or delivers a truthful partial/blocker outcome, with no silent tool,ref or route substitutions.",
+      "status": "IMPLEMENTED_COMPONENT_REGRESSIONS_PASSED_ANDROID_PENDING",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpClientManager.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkScheduler.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriter.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchWorkSchedulerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointBodyStoreTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ConflatedCheckpointWriterTest.kt"
+      ],
+      "qualification": "Component cases cover unavailable routes, fallback-none, pressure, shared work, changing generations, cancellation and stale discovery. Full Android process-death/UI/delivery multi-fault workflows are not inferred from host tests."
+    },
+    {
+      "id": "V05",
+      "priority": "P2",
+      "title": "Prove actual local backend execution",
+      "requirement": "Keep library hash validation separate from model load,first inference,backend identity and output qualification; validate voice timing only with actual PCM/playback evidence.",
+      "acceptance": "A QNN hash pass cannot mark NPU inference qualified; backend fallback is reported; failures retain operation/worker IDs and OS evidence where available.",
+      "status": "IMPLEMENTED_HOST_GATES_PASSED_DEVICE_PENDING",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QnnExecutionEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntimeQnnImpl.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/RuntimeReleaseGates.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/QnnExecutionEvidenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/LocalRuntimeQnnImplTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/RuntimeReleaseGatesTest.kt"
+      ],
+      "qualification": "Four focused gate tests pass; reinstating the old text promotion fails the new regression. Actual model/backend/output/cleanup qualification requires device receipts."
+    },
+    {
+      "id": "V06",
+      "priority": "P2",
+      "title": "Recheck sustained physical-device behavior",
+      "requirement": "Run representative long tasks on the target handset with thermal/battery/memory/frame metrics and cold/warm starts; record exact APK/source/configuration identities.",
+      "acceptance": "Report observed task outcomes and performance distributions separately from host tests and source presence; qualification is invalidated by relevant changes.",
+      "status": "HARNESS_READY_DEVICE_RUN_REQUIRED",
+      "source": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/LocalRuntimeBenchmarkSuite.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkResourceRecorder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/RuntimeReleaseGates.kt"
+      ],
+      "tests": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/RuntimeReleaseGatesTest.kt"
+      ],
+      "qualification": "Existing installed-artifact-bound sustained qualification is retained; new profiling procedure is docs/performance/checkpoint-pressure-qualification.md. Target handset is not attached and no physical pass is claimed."
+    }
+  ],
+  "validation": [
+    {
+      "scope": "bounded diagnostics, coverage, privacy and capture fixture",
+      "status": "PASS",
+      "tests": 146,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/diagnostic-processing/receipt.json"
+    },
+    {
+      "scope": "tool budgets, outcomes and checkpoint migration",
+      "status": "PASS",
+      "tests": 97,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/tool-outcomes/receipt.json"
+    },
+    {
+      "scope": "schema admission and metadata budgets",
+      "status": "PASS",
+      "tests": 30,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/capability-intelligence/receipt.json"
+    },
+    {
+      "scope": "whole MCP manager and pinned SDK request ownership",
+      "status": "PASS",
+      "tests": 12,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/mcp-sdk/receipt.json"
+    },
+    {
+      "scope": "retrieval routes, budgets and physical admission",
+      "status": "PASS",
+      "tests": 128,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/retrieval-routes/receipt.json"
+    },
+    {
+      "scope": "protected hydration and immutable generation cache",
+      "status": "PASS",
+      "tests": 35,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/checkpoint-cache/receipt.json"
+    },
+    {
+      "scope": "checkpoint cancellation and durable drain",
+      "status": "PASS",
+      "tests": 10,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/checkpoint-writer/receipt.json"
+    },
+    {
+      "scope": "research runtime and pressure scheduler",
+      "status": "PASS",
+      "tests": 83,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-pressure/receipt.json"
+    },
+    {
+      "scope": "research backup/reopen and actual store dependency graph",
+      "status": "PASS",
+      "tests": 17,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-backup/receipt.json"
+    },
+    {
+      "scope": "query-aware repeat admission",
+      "status": "PASS",
+      "tests": 4,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/query-repeat/receipt.json"
+    },
+    {
+      "scope": "persistent task and output contract owners",
+      "status": "PASS",
+      "tests": 55,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/task-contracts/receipt.json"
+    },
+    {
+      "scope": "incremental acceptance and evidence revision",
+      "status": "PASS",
+      "tests": 13,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/criterion-incremental/receipt.json"
+    },
+    {
+      "scope": "bounded public diagnosis and evidence book",
+      "status": "PASS",
+      "tests": 7,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/public-diagnosis/receipt.json"
+    },
+    {
+      "scope": "actual OkHttp boundary observation and terminal capture",
+      "status": "PASS",
+      "tests": 22,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/provider-transport/receipt.json"
+    },
+    {
+      "scope": "profile reasoning and serialized controls",
+      "status": "PASS",
+      "tests": 59,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/profile-reasoning/receipt.json"
+    },
+    {
+      "scope": "physical admission observations",
+      "status": "PASS",
+      "tests": 6,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/execution-observations/receipt.json"
+    },
+    {
+      "scope": "benchmark enrollment and provider cache evidence",
+      "status": "PASS",
+      "tests": 45,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/benchmark-effort/receipt.json"
+    },
+    {
+      "scope": "benchmark observability reducers",
+      "status": "PASS",
+      "tests": 32,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/benchmark-observability/receipt.json"
+    },
+    {
+      "scope": "native qualification and diagnostic-text rejection gates",
+      "status": "PASS",
+      "tests": 4,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/backend-evidence/receipt.json"
+    },
+    {
+      "scope": "Android production compilation",
+      "status": "NOT_RUN",
+      "reason": "The unchanged 8960 MiB compiler admission guard returned UNKNOWN because cgroup headroom was unavailable. No compiler or retry was started."
+    },
+    {
+      "scope": "physical handset, actual provider inference, NPU and sustained performance",
+      "status": "NOT_RUN",
+      "reason": "No target handset, NPU hardware or live provider test endpoint is attached in this environment."
+    },
+    {
+      "scope": "Canonical repository fast validation",
+      "status": "PASS",
+      "testsReported": 1662,
+      "skipped": 10,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/repository-validation.json"
+    },
+    {
+      "scope": "Changed Kotlin formatting",
+      "status": "PASS",
+      "files": 81,
+      "tool": "ktlint1.3.1"
+    }
+  ],
+  "integrationParent": "c4a0bc99ff4f8fb1664566762ea2ec352a669daa",
+  "concurrentChangesPreserved": [
+    "6679ffc",
+    "c4a0bc9"
+  ],
+  "validationCountNote": "Scope counts are executed tests in the recorded fixtures and may overlap. They are not distinct feature counts or device qualification.",
+  "negativeControls": [
+    {
+      "scope": "Original writer fails two new cancellation regressions",
+      "status": "EXPECTED_REGRESSION_DETECTED",
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/checkpoint-writer-negative/receipt.json"
+    },
+    {
+      "scope": "Original planner fails two new query-repeat regressions",
+      "status": "EXPECTED_REGRESSION_DETECTED",
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/query-repeat-negative/receipt.json"
+    },
+    {
+      "scope": "Restored diagnostic-text promotion fails new qualification regression",
+      "status": "EXPECTED_REGRESSION_DETECTED",
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/backend-negative/receipt.json"
+    },
+    {
+      "scope": "Original retry owner fails two deadline-narrowing regressions",
+      "status": "EXPECTED_REGRESSION_DETECTED",
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/retry-deadline-negative/receipt.json"
+    }
+  ],
+  "prerequisiteValidation": [
+    {
+      "scope": "Research evidence graph required by backup runner",
+      "status": "PASS",
+      "tests": 155,
+      "evidence": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-evidence-prerequisite/receipt.json",
+      "dependencies": "docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-evidence-prerequisite/dependency-verification.json",
+      "note": "Existing prerequisite coverage, not 155 new regressions."
+    }
+  ],
+  "navigation": {
+    "runtimeLimitBytes": 524288,
+    "runtimeManifestBytes": 517124,
+    "auxiliaryReferencesArchived": 90,
+    "archive": "docs/architecture/feature-map-navigation-archive.json",
+    "preserved": "First12 per-feature candidates, every route entry and positive/negative fixture, all patch-changed and concurrently integrated sources. No source or test was removed."
+  }
+}

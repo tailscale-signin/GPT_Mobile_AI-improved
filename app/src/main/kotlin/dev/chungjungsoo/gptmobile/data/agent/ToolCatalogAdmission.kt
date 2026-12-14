@@ -179,7 +179,23 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
     if (limits.contextTokens == Int.MAX_VALUE && maxSchemaTokens == null) return visible
     val base = (limits.initialContextTokens.toLong() - initialSchemaTokens).coerceAtLeast(0)
     val budget = GitHubSchemaBudget(limits.contextTokens, base + replayTokens, limits.finalResponseReserveTokens, minOf(256, limits.contextTokens / 16), wireSafety = true)
-    var remaining = minOf(budget.available, maxSchemaTokens?.toLong() ?: Long.MAX_VALUE)
+    val schemaAllowance = minOf(budget.available, maxSchemaTokens?.toLong() ?: Long.MAX_VALUE)
+    var remaining = schemaAllowance
+    fun recordSelection(selected: List<AgentToolDefinition>, requiredTokens: Long, omissions: Map<String, String>, requiredSchemasFit: Boolean = true) {
+        val admittedNames = selected.mapTo(hashSetOf()) { it.name }
+        val excluded = visible.filterNot { it.name in admittedNames }
+        ToolCatalogDiagnostics.recordOmissions(
+            "provider_round",
+            omissions,
+            schemaAllowance,
+            visible.map { it.name },
+            ToolSchemaBudgetObservation(
+                limits.contextTokens, base, replayTokens, limits.finalResponseReserveTokens, budget.reservedSafety, schemaAllowance,
+                requiredTokens, selected.sumOf { providerSchemaTokens(it, limits.githubMode) }, excluded.sumOf { providerSchemaTokens(it, limits.githubMode) },
+                selected.size, excluded.size, budget.baseOverrun, limits.maxToolCalls, limits.maxToolOutputBytes, requiredSchemasFit
+            )
+        )
+    }
     // Status/health reads and the exact action selected by discovery or the
     // accepted requirement stay ahead of optional schemas as replay grows.
     // Failing this measured requirement is distinct from lacking authorization.
@@ -188,8 +204,10 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
         dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest.matches(it) &&
             it.lineSequence().none { line -> line.trim() == "[github-workflow-preset:test_integration]" }
     }?.let(dev.chungjungsoo.gptmobile.data.github.GitHubStatusRequest::requiredOperations).orEmpty()
-    val explicitlyRequired = if (maxSchemaTokens != null) {
-        explicitlyRequiredToolNames(limits.githubTaskRequest.orEmpty(), visible.mapTo(hashSetOf()) { it.name })
+    val explicitlyRequired = if (maxSchemaTokens != null || !limits.githubMode && !limits.githubTask) {
+        // Ordinary tasks retain their accepted explicit tool requirement as replay
+        // grows. GitHub's staged requirements continue to use their next-action focus.
+        explicitlyRequiredToolNames(limits.taskObjectiveRequest ?: limits.githubTaskRequest.orEmpty(), visible.mapTo(hashSetOf()) { it.name })
     } else {
         emptySet()
     }
@@ -198,11 +216,14 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
         val requiredForGitHub = (limits.githubMode || limits.githubTask) &&
             (tool.name == "read_recovery_context" || tool.name == owedOperation || tool.name == focusedOperation || operation in scopedOperations || lookup?.matchesTool(tool) == true)
         val requested = tool.name in explicitlyRequired || operation in explicitlyRequired
-        val requiredForRetry = maxSchemaTokens != null && (requested || AgentToolCapability.USER_DECISION in tool.capabilities)
-        requiredForGitHub || requiredForRetry
+        val requiredForRetry = maxSchemaTokens != null && AgentToolCapability.USER_DECISION in tool.capabilities
+        requiredForGitHub || requested || requiredForRetry
     }
     val requiredSchemaTokens = required.sumOf { providerSchemaTokens(it, limits.githubMode) }
-    if (requiredSchemaTokens > remaining) throw GitHubToolContextBudgetException(requiredSchemaTokens, remaining, budget).withRequiredSchemas(required, limits.githubMode)
+    if (requiredSchemaTokens > remaining) {
+        recordSelection(emptyList(), requiredSchemaTokens, visible.associate { it.name to "REQUIRED_SCHEMA_BUDGET" }, requiredSchemasFit = false)
+        throw GitHubToolContextBudgetException(requiredSchemaTokens, remaining, budget).withRequiredSchemas(required, limits.githubMode)
+    }
     remaining -= requiredSchemaTokens
     val requiredNames = required.mapTo(hashSetOf()) { it.name }
     // Preserve a path to the rest of the authorized catalog when a large optional
@@ -221,6 +242,7 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
             val next = required.firstOrNull { it.name == focusedOperation } ?: optional.minBy { completedOperations.indexOf(it.name) }
             val nextCost = if (next.name in requiredNames) 0L else providerSchemaTokens(next, limits.githubMode)
             if (nextCost > remaining) {
+                recordSelection(emptyList(), nextCost + requiredSchemaTokens, visible.associate { it.name to "REQUIRED_SCHEMA_BUDGET" }, requiredSchemasFit = false)
                 throw GitHubToolContextBudgetException(nextCost + requiredSchemaTokens, budget.available, budget).withRequiredSchemas(required + next, limits.githubMode)
             }
             remaining -= nextCost
@@ -234,7 +256,12 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
                     }
                 }
             }
-            ToolCatalogDiagnostics.recordOmissions("provider_round", optional.filterNot { it.name == next.name }.associate { it.name to "DEFERRED_GITHUB_OPERATION" })
+            val selectedNames = selected.mapTo(hashSetOf()) { it.name }
+            recordSelection(
+                selected,
+                requiredSchemaTokens + nextCost,
+                visible.filterNot { it.name in selectedNames }.associate { it.name to if (it in optional) "DEFERRED_GITHUB_OPERATION" else "REMAINING_CONTEXT_BUDGET" }
+            )
             return selected
         }
     }
@@ -250,7 +277,10 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
     val omitted = linkedMapOf<String, String>()
     val selected = visible.filter { tool ->
         if (tool.name in requiredNames) return@filter true
-        if (tool === discovery && nextOperation != null) return@filter false
+        if (tool === discovery && nextOperation != null) {
+            omitted[tool.name] = "DEFERRED_UNCHANGED_DISCOVERY"
+            return@filter false
+        }
         if (tool === discovery && discoveryFits) return@filter true
         val cost = providerSchemaTokens(tool, limits.githubMode)
         (cost <= remaining).also { fits ->
@@ -261,13 +291,14 @@ private fun fitProviderToolSchemasOnce(definitions: List<AgentToolDefinition>, l
             }
         }
     }
-    ToolCatalogDiagnostics.recordOmissions("provider_round", omitted)
     val lookupAdmitted = lookup != null && required.any(lookup::matchesTool)
     val focusedAdmitted = focusedOperation != null && focusedOperation in requiredNames
     if ((limits.githubMode || limits.githubTask) && !discoveryFits && nextOperation == null && !lookupAdmitted && !focusedAdmitted && visible.any { it.name in omitted && ProgressiveToolCatalog.isGitHubTool(it) }) {
         val needed = visible.filter { ProgressiveToolCatalog.isGitHubTool(it) || it.name in requiredNames }
+        recordSelection(emptyList(), needed.sumOf { providerSchemaTokens(it, limits.githubMode) }, visible.associate { it.name to "REQUIRED_SCHEMA_BUDGET" }, requiredSchemasFit = false)
         throw GitHubToolContextBudgetException(needed.sumOf { providerSchemaTokens(it, limits.githubMode) }, budget.available, budget).withRequiredSchemas(needed, limits.githubMode)
     }
+    recordSelection(selected, requiredSchemaTokens + (nextOperation?.takeUnless { candidate -> required.any { it.name == candidate.name } }?.let { providerSchemaTokens(it, limits.githubMode) } ?: 0), omitted)
     return selected
 }
 

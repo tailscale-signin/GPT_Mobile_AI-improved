@@ -18,6 +18,7 @@ internal object ToolResultEnvelope {
     fun isPrecheckRejection(code: String?): Boolean = isAuthorizationRejection(code) || code in setOf("INVALID_ARGUMENTS", "UNSUPPORTED_TOOL_CONTRACT", "UNSUPPORTED_TOOL_SCHEMA", "UNSUPPORTED_OPERATION", "UNKNOWN_TOOL", "DUPLICATE_ACTION", "NOT_DISPATCHED", "TASK_EXCLUSION_BLOCKED")
 
     fun executionState(result: AgentToolResult): String = when {
+        ToolFailureMetadata.waitingForUserChoice(result) -> "WAITING_FOR_USER"
         result.errorCode in unknownOutcomeCodes -> "UNKNOWN_OUTCOME"
         currentGraphIndexUnknown(result) -> "UNKNOWN_OUTCOME"
         searchReceiptState(result) != null -> requireNotNull(searchReceiptState(result))
@@ -75,12 +76,21 @@ internal object ToolResultEnvelope {
             put("schema", "gptmobile.tool-result.v1")
             put("tool", tool)
             put("callId", result.callId)
-            put("status", if (result.isError) "error" else "success")
+            put(
+                "status",
+                if (ToolFailureMetadata.waitingForUserChoice(result, tool)) {
+                    "waiting_for_user"
+                } else if (result.isError) {
+                    "error"
+                } else {
+                    "success"
+                }
+            )
             put(
                 "execution",
                 buildJsonObject {
                     put("dispatched", result.dispatched)
-                    put("state", executionState(result))
+                    put("state", if (ToolFailureMetadata.waitingForUserChoice(result, tool)) "WAITING_FOR_USER" else executionState(result))
                     put("retryable", ToolFailureMetadata.retryable(ToolFailureMetadata.normalize(result)))
                     // Exact GitHub continuation recipes and the content-free audit chain
                     // stay on the original receipt. Repeating their diagnostic hashes
@@ -89,6 +99,8 @@ internal object ToolResultEnvelope {
                     put(
                         "outcome",
                         when {
+                            ToolFailureMetadata.waitingForUserChoice(result, tool) -> "waiting_for_user"
+                            ToolFailureMetadata.localOperationCompleted(result, tool) -> "completed_locally"
                             executionState(result) == "UNKNOWN_OUTCOME" -> "unknown"
                             !result.dispatched -> "not_executed"
                             result.isError -> "failed"

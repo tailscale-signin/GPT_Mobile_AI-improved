@@ -34,7 +34,9 @@ class StructuredDiagnosticExportTest {
         assertEquals("true", record.getValue("truncated").jsonPrimitive.content)
         assertEquals("true", record.getValue("truncatedAtSource").jsonPrimitive.content)
         assertEquals("false", record.getValue("truncatedAtExport").jsonPrimitive.content)
-        assertEquals(Json.parseToJsonElement(receipt), record.getValue("fields").jsonObject.getValue("executionReceipt"))
+        val projected = record.getValue("fields").jsonObject.getValue("executionReceipt").jsonObject
+        assertEquals(Json.parseToJsonElement(receipt), kotlinx.serialization.json.JsonObject(projected - "diagnostic_projection" - "omittedFieldCount"))
+        assertEquals("METADATA_ONLY", projected.getValue("diagnostic_projection").jsonPrimitive.content)
     }
 
     @Test fun paddedLogcatJobInfoTagRemainsAnInformationalPlatformHint() {
@@ -194,7 +196,12 @@ class StructuredDiagnosticExportTest {
             assertEquals("2", record.getValue("nativeOperationId").jsonPrimitive.content)
             assertEquals("worker-one", record.getValue("workerGenerationId").jsonPrimitive.content)
             assertEquals("9000", record.getValue("exportedAtMillis").jsonPrimitive.content)
-            assertEquals("W".repeat(4090), record.getValue("fields").jsonObject.getValue("warnings").jsonPrimitive.content)
+            // Native history retains the source; the bounded diagnostic projection
+            // explicitly declares the optional body unavailable without losing identity.
+            assertEquals("W".repeat(4090), records[1].getValue("warnings").jsonPrimitive.content)
+            assertEquals(DiagnosticProcessingBudget.OMITTED, record.getValue("fields").jsonObject.getValue("warnings").jsonPrimitive.content)
+            assertEquals("true", record.getValue("contentOmitted").jsonPrimitive.content)
+            assertEquals("false", record.getValue("originalLengthKnown").jsonPrimitive.content)
             assertEquals("false", record.getValue("truncatedAtExport").jsonPrimitive.content)
         } finally {
             folder.deleteRecursively()

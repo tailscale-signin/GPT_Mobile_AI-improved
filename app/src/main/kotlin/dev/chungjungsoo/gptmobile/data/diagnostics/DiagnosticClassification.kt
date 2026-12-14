@@ -13,6 +13,8 @@ internal fun classifyDiagnostic(level: String?, tag: String?, message: String): 
     val text = diagnosticEventMessage(message).lowercase()
     val capturedTag = capturedAndroidPrefix.find(diagnosticRecorderPayload(message))?.groupValues?.get(1)?.trim()?.lowercase()
     val gatewayAdmission = classifyGatewayAdmission(tag, text)
+    val catalog = if (tag == "ToolCatalog") diagnosticFields(message) else null
+    val execution = if (tag in setOf("Tool", "Agent", "Model")) diagnosticFields(message) else null
     val transcriptionCode = if (tag == "Android" && capturedTag == "moonshinejni") {
         moonshineTranscriptionCode.find(text)?.groupValues?.get(1)?.toIntOrNull()
     } else {
@@ -22,6 +24,16 @@ internal fun classifyDiagnostic(level: String?, tag: String?, message: String): 
         // An attributed fatal event must never be downgraded by a vendor setting,
         // optional model feature, or benign platform phrase elsewhere in its stack.
         tag == "AppCrash" || "fatal exception" in text || level == "F" -> DiagnosticClassification("fatal", "critical", true)
+        execution?.diagnosticText("errorCode") == "GITHUB_CHOICE_PENDING" || execution?.get("waitingForChoice") == kotlinx.serialization.json.JsonPrimitive(true) || execution?.diagnosticText("status") == "WAITING_FOR_USER" ->
+            DiagnosticClassification("waiting_for_user", "info", false, "resume_original_decision_once")
+        catalog?.diagnosticText("discoveryState") == "FAILED" ->
+            DiagnosticClassification("tool_discovery_failure", "warning", true, "recover_required_capability_with_original_budget")
+        catalog?.diagnosticText("discoveryState") == "READY" && text.startsWith("tools_restored") ->
+            DiagnosticClassification("recovery", "info", false, "catalog_restored_execution_remains_unverified")
+        catalog?.diagnosticText("discoveryState") in setOf("PENDING", "RECOVERY_BACKOFF") ->
+            DiagnosticClassification("deferred_work", "info", false, "await_bounded_catalog_recovery")
+        text.startsWith("provider_transport_terminal") && execution?.diagnosticText("transport_outcome") == "FAILED" ->
+            DiagnosticClassification("transport_availability", "warning", true, "inspect_observed_http_phase_without_inventing_acceptance")
         tag == "ProcessExit" && Regex("(?:^| · )reasoncode=(?:4|5)(?: · |$)").containsMatchIn(text) ->
             DiagnosticClassification("historical_process_crash", "error", true, "inspect_same_process_exit_and_crash_receipt")
         tag == "ProcessExit" && Regex("(?:^| · )reasoncode=6(?: · |$)").containsMatchIn(text) ->

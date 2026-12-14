@@ -72,11 +72,14 @@ def main() -> int:
               'DiagnosticExecutionEvidence', 'DiagnosticRecordChunks', 'DiagnosticLogSnapshot', 'FrameJankPolicy',
               'AndroidProcessExitEvidence', 'DiagnosticFatalFailureHandler', 'DiagnosticCaptureMemoryPolicy',
               'DiagnosticExportMemory', 'IntelligenceMemoryPressure', 'BoundedDiagnosticPendingQueue', 'BoundedDiagnosticLogStore',
-              'BoundedDiagnosticIdentityWindow', 'DiagnosticCoalescer', 'ParsedMetadataObservation']
+              'BoundedDiagnosticIdentityWindow', 'DiagnosticCoalescer', 'ParsedMetadataObservation',
+              'DiagnosticEventEnvelope', 'DiagnosticReceiptProjection', 'DiagnosticExportSummary',
+              'DiagnosticOperationCounts', 'DiagnosticIncidentTracker', 'DiagnosticCrashCorrelation', 'DiagnosticPhaseAggregation', 'DiagnosticSnapshotMetadata', 'DiagnosticCriticalPersistence']
     tests = {
         'diagnostics': ['DiagnosticProcessingBudgetTest', 'DiagnosticRecordingBudgetTest', 'DiagnosticResourcePressureTest',
                         'DiagnosticSafePrefixTest', 'DiagnosticFatalFailureHandlerTest', 'DiagnosticPrivacyTest',
-                        'StructuredDiagnosticEventTest', 'DiagnosticCaptureMemoryPolicyTest', 'BoundedDiagnosticPendingQueueTest', 'IntelligenceMemoryPressureTest', 'BoundedDiagnosticLoggingTest'],
+                        'StructuredDiagnosticEventTest', 'DiagnosticCaptureMemoryPolicyTest', 'BoundedDiagnosticPendingQueueTest', 'IntelligenceMemoryPressureTest', 'BoundedDiagnosticLoggingTest',
+                        'StructuredDiagnosticExportTest', 'DiagnosticExportSummaryTest', 'DiagnosticIncidentTrackerTest', 'DiagnosticIntelligenceCoverageTest'],
         'privacy': ['ConversationPrivacyAuthorityTest', 'ConversationPrivacyContextTest', 'ConversationPrivacyBoundaryTest'],
         'security': ['EndpointSecretsTest'],
         'network': ['ConversationPrivacyAuthorityHttpTest'],
@@ -85,7 +88,8 @@ def main() -> int:
         base + 'security/EndpointSecrets.kt', base + 'database/entity/ToolConnection.kt',
         base + 'privacy/ConversationPrivacyContext.kt', base + 'privacy/ConversationPrivacyBoundary.kt',
         base + 'privacy/MaskedProviderCall.kt', base + 'network/ConversationPrivacyHttp.kt',
-        base + 'network/PrivateExternalServiceGate.kt', base + 'network/MetadataResponseObservation.kt']
+        base + 'network/PrivateExternalServiceGate.kt', base + 'network/MetadataResponseObservation.kt',
+        base + 'github/GitHubAcceptanceDependencies.kt']
     paths += ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/' + package + '/' + name + '.kt'
               for package, classes in tests.items() for name in classes]
     hashes = {}
@@ -103,8 +107,15 @@ def main() -> int:
 
     declaration(base + 'security/SecretVault.kt', 'SecretVault.kt', 'interface SecretVault', '\nclass SecretVaultException',
                 'package dev.chungjungsoo.gptmobile.data.security\n')
-    declaration(base + 'diagnostics/AppLogRecorder.kt', 'AppLogEntry.kt', 'private val diagnosticProcessSessionId', '\n/** Opt-in app logs.',
+    declaration(base + 'diagnostics/AppLogRecorder.kt', 'AppLogEntry.kt', 'internal val diagnosticProcessSessionId', '\n/** Opt-in app logs.',
                 'package dev.chungjungsoo.gptmobile.data.diagnostics\nimport java.time.Instant\nimport android.app.Application\nimport android.os.Process\n')
+    native_path = base + 'diagnostics/LocalRuntimeIncidentHistory.kt'
+    native_text = (root / native_path).read_text()
+    native_value = native_text[native_text.index('internal fun readNativeIncidentRecords'):]
+    (source / 'NativeIncidentRecords.kt').write_text('package dev.chungjungsoo.gptmobile.data.diagnostics\nimport java.io.File\nimport kotlinx.serialization.json.*\n' + native_value)
+    slices['NativeIncidentRecords.kt'] = {'path': native_path, 'source_sha256': sha(root / native_path),
+                                        'declaration_sha256': hashlib.sha256(native_value.encode()).hexdigest(),
+                                        'start': 'internal fun readNativeIncidentRecords', 'end': 'EOF'}
     declaration(base + 'context/RequestAuthorizationGuard.kt', 'RequestAuthorizationGuard.kt', 'internal class RequestAuthorizationGuard', '\ninternal fun AgentProviderSession.withRequestAuthorization',
                 'package dev.chungjungsoo.gptmobile.data.context\nimport kotlin.coroutines.AbstractCoroutineContextElement\nimport kotlin.coroutines.CoroutineContext\n')
     declaration(base + 'network/gateway/GatewayAvailability.kt', 'GatewayAvailabilityModel.kt', 'internal fun validGatewayAvailabilityModel', '\n\n/**',

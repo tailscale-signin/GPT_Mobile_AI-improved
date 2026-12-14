@@ -26,10 +26,19 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         dao.protectedReferenceInUse(chat, kotlinx.serialization.json.JsonPrimitive(reference).toString())
     }
     private val protectedReadCache = ProtectedCheckpointReadCache()
-    private val protectedReader = ProtectedCheckpointReader(protectedReadCache, vault::read, vault::recordRevision)
-    private val protectedPhases = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePhase { span ->
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ProtectedCheckpointPhase", span.toString())
+    private val protectedReadMemoryOwner = dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner(protectedReadCache::releaseOptionalMemory).also {
+        dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryPressure.register(it)
     }
+    private val protectedReader = ProtectedCheckpointReader(protectedReadCache, vault::read, vault::recordRevision)
+    private val protectedPhases = dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePhase(
+        trace = { kind ->
+            dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.begin(
+                "protected_checkpoint_${kind.name.lowercase(java.util.Locale.ROOT)}",
+                dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationOwner(screen = "Workspace")
+            )?.let { token -> { dev.chungjungsoo.gptmobile.data.diagnostics.CombinedOperationTrace.end(token) } }
+        },
+        observe = { span -> dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ProtectedCheckpointPhase", span.toString()) }
+    )
     private data class SearchOutcome(val category: String, val messageId: Int?)
     private val outcomeCache = object : LinkedHashMap<OutcomeRecordKey, SearchOutcome>(128, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<OutcomeRecordKey, SearchOutcome>?) = size > 4096
@@ -444,8 +453,9 @@ class WorkspaceRepository @Inject constructor(val database: ChatDatabaseV2, priv
         val record = dao.get(id) ?: return null
         val chatId = record.chatId ?: return null
         val metadata = runCatching { Json.parseToJsonElement(record.payload) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
-        return protectedPhases.measure(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePhase.Kind.PROTECTED_LOAD) {
-            protectedReader.read(chatId, id, metadata) {
+        var cacheHit = false
+        return protectedPhases.measure(dev.chungjungsoo.gptmobile.data.github.GitHubEvidencePhase.Kind.PROTECTED_LOAD, observedCacheHit = { cacheHit }) {
+            protectedReader.read(chatId, id, metadata, cacheHit = { cacheHit = true }) {
                 dao.get(id) == record && database.chatRoomDao().getChatRoomsByIds(listOf(chatId)).singleOrNull()?.isTemporary == false
             }
         }

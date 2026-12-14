@@ -61,6 +61,13 @@ internal fun providerTransportFailureDetails(
         // Dispatch/acceptance are boundary observations. They do not turn an
         // arbitrary provider/preparation exception into a network diagnosis.
         if (kind != NetworkFailureKind.UNKNOWN) put("failure_kind", kind.code)
+        httpAttempt?.takeUnless { effectiveDispatch == JsonPrimitive(false) || it.phase == HttpAttemptPhase.NOT_OBSERVED }?.diagnosticFields()?.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> put(key, value)
+                is Long -> put(key, value)
+                is String -> put(key, value)
+            }
+        }
         if (kind == NetworkFailureKind.TLS) {
             put("tls_failure_kind", tlsFailureKind(error).name)
             put("tls_response_started", attemptTiming?.httpStatus != null || receivedPayload)

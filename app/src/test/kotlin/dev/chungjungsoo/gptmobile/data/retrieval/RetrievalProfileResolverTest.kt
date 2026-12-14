@@ -11,6 +11,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RetrievalProfileResolverTest {
+    @Test fun distinctSelectorsCannotRepeatTheSameServingProfileAsFallback() {
+        val gateway = profile("gateway")
+        val cloud = profile("cloud")
+        val primary = RetrievalProfileSelection(RetrievalProfileMode.GATEWAY)
+        for (fallback in listOf(RetrievalProfileSelection(RetrievalProfileMode.ACTIVE_CHAT), RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, gateway.uid))) {
+            val routes = RetrievalProfileResolver.routes(primary, fallback, gateway.uid, listOf(cloud, gateway), setOf(gateway.uid))
+            assertEquals(listOf(gateway), routes.map { it.profile })
+        }
+    }
+
+    @Test fun noFallbackPreservesAnUnavailableGatewayDespiteAnActiveCloudProfile() {
+        val cloud = profile("cloud")
+        val routes = RetrievalProfileResolver.routes(RetrievalProfileSelection(RetrievalProfileMode.GATEWAY), null, cloud.uid, listOf(cloud), emptySet())
+        assertEquals(1, routes.size)
+        assertEquals("PROFILE_UNAVAILABLE", routes.single().reason)
+        assertNull(routes.single().profile)
+    }
+
+    @Test fun aSeparatelySelectedFallbackRetainsTheDefaultFailureAndItsOwnIdentity() {
+        val fallback = profile("selected-fallback")
+        val other = profile("active-cloud")
+        val routes = RetrievalProfileResolver.routes(
+            RetrievalProfileSelection(RetrievalProfileMode.GATEWAY),
+            RetrievalProfileSelection(RetrievalProfileMode.SAVED_PROFILE, fallback.uid),
+            other.uid,
+            listOf(other, fallback),
+            emptySet()
+        )
+        assertEquals(listOf(null, fallback), routes.map { it.profile })
+        assertEquals(listOf("PROFILE_UNAVAILABLE", "AVAILABLE"), routes.map { it.reason })
+    }
+
     @Test
     fun savedIdentitySurvivesRenamingAndNeverDependsOnInventoryOrder() {
         val selected = profile("chosen").copy(name = "Renamed")

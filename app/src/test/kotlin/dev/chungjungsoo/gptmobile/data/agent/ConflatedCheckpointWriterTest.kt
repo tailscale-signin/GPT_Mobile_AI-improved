@@ -1,6 +1,9 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -98,5 +101,37 @@ class ConflatedCheckpointWriterTest {
         assertEquals(listOf("same", "final"), committed)
         assertEquals(1L, writer.skippedUnchangedWrites)
         assertEquals(2L, writer.completedWrites)
+    }
+
+    @Test fun cancellationBeforeWorkerStartsCannotBeReportedAsSuccessfulDrain() = runTest {
+        val owner = Job()
+        val committed = mutableListOf<String>()
+        val writer = ConflatedCheckpointWriter<String>(CoroutineScope(coroutineContext + owner)) { committed += it }
+        writer.offer("pending")
+        owner.cancel()
+        assertTrue(runCatching { writer.drain() }.exceptionOrNull() is CancellationException)
+        assertTrue(committed.isEmpty())
+        assertEquals(0L, writer.completedWrites)
+    }
+
+    @Test fun cancellationDuringSuspendedWriteCannotClaimPendingSnapshotWasFlushed() = runTest {
+        val owner = Job()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val committed = mutableListOf<String>()
+        val writer = ConflatedCheckpointWriter<String>(CoroutineScope(coroutineContext + owner)) {
+            entered.complete(Unit)
+            release.await()
+            committed += it
+        }
+        writer.offer("in flight")
+        entered.await()
+        writer.offer("latest")
+        owner.cancel()
+        assertTrue(runCatching { writer.drain() }.exceptionOrNull() is CancellationException)
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(committed.isEmpty())
+        assertEquals(0L, writer.completedWrites)
     }
 }

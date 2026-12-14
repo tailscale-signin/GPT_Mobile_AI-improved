@@ -57,6 +57,8 @@ data class AgentRunLimits(
     /** Per-result replay budget when the full evidence exceeds a provider round's allowance. */
     val maxReplayResultTokens: Int = 512,
     val maxObservedToolCalls: Int = 256,
+    /** Physical metadata requests share this independent ceiling across catalogue recovery. */
+    val maxMetadataRequests: Int = 256,
     val maxToolCallsPerRound: Int = 32,
     val maxRetainedEvidenceTokens: Int = 16_000,
     val allowToolStormFinalization: Boolean = true,
@@ -181,6 +183,15 @@ class AgentRunner(
     }
 
     fun run(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool> = { emptyList() }, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition> = { it }): Flow<AgentRunEvent> = flow {
+        val metadataBudget = kotlinx.coroutines.currentCoroutineContext()[ToolMetadataBudgetScope]?.budget
+            ?: kotlinx.coroutines.currentCoroutineContext()[ToolBudgetScope]?.metadataBudget
+        val metadataNow = System.currentTimeMillis()
+        listOfNotNull(
+            remainingTaskMillis?.invoke(),
+            kotlinx.coroutines.currentCoroutineContext()[LocalMemoryResumeContext]?.saved?.taskDeadlineMillis?.minus(metadataNow),
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityResumeContext]?.checkpoint?.taskDeadlineMillis?.minus(metadataNow)
+        ).minOrNull()?.let { metadataBudget?.narrowDeadline(it) }
+        val metadataScope = metadataBudget?.let(::ToolMetadataBudgetScope) ?: kotlin.coroutines.EmptyCoroutineContext
         kotlinx.coroutines.currentCoroutineContext()[LocalMemoryWaitScope]?.takeIf { it.runId == loopAllowanceOwner }?.let { owner ->
             owner.toolCheckpoint = checkpoint
             val remaining = minOf(limits.runTimeoutMillis, remainingTaskMillis?.invoke() ?: Long.MAX_VALUE)
@@ -198,7 +209,7 @@ class AgentRunner(
             val permitted = definitions.filter { objectiveScope?.permits(it) != false }
             selectDefinitions(permitted).filter { objectiveScope?.permits(it) != false }
         }
-        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, permittedDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools) + (objectiveScope ?: kotlin.coroutines.EmptyCoroutineContext)))
+        emitAll(runWithRepairScope(deliverySession, tools, dynamicTools, permittedDefinitions).flowOn(ToolArgumentRepairScope() + RequestByteBudgetScope() + AdaptiveBatchScope(limits.maxConcurrentTools) + metadataScope + (objectiveScope ?: kotlin.coroutines.EmptyCoroutineContext)))
     }
 
     private fun runWithRepairScope(session: AgentProviderSession, tools: List<AgentTool>, dynamicTools: () -> List<AgentTool>, selectDefinitions: (List<AgentToolDefinition>) -> List<AgentToolDefinition>): Flow<AgentRunEvent> = flow {

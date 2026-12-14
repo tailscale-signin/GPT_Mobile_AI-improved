@@ -19,15 +19,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Observe only the active SDK tools/list response, before the SDK narrows its JSON schemas. */
-internal class LegacyMcpDeclarations {
-    private class Page {
+internal class LegacyMcpDeclarations(initialOwner: McpDiscoveryRequestScope? = null) {
+    private class Page(val owner: McpDiscoveryRequestScope?) {
         val result = CompletableDeferred<JsonObject>()
     }
     private data class Request(val id: JsonElement, val page: Page)
 
     @Volatile private var active: Page? = null
 
+    @Volatile private var initializingOwner: McpDiscoveryRequestScope? = initialOwner
+
+    fun initializationComplete() {
+        initializingOwner = null
+    }
+
     fun mark(builder: HttpRequestBuilder) {
+        markMcpDiscoveryRequest(builder, initializingOwner)
         val page = active ?: return
         val text = when (val body = builder.body) {
             is String -> body
@@ -36,12 +43,13 @@ internal class LegacyMcpDeclarations {
         }
         val request = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
         if (request["method"] != JsonPrimitive("tools/list")) return
+        markMcpDiscoveryRequest(builder, page.owner)
         val id = request["id"] ?: return
         builder.attributes.put(key, Request(id, page))
     }
 
     suspend fun list(load: suspend () -> ListToolsResult): Pair<ListToolsResult, List<JsonObject>> {
-        val page = Page()
+        val page = Page(kotlinx.coroutines.currentCoroutineContext()[McpDiscoveryRequestScope])
         active = page
         try {
             val decoded = load()
@@ -61,6 +69,7 @@ internal class LegacyMcpDeclarations {
         private const val MAX_BYTES = 4 * 1024 * 1024
 
         fun observing(client: HttpClient): HttpClient = client.config {
+            install(McpDiscoveryRequestBudget)
             install(ResponseObserver) {
                 filter { it.request.attributes.contains(key) }
                 onResponse { response ->

@@ -89,4 +89,11 @@ internal class ProtectedCheckpointReadCache {
         values.clear()
         characters = 0
     }
+
+    /** Retained source bytes are a conservative cache weight, not a measured heap saving. */
+    @Synchronized fun releaseOptionalMemory(): Long {
+        val released = characters.toLong()
+        clear()
+        return released
+    }
 }

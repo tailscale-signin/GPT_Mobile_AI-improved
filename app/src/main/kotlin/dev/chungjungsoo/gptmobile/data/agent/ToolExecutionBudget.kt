@@ -29,6 +29,7 @@ class ToolExecutionBudget(
     initialCalls: Int = 0,
     private val durableCalls: ToolCallBudgetCheckpoint? = null
 ) {
+    internal val metadataBudget = ToolMetadataBudget(limits.maxMetadataRequests, limits.runTimeoutMillis, durableCalls)
     private val invalidatedAuthority = AtomicReference<AgentToolResult?>(null)
     private val terminalToolFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
     private data class AuthorizationCause(val callId: String, val revisionHash: String?)
@@ -567,7 +568,8 @@ class ToolExecutionBudget(
                 val recordedId = statisticsId
                 val sharedContext = physicalContext?.let { CombinedToolDispatchScope(it, physicalIdentity) } ?: kotlin.coroutines.EmptyCoroutineContext
                 val intentScope = taskIntent?.let { dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope(it, currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope]) } ?: kotlin.coroutines.EmptyCoroutineContext
-                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + phoneInterruption + intentScope) {
+                val metadataScope = currentCoroutineContext()[ToolMetadataBudgetScope] ?: ToolMetadataBudgetScope(metadataBudget)
+                val observed = withContext(sharedContext + ToolBudgetScope(this@ToolExecutionBudget) + metadataScope + phoneInterruption + intentScope) {
                     currentCoroutineContext().ensureActive()
                     dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.requireExecution(tool)
                     physicalToolStarted = true

@@ -41,31 +41,49 @@ data class BenchmarkComparisonBinding(
     )
 }
 
-internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
-    val receipts = sample.rounds.flatMap { it.cacheObservations }
-    val observed = receipts.map { it.cachedPromptTokens } + listOfNotNull(sample.reportedCachedPromptTokens)
-    // Imported malformed counts and conflicting final receipts cannot qualify a cache cohort.
-    if (observed.any { it < 0 }) return "contradictory"
-    val finalReceipts = receipts.filter { it.phase == "FINAL" && !it.invocationIdHash.isNullOrBlank() }
-    if (finalReceipts.groupBy { it.invocationIdHash }.values.any { group -> group.map { it.cachedPromptTokens }.distinct().size > 1 }) {
-        return "contradictory"
+/** Interim usage is not final cache evidence; resolve each observed invocation independently. */
+internal fun benchmarkProviderCacheObservation(sample: BenchmarkSample): String {
+    val summary = sample.reportedCachedPromptTokens
+    if (summary != null && summary < 0) return "contradictory"
+    val counts = mutableListOf<Int>()
+    val finals = mutableMapOf<String, Int>()
+    val pending = mutableSetOf<String?>()
+    for (receipt in sample.rounds.flatMap { it.cacheObservations }) {
+        val count = receipt.cachedPromptTokens
+        val identity = receipt.invocationIdHash
+        val invalidPhase = receipt.phase !in setOf("INITIAL", "INTERIM", "PARTIAL", "FINAL")
+        val invalidIdentity = identity != null && (identity.isBlank() || identity != identity.trim())
+        if (count < 0 || invalidPhase || invalidIdentity) return "contradictory"
+        if (receipt.phase == "FINAL") {
+            counts += count
+            if (identity != null) {
+                val previous = finals.putIfAbsent(identity, count)
+                if (previous != null && previous != count) return "contradictory"
+            }
+        } else {
+            pending += identity
+        }
     }
-    // Prefer the full native generation population over a retained aggregate label.
-    when (val native = benchmarkNativeCacheRegime(sample)) {
-        "observed_cached_prefix" -> return "cached"
-        "observed_uncached" -> return "uncached"
-        "mixed_observed_reuse" -> return "mixed"
-        "unknown", "contradictory" -> return native
-    }
-    val states = observed.map { if (it > 0) "cached" else "uncached" }.toMutableSet()
-    when (sample.cacheRegime) {
-        "observed_cached_prefix", "provider_reported_cached_prefix" -> states += "cached"
-        "observed_uncached", "provider_reported_uncached" -> states += "uncached"
-    }
+    if (pending.any { it == null || it !in finals }) return "unknown"
+    if (pending.isEmpty() && summary != null) counts += summary
+    val states = counts.map { if (it > 0) "cached" else "uncached" }.toSet()
     return when (states.size) {
         0 -> "unknown"
         1 -> states.single()
         else -> "mixed"
+    }
+}
+
+internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
+    val provider = benchmarkProviderCacheObservation(sample)
+    if (provider == "contradictory") return provider
+    // Prefer the full native generation population over a retained aggregate label.
+    return when (val native = benchmarkNativeCacheRegime(sample)) {
+        "observed_cached_prefix" -> "cached"
+        "observed_uncached" -> "uncached"
+        "mixed_observed_reuse" -> "mixed"
+        "unknown", "contradictory" -> native
+        else -> provider
     }
 }
 

@@ -793,7 +793,9 @@ internal class BenchmarkCaseExecution(
                     event.gatewayTiming?.observedFields()?.takeIf { it.isNotEmpty() }?.let { gatewayBackendTimingMs = it }
                 }
                 event.cachedPromptTokens?.takeIf { it >= 0 }?.let { count ->
-                    if (event.advisoryRole == null) reportedCachedPromptTokens = count
+                    if (event.advisoryRole == null && event.phase.name == "FINAL") {
+                        reportedCachedPromptTokens = count
+                    }
                     val observation = BenchmarkCacheObservation(event.invocationId?.let(::benchmarkHash), count, event.phase.name)
                     if (observation !in roundCache) {
                         if (roundCache.size < 32) roundCache.add(observation) else roundSettingsTruncated = true

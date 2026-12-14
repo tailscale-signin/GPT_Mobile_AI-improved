@@ -202,6 +202,27 @@ class BenchmarkComparisonAnchorTest {
         assertEquals(benchmarkComparisonBinding(run), benchmarkComparisonBinding(both))
     }
 
+    @Test fun interimCacheRequiresFinalInvocationEvidence() {
+        val sample = qualifiedRun("subject", 10).samples.first { !it.warmup }
+        fun withReceipts(summary: Int?, vararg receipts: BenchmarkCacheObservation) = sample.copy(
+            reportedCachedPromptTokens = summary,
+            rounds = sample.rounds.map { it.copy(cacheObservations = receipts.toList()) }
+        )
+        val initial = BenchmarkCacheObservation("one", 100, "INITIAL")
+        val final = BenchmarkCacheObservation("one", 0, "FINAL")
+        val pending = withReceipts(100, initial)
+        assertEquals("unknown", benchmarkSampleObservedCache(pending))
+        assertEquals("unknown", benchmarkObservedCache(pending))
+        assertEquals("uncached", benchmarkSampleObservedCache(withReceipts(100, initial, final)))
+        assertEquals("provider_reported_uncached", benchmarkObservedCache(withReceipts(100, initial, final)))
+        assertEquals("unknown", benchmarkSampleObservedCache(withReceipts(100, initial, final.copy(invocationIdHash = "two"))))
+        assertEquals("unknown", benchmarkSampleObservedCache(withReceipts(100, initial.copy(invocationIdHash = null), final)))
+        assertEquals("contradictory", benchmarkSampleObservedCache(withReceipts(null, final.copy(phase = "invalid"))))
+        assertEquals("contradictory", benchmarkSampleObservedCache(withReceipts(null, final.copy(invocationIdHash = " "))))
+        assertEquals("cached", benchmarkSampleObservedCache(withReceipts(100)))
+        assertEquals("unknown", benchmarkSampleObservedCache(withReceipts(null)))
+    }
+
     @Test fun suite16ContradictoryCacheEvidenceCannotQualifyTiming() {
         val run = qualifiedRun("subject", 10)
         val sample = run.samples.first { !it.warmup }

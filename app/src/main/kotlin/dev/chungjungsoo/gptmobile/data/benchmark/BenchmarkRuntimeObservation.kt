@@ -66,10 +66,15 @@ internal fun benchmarkNativeCacheRegime(sample: BenchmarkSample): String? {
     }
 }
 
-internal fun benchmarkObservedCache(sample: BenchmarkSample): String = benchmarkNativeCacheRegime(sample) ?: when (val count = sample.reportedCachedPromptTokens) {
-    null -> "unknown"
-    0 -> "provider_reported_uncached"
-    else -> if (count < 0) "contradictory" else "provider_reported_cached_prefix"
+internal fun benchmarkObservedCache(sample: BenchmarkSample): String {
+    val provider = benchmarkProviderCacheObservation(sample)
+    if (provider == "contradictory") return provider
+    return benchmarkNativeCacheRegime(sample) ?: when (provider) {
+        "cached" -> "provider_reported_cached_prefix"
+        "uncached" -> "provider_reported_uncached"
+        "mixed" -> "mixed_observed_reuse"
+        else -> provider
+    }
 }
 
 internal fun benchmarkExecutionReceipts(sample: BenchmarkSample?, latest: RuntimeExecutionReceipt?, physicalRequests: Set<String>): List<RuntimeExecutionReceipt> {

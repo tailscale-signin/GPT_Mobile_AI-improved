@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Run the whole crawler coordination, evidence, storage and settings owners on the JVM.
+
+This bounded host receipt exercises production Kotlin with callback readers and a fake
+Gateway transport. HTTP, Room/Parcelable, Android UI, native inference and the shared
+ToolExecutionBudget remain explicit boundaries. It is not full Android, device,
+live-model, paid-provider or release qualification.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--dependencies', type=Path, required=True)
+    parser.add_argument('--compile-only', action='store_true')
+    parser.add_argument('--suite', choices=('managed', 'acquisition'), default='managed')
+    args = parser.parse_args()
+    root, out = args.repo.resolve(), args.out.resolve()
+    source = out / 'source'
+    source.mkdir(parents=True, exist_ok=True)
+    for stale in source.glob('*.kt'):
+        stale.unlink()
+    pin_path = root / 'docs/repairs/evidence/open-issues-2026-12-12/adaptive-search-receipt.json'
+    pins = json.loads(pin_path.read_text())['dependencies']
+    verification = root / 'gradle/verification-metadata.xml'
+    artifact = ET.parse(verification).find(".//{*}component[@group='org.jetbrains.kotlinx'][@name='kotlinx-coroutines-test-jvm'][@version='1.11.0']/{*}artifact[@name='kotlinx-coroutines-test-jvm-1.11.0.jar']/{*}sha256")
+    if artifact is None:
+        raise SystemExit('The repository does not pin the coroutine test runtime.')
+    pins['kotlinx-coroutines-test-jvm-1.11.0.jar'] = artifact.attrib['value']
+    jars = [args.dependencies.resolve() / name for name in pins]
+    for jar in jars:
+        if digest(jar.read_bytes()) != pins[jar.name]:
+            raise SystemExit('Pinned dependency mismatch: ' + jar.name)
+    receipt = {
+        'scope': __doc__, 'whole_files': {}, 'declaration_slices': {}, 'ports': {},
+        'dependencies': pins, 'dependency_pin_file_sha256': digest(pin_path.read_bytes()),
+        'verification_metadata_sha256': digest(verification.read_bytes()),
+        'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
+        'source_state': 'Working-tree hashes identify executed owners.',
+        'runner_sha256': digest(Path(__file__).read_bytes()), 'compile_only': args.compile_only,
+        'suite': args.suite,
+    }
+    base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
+    testbase = 'app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/'
+
+    def header(package):
+        return 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.json.*\n'
+
+    def whole(path):
+        raw = (root / path).read_bytes()
+        (source / Path(path).name).write_bytes(raw)
+        receipt['whole_files'][path] = digest(raw)
+
+    def selected(path, first, last=None):
+        raw = (root / base / path).read_bytes()
+        text = raw.decode()
+        start = text.index(first)
+        body = text[start:text.index(last, start) if last else None]
+        receipt['declaration_slices'][path + '#' + first] = {
+            'source_sha256': digest(raw), 'compiled_sha256': digest(body.encode()),
+            'start': first, 'end': last,
+        }
+        return body
+
+    owners = [
+        'crawl/CrawlPolicy.kt', 'crawl/CrawlStore.kt', 'crawl/CrawlHttpCache.kt', 'crawl/MultiCrawlerTool.kt',
+        'crawl/CrawlerReaders.kt', 'crawl/CachedPageReader.kt', 'crawl/CrawlerCompanionEvidence.kt', 'crawl/CrawlerCompanionGrant.kt',
+        'crawl/CrawlerIntelligenceEvidence.kt', 'crawl/CrawlerResourcePool.kt',
+        'crawl/CrawlerIntelligenceController.kt', 'crawl/CrawlerProfileResolver.kt',
+        'model/CrawlerIntelligenceSettings.kt', 'model/ClientType.kt', 'model/FreeAiProvider.kt',
+        'database/entity/PlatformV2.kt', 'research/ResearchStorageGate.kt', 'retrieval/RetrievalPageAdmission.kt',
+        'network/gateway/GatewayCrawlerTransport.kt',
+        'agent/tool/WebToolClassification.kt', 'agent/tool/WebSearchResults.kt',
+        'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchUrlIdentity.kt',
+        'agent/tool/SearchCrawlStage.kt', 'agent/tool/AdaptiveWebSearch.kt',
+        'agent/ToolOperationEffect.kt', 'agent/IntelligenceEffort.kt',
+        'context/ProfileReasoningPreference.kt',
+        'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
+    ]
+    for path in owners:
+        whole(base + path)
+    classes = []
+    tests = ['crawl/CrawlerIntelligenceTest.kt', 'crawl/CrawlerCompanionTest.kt', 'agent/tool/SearchCrawlStageTest.kt']
+    if args.suite == 'acquisition':
+        tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt']
+    for path in tests:
+        if (root / testbase / path).exists():
+            whole(testbase + path)
+            classes.append('dev.chungjungsoo.gptmobile.data.' + path.removesuffix('.kt').replace('/', '.'))
+        elif not args.compile_only:
+            raise SystemExit('Required production test is missing: ' + path)
+
+    declarations = {
+        'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
+        'ContractVersion.kt': header('agent') + selected('agent/AgentContractValidation.kt', 'data class AgentContractVersion(', '\ninternal '),
+        'ReasoningMode.kt': header('context') + 'import kotlinx.serialization.Serializable\n' + selected('context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n'),
+        'ReaderHelpers.kt': header('agent.tool') + 'import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent\n' +
+            selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun looksLikeConsentOrScriptShell(', '\nprivate data class PageReadAttempt') +
+            selected('agent/tool/LocalResearchWorkflow.kt', 'internal fun ToolResultContent.researchText()'),
+        'SpecialUseAddress.kt': header('agent.tool') + 'import java.net.InetAddress\nimport java.net.Inet4Address\nimport java.net.Inet6Address\n' +
+            selected('agent/tool/ReadUrlTool.kt', 'internal object SpecialUseAddress {', '\nprivate enum class RedirectRefusal'),
+        'EndpointLocality.kt': header('model') + selected('model/ModelDelegationSettings.kt', 'fun ClientType.isLocalPlatform()', '\n/** UI workload presets'),
+        'DelegationReasons.kt': header('delegation') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.model.*\n' +
+            selected('delegation/DelegationPolicyResolver.kt', 'enum class DelegationBlockReason {', '\n/** Metadata inspection') +
+            'object DelegationPolicyResolver {\n' +
+            selected('delegation/DelegationPolicyResolver.kt', '    fun reasons(', '\n    /** Exact duplicate') +
+            '''
+    private fun sameModel(first: PlatformV2?, second: PlatformV2?): Boolean {
+        if (first == null || second == null) return false
+        error("Canonical model comparisons outside crawler resolver calls are not qualified by this harness")
+    }
+}
+''',
+        'DelegationSettings.kt': header('model') + '''
+data class ModelDelegationSettings(
+    val enabled: Boolean = false,
+    val localPlatformsOnly: Boolean = true,
+    val allowRemoteWorkers: Boolean = false,
+    val cloudPermission: dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission = dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT,
+    val approvedWorkerUids: List<String>? = null,
+    val targetProfileUid: String = ""
+) {
+''' + selected('model/ModelDelegationSettings.kt', '    fun remoteWorkersAllowed()', '\n    /** Research depth') + '}\n',
+    }
+    for name, body in declarations.items():
+        (source / name).write_text(body)
+
+    ports = {
+        'AgentPorts.kt': header('agent') + '''
+class ToolPayloadMetrics
+class ToolRepeatAdmissionEvidence
+class ToolInventoryPaginationEvidence
+class GitHubSearchValidationEvidence { class Owner }
+interface ApprovedReadOnlyAgentTool { val approvedReadOnly: Boolean }
+''',
+        'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
+        'CompanionMetadataPorts.kt': header('database.entity') + '''
+data class MessageV2(val chatId: Int, val id: Int, val createdAt: Long)
+data class ToolConnection(val alias: String, val connectionUid: String, val endpointUrl: String)
+''',
+        'SecretVaultPort.kt': header('security') + '''
+class SecretVault {
+    suspend fun read(reference: String): ByteArray? = error("Android secret storage is outside the crawler host scope")
+}
+''',
+        'FeatureModelPorts.kt': header('model') + '''
+data class AppFeatureSettings(val pluginExecution: Map<String, PluginExecutionSettings> = emptyMap(), val profileBehavior: Map<String, ProfileBehaviorSettings> = emptyMap())
+data class PluginExecutionSettings(val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(), val crawlerMaxPages: Int = 100) {
+    fun normalized(): PluginExecutionSettings = this
+}
+data class ProfileBehaviorSettings(val crawlerIntelligence: CrawlerIntelligenceSettings? = null, val maxCrawlPages: Int = 100) {
+    fun normalized(): ProfileBehaviorSettings = this
+}
+object ToolPluginId { const val CRAWLERS = "crawlers" }
+object GeminiSafetySettings { const val BLOCK_NONE = "BLOCK_NONE" }
+''',
+        'DelegationEnumPort.kt': header('delegation') + 'enum class ScopedPermission { INHERIT, ALLOW, DENY }\n',
+        'NetworkPorts.kt': header('network') + '''
+class NetworkClient
+data class ProviderRequestConfig(
+    val apiUrl: String, val token: String?, val profileUid: String? = null,
+    val profileRevision: String? = null, val requestRole: String? = null,
+    val allowToolRequests: Boolean = true, val allowReasoning: Boolean = true
+)
+''',
+        'GatewayHttpPort.kt': header('network.gateway') + '''
+import dev.chungjungsoo.gptmobile.data.network.NetworkClient
+import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+internal class GatewayCrawlerClient(network: NetworkClient) : GatewayCrawlerTransport {
+    override suspend fun capabilities(config: ProviderRequestConfig): GatewayCrawlerCapabilities? = error("HTTP is outside the crawler host scope")
+    override suspend fun observe(config: ProviderRequestConfig, operationId: String): JsonObject? = error("HTTP is outside the crawler host scope")
+    override suspend fun infer(config: ProviderRequestConfig, request: JsonObject): JsonObject = error("HTTP is outside the crawler host scope")
+    override suspend fun cancel(config: ProviderRequestConfig, operationId: String): JsonObject? = error("HTTP is outside the crawler host scope")
+}
+''',
+        'ToolPorts.kt': header('agent.tool') + '''
+import dev.chungjungsoo.gptmobile.data.agent.*
+data class ResolvedAgentTool(
+    val tool: AgentTool, val connectionUid: String?, val connectionName: String?,
+    val realToolName: String, val modelToolName: String,
+    val canReuseResult: (suspend () -> Boolean)? = null,
+    val operationEffect: ToolOperationEffect = ToolOperationEffect.UNKNOWN
+)
+class ReadUrlTool : AgentTool {
+    override val definition: AgentToolDefinition get() = error("Android reader transport is outside the crawler host scope")
+    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Android reader transport is outside the crawler host scope")
+}
+''',
+        'ParcelablePort.kt': 'package android.os\ninterface Parcelable\n',
+        'ParcelizePort.kt': 'package kotlinx.parcelize\nannotation class Parcelize\n',
+        'RoomPort.kt': '''package androidx.room
+annotation class Entity(val tableName: String)
+annotation class PrimaryKey(val autoGenerate: Boolean)
+annotation class ColumnInfo(val name: String, val defaultValue: String = "")
+''',
+        'BuildConfigPort.kt': 'package dev.chungjungsoo.gptmobile\nobject BuildConfig { const val FREE_LLM7_APPROVED = false }\n',
+        'FreeCatalogPort.kt': header('free') + '''
+import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+object FreeCatalogState {
+    data class Model(val id: String)
+    fun models(provider: FreeAiProvider): List<Model> = error("Free provider model discovery is outside the crawler host scope")
+}
+''',
+    }
+    for name, body in ports.items():
+        (source / name).write_text(body)
+        receipt['ports'][name] = digest(body.encode())
+
+    receipt['compiled_sources'] = {path.name: digest(path.read_bytes()) for path in sorted(source.glob('*.kt'))}
+
+    cp = ':'.join(map(str, jars))
+    command = [
+        'java', '-Xmx512m', '-XX:ActiveProcessorCount=2', '-cp', cp,
+        'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect',
+        '-jvm-target', '21', '-Xplugin=' + str(args.dependencies.resolve() / 'kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar'),
+        '-classpath', cp, '-d', str(out / 'tests.jar'), *map(str, sorted(source.glob('*.kt'))),
+    ]
+    receipt['compile_command'] = command
+    compiled = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    (out / 'compile.log').write_text(compiled.stdout + compiled.stderr)
+    receipt['compile_exit'] = compiled.returncode
+    code = compiled.returncode
+    if code:
+        print(compiled.stdout + compiled.stderr)
+    elif not args.compile_only:
+        command = ['java', '-ea', '-Xmx256m', '-XX:ActiveProcessorCount=2', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *classes]
+        receipt['test_command'] = command
+        tested = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        log = tested.stdout + tested.stderr
+        (out / 'junit.log').write_text(log)
+        passed = re.search(r'OK \((\d+) tests\)', log)
+        receipt.update(test_exit=tested.returncode, tests_run=int(passed[1]) if passed else None)
+        code = tested.returncode
+        print(log)
+    changed = [path for path, source_hash in receipt['whole_files'].items() if digest((root / path).read_bytes()) != source_hash]
+    changed += [base + key.split('#', 1)[0] for key, value in receipt['declaration_slices'].items() if digest((root / base / key.split('#', 1)[0]).read_bytes()) != value['source_sha256']]
+    receipt['source_changed_during_execution'] = sorted(set(changed))
+    (out / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    if changed:
+        print('Source changed during execution: ' + ', '.join(sorted(set(changed))))
+        return 1
+    if args.compile_only and not code:
+        print('Whole crawler owners compiled; behavioral tests were not requested.')
+    return code
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

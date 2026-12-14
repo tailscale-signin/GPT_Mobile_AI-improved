@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 from .contracts import CrawlerError, canonical_json, digest, require, url_identity
+from .intelligence import http_freshness
 
 PINS = {"trafilatura": "2.3.1", "crawl4ai": "0.9.5", "scrapling": "0.5", "docling": "2.129.0"}
 
@@ -130,6 +131,7 @@ class Extractor:
                 "attemptIds": list(response.attempts), "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
                 "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "limitations": limitations},
                 "contentRef": f"crawler:revision:{revision}", "contentHash": content_hash, "title": " ".join(metadata.title).strip(),
+                'httpCache': http_freshness(response.headers, response.fetched_at),
                 "text": text, "storedCharacters": len(text), "characterUnit": "UNICODE_CODE_POINT_V1",
                 "storedUtf16Length": len(text.encode("utf-16-le")) // 2, "storedUtf8Bytes": len(text.encode("utf-8")), "artifactHash": digest(response.body), "artifactBytes": len(response.body)}, list(dict.fromkeys(links))
 

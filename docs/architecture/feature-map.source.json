@@ -953,7 +953,6 @@
         "python3 gateway/check_gateway.py"
       ],
       "documents": [
-        "docs/engineering/github-agent-context-workers-2026-11-22.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -1449,9 +1448,6 @@
       ],
       "commands": [],
       "documents": [
-        "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
-        "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
-        "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
         "docs/architecture/feature-map-navigation-archive.json"
       ],
       "invariants": [
@@ -2592,19 +2588,24 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CachedPageReader.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntelligenceController.kt",
+        "gateway/v14/crawler_inference.py",
+        "mcp/crawler/crawler_server/intelligence.py"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlDocumentContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAcquisitionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAcquisitionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntelligenceTest.kt"
       ],
       "commands": [],
       "documents": [],
       "invariants": [
-        "Cache denials by exact scheme, hostname and effective port; distinct origins remain independently observable."
+        "Cache denials by exact scheme, hostname and effective port; distinct origins remain independently observable.",
+        "Crawler profiles and source scopes remain explicit; shared 8/2 pools, original operation IDs and integer budget reservations survive recovery. Source matches and model comparisons never establish factual truth."
       ],
       "routing": {
         "role": "evidence",

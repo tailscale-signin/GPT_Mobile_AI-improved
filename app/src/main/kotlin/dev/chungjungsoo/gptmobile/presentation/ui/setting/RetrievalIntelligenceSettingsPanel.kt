@@ -99,8 +99,8 @@ internal fun RetrievalIntelligenceSettingsPanel(
                 onValidityChange(amount != null && differentFallback)
                 if (amount != null) onChange(settings.copy(cloudBudgetMicros = amount))
             },
-            label = { Text("Cloud budget per task · USD") },
-            supportingText = { Text(if (validBudget) "0–100 USD. Zero disables cloud inference for retrieval." else "Enter 0–100 USD with at most six decimal places.") },
+            label = { Text("Shared Retrieval cloud budget · USD per task") },
+            supportingText = { Text(if (validBudget) "0–100 USD. Shared by enabled Retrieval plugins; separate from dedicated crawler Gateway budgets. Zero disables cloud inference for retrieval." else "Enter 0–100 USD with at most six decimal places.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = !validBudget,
             singleLine = true,

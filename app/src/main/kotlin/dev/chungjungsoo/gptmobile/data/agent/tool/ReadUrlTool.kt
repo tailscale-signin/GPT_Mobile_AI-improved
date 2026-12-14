@@ -386,7 +386,11 @@ class ReadUrlTool(
                         lastPage = document?.lastPage,
                         totalPages = document?.totalPages,
                         nextReadArguments = nextArguments,
-                        extractionWarnings = document?.warnings.orEmpty()
+                        extractionWarnings = document?.warnings.orEmpty(),
+                        httpCache = dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(
+                            listOf("cache-control", "pragma", "date", "age", "expires", "vary", "set-cookie", "etag", "last-modified").mapNotNull { name -> response.headers.getAll(name)?.let { name to if (name == "set-cookie") "present" else it.joinToString(",").take(4096) } }.toMap(),
+                            System.currentTimeMillis()
+                        )
                     )
                 }
                 var plainText = truncateUtf8(remainingText, outputCap)

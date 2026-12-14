@@ -76,6 +76,7 @@ class WorkGrant:
     expires_at: float
     credential_scope: str = "public"
     ephemeral: bool = False
+    intelligence: dict | None = None
 
     def __post_init__(self):
         for name in ("principal", "grant_id", "root_run_id", "work_item_id", "policy_fingerprint", "credential_scope"):
@@ -84,10 +85,21 @@ class WorkGrant:
         bounded_int(self.max_requests, "request grant", 0, 2**31 - 1)
         bounded_int(self.max_downloaded_bytes, "byte grant", 0, 2**63 - 1)
         require(type(self.expires_at) in (int, float) and 0 < self.expires_at < 1e12, "Invalid grant expiry.")
+        if self.intelligence is not None:
+            from .intelligence import trusted_policy
+            trusted_policy(self.intelligence)
 
     @property
     def scope(self):
         return digest(canonical_json({"principal": self.principal, "credentials": self.credential_scope, "policy": self.policy_fingerprint}))
+
+
+def grant_payload(grant):
+    """Retain byte-compatible v1 grants when the trusted extension is absent."""
+    payload = asdict(grant)
+    if payload['intelligence'] is None:
+        payload.pop('intelligence')
+    return payload
 
 
 DEFAULTS = {"mode": "smart", "sourceGoal": 20, "maxPages": 100, "maxDepth": 3,
@@ -103,9 +115,9 @@ def request(operation: str, arguments: dict) -> dict:
     common_output = {"format", "outputTokens", "outputBytes"}
     fields = {
         "fetch": {"url", "query", "refresh", "mode", "deadlineMs"} | common_output,
-        "start": {"seeds", "resumeFromJobId", "scope", "idempotencyKey"} | set(DEFAULTS),
+        "start": {"seeds", "resumeFromJobId", "scope", "idempotencyKey", "query"} | set(DEFAULTS),
         "status": {"jobId"}, "results": {"jobId", "cursor"} | common_output,
-        "cancel": {"jobId"},
+        "cancel": {"jobId"}, "pause": {"jobId"}, "resume": {"jobId"},
     }
     require(operation in fields, "Unknown operation.")
     require(not arguments.keys() - fields[operation], "Unknown argument; caller identity and grants are trusted metadata.")
@@ -128,6 +140,8 @@ def request(operation: str, arguments: dict) -> dict:
         require(type(result.get("refresh", False)) is bool, "refresh must be boolean.")
     elif operation == "start":
         text(result.get("idempotencyKey"), "idempotencyKey")
+        if "query" in result:
+            text(result["query"], "query", 1000)
         require(("seeds" in result) != ("resumeFromJobId" in result), "Choose seeds or resumeFromJobId, exclusively.")
         if "seeds" in result:
             seeds = result["seeds"]
@@ -160,7 +174,7 @@ def tool_definitions():
     mode = {"type": "string", "enum": ["quick", "smart", "deep"], "default": "smart"}
     url = {"type": "string", "minLength": 1, "maxLength": 8192}
     start.update(output, mode=mode, seeds={"type": "array", "minItems": 1, "maxItems": 1000, "items": url},
-                 resumeFromJobId=string, idempotencyKey=string,
+                 resumeFromJobId=string, idempotencyKey=string, query={"type": "string", "minLength": 1, "maxLength": 1000},
                  scope={"type": "object", "additionalProperties": False, "required": ["allowedHosts"],
                         "properties": {"allowedHosts": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"type": "string", "maxLength": 253}}}})
     definitions = {
@@ -170,6 +184,8 @@ def tool_definitions():
         "status": ({"jobId": string}, ["jobId"]),
         "results": ({"jobId": string, "cursor": {"type": "string", "minLength": 1, "maxLength": 4096}, **output}, ["jobId"]),
         "cancel": ({"jobId": string}, ["jobId"]),
+        "pause": ({"jobId": string}, ["jobId"]),
+        "resume": ({"jobId": string}, ["jobId"]),
     }
     tools = []
     for name, (properties, required) in definitions.items():

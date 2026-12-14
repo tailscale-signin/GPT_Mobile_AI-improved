@@ -7,16 +7,29 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.crawlerArguments
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 
 internal object CrawlerIntegration {
-    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
+    fun attach(context: Context, scope: CrawlScope, features: AppFeatureSettings, tools: List<ResolvedAgentTool>, profiles: List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2> = emptyList(), primary: dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2? = null, network: dev.chungjungsoo.gptmobile.data.network.NetworkClient? = null, allowed: suspend () -> Boolean): List<ResolvedAgentTool> {
         if (!features.isToolPluginEnabledForProfile(scope.profileUid, ToolPluginId.CRAWLERS)) return tools
         val config = (features.pluginExecution[ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
-        val intelligence = config.retrievalIntelligence.normalized()
-        val nativeCaching = intelligence.caching && (features.pluginExecution[ToolPluginId.READ_URL]?.retrievalIntelligence?.caching != false)
+        val retrievalSettings = config.retrievalIntelligence.normalized()
+        val intelligenceSettings = features.crawlerIntelligenceFor(scope.profileUid)
+        val caching = if (intelligenceSettings.enabled) intelligenceSettings.caching else retrievalSettings.caching
+        val acquisitionWorkers = if (intelligenceSettings.enabled) {
+            intelligenceSettings.acquisitionWorkers
+        } else if (retrievalSettings.enabled) {
+            retrievalSettings.acquisitionWorkers
+        } else {
+            2
+        }
+        val profilePages = (features.profileBehavior[scope.profileUid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()).normalized().maxCrawlPages
+        val pageLimit = if (intelligenceSettings.enabled) intelligenceSettings.maxPages else minOf(config.crawlerMaxPages, profilePages, retrievalSettings.maxPages)
+        val nativeCaching = caching && (features.pluginExecution[ToolPluginId.READ_URL]?.retrievalIntelligence?.caching != false)
         val store = CrawlStore.forDirectory(context.filesDir)
+        val acceptedScope = scope.copy(persistent = scope.persistent && intelligenceSettings.persistentJobs)
         val native = ReadUrlTool(documentContext = context)
-        val cached = CachedPageReader(store, scope, native, caching = nativeCaching, allowed = allowed)
+        val cached = CachedPageReader(store, acceptedScope, native, caching = nativeCaching, allowed = allowed)
         val selected = features.profileBehavior[scope.profileUid]?.crawlerToolIds.orEmpty()
         val engines = buildList {
             if (config.crawlerNative && ":read_url" in selected) add(CrawlEngine("native", "Native HTML / PDF / Office", cached, allowed, nativeCaching))
@@ -25,11 +38,13 @@ internal object CrawlerIntegration {
                 add(CrawlEngine(resolved.selectionId(), resolved.connectionName ?: resolved.realToolName, resolved.tool, allowed = { allowed() && resolved.canReuseResult?.invoke() == true }))
             }
         }.distinctBy { it.id }.take(8)
+        val intelligence = network?.takeIf { intelligenceSettings.enabled }?.let { CrawlerIntelligenceController.create(store, acceptedScope, intelligenceSettings, profiles, primary, it, allowed) }
         val controller = MultiCrawlerTool(
-            store, scope, engines, ReadUrlTool(documentContext = context, preserveLineBreaks = true),
-            minOf(config.crawlerMaxPages, intelligence.maxPages), config.crawlerMaxDepth, allowed,
-            acquisitionWorkers = if (intelligence.enabled) intelligence.acquisitionWorkers else 2,
-            caching = intelligence.caching
+            store, acceptedScope, engines, ReadUrlTool(documentContext = context, preserveLineBreaks = true),
+            pageLimit, config.crawlerMaxDepth, allowed,
+            acquisitionWorkers = acquisitionWorkers,
+            caching = caching,
+            intelligence = intelligence
         )
         return tools.map { if (it.connectionUid == null && it.realToolName == "read_url") it.copy(tool = cached) else it } +
             ResolvedAgentTool(controller, null, "Crawlers", "crawler", "crawler", canReuseResult = allowed) +

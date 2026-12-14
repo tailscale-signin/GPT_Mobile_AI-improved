@@ -38,6 +38,7 @@ internal class CachedPageReader(private val store: CrawlStore, private val scope
                         put("sourceId", cached.sourceId)
                         put("contentHash", cached.contentHash)
                         put("retrievedAt", cached.retrievedAt)
+                        cached.httpCache?.let { put("httpCache", it) }
                         put("truncated", false)
                         put("reader", cached.engine)
                         put("links", JsonArray(cached.links.map(::JsonPrimitive)))
@@ -54,7 +55,7 @@ internal class CachedPageReader(private val store: CrawlStore, private val scope
         val payload = parsed.value as? JsonObject ?: return result
         val content = (payload["content"] as? JsonPrimitive)?.content ?: return result
         if (content.toByteArray().size > 256_000) return result
-        val page = CrawlPage(url, (payload["url"] as? JsonPrimitive)?.content ?: url, content = content, links = (payload["links"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }, engine = "native", truncated = payload["truncated"] == JsonPrimitive(true), metadata = payload["citationMetadata"] as? JsonObject ?: JsonObject(emptyMap()))
+        val page = CrawlPage(url, (payload["url"] as? JsonPrimitive)?.content ?: url, content = content, links = (payload["links"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }, engine = "native", truncated = payload["truncated"] == JsonPrimitive(true), metadata = payload["citationMetadata"] as? JsonObject ?: JsonObject(emptyMap()), retrievedAt = (payload["retrievedAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = payload["httpCache"] as? JsonObject)
         val id = crawlHash("${scope.evidenceScope}:fetch:$url")
         store.update(id) { it ?: CrawlJob(id, scope, listOf("native"), "quick", 1, 0, setOf(java.net.URI(url).host), emptyList()) }
         store.commitPage(id, page) { it.copy(state = "COMPLETED", pageIds = listOf(page.sourceId), visited = setOf(url), readerAttempts = it.readerAttempts + 1, retainedBytes = page.content.toByteArray(Charsets.UTF_8).size.toLong()) }

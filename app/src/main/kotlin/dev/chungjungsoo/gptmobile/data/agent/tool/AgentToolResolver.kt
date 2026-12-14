@@ -32,6 +32,7 @@ import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.model.ToolServiceCatalog
+import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
 import dev.chungjungsoo.gptmobile.data.network.NetworkClient
@@ -1197,9 +1198,16 @@ class AgentToolResolver @Inject constructor(
         val context = documentContext ?: return tools
         if (message == null || platform == null || platform.disableAllTools || platform.disableRemoteTools || chat?.allToolsDisabled == true || chat?.isToolEnabled(listOf("crawler", ToolPluginId.CRAWLERS)) == false || !features.isToolPluginEnabledForProfile(profileUid, ToolPluginId.CRAWLERS)) return tools
         val scope = dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, message.chatId, "${message.chatId}:${message.id}:${message.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + platform.toString()), factVault?.scopeForChat(message.chatId)?.isTemporary == false)
-        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools) {
+        val crawlerProfiles = settingRepository.fetchPlatformV2s()
+        val crawlerSettings = features.crawlerIntelligenceFor(profileUid)
+        val crawlerSelection = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(crawlerSettings, crawlerProfiles, platform)
+        val boundProfiles = listOfNotNull(crawlerSelection.worker, crawlerSelection.gateway) + crawlerProfiles.filter { it.uid == crawlerSettings.fallbackProfileUid }
+        val attached = dev.chungjungsoo.gptmobile.data.crawl.CrawlerIntegration.attach(context, scope, features, tools, crawlerProfiles, platform, networkClient) {
             val live = GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, chat?.github)
-            settingRepository.fetchPlatformV2s().firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chat?.github) } == platform && live == features
+            val currentProfiles = settingRepository.fetchPlatformV2s()
+            currentProfiles.firstOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, live, chat?.github) } == platform &&
+                live == features &&
+                boundProfiles.all { saved -> currentProfiles.singleOrNull { it.uid == saved.uid } == saved }
         }
         // Attachment replaces the native reader with a cache and introduces direct engines.
         // Guard the resulting surface too, before a derived URL reaches any of them.
@@ -2596,8 +2604,17 @@ class AgentToolResolver @Inject constructor(
                         (
                             {
                                 check(GitHubChatPolicy.features(settingRepository.getFeatureSettings(), profileUid, workspaceContext) == features && toolConnectionRepository.getConnection(connection.connectionUid) == connection) { "Crawler authority changed" }
-                                val limit = (features.pluginExecution[ToolPluginId.CRAWLERS] ?: PluginExecutionSettings()).normalized().crawlerMaxPages * 6
-                                dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.metadata(secretVault, connection, profileUid, userMessage, dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString()), userMessage?.let { factVault?.scopeForChat(it.chatId)?.isTemporary == false } == true, limit)
+                                val intelligence = features.crawlerIntelligenceFor(profileUid)
+                                val profiles = settingRepository.fetchPlatformV2s()
+                                val selected = dev.chungjungsoo.gptmobile.data.crawl.CrawlerProfileResolver.resolve(intelligence, profiles, profiles.singleOrNull { it.uid == profileUid })
+                                val limit = intelligence.maxPages * 6
+                                val intelligencePolicy = dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.intelligence(intelligence, selected, acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null)
+                                val persistent = intelligence.persistentJobs && userMessage?.let { factVault?.scopeForChat(it.chatId)?.isTemporary == false } == true
+                                val currentProfile = profiles.singleOrNull { it.uid == profileUid }?.let { GitHubChatPolicy.platform(it, features, workspaceContext) }
+                                val currentScope = userMessage?.let { turn ->
+                                    dev.chungjungsoo.gptmobile.data.crawl.CrawlScope(profileUid, turn.chatId, "${turn.chatId}:${turn.id}:${turn.createdAt}", dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + currentProfile.toString()), persistent)
+                                }
+                                dev.chungjungsoo.gptmobile.data.crawl.CrawlerCompanionGrant.metadata(secretVault, connection, profileUid, userMessage, dev.chungjungsoo.gptmobile.data.crawl.crawlHash(features.toString() + intelligencePolicy.toString()), persistent, limit, intelligencePolicy, currentScope)
                             }
                             )
                     } else {

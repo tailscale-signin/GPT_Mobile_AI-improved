@@ -8,9 +8,13 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore
 import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
+import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings
+import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
@@ -32,6 +36,15 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+
+internal data class RetrievalPolicySnapshot(
+    val config: RetrievalIntelligenceSettings,
+    val plugin: PluginExecutionSettings,
+    val profile: ProfileBehaviorSettings,
+    val globalToolGrants: Map<String, Boolean>,
+    val remoteMcpConnections: Boolean,
+    val remoteWorkersAllowed: Boolean
+)
 
 @Singleton
 class RetrievalRuntimeFactory @Inject internal constructor(
@@ -57,12 +70,14 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         chatToolPolicy: JsonObject? = null
     ): List<ResolvedAgentTool> {
         val captured = settings.getFeatureSettings()
+        val policies = configuredPolicies(captured, active.uid, tools)
+        if (policies.isEmpty()) return tools
         val profiles = settings.fetchPlatformV2s()
+        val capturedActive = profiles.singleOrNull { it.uid == active.uid }
         val gateways = profiles.filter { it.enabled && it.compatibleType == ClientType.LLAMA && GatewayChatProfilePolicy.configured(it) && knownGateways.remembered(it) }.map { it.uid }.toSet()
         val runtimes = mutableMapOf<String, RetrievalRuntime>()
-        val sharedSlots = listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)
-            .filter { id -> tools.any { plugin(it) == id } }
-            .map { id -> RetrievalLimits.forEffort(effort, (captured.pluginExecution[id] ?: PluginExecutionSettings()).retrievalIntelligence.normalized()).slots }
+        val sharedSlots = policies.values
+            .map { policy -> RetrievalLimits.forEffort(effort, policy.config).slots }
             .minOrNull() ?: 1
         val sharedInference = kotlinx.coroutines.sync.Semaphore(sharedSlots)
         val privacyMode = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
@@ -78,10 +93,9 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         // Missing connection authority is explicitly incomparable. The callable
         // still retains its own live authorization; this snapshot grants nothing.
         val completeAuthority = providerPermission != null && chatToolPolicy != null && authorityTools.none { it.connectionUid != null && it.authorizationIdentity.isNullOrBlank() }
-        for (plugin in listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
-            val pluginSettings = (captured.pluginExecution[plugin] ?: PluginExecutionSettings()).normalized()
-            val config = if (plugin == ToolPluginId.CRAWLERS) pluginSettings.crawlerRetrievalIntelligence() else pluginSettings.retrievalIntelligence
-            if (!config.enabled || tools.none { plugin(it) == plugin }) continue
+        for ((plugin, policy) in policies) {
+            val pluginSettings = policy.plugin
+            val config = policy.config
             val effortLimits = RetrievalLimits.forEffort(effort, config)
             val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
             val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
@@ -125,10 +139,12 @@ class RetrievalRuntimeFactory @Inject internal constructor(
             val cacheIdentity = dev.chungjungsoo.gptmobile.data.research.researchHash(turnId + plugin + config.toString() + routes.mapNotNull { it.profile?.let(ConfiguredDispatchAuthority::profileRevision) }.joinToString() + ConfiguredDispatchAuthority.profileRevision(active))
             suspend fun allowed(): Boolean {
                 val live = settings.getFeatureSettings()
-                return live.pluginExecution[plugin]?.normalized()?.retrievalIntelligence.let { it ?: PluginExecutionSettings().retrievalIntelligence } == pluginSettings.retrievalIntelligence &&
-                    live.isToolPluginEnabledForProfile(active.uid, plugin) &&
+                val currentProfiles = settings.fetchPlatformV2s()
+                return effectivePolicy(live, active.uid, plugin) == policy &&
+                    capturedActive != null &&
+                    currentProfiles.singleOrNull { it.uid == active.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(capturedActive) } == true &&
                     routes.mapNotNull { it.profile }.all { selected ->
-                        settings.fetchPlatformV2s().singleOrNull { it.uid == selected.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(selected) } == true
+                        currentProfiles.singleOrNull { it.uid == selected.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(selected) } == true
                     }
             }
             val runtime = RetrievalRuntime(
@@ -234,12 +250,31 @@ class RetrievalRuntimeFactory @Inject internal constructor(
         }
     }
 
-    private fun plugin(tool: ResolvedAgentTool): String? = when (tool.realToolName) {
-        "web_search" -> ToolPluginId.WEB_SEARCH
-        "crawler" -> ToolPluginId.CRAWLERS
-        "read_url" -> ToolPluginId.READ_URL
-        "read_file_slice" -> ToolPluginId.READ_FILES
-        else -> null
+    companion object {
+        internal fun configuredPolicies(features: AppFeatureSettings, profileUid: String, tools: List<ResolvedAgentTool>): Map<String, RetrievalPolicySnapshot> =
+            tools.mapNotNull(::plugin).distinct().mapNotNull { id -> effectivePolicy(features, profileUid, id)?.let { id to it } }.toMap()
+
+        internal fun effectivePolicy(features: AppFeatureSettings, profileUid: String, plugin: String): RetrievalPolicySnapshot? {
+            if (!features.isToolPluginEnabledForProfile(profileUid, plugin)) return null
+            val settings = (features.pluginExecution[plugin] ?: PluginExecutionSettings()).normalized()
+            val behavior = (features.profileBehavior[profileUid] ?: ProfileBehaviorSettings()).normalized()
+            val config = if (plugin == ToolPluginId.CRAWLERS) {
+                if (features.crawlerIntelligenceFor(profileUid).enabled || !behavior.crawlersEnabled || behavior.crawlerToolIds.isEmpty()) return null
+                settings.crawlerRetrievalIntelligence().let { it.copy(maxPages = minOf(it.maxPages, behavior.maxCrawlPages)) }
+            } else {
+                settings.retrievalIntelligence
+            }
+            if (!config.enabled) return null
+            return RetrievalPolicySnapshot(config, settings, behavior, features.toolPluginStates, features.remoteMcpConnections, features.delegationFor(profileUid).remoteWorkersAllowed())
+        }
+
+        private fun plugin(tool: ResolvedAgentTool): String? = when (tool.realToolName) {
+            "web_search" -> ToolPluginId.WEB_SEARCH
+            "crawler" -> ToolPluginId.CRAWLERS
+            "read_url" -> ToolPluginId.READ_URL
+            "read_file_slice" -> ToolPluginId.READ_FILES
+            else -> null
+        }
     }
 
     private suspend fun price(target: PlatformV2, local: Boolean): ModelPrice? {

@@ -48,6 +48,8 @@ internal object CrawlerCompanionEvidence {
             put("truncated", truncated)
             put("sourceId", source ?: JsonPrimitive(""))
             put("documentRevision", revision ?: JsonPrimitive(""))
+            first["httpCache"]?.let { put("httpCache", it) }
+            (first["fetchedAt"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { put("retrievedAt", (it * 1000).toLong()) }
             put(
                 "citationMetadata",
                 buildJsonObject {

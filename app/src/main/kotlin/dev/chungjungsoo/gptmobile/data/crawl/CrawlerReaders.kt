@@ -19,6 +19,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
+internal class CrawlerAcquisitionOnly : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<CrawlerAcquisitionOnly>
+}
+
+/** A saved job carries its original research budget through concurrent reader and inference calls. */
+internal class CrawlerRunContext(private val original: CrawlScope) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<CrawlerRunContext>
+
+    fun scopeFor(current: CrawlScope): CrawlScope {
+        require(original.evidenceScope == current.evidenceScope) { "Crawler job belongs to a different conversation or permission revision" }
+        return original
+    }
+}
+
 internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
     suspend fun read(callId: String, url: String): CrawlPage {
         check(allowed()) { "Crawler engine permission changed" }
@@ -30,7 +44,7 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
             check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.reservePage() != false) { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
             check(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) { "BUDGET_EXHAUSTED:RETRIEVAL_PAGE_BUDGET_EXHAUSTED" }
         }
-        val result = tool.execute(callId, scoped)
+        val result = withContext(CrawlerAcquisitionOnly()) { tool.execute(callId, scoped) }
         check(allowed()) { "Crawler engine permission changed" }
         check(result.errorCode != "PAGE_EFFORT_EXHAUSTED") { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
@@ -44,7 +58,7 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
         val links = (objectValue?.get("links") as? JsonArray).orEmpty().mapNotNull { link ->
             (link as? JsonPrimitive)?.contentOrNull ?: ((link as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
         }
-        return CrawlPage(url, (objectValue?.get("url") as? JsonPrimitive)?.contentOrNull ?: url, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = objectValue?.get("citationMetadata") as? JsonObject ?: JsonObject(emptyMap()))
+        return CrawlPage(url, (objectValue?.get("url") as? JsonPrimitive)?.contentOrNull ?: url, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = objectValue?.get("citationMetadata") as? JsonObject ?: JsonObject(emptyMap()), retrievedAt = (objectValue?.get("retrievedAt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = objectValue?.get("httpCache") as? JsonObject)
     }
 }
 

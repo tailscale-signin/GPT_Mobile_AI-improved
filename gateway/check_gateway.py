@@ -83,7 +83,8 @@ def suite_patterns(root):
               if p.name != STRESS_SUITE]
     # Keep explicitly required suites outside the legacy naming convention
     # in the same isolated, fail-closed execution gate.
-    suites.extend(name for name in ('test_private_inference.py', RECEIPT_QUALIFICATION_SUITE)
+    suites.extend(name for name in ('test_private_inference.py', 'test_retrieval_local.py',
+                                   'test_retrieval_comparison.py', RECEIPT_QUALIFICATION_SUITE)
                   if name not in suites)
     suites.append(STRESS_SUITE)
     return suites

@@ -11,6 +11,8 @@ class RetrievalProfilePageLimitTest {
     fun newProfilesCanConfigureOneHundredPagesWithoutEnablingCrawlers() {
         val settings = Json.decodeFromString<ProfileBehaviorSettings>("{}")
         assertEquals(100, settings.maxCrawlPages)
+        assertEquals(100, RetrievalIntelligenceSettings().maxPages)
+        assertEquals(100, CrawlerIntelligenceSettings().maxPages)
         assertFalse(settings.crawlersEnabled)
         assertFalse(settings.delegationEnabled)
     }

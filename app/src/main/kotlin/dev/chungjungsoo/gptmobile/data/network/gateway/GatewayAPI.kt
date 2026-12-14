@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 interface GatewayAPI {
+    suspend fun getCrawlerCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean = false): GatewayCrawlerCapabilities? = null
+
     /** Explicit probes may refresh a remembered unsupported route; ordinary requests reuse it. */
     suspend fun getCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean = false): GatewayCapabilities?
 

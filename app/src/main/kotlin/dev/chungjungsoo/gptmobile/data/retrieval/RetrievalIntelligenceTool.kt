@@ -11,6 +11,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.extractSearchSources
 import dev.chungjungsoo.gptmobile.data.agent.tool.parseSearchPayload
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.coroutines.CancellationException
@@ -53,6 +54,7 @@ internal class RetrievalIntelligenceTool(
         RetrievalIntelligenceTool(delegate.withChildBudget(bind), runtime, userQuery, search, readPages)
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if (currentCoroutineContext()[CrawlerAcquisitionOnly] != null) return delegate.execute(callId, arguments)
         val trial = RetrievalTrialReceipt(
             definition.name,
             buildJsonObject {
@@ -74,7 +76,7 @@ internal class RetrievalIntelligenceTool(
         return withContext(if (search) trial else trial + runtime.pageAdmission()) {
             try {
                 val result = if (!runtime.isAllowed()) {
-                    delegate.execute(callId, arguments)
+                    acquire(callId, arguments)
                 } else if (search) {
                     search(callId, arguments)
                 } else {
@@ -97,10 +99,13 @@ internal class RetrievalIntelligenceTool(
         }
     }
 
+    private suspend fun acquire(callId: String, arguments: JsonObject): AgentToolResult =
+        withContext(CrawlerAcquisitionOnly()) { delegate.execute(callId, arguments) }
+
     private suspend fun search(callId: String, arguments: JsonObject): AgentToolResult {
         val query = arguments.string("query").ifBlank { userQuery }.take(3000)
         if (!runtime.reserveQuery()) return exhausted(callId)
-        val initial = delegate.execute(callId, arguments)
+        val initial = acquire(callId, arguments)
         if (initial.isError) return initial
         val lists = mutableListOf<RetrievalRankedList>()
         addList(lists, "q0", payload(initial))
@@ -138,7 +143,7 @@ internal class RetrievalIntelligenceTool(
                         acquisition.withPermit {
                             if (!runtime.isAllowed()) return@withPermit null
                             try {
-                                val result = delegate.execute("$callId:retrieval:$round:$index", JsonObject(arguments + ("query" to JsonPrimitive(variant))))
+                                val result = acquire("$callId:retrieval:$round:$index", JsonObject(arguments + ("query" to JsonPrimitive(variant))))
                                 if (result.isError) null else payload(result)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
@@ -157,7 +162,7 @@ internal class RetrievalIntelligenceTool(
                 val selected = candidates.take(count)
                 fetched.addAll(selected.map { it.canonicalUrl })
                 if (selected.isNotEmpty()) {
-                    val pages = readPages.invoke("$callId:pages:$round", selected.map { item -> buildJsonObject { put("url", item.candidate.url) } })
+                    val pages = withContext(CrawlerAcquisitionOnly()) { readPages.invoke("$callId:pages:$round", selected.map { item -> buildJsonObject { put("url", item.candidate.url) } }) }
                     currentCoroutineContext()[RetrievalTrialReceipt]?.pageResults(pages, selected.map { it.canonicalUrl }.toSet())
                     addPages(lists, pages)
                     ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.pages)
@@ -231,7 +236,7 @@ internal class RetrievalIntelligenceTool(
             val cursor = (current["nextCursor"] as? JsonPrimitive)?.intOrNull ?: break
             if (collected.size >= runtime.limits.pages || !cursors.add(cursor) || !runtime.isAllowed()) break
             val job = first.string("jobId").takeIf(String::isNotBlank) ?: break
-            val next = delegate.execute(
+            val next = acquire(
                 "$callId:evidence:$cursor",
                 buildJsonObject {
                     put("action", "results")
@@ -330,10 +335,10 @@ internal class RetrievalIntelligenceTool(
     }
 
     private suspend fun document(callId: String, arguments: JsonObject): AgentToolResult {
-        val result = delegate.execute(callId, arguments)
+        val result = acquire(callId, arguments)
         if (result.isError || !runtime.isAllowed()) return result
         if (definition.name == "crawler") {
-            if (arguments.string("action") in setOf("status", "cancel")) return result
+            if (arguments.string("action") in setOf("status", "pause", "cancel")) return result
             return capturedPages(callId, arguments, result) ?: result
         }
         val source = payload(result)

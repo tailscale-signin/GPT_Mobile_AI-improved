@@ -1,6 +1,5 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
-import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -42,11 +41,13 @@ internal class SearchCrawlStage(
     private val workers = acquisitionWorkers.coerceIn(1, 32)
     private val permits = Semaphore(workers)
 
-    suspend fun execute(callId: String, sources: List<JsonObject>): JsonObject = coroutineScope {
+    suspend fun execute(callId: String, sources: List<JsonObject>, query: String = ""): JsonObject = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val urls = sources.mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
-            .filter { runCatching { URI(it).let { uri -> uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null } }.getOrDefault(false) }
+            .mapNotNull { runCatching { dev.chungjungsoo.gptmobile.data.crawl.CrawlPolicy.url(it) }.getOrNull() }
             .distinctBy(::canonicalSearchUrl).take(minOf(pageLimit, effort?.pages ?: pageLimit))
+        val acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
+        val processingKey = if (acquisitionOnly) "acquisition-only" else "crawler:" + dev.chungjungsoo.gptmobile.data.crawl.crawlHash(query.take(4000))
         val pending = AtomicInteger()
         val captured = arrayOfNulls<JsonObject>(urls.size)
         List(minOf(workers, urls.size)) {
@@ -55,7 +56,7 @@ internal class SearchCrawlStage(
                     val index = pending.getAndIncrement()
                     if (index >= urls.size) break
                     val url = urls[index]
-                    val key = canonicalSearchUrl(url)
+                    val key = canonicalSearchUrl(url) + ":" + processingKey
                     captured[index] = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
                         if (!stillEnabled() || effort?.searchAllowed == false) return@withLock null
                         if (caching) {
@@ -70,7 +71,7 @@ internal class SearchCrawlStage(
                         }
                         permits.withPermit {
                             if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages) || !reservePage()) return@withPermit null
-                            val page = read("$callId:crawl:$index", url)
+                            val page = read("$callId:crawl:$index", url, query, acquisitionOnly)
                             if (!stillEnabled()) return@withPermit null
                             if (page != null) {
                                 val bytes = page.page.toString().toByteArray(Charsets.UTF_8).size
@@ -125,14 +126,16 @@ internal class SearchCrawlStage(
         }
     }
 
-    private suspend fun read(callId: String, url: String): CapturedPage? {
+    private suspend fun read(callId: String, url: String, query: String, acquisitionOnly: Boolean): CapturedPage? {
         for (reader in crawlers) {
             if (!stillEnabled()) break
             if (reader.canReuseResult != null && !reusable(reader)) continue
-            val arguments = crawlerArguments(reader.tool.definition, url) ?: continue
+            val baseArguments = crawlerArguments(reader.tool.definition, url) ?: continue
+            val managed = reader.connectionUid == null && reader.realToolName == "crawler"
+            val arguments = if (managed) JsonObject(baseArguments + ("query" to JsonPrimitive(query.take(4000)))) else baseArguments
             val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
             // The native reader reserves after validating the URL. Each external reader is a separate attempt.
-            val native = reader.connectionUid == null && reader.realToolName == "read_url"
+            val native = reader.connectionUid == null && reader.realToolName in setOf("read_url", "crawler")
             if (!native && effort?.reservePage() == false) break
             val result = try {
                 withTimeoutOrNull(30_000) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
@@ -147,7 +150,8 @@ internal class SearchCrawlStage(
                 continue
             }
             if (reader.canReuseResult != null && !reusable(reader)) continue
-            val retained = result.retainedContent ?: result.content
+            // The semantic owner receives raw captures; dedicated crawler responses retain compact, cited findings.
+            val retained = if (managed && !acquisitionOnly) result.content else result.retainedContent ?: result.content
             val payload = retained.researchPayload()
             val text = pageText(payload).ifBlank { retained.researchText() }
             if (text.isBlank() || looksLikeConsentOrScriptShell(text)) continue
@@ -157,6 +161,7 @@ internal class SearchCrawlStage(
                     put("crawler", reader.realToolName)
                     put("status", "completed")
                     put("content", text)
+                    if (managed && !acquisitionOnly) put("crawlerEvidence", payload)
                     put("reusedResult", result.sharedResult)
                     put("retainedBytes", text.toByteArray(Charsets.UTF_8).size)
                     put("truncated", evidenceHasTruncation(payload))

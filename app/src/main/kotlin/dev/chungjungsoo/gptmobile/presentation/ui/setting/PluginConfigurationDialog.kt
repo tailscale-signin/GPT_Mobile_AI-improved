@@ -51,6 +51,7 @@ internal fun PluginConfigurationDialog(
     var config by remember(id) { mutableStateOf(features.pluginExecution[id] ?: (if (isAmazon) features.pluginExecution[ToolPluginId.AMAZON_SEARCH] else null) ?: PluginExecutionSettings()) }
     var options by remember(id) { mutableStateOf(features) }
     var marketplaceMenu by remember(id) { mutableStateOf(false) }
+    var validCrawlerBudget by remember(id) { mutableStateOf(true) }
     var retrievalValid by remember(id) { mutableStateOf(true) }
     var resetGeneration by remember(id) { mutableStateOf(0) }
     val nativeAmazon = id == ToolPluginId.AMAZON_FREE
@@ -146,11 +147,12 @@ internal fun PluginConfigurationDialog(
                     }
                 }
                 if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+                    if (id == ToolPluginId.CRAWLERS) Text("Retrieval Intelligence is used when dedicated Crawler Intelligence is off for the profile.", style = MaterialTheme.typography.bodySmall)
                     key(id, resetGeneration) {
                         RetrievalIntelligenceSettingsPanel(
                             title = when (id) {
                                 ToolPluginId.WEB_SEARCH -> "WebSearch Intelligence"
-                                ToolPluginId.CRAWLERS -> "Crawler Intelligence"
+                                ToolPluginId.CRAWLERS -> "Retrieval Intelligence"
                                 else -> "Document Intelligence"
                             },
                             settings = if (id == ToolPluginId.CRAWLERS) config.crawlerRetrievalIntelligence() else config.retrievalIntelligence,
@@ -163,16 +165,24 @@ internal fun PluginConfigurationDialog(
                     }
                 }
                 if (id == ToolPluginId.CRAWLERS) {
-                    SettingsPanel("Multi-crawler") {
+                    Text("Crawler Intelligence controls dedicated Gateway processing of acquired pages. Turning it off allows the Retrieval Intelligence policy above to process crawler evidence. Saved profile page permissions apply to either policy.", style = MaterialTheme.typography.bodySmall)
+                    key(id, resetGeneration) {
+                        CrawlerIntelligenceSettingsPanel(
+                            settings = config.crawlerIntelligence.copy(maxPages = minOf(config.crawlerMaxPages, config.crawlerIntelligence.maxPages)),
+                            features = features,
+                            onChange = { config = config.copy(crawlerIntelligence = it, crawlerMaxPages = it.maxPages) },
+                            onValidityChanged = { validCrawlerBudget = it }
+                        )
+                    }
+                    SettingsPanel("Sources and discovery") {
                         PluginSwitch("Native HTML, PDF and Office reader · free", config.crawlerNative) { config = config.copy(crawlerNative = it) }
                         PluginSwitch("Jina Reader · optional public URL sharing", config.crawlerJina) { config = config.copy(crawlerJina = it) }
                         Text("Jina receives each selected public URL. Anonymous access has shared limits; select it separately in each profile's crawler list. No conversation, cookies or credentials are sent.", style = MaterialTheme.typography.bodySmall)
-                        if (!config.retrievalIntelligence.enabled) PluginSlider("Pages per job", config.crawlerMaxPages, 1..100) { config = config.copy(crawlerMaxPages = it) }
                         PluginSlider("Maximum deep-crawl depth", config.crawlerMaxDepth, 0..5) { config = config.copy(crawlerMaxDepth = it) }
-                        Text("Quick and smart modes read seed pages. Deep mode follows links only within the seed hosts. Workers share tool budgets, robots rules and source hashes. Paused jobs continue only when resumed; status and results never start downloads.", style = MaterialTheme.typography.bodySmall)
+                        Text("Deep discovery follows allowed links within the seed hosts. Source permissions, robots rules and domain throttling apply to every job. Viewing saved progress never starts downloads.", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = onConnection) { Text("Connected crawler engines") }
-                        CrawlerJobsPanel()
                     }
+                    CrawlerJobsPanel()
                 }
                 if (id == ToolPluginId.CALCULATOR) {
                     PluginSlider("Displayed decimal places", config.decimalPlaces, 0..15) { config = config.copy(decimalPlaces = it) }
@@ -209,12 +219,13 @@ internal fun PluginConfigurationDialog(
                     config = PluginExecutionSettings()
                     options = AppFeatureSettings()
                     retrievalValid = true
+                    validCrawlerBudget = true
                     resetGeneration++
                 }) { Text("Recommended defaults") }
             }
         },
         confirmButton = {
-            TextButton(enabled = validZone && retrievalValid, onClick = {
+            TextButton(enabled = validZone && retrievalValid && (id != ToolPluginId.CRAWLERS || validCrawlerBudget), onClick = {
                 if (id == ToolPluginId.GITHUB) {
                     onFeature(AppFeature.GITHUB_CONDITIONAL_READS, options.githubConditionalReads)
                     onFeature(AppFeature.GITHUB_BLOB_CACHE, options.githubBlobCache)

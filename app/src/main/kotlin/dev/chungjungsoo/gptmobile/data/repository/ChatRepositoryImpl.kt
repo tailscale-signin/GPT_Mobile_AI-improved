@@ -112,6 +112,7 @@ import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.FreeAiProvider
+import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.model.delegationFor
 import dev.chungjungsoo.gptmobile.data.model.excludesMemory
 import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
@@ -4033,12 +4034,21 @@ class ChatRepositoryImpl(
         val retrieval = (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).retrievalIntelligence.normalized()
         val enabled = retrievalRuntimeFactory != null && retrieval.enabled
         val limits = dev.chungjungsoo.gptmobile.data.retrieval.RetrievalLimits.forEffort(input.chatToolConfig?.intelligenceEffort, retrieval)
-        val selectedCrawlers = boundedTools.filter { it.selectionId() in behavior.crawlerToolIds }.map { reader ->
+        val query = input.effectiveUserMessages.lastOrNull()?.content.orEmpty()
+        val crawlerIntelligence = features.crawlerIntelligenceFor(profile.uid)
+        val managedCrawler = boundedTools.firstOrNull { it.connectionUid == null && it.realToolName == "crawler" }
+        val acquisitionReaders = if (managedCrawler != null && behavior.crawlerToolIds.isNotEmpty()) listOf(managedCrawler) else boundedTools.filter { it.selectionId() in behavior.crawlerToolIds }
+        val selectedCrawlers = acquisitionReaders.map { reader ->
             reader.copy(canReuseResult = {
                 val live = settingRepository.getFeatureSettings()
                 val current = live.profileBehavior[profile.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                val selectionAllowed = if (reader.connectionUid == null && reader.realToolName == "crawler") {
+                    current.crawlerToolIds.isNotEmpty() && current.crawlerToolIds == behavior.crawlerToolIds
+                } else {
+                    reader.selectionId() in current.crawlerToolIds
+                }
                 current.crawlersEnabled &&
-                    reader.selectionId() in current.crawlerToolIds &&
+                    selectionAllowed &&
                     live.isToolPluginEnabledForProfile(profile.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS) &&
                     (reader.canReuseResult?.invoke() ?: (reader.connectionUid == null))
             })
@@ -4047,9 +4057,15 @@ class ChatRepositoryImpl(
             dev.chungjungsoo.gptmobile.data.agent.tool.SearchCrawlStage(
                 selectedCrawlers,
                 minOf(behavior.maxCrawlPages, if (enabled) limits.pages else behavior.maxCrawlPages),
-                acquisitionWorkers = if (enabled) limits.workers else 2,
-                caching = retrieval.caching,
-                pageLimitCeiling = if (enabled) 100 else 20
+                acquisitionWorkers = if (enabled) {
+                    limits.workers
+                } else if (managedCrawler != null && crawlerIntelligence.enabled) {
+                    crawlerIntelligence.acquisitionWorkers
+                } else {
+                    2
+                },
+                caching = retrieval.caching && (managedCrawler == null || !crawlerIntelligence.enabled || crawlerIntelligence.caching),
+                pageLimitCeiling = if (enabled || managedCrawler != null) 100 else 20
             )
         } else {
             null
@@ -4057,7 +4073,7 @@ class ChatRepositoryImpl(
         val searchStageTools = if (crawlStage != null && !enabled) boundedTools.filterNot { candidate -> selectedCrawlers.any { it.selectionId() == candidate.selectionId() } } else boundedTools
         val aggregate = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(
             searchStageTools, true, true,
-            afterSearch = if (enabled) null else crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+            afterSearch = if (enabled) null else crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources, query) } },
             afterSearchEffect = crawlStage?.operationEffect ?: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY,
             afterSearchReadOnly = selectedCrawlers.all { it.shareableReadOnly },
             canExecute = acquisitionBudget::canExecute,
@@ -4082,7 +4098,7 @@ class ChatRepositoryImpl(
                 put("maxTools", policy.maxTools?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
                 put("maxToolCalls", policy.maxToolCalls?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
             },
-            readPages = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+            readPages = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources, query) } },
             generate = generate, progress = progress
         )
     }

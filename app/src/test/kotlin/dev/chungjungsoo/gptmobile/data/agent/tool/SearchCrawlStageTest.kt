@@ -85,6 +85,70 @@ class SearchCrawlStageTest {
         assertTrue(second.isEmpty())
     }
 
+    @Test fun `managed crawler receives query and preserves compact source evidence`() = runTest {
+        var received: JsonObject? = null
+        var authorized = true
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "crawler",
+                "Managed crawler",
+                buildJsonObject {
+                    put(
+                        "properties",
+                        buildJsonObject {
+                            put("url", buildJsonObject { put("type", "string") })
+                            put("query", buildJsonObject { put("type", "string") })
+                        }
+                    )
+                }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                received = arguments
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(
+                        buildJsonObject {
+                            put(
+                                "results",
+                                JsonArray(
+                                    listOf(
+                                        buildJsonObject {
+                                            put("content", "[source-1] Exact retained source finding")
+                                            put("sourceId", "source-1")
+                                        }
+                                    )
+                                )
+                            )
+                        }
+                    ),
+                    false,
+                    retainedContent = ToolResultContent.Text("Large raw document that should remain in the source store")
+                )
+            }
+        }
+        val resolved = ResolvedAgentTool(tool, null, "Crawler", "crawler", "crawler", canReuseResult = { authorized })
+        val stage = SearchCrawlStage(listOf(resolved), 100)
+        val result = stage.execute("search", listOf(source("https://example.org/page")), "battery duration")
+        assertEquals(JsonPrimitive("battery duration"), received!!["query"])
+        assertTrue(result.toString().contains("source-1"))
+        assertFalse(result.toString().contains("Large raw document"))
+        val raw = kotlinx.coroutines.withContext(dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly()) {
+            stage.execute("retrieval", listOf(source("https://example.org/page")), "battery duration")
+        }
+        assertTrue(raw.toString().contains("Large raw document"))
+        assertFalse(raw.toString().contains("Exact retained source finding"))
+        assertFalse(raw.toString().contains("crawlerEvidence"))
+        authorized = false
+        assertEquals(JsonPrimitive(0), stage.execute("revoked", listOf(source("https://example.org/page")), "battery duration")["completedPages"])
+    }
+
+    @Test fun `search enrichment never forwards private sources to remote readers`() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 100)
+        stage.execute("search", listOf(source("http://127.0.0.1/private"), source("https://example.org/page")))
+        assertEquals(listOf("https://example.org/page"), calls)
+    }
+
     @Test fun `explicit policy admits one hundred pages through eight bounded acquisition workers`() = runTest {
         val calls = mutableListOf<String>()
         val original = crawler(calls)

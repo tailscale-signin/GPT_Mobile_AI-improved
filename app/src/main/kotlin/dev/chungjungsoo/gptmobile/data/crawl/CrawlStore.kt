@@ -36,7 +36,9 @@ data class CrawlPage(
     val retrievedAt: Long = System.currentTimeMillis(),
     val metadata: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
     val sourceId: String = crawlHash("$url\n$finalUrl\n$engine\n$retrievedAt\n${crawlHash(content)}"),
-    val contentHash: String = crawlHash(content)
+    val contentHash: String = crawlHash(content),
+    val analysis: CrawlerPageAnalysis? = null,
+    val httpCache: kotlinx.serialization.json.JsonObject? = null
 )
 
 @Serializable
@@ -59,6 +61,10 @@ data class CrawlJob(
     val state: String = "PAUSED",
     val updatedAt: Long = System.currentTimeMillis(),
     val notice: String = "",
+    val query: String = "",
+    val intelligencePolicy: String = "",
+    val intelligence: CrawlerIntelligenceProgress = CrawlerIntelligenceProgress(),
+    val pendingAnalysis: Set<String> = emptySet(),
     val acquisitionWorkers: Int = 2,
     val caching: Boolean = true,
     val readerAttempts: Int = 0,
@@ -75,6 +81,7 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
     private val locks = Array(64) { Mutex() }
     private val temporaryJobs = ConcurrentHashMap<String, CrawlJob>()
     private val temporaryPages = ConcurrentHashMap<String, CrawlPage>()
+    private val temporaryAnalyses = ConcurrentHashMap<String, CrawlerAnalysisCheckpoint>()
     private val mutable = MutableStateFlow<List<CrawlJob>>(emptyList())
     val jobs = mutable.asStateFlow()
     private val json = Json { ignoreUnknownKeys = true }
@@ -110,9 +117,9 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
             if (!scope.persistent) {
                 check(temporaryPages.size < 500 || temporaryPages.containsKey(key)) { "Temporary crawler evidence is full" }
                 temporaryPages[key] = page
-            } else if (!path("pages", key).exists()) {
+            } else {
                 val encoded = json.encodeToString(page)
-                val bytes = encoded.toByteArray().size.toLong()
+                val bytes = encoded.toByteArray().size.toLong() - path("pages", key).length()
                 if (usage.get() < 0) quota.withLock { if (usage.get() < 0) usage.set(File(root, "pages").listFiles()?.sumOf { it.length() } ?: 0) }
                 while (true) {
                     val previous = usage.get()
@@ -139,11 +146,35 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
                     (engineIds == null || it.engine in engineIds) &&
                     now >= it.retrievedAt &&
                     now - it.retrievedAt < maxAgeMillis &&
-                    it.contentHash == crawlHash(it.content)
+                    it.contentHash == crawlHash(it.content) &&
+                    CrawlHttpCache.reusable(it, now)
             }
             if (saved != null && (newest == null || saved.retrievedAt > newest.retrievedAt)) newest = saved
         }
         newest
+    }
+    internal suspend fun analysis(id: String, scope: CrawlScope): CrawlerAnalysisCheckpoint? = withContext(Dispatchers.IO) {
+        lock(id).withLock {
+            val record = temporaryAnalyses[id] ?: path("analyses", id).takeIf(File::exists)?.readText()?.let { json.decodeFromString<CrawlerAnalysisCheckpoint>(it) }
+            record?.takeIf { it.evidenceScope == scope.evidenceScope && it.chatId == scope.chatId }
+        }
+    }
+    internal suspend fun saveAnalysis(id: String, scope: CrawlScope, record: CrawlerAnalysisCheckpoint) = maintenance.withReadLock {
+        withContext(Dispatchers.IO) {
+            require(record.evidenceScope == scope.evidenceScope && record.chatId == scope.chatId)
+            lock(id).withLock {
+                check((scope.turnId.substringAfterLast(':').toLongOrNull() ?: Long.MIN_VALUE) > (revokedChats[scope.chatId] ?: Long.MIN_VALUE)) { "Crawler conversation no longer exists" }
+                val encoded = json.encodeToString(record)
+                require(encoded.toByteArray().size <= 96_000) { "Crawler analysis exceeds its storage allowance" }
+                if (scope.persistent) {
+                    check(path("analyses", id).exists() || (File(root, "analyses").listFiles()?.size ?: 0) < 1000) { "Crawler analysis storage is full" }
+                    write(path("analyses", id), encoded)
+                } else {
+                    check(temporaryAnalyses.size < 500 || temporaryAnalyses.containsKey(id)) { "Temporary crawler analysis storage is full" }
+                    temporaryAnalyses[id] = record
+                }
+            }
+        }
     }
     suspend fun list(scope: CrawlScope? = null): List<CrawlJob> = withContext(Dispatchers.IO) {
         val disk = File(root, "jobs").listFiles().orEmpty().filter { it.extension == "json" }.mapNotNull { file -> runCatching { json.decodeFromString<CrawlJob>(file.readText()) }.getOrNull() }
@@ -170,10 +201,21 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
         }
     }
     suspend fun forgetChat(chatId: Int) {
-        revokedChats[chatId] = System.currentTimeMillis()
+        // MessageV2.createdAt and the turn identity use epoch seconds.
+        revokedChats[chatId] = System.currentTimeMillis() / 1000
         list().filter { it.scope.chatId == chatId }.forEach { job ->
             MultiCrawlerTool.stop(job.id)
             delete(job.id)
+        }
+        maintenance.withLock {
+            withContext(Dispatchers.IO) {
+                temporaryAnalyses.entries.removeIf { it.value.chatId == chatId }
+                File(root, "analyses").listFiles().orEmpty().forEach { file ->
+                    lock(file.nameWithoutExtension).withLock {
+                        if (runCatching { json.decodeFromString<CrawlerAnalysisCheckpoint>(file.readText()).chatId == chatId }.getOrDefault(false)) file.delete()
+                    }
+                }
+            }
         }
     }
     private fun write(file: File, value: String) {

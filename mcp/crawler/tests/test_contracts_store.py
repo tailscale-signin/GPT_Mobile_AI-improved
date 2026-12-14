@@ -89,7 +89,7 @@ class DurableCrawlerTest(unittest.TestCase):
         self.store.close()
         self.store = Store(self.path, clock=lambda: self.now)
         self.assertEqual("Pre-migration evidence 😀", self.store.results(job, self.grant)["chunks"][0]["text"])
-        self.assertEqual(3, self.store.db.execute("PRAGMA user_version").fetchone()[0])
+        self.assertEqual(4, self.store.db.execute("PRAGMA user_version").fetchone()[0])
         self.assertEqual(1, len(list(self.path.parent.glob("crawler.sqlite.schema2.*.backup"))))
 
     def test_temporary_evidence_expires_and_cannot_be_pinned_by_implicit_import(self):
@@ -166,6 +166,9 @@ class DurableCrawlerTest(unittest.TestCase):
         self.assertTrue(first["hasMoreWithinSnapshot"])
         cursor = first["nextCursor"]
         page = self.store.results(job, self.grant, output_bytes=4000, cursor=cursor)
+        revision = self.store.db.execute('SELECT revision FROM documents WHERE job_id=?', (job,)).fetchone()[0]
+        record = self.store.begin_intelligence(job, self.grant, revision)
+        self.store.intelligence_complete(record, self.grant, {'claims': [], 'model': 'fixture-model', 'profileUid': 'fixture-profile'})
         self.publish(job, "Newly arrived evidence.")
         self.store.finish(job, self.grant, "frontier_exhausted")
         self.assertEqual(page, self.store.results(job, self.grant, output_bytes=4000, cursor=cursor))
@@ -176,6 +179,29 @@ class DurableCrawlerTest(unittest.TestCase):
         self.assertCode("INVALID_CURSOR", lambda: self.store.results(job, self.grant, cursor=cursor[:-2] + "00"))
         self.now += 86401
         self.assertCode("CURSOR_EXPIRED", lambda: self.store.results(job, self.grant, cursor=cursor))
+
+    def test_deleting_retained_evidence_removes_processing_passages_and_snapshots(self):
+        job = self.start()
+        self.publish(job)
+        revision = self.store.db.execute('SELECT revision FROM documents WHERE job_id=?', (job,)).fetchone()[0]
+        record = self.store.begin_intelligence(job, self.grant, revision)
+        self.store.intelligence_complete(record, self.grant, {'claims': [{'passage': 'A legitimate short page.'}]})
+        self.store.results(job, self.grant)
+        self.store.delete(job, self.grant)
+        for table in ('intelligence_processing', 'snapshots', 'content_objects'):
+            self.assertEqual(0, self.store.db.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0])
+
+    def test_root_accounting_uses_one_confirmed_receipt_after_reservation_settles(self):
+        job = self.start()
+        with self.store.transaction() as db:
+            for index, result in enumerate(({'spentCloudMicrousd': 100000, 'reservedCloudMicrousd': 400000, 'accountingRevision': 2},
+                                            {'spentCloudMicrousd': 250000, 'reservedCloudMicrousd': 0, 'accountingRevision': 3})):
+                db.execute("INSERT INTO intelligence_processing VALUES (?,?,?,?, 'completed',?,NULL)",
+                           (job, str(index), str(index), 0, json.dumps(result)))
+        status = self.store.status(job, self.grant)['intelligence']
+        self.assertEqual(250000, status['spentCloudMicrousd'])
+        self.assertEqual(0, status['reservedCloudMicrousd'])
+        self.assertEqual(3, status['accountingRevision'])
 
     def test_deleted_content_cannot_be_recreated_by_a_late_worker(self):
         job = self.start()
@@ -198,7 +224,7 @@ class DurableCrawlerTest(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(CrawlerError):
                 request("fetch", args)
         self.assertCode("INVALID_ARGUMENTS", lambda: request("start", {"seeds": ["https://example.org/"], "resumeFromJobId": "old", "idempotencyKey": "key"}))
-        self.assertEqual(["fetch", "start", "status", "results", "cancel"], [tool["name"] for tool in tool_definitions()])
+        self.assertEqual(["fetch", "start", "status", "results", "cancel", "pause", "resume"], [tool["name"] for tool in tool_definitions()])
 
     def test_meaningful_queries_and_spa_routes_remain_distinct(self):
         self.assertNotEqual(url_identity("https://EXAMPLE.org:443/App?record=1#/one"), url_identity("https://example.org/App?record=2#/one"))

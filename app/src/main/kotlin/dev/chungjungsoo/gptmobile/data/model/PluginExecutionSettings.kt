@@ -27,6 +27,8 @@ data class PluginExecutionSettings(
     val crawlerJina: Boolean = false,
     val crawlerMaxPages: Int = 100,
     val crawlerMaxDepth: Int = 2,
+    @kotlinx.serialization.EncodeDefault
+    val crawlerIntelligence: CrawlerIntelligenceSettings = CrawlerIntelligenceSettings(),
     val amazonDailyRequests: Int = 100,
     val retrievalIntelligence: RetrievalIntelligenceSettings = RetrievalIntelligenceSettings()
 ) {
@@ -46,6 +48,7 @@ data class PluginExecutionSettings(
         retrievalIntelligence = retrievalIntelligence.normalized(),
         crawlerMaxPages = crawlerMaxPages.coerceIn(1, 100),
         crawlerMaxDepth = crawlerMaxDepth.coerceIn(0, 5),
+        crawlerIntelligence = crawlerIntelligence.normalized(),
         nearbyRadiusMeters = nearbyRadiusMeters.coerceIn(100, 5000),
         fileExcerptLines = fileExcerptLines.coerceIn(10, 2000),
         timeoutSeconds = timeoutSeconds.coerceIn(5, 120),

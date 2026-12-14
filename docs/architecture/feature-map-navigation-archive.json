@@ -7970,6 +7970,38 @@
       "blob_sha": "e84661669cb98630e1d85a09b33a7690884cefe3",
       "bytes": 10292,
       "sha256": "9841a16981fdbd2b599f528f8334c678ed705f7a3d2c577a3a52d6eaf209f1c8"
+    },
+    {
+      "feature": "provider-limit-recovery",
+      "field": "documents",
+      "path": "docs/ci-cd/provider-http-remote-evidence-2026-11-24-task.md",
+      "blob_sha": "e87f4be01a23bba1820dd42aa89ee313087c62dc",
+      "bytes": 3682,
+      "sha256": "ec36878d8e5cab4b4ab53e53224e3cee64f83c2ecc2350b6afd9427e97116a5e"
+    },
+    {
+      "feature": "provider-limit-recovery",
+      "field": "documents",
+      "path": "docs/ci-cd/provider-acceptance-2026-11-24-task.md",
+      "blob_sha": "fcb903af39e11b1cc48ceaa7a5be021ce8b5cb55",
+      "bytes": 5760,
+      "sha256": "58800f1dbb9bc77fcd203390016cb798f0d065de4d3ee4e1b2c01bd4eb29cee1"
+    },
+    {
+      "feature": "provider-limit-recovery",
+      "field": "documents",
+      "path": "docs/ci-cd/provider-ordinary-ci-2026-11-24-task.md",
+      "blob_sha": "de093fb12864f4fa789473d3607a1629db86f673",
+      "bytes": 5960,
+      "sha256": "da52cde37467409375ffa43951dc5104223b5d52123321384867b161ea3d6b0e"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "documents",
+      "path": "docs/engineering/github-agent-context-workers-2026-11-22.md",
+      "blob_sha": "1e7000341c1b42b1cac346b3fe064944419253ae",
+      "bytes": 9276,
+      "sha256": "aff7a63b0f32528cb78952dae93be63ce7d5577cfa611a4560635cebc6b01bf4"
     }
   ],
   "extensions": [
@@ -8464,6 +8496,16 @@
       "selection": "Historical docs/repairs documents predating this sweep; all active production paths, tests, routing, terms, commands and invariants remain identical.",
       "reference_count": 40,
       "unique_documents": 32
+    },
+    {
+      "task": "crawler-retrieval-merge-2026-12-13",
+      "reviewed_at_local_head": "77bbff502a066fc4232bf00742be42ec78c42791",
+      "incoming_head": "a45bc9ea86a80e52f52c20dc24dd2a8ab8c11961",
+      "reason": "Preserve both crawler and Retrieval source owners within the unchanged 524288-byte runtime cap.",
+      "selection": "Four supplemental November documentation references, uniquely referenced and byte-identical in both merge parents. Existing archive entries, every production/test path, route, term, command and invariant remain unchanged.",
+      "reference_start_index": 989,
+      "reference_count": 4,
+      "unique_documents": 4
     }
   ]
 }

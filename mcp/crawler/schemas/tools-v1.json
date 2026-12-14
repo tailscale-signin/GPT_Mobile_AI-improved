@@ -161,6 +161,11 @@
             "minLength": 1,
             "maxLength": 128
           },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
           "scope": {
             "type": "object",
             "additionalProperties": false,
@@ -316,6 +321,58 @@
       "_meta": {
         "gptmobile/crawlerSchema": 1,
         "gptmobile/operation": "cancel"
+      }
+    },
+    {
+      "name": "pause",
+      "description": "Crawler pause. Schema v1. Acquisition is not scientific appraisal; retained evidence and actual work are reported separately.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "jobId"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "gptmobile/crawlerSchema": 1,
+        "gptmobile/operation": "pause"
+      }
+    },
+    {
+      "name": "resume",
+      "description": "Crawler resume. Schema v1. Acquisition is not scientific appraisal; retained evidence and actual work are reported separately.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "jobId"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "gptmobile/crawlerSchema": 1,
+        "gptmobile/operation": "resume"
       }
     }
   ]

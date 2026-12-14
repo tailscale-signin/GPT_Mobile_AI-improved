@@ -115,7 +115,7 @@ class ResearchDispatchLifecycle: AbstractCoroutineContextElement(Key) {
     # Compile complete changed orchestration owners. External stores, gateway HTTP,
     # catalogue hydration and Android annotations are explicit boundary ports.
     for name in ['retrieval/RetrievalRuntime', 'retrieval/RetrievalIntelligenceTool', 'retrieval/RetrievalProfileResolver',
-                 'retrieval/RetrievalRuntimeFactory', 'retrieval/RetrievalRunStore', 'model/RetrievalIntelligenceSettings',
+                 'retrieval/RetrievalRuntimeFactory', 'retrieval/RetrievalRunStore', 'model/RetrievalIntelligenceSettings', 'model/CrawlerIntelligenceSettings',
                  'model/PluginExecutionSettings', 'model/ProfileBehaviorSettings', 'model/ClientType', 'amazon/AmazonProducts',
                  'agent/IntelligenceEffort', 'agent/ToolOperationEffect', 'agent/tool/WebSearchResults',
                  'agent/tool/SearchEvidenceOutcome', 'context/ProfileReasoningPreference', 'database/entity/PlatformV2',
@@ -147,6 +147,8 @@ class ResearchDispatchLifecycle: AbstractCoroutineContextElement(Key) {
            'package dev.chungjungsoo.gptmobile.data.agent.tool\nimport dev.chungjungsoo.gptmobile.data.agent.*\nimport kotlinx.serialization.json.*\n')
     sliced(base + 'agent/tool/AdaptiveWebSearch.kt', 'internal class AppOwnsPageEnrichment', None,
            'package dev.chungjungsoo.gptmobile.data.agent.tool\nimport java.net.URI\nimport java.util.Locale\nimport kotlin.coroutines.AbstractCoroutineContextElement\nimport kotlin.coroutines.CoroutineContext\nimport kotlinx.serialization.json.*\n')
+    sliced(base + 'crawl/CrawlerReaders.kt', 'internal class CrawlerAcquisitionOnly', '\n/** A saved job',
+           'package dev.chungjungsoo.gptmobile.data.crawl\n')
     sliced(base + 'security/SecretVault.kt', 'interface SecretVault {', '\nclass SecretVaultException',
            'package dev.chungjungsoo.gptmobile.data.security\n')
     sliced(base + 'context/ReasoningPolicy.kt', '@Serializable\nenum class ReasoningMode', '\n\n',
@@ -270,6 +272,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.DelegateProgress
 import dev.chungjungsoo.gptmobile.data.agent.tool.DelegateProgressKind
 import dev.chungjungsoo.gptmobile.data.agent.tool.selectionId
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
+import dev.chungjungsoo.gptmobile.data.model.crawlerIntelligenceFor
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlinx.serialization.json.*
 internal class RetrievalRepositoryDeclarations(
@@ -310,14 +313,13 @@ class ToolExecutionBudget {
     fun snapshot(): Snapshot = error("Actual tool budget qualified separately")
 }
 ''', 'Search acquisition is a fail-closed port for repository helper compilation; real retrieval cloud ledger and physical boundary execute in this fixture.')
-    port('SearchCrawlPort.kt', 'agent.tool', '''
-import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
-import kotlinx.serialization.json.JsonObject
-class SearchCrawlStage(readers: List<ResolvedAgentTool>, maxPages: Int, acquisitionWorkers: Int = 2, caching: Boolean = true, pageLimitCeiling: Int = 20) {
-    val operationEffect: ToolOperationEffect get() = error("Crawler integration qualified separately")
-    suspend fun execute(id: String, sources: List<JsonObject>): JsonObject = error("Crawler integration qualified separately")
-}
-''', 'Constructor contract only; production crawler behavior is separately tested, never replaced in a passing behavioral case.')
+    path = base + 'agent/tool/SearchCrawlStage.kt'
+    constructor = between(read(path), 'internal class SearchCrawlStage(', '\n    val operationEffect:')
+    execute_signature = next(line for line in read(path).splitlines() if line.startswith('    suspend fun execute(')).rsplit(' = ', 1)[0]
+    selected(path, 'package dev.chungjungsoo.gptmobile.data.agent.tool\nimport kotlinx.serialization.json.JsonObject\n' + constructor + '''
+    val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect get() = error("Crawler integration qualified separately")
+''' + execute_signature + ' = error("Crawler integration qualified separately")\n}\n',
+             'Actual constructor and execute signatures; unexecuted bodies fail closed. Whole production crawler behavior is compiled and tested by the separate managed/acquisition suites.')
 
     metadata_path = root / 'gradle/verification-metadata.xml'
     metadata = ET.fromstring(metadata_path.read_bytes())

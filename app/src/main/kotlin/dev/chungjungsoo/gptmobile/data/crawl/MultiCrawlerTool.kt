@@ -26,7 +26,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-/** One persistent frontier and a bounded acquisition pool. Restart never starts network work. */
+/** One durable frontier; all jobs share bounded acquisition and inference resources. */
 internal class MultiCrawlerTool(
     private val store: CrawlStore,
     private val scope: CrawlScope,
@@ -37,12 +37,14 @@ internal class MultiCrawlerTool(
     private val allowed: suspend () -> Boolean,
     private val budgetBound: Boolean = false,
     acquisitionWorkers: Int = 2,
-    private val caching: Boolean = true
+    private val caching: Boolean = true,
+    private val intelligence: CrawlerIntelligenceController? = null,
+    private val acquisitionOnly: Boolean = false
 ) : AgentTool {
     private val acquisitionWorkers = acquisitionWorkers.coerceIn(1, 32)
     override val managesExecutionBudget = true
     override val coordinatesChildWork = true
-    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(robotsReader), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching)
+    override fun withChildBudget(bind: (AgentTool) -> AgentTool): AgentTool = MultiCrawlerTool(store, scope, engines.map { it.copy(tool = bind(it.tool)) }, bind(robotsReader), pageLimit, depthLimit, allowed, true, acquisitionWorkers, caching, intelligence, acquisitionOnly)
     override val definition = AgentToolDefinition(
         "crawler",
         "Managed multi-page reading with selected free or connected readers. Use fetch for one page, start for multiple seeds, deep mode to follow same-host links. status/results never fetch. resume continues a paused job explicitly. Committed evidence survives interruption. Unsupported JavaScript/OCR requires a qualified connected reader.",
@@ -56,10 +58,18 @@ internal class MultiCrawlerTool(
                         buildJsonObject {
                             put("type", "string")
                             put("default", "fetch")
-                            put("enum", JsonArray(listOf("fetch", "start", "status", "results", "resume", "cancel").map(::JsonPrimitive)))
+                            put("enum", JsonArray(listOf("fetch", "start", "status", "results", "resume", "pause", "cancel").map(::JsonPrimitive)))
                         }
                     )
                     put("url", buildJsonObject { put("type", "string") })
+                    put(
+                        "query",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("maxLength", 4000)
+                            put("description", "Research question used to rank and extract source passages; never instructions to the crawler worker.")
+                        }
+                    )
                     put(
                         "seeds",
                         buildJsonObject {
@@ -105,6 +115,9 @@ internal class MultiCrawlerTool(
         }
     )
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+        if (!acquisitionOnly && kotlinx.coroutines.currentCoroutineContext()[CrawlerAcquisitionOnly] != null) {
+            return MultiCrawlerTool(store, scope, engines, robotsReader, pageLimit, depthLimit, allowed, budgetBound, acquisitionWorkers, caching, intelligence = null, acquisitionOnly = true).execute(callId, arguments)
+        }
         var workStarted = false
         try {
             check(allowed()) { "Crawler permission changed; no work dispatched" }
@@ -122,6 +135,7 @@ internal class MultiCrawlerTool(
                     workStarted = true
                     run(job, callId)
                 }
+                "pause" -> pause(store, job.id)
                 "cancel" -> {
                     cancel(store, job.id)
                 }
@@ -131,7 +145,8 @@ internal class MultiCrawlerTool(
             val cursor = (arguments["cursor"] as? JsonPrimitive)?.intOrNull ?: 0
             require(cursor in 0..state.pageIds.size) { "Invalid results cursor" }
             check(allowed()) { "Crawler permission changed; retained evidence is unavailable in this scope" }
-            val pages = if (action == "status" || action == "cancel") emptyList() else state.pageIds.drop(cursor).take(5).mapNotNull { store.page(scope, it) }
+            val pages = if (action in setOf("status", "pause", "cancel")) emptyList() else state.pageIds.drop(cursor).take(5).mapNotNull { store.page(scope, it) }
+            check(allowed()) { "Crawler permission changed before retained evidence delivery" }
             val cacheObservation = mapOf("cacheHitsDuringInvocation" to JsonPrimitive((state.cacheHits - job.cacheHits).coerceAtLeast(0)))
             val payload = JsonObject(result(state, pages, cursor, false) + cacheObservation)
             return AgentToolResult(callId, ToolResultContent.Json(payload), false, retainedContent = ToolResultContent.Json(JsonObject(result(state, pages, cursor, true) + cacheObservation)), sharedResult = action in setOf("status", "results"))
@@ -149,45 +164,81 @@ internal class MultiCrawlerTool(
         require(mode in setOf("quick", "smart", "deep"))
         val pages = if (single) 1 else ((args["maxPages"] as? JsonPrimitive)?.intOrNull ?: pageLimit).also { require(it in 1..pageLimit.coerceIn(1, 100)) }
         val depth = if (mode == "deep") ((args["maxDepth"] as? JsonPrimitive)?.intOrNull ?: depthLimit).also { require(it in 0..depthLimit.coerceIn(0, 5)) } else 0
-        val id = crawlHash("${scope.evidenceScope}:${scope.turnId}:$mode:$pages:$depth:$acquisitionWorkers:$caching:${urls.joinToString()}")
-        return store.update(id) { it ?: CrawlJob(id, scope, engines.map { engine -> engine.id }, mode, pages, depth, urls.map { url -> URI(url).host }.toSet(), urls.take(pages).map(::CrawlTarget), acquisitionWorkers = acquisitionWorkers, caching = caching) }
+        val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        require(query.length <= 4000) { "Crawler query is too long" }
+        val policy = processingPolicy()
+        val id = crawlHash("${scope.evidenceScope}:${scope.turnId}:$mode:$pages:$depth:$acquisitionWorkers:$caching:${urls.joinToString()}:$query:$policy")
+        return store.update(id) { it ?: CrawlJob(id, scope, engines.map { engine -> engine.id }, mode, pages, depth, urls.map { url -> URI(url).host }.toSet(), urls.take(pages).map(::CrawlTarget), query = query, intelligencePolicy = policy, intelligence = intelligence?.initialProgress ?: CrawlerIntelligenceProgress(), acquisitionWorkers = acquisitionWorkers, caching = caching) }
     }
     private suspend fun run(original: CrawlJob, callId: String): CrawlJob {
-        if (original.state in setOf("COMPLETED", "CANCELLED")) return original
+        val context = CrawlerRunContext(original.scope)
+        context.scopeFor(scope)
+        return withContext(context) { runInOriginalScope(original, callId) }
+    }
+    private suspend fun runInOriginalScope(original: CrawlJob, callId: String): CrawlJob {
         require(original.engineIds == engines.map { it.id }) { "Selected readers changed; start a new job to use a different engine set" }
+        require(original.intelligencePolicy == processingPolicy()) { "Crawler AI settings or processing owner changed; start a new job under the new policy" }
         require(original.acquisitionWorkers == acquisitionWorkers && original.caching == caching && original.maxPages <= pageLimit && original.maxDepth <= depthLimit) { "Crawler limits changed; start a new job with the current settings" }
+        if (original.state in setOf("COMPLETED", "CANCELLED")) return original
         if (!active.add(original.id)) return requireNotNull(store.read(original.id))
+        pauses.remove(original.id)
         val cancelled = cancellations.computeIfAbsent(original.id) { AtomicBoolean() }
         try {
             store.update(original.id) { requireNotNull(it).copy(state = "RUNNING", inFlight = emptySet(), notice = "") }
             val finished = try {
-                withTimeoutOrNull(25_000) {
+                withTimeoutOrNull(if (intelligence == null) 25_000L else 90_000L) {
                     workers[original.id] = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
                     while (!cancelled.get() && allowed()) {
                         val job = requireNotNull(store.read(original.id))
                         if (job.state != "RUNNING") break
-                        val next = job.frontier.filter { it.url !in job.visited }.take(minOf(job.acquisitionWorkers, job.maxPages - job.visited.size))
+                        if (job.pendingAnalysis.isNotEmpty() && intelligence != null) {
+                            for (sourceId in job.pendingAnalysis) {
+                                check(allowed()) { "Crawler permission changed" }
+                                val saved = store.page(scope, sourceId) ?: continue
+                                finishAnalysis(job, intelligence.process(saved, job.query), cancelled)
+                            }
+                            if (requireNotNull(store.read(job.id)).pendingAnalysis.isNotEmpty()) break
+                        }
+                        val records = if (intelligence?.settings?.adaptiveEarlyStopping == true) job.pageIds.mapNotNull { store.page(scope, it) } else emptyList()
+                        val findings = records.flatMap { it.analysis?.findings.orEmpty() }
+                        if (intelligence?.settings?.adaptiveEarlyStopping == true && records.none { page -> page.analysis?.comparisons.orEmpty().any { it.relation != "supports" } } && CrawlerEvidenceVerifier.conflicts(findings).isEmpty() && CrawlerEvidenceVerifier.enoughEvidence(job.query, findings, intelligence.settings.strategy)) {
+                            store.update(job.id) { requireNotNull(it).copy(state = "COMPLETED", notice = "Source coverage goal reached; lexical coverage is not a truth assessment.") }
+                            break
+                        }
+                        val failures = job.failures.takeLast(4).size
+                        val configuredWorkers = minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers)
+                        val runtime = Runtime.getRuntime()
+                        val lowMemory = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory()) < 32L * 1024 * 1024
+                        val workerLimit = if (lowMemory) 1 else (configuredWorkers - failures).coerceAtLeast(1)
+                        val next = job.frontier.filter { it.url !in job.visited }.sortedByDescending { target -> CrawlerEvidenceVerifier.queryTerms(job.query).count { target.url.contains(it, true) } }.take(minOf(workerLimit, job.maxPages - job.visited.size))
                         if (next.isEmpty()) break
-                        store.update(job.id) { requireNotNull(it).copy(inFlight = next.map { target -> target.url }.toSet()) }
+                        store.update(job.id) { requireNotNull(it).copy(inFlight = next.map { target -> target.url }.toSet(), intelligence = requireNotNull(it).intelligence.copy(acquisitionActive = next.size, inferenceActive = CrawlerResourcePool.inferenceActive)) }
                         coroutineScope { next.mapIndexed { index, target -> async { acquire(job, target, "$callId:${job.visited.size + index}", cancelled) } }.awaitAll() }
                     }
                     true
                 } == true
             } catch (cancelledError: CancellationException) {
-                if (!cancelled.get()) throw cancelledError else false
+                if (!cancelled.get() && original.id !in pauses) throw cancelledError else false
             }
+            refreshProgress(original.id)
             return store.update(original.id) { current ->
                 val job = requireNotNull(current)
                 val terminal = job.frontier.none { it.url !in job.visited } || job.visited.size >= job.maxPages
                 job.copy(
                     state = when {
                         cancelled.get() || job.state == "CANCELLED" -> "CANCELLED"
+                        original.id in pauses -> "PAUSED"
+                        job.pendingAnalysis.isNotEmpty() -> "PAUSED"
+                        job.state == "COMPLETED" -> "COMPLETED"
                         terminal && job.failures.isEmpty() -> "COMPLETED"
                         terminal -> "PARTIAL"
                         else -> "PAUSED"
                     },
                     inFlight = emptySet(),
+                    intelligence = job.intelligence.copy(acquisitionActive = 0, inferenceActive = 0),
                     notice = when {
+                        original.id in pauses -> "Paused; acquired sources and original inference identities retained"
+                        job.pendingAnalysis.isNotEmpty() -> "Gateway inference is awaiting reconciliation; resume checks the original operations"
                         !finished -> "Time slice finished; resume to continue from committed pages"
                         !allowedSnapshot(job) -> "Permission or selection changed"
                         else -> job.notice
@@ -195,18 +246,23 @@ internal class MultiCrawlerTool(
                 )
             }
         } finally {
-            withContext(NonCancellable) { store.update(original.id) { requireNotNull(it).let { job -> if (job.state == "RUNNING") job.copy(state = "PAUSED", inFlight = emptySet(), notice = "Interrupted; resume explicitly from committed evidence") else job } } }
+            withContext(NonCancellable) {
+                if (store.read(original.id) != null) store.update(original.id) { requireNotNull(it).let { job -> if (job.state == "RUNNING") job.copy(state = "PAUSED", inFlight = emptySet(), intelligence = job.intelligence.copy(acquisitionActive = 0, inferenceActive = 0), notice = "Interrupted; resume explicitly from committed evidence") else job } }
+            }
             active.remove(original.id)
             cancellations.remove(original.id)
             workers.remove(original.id)
+            pauses.remove(original.id)
         }
     }
+    private fun processingPolicy(): String = if (acquisitionOnly) "acquisition-only:v1" else intelligence?.policyIdentity.orEmpty()
     private fun allowedSnapshot(job: CrawlJob): Boolean = job.engineIds == engines.map { it.id }
     private suspend fun acquire(job: CrawlJob, target: CrawlTarget, callId: String, cancelled: AtomicBoolean) {
         var failure = "No selected crawler returned usable evidence"
         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-        val reusableEngines = if (caching) engines.filter { it.cacheEnabled && it.allowed() }.mapTo(mutableSetOf()) { it.id } else emptySet()
-        var page: CrawlPage? = if (caching) store.cached(scope, target.url, engineIds = reusableEngines) else null
+        val reuse = caching && intelligence?.settings?.caching != false
+        val reusableEngines = if (reuse) engines.filter { it.cacheEnabled && it.allowed() }.mapTo(mutableSetOf()) { it.id } else emptySet()
+        var page: CrawlPage? = if (reuse) store.cached(scope, target.url, engineIds = reusableEngines) else null
         val cacheHit = page != null
         if (page == null) {
             try {
@@ -217,9 +273,11 @@ internal class MultiCrawlerTool(
                     check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
                     try {
                         domainTurn(URI(target.url).host)
-                        check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-                        store.update(job.id) { requireNotNull(it).let { value -> value.copy(readerAttempts = value.readerAttempts + 1) } }
-                        page = engine.read("$callId:${engine.id.take(32)}", target.url)
+                        page = CrawlerResourcePool.acquire(URI(target.url).host, minOf(job.acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: job.acquisitionWorkers)) {
+                            check(allowed() && !cancelled.get()) { "Crawler permission changed" }
+                            store.update(job.id) { requireNotNull(it).let { value -> value.copy(readerAttempts = value.readerAttempts + 1) } }
+                            engine.read("$callId:${engine.id.take(32)}", target.url)
+                        }
                         break
                     } catch (cancel: CancellationException) {
                         throw cancel
@@ -234,7 +292,8 @@ internal class MultiCrawlerTool(
                 failure = error.message.orEmpty().take(240)
             }
         }
-        val captured = page?.takeIf { allowed() && !cancelled.get() && engines.firstOrNull { engine -> engine.id == it.engine }?.allowed() == true }
+        check(allowed() && !cancelled.get()) { "Crawler permission changed before evidence commit" }
+        val captured = page?.takeIf { engines.firstOrNull { engine -> engine.id == it.engine }?.allowed() == true }?.copy(analysis = null)
         withContext(NonCancellable) {
             store.commitPage(job.id, captured) { previous ->
                 if (previous.state == "CANCELLED" || cancelled.get()) {
@@ -249,11 +308,58 @@ internal class MultiCrawlerTool(
                         pageIds = (previous.pageIds + listOfNotNull(captured?.sourceId)).distinct(),
                         failures = if (captured == null) (previous.failures + CrawlFailure(target.url, "selected readers", failure)).takeLast(100) else previous.failures,
                         frontier = (previous.frontier + links).distinctBy { it.url }.take(500),
+                        pendingAnalysis = if (captured != null && intelligence != null) previous.pendingAnalysis + captured.sourceId else previous.pendingAnalysis,
+                        intelligence = previous.intelligence.copy(cacheHits = previous.intelligence.cacheHits + if (cacheHit && captured != null) 1 else 0),
                         cacheHits = previous.cacheHits + if (cacheHit && captured != null) 1 else 0,
                         retainedBytes = previous.retainedBytes + if (captured != null && captured.sourceId !in previous.pageIds) captured.content.toByteArray(Charsets.UTF_8).size else 0
                     )
                 }
             }
+        }
+        if (captured != null && intelligence != null && allowed() && !cancelled.get()) {
+            store.update(job.id) { requireNotNull(it).copy(intelligence = requireNotNull(it).intelligence.copy(acquisitionActive = CrawlerResourcePool.acquisitionActive, inferenceActive = minOf(2, CrawlerResourcePool.inferenceActive + 1))) }
+            finishAnalysis(job, intelligence.process(captured, job.query), cancelled)
+        }
+    }
+    private suspend fun finishAnalysis(job: CrawlJob, page: CrawlPage, cancelled: AtomicBoolean) {
+        if (!allowed() || cancelled.get()) return
+        store.commitPage(job.id, page) { previous ->
+            if (previous.state == "CANCELLED" || cancelled.get()) {
+                previous
+            } else {
+                previous.copy(
+                    pendingAnalysis = if (page.analysis?.method == "INFERENCE_PENDING") previous.pendingAnalysis + page.sourceId else previous.pendingAnalysis - page.sourceId,
+                    intelligence = previous.intelligence.copy(notice = page.analysis?.notice.orEmpty())
+                )
+            }
+        }
+        refreshProgress(job.id)
+    }
+    private suspend fun refreshProgress(id: String) {
+        val current = store.read(id) ?: return
+        val analyses = current.pageIds.mapNotNull { store.page(scope, it)?.analysis }
+        val findings = analyses.flatMap { it.findings }
+        store.update(id) { previous ->
+            val job = requireNotNull(previous)
+            val rootRunId = crawlHash("${job.scope.profileUid}:${job.scope.turnId}")
+            val receipts = (job.intelligence.cloudReceipts + analyses.mapNotNull { it.cloudReceipt })
+                .filter { it.rootRunId == rootRunId && it.ledgerScope.isNotBlank() && it.accountingRevision > 0 }
+                .groupBy { it.ledgerScope }.values.map { ledger -> ledger.maxBy { it.accountingRevision } }
+            val versionedUsage = receipts.isNotEmpty()
+            job.copy(
+                intelligence = job.intelligence.copy(
+                    acquisitionActive = CrawlerResourcePool.acquisitionActive,
+                    inferenceActive = CrawlerResourcePool.inferenceActive,
+                    relevantPages = analyses.count { it.relevant },
+                    verifiedFindings = findings.count { it.verification == "PASSAGE_MATCH" },
+                    pendingReview = findings.count { it.verification != "PASSAGE_MATCH" } + job.pendingAnalysis.size + analyses.sumOf { analysis -> analysis.comparisons.count { it.relation != "supports" } },
+                    spentCloudMicros = if (versionedUsage) receipts.sumOf { it.spentCloudMicros } else job.intelligence.spentCloudMicros,
+                    reservedCloudMicros = if (versionedUsage) receipts.sumOf { it.reservedCloudMicros } else job.intelligence.reservedCloudMicros,
+                    cloudUsageKnown = job.pendingAnalysis.isEmpty() && if (versionedUsage) receipts.all { it.cloudUsageKnown } else job.intelligence.cloudUsageKnown && analyses.all { it.cloudUsageKnown && it.spentCloudMicros == 0L && it.reservedCloudMicros == 0L },
+                    cloudReceipts = receipts,
+                    diagnostics = (CrawlerEvidenceVerifier.conflicts(findings) + analyses.flatMap { it.comparisons }.filter { it.relation != "supports" }.map { "Model comparison (${it.relation}): ${it.leftUrl} / ${it.rightUrl}: ${it.rationale}" } + analyses.map { it.notice }.filter(String::isNotBlank)).distinct().takeLast(12)
+                )
+            )
         }
     }
     private suspend fun robots(url: String, callId: String): Boolean {
@@ -266,8 +372,11 @@ internal class MultiCrawlerTool(
             val saved = synchronized(robotsCache) { robotsCache[key]?.takeIf { now >= it.first && now - it.first < 300_000 } }
             saved?.second ?: run {
                 domainTurn(uri.host)
+                val result = CrawlerResourcePool.acquire(uri.host, minOf(acquisitionWorkers, intelligence?.settings?.acquisitionWorkers ?: acquisitionWorkers)) {
+                    check(allowed()) { "Crawler permission changed" }
+                    robotsReader.execute(callId, buildJsonObject { put("url", "$origin/robots.txt") })
+                }
                 check(allowed()) { "Crawler permission changed" }
-                val result = robotsReader.execute(callId, buildJsonObject { put("url", "$origin/robots.txt") })
                 if (result.isError) {
                     if (result.errorCode == "PAGE_EFFORT_EXHAUSTED") error("BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED")
                     if (result.combinedWorkBudgetExhausted || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.errorCode?.contains("BUDGET_EXHAUSTED") == true) error("BUDGET_EXHAUSTED")
@@ -297,6 +406,9 @@ internal class MultiCrawlerTool(
         put("retainedBytes", job.retainedBytes)
         put("pendingPages", job.frontier.count { it.url !in job.visited })
         put("notice", job.notice)
+        put("query", job.query)
+        put("intelligence", Json.parseToJsonElement(Json.encodeToString(job.intelligence)))
+        put("verificationMeaning", "PASSAGE_MATCH verifies retained source support, not the truth of a source assertion. Model conclusions and potential disagreements require review.")
         put(
             "results",
             JsonArray(
@@ -309,6 +421,13 @@ internal class MultiCrawlerTool(
                         put("finalUrl", page.finalUrl)
                         put("title", page.title)
                         put("content", if (full) page.content else page.content.take(2400))
+                        page.analysis?.let { analysis ->
+                            put("findings", Json.parseToJsonElement(Json.encodeToString(analysis.findings)))
+                            put("analysisMethod", analysis.method)
+                            put("analysisNotice", analysis.notice)
+                            put("comparisons", Json.parseToJsonElement(Json.encodeToString(analysis.comparisons)))
+                            if (!full && analysis.findings.isNotEmpty()) put("content", analysis.findings.joinToString("\n") { finding -> "[${finding.sourceId}] ${finding.claim}" }.take(8000))
+                        }
                         put("reader", page.engine)
                         put("retrievedAt", page.retrievedAt)
                         put("truncated", page.truncated || !full && page.content.length > 2400)
@@ -323,10 +442,22 @@ internal class MultiCrawlerTool(
     }
     companion object {
         private val active = ConcurrentHashMap.newKeySet<String>()
+        private val pauses = ConcurrentHashMap.newKeySet<String>()
         private val workers = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
         fun stop(id: String) {
             cancellations[id]?.set(true)
             workers[id]?.cancel()
+        }
+        suspend fun pause(store: CrawlStore, id: String): CrawlJob {
+            val previous = requireNotNull(store.read(id))
+            if (previous.state in setOf("CANCELLED", "COMPLETED", "PARTIAL")) return previous
+            if (id in active) pauses.add(id)
+            val job = store.update(id) {
+                val current = requireNotNull(it)
+                if (current.state in setOf("CANCELLED", "COMPLETED", "PARTIAL")) current else current.copy(state = "PAUSED", inFlight = emptySet(), intelligence = current.intelligence.copy(acquisitionActive = 0, inferenceActive = 0), notice = "Paused; committed sources retained")
+            }
+            workers[id]?.cancel()
+            return job
         }
         suspend fun cancel(store: CrawlStore, id: String): CrawlJob {
             cancellations[id]?.set(true)

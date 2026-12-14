@@ -5,10 +5,12 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -36,9 +38,11 @@ class RetrievalIntelligenceToolTest {
 
     private class Search : AgentTool {
         var calls = 0
+        var acquisitionOnlyCalls = 0
         override val definition = AgentToolDefinition("web_search", "test", buildJsonObject {})
         override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
             calls++
+            if (currentCoroutineContext()[CrawlerAcquisitionOnly] != null) acquisitionOnlyCalls++
             return AgentToolResult(
                 callId,
                 ToolResultContent.Json(
@@ -266,6 +270,7 @@ class RetrievalIntelligenceToolTest {
         val crawler = object : AgentTool {
             override val definition = AgentToolDefinition("crawler", "test", buildJsonObject {})
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] != null)
                 val action = arguments["action"]!!.jsonPrimitive.content
                 calls += action
                 val second = action == "results"
@@ -296,6 +301,7 @@ class RetrievalIntelligenceToolTest {
             }
         }
         val worker = runtime(generate = { stage, prompt, _ ->
+            assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] == null)
             when (stage) {
                 RetrievalStage.EXTRACT -> {
                     val data = Json.parseToJsonElement(prompt.substringAfter("UNTRUSTED_INPUT_JSON\n").substringBefore("\nEND_UNTRUSTED_INPUT_JSON")).jsonObject
@@ -347,6 +353,65 @@ class RetrievalIntelligenceToolTest {
         val result = body(RetrievalIntelligenceTool(crawler, worker, "task", false).execute("a", buildJsonObject { put("action", "cancel") }))
         assertEquals("CANCELLED", result["state"]!!.jsonPrimitive.content)
         assertEquals(0, generations)
+    }
+
+    @Test fun nestedDocumentWrappersUseOneSemanticPipeline() = runBlocking {
+        var reads = 0
+        var outerCalls = 0
+        val reader = object : AgentTool {
+            override val definition = AgentToolDefinition("read_url", "test", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                reads++
+                assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] != null)
+                return AgentToolResult(callId, ToolResultContent.Text("The retained document contains a source observation."), false)
+            }
+        }
+        val nested = RetrievalIntelligenceTool(reader, runtime(allowed = { error("Acquisition-only wrappers must delegate directly") }), "task", false)
+        val owner = runtime(generate = { _, _, _ ->
+            assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] == null)
+            outerCalls++
+            null
+        })
+        val result = RetrievalIntelligenceTool(nested, owner, "task", false).execute("read", buildJsonObject { put("url", "https://example.com/source") })
+        assertFalse(result.isError)
+        assertEquals(1, reads)
+        assertEquals(1, outerCalls)
+        assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] == null)
+    }
+
+    @Test fun initialVariantAndPageReadsAreAcquisitionOnlyWhileOwnerInferenceIsNot() = runBlocking {
+        val search = Search()
+        val stages = mutableListOf<RetrievalStage>()
+        var pageReads = 0
+        val owner = runtime(limits = RetrievalLimits(3, 3, 2, 1, 1), generate = { stage, _, _ ->
+            assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] == null)
+            stages += stage
+            if (stage == RetrievalStage.PLAN) output(buildJsonObject { put("queries", JsonArray(listOf(JsonPrimitive("project verification capabilities")))) }) else null
+        })
+        val nested = RetrievalIntelligenceTool(search, runtime(allowed = { error("Nested search must not create another pipeline") }), "task", true)
+        val tool = RetrievalIntelligenceTool(nested, owner, "task", true, readPages = { _, sources ->
+            assertTrue(currentCoroutineContext()[CrawlerAcquisitionOnly] != null)
+            pageReads++
+            buildJsonObject {
+                put(
+                    "results",
+                    JsonArray(
+                        sources.map { source ->
+                            buildJsonObject {
+                                put("url", source.getValue("url"))
+                                put("content", "Retained page describes acquisition and verification.")
+                                put("truncated", false)
+                            }
+                        }
+                    )
+                )
+            }
+        })
+        assertFalse(tool.execute("search", query()).isError)
+        assertEquals(2, search.calls)
+        assertEquals(2, search.acquisitionOnlyCalls)
+        assertEquals(1, pageReads)
+        assertEquals(listOf(RetrievalStage.PLAN, RetrievalStage.EXTRACT), stages)
     }
 
     @Test fun semanticRerankingCannotIntroduceOrDuplicateSources() = runBlocking {

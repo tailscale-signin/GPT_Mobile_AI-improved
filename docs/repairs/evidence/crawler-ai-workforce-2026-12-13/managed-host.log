@@ -1,0 +1,24 @@
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:172:39: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertTrue(second.analysis!!.findings.all { CrawlerEvidenceVerifier.validate(second, it) })
+                                      ^^
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:341:44: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertEquals(1L, first.analysis!!.accountingRevision)
+                                           ^^
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:344:43: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertEquals(0L, next.analysis!!.spentCloudMicros)
+                                          ^^
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:345:43: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertEquals(0L, next.analysis!!.reservedCloudMicros)
+                                          ^^
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:346:43: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertEquals(0L, next.analysis!!.accountingRevision)
+                                          ^^
+/workspace/scratch/7c85990fc278/ci-audit/crawler-merged-host/source/CrawlerIntelligenceTest.kt:347:37: warning: unnecessary non-null assertion (!!) on a non-null receiver of type 'CrawlerPageAnalysis'.
+            assertNull(next.analysis!!.cloudReceipt)
+                                    ^^
+
+JUnit version 4.13.2
+..............................................
+Time: 4.411
+
+OK (46 tests)

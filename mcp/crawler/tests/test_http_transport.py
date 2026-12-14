@@ -41,7 +41,7 @@ class HttpTransportTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual("2025-03-26", result["result"]["protocolVersion"])
         status, result = self.send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        self.assertEqual(5, len(result["result"]["tools"]))
+        self.assertEqual(7, len(result["result"]["tools"]))
         self.assertEqual(202, self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})[0])
         self.assertEqual(405, self.send(method="GET")[0])
         self.assertFalse(self.fixture.network.started.is_set())

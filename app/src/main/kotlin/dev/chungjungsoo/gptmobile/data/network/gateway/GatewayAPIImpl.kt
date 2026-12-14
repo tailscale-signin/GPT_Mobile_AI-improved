@@ -48,6 +48,7 @@ class GatewayAPIImpl internal constructor(
     private val jobPolls: GatewayJobPollCoordinator
 ) : GatewayAPI {
     @Inject constructor(networkClient: NetworkClient) : this(networkClient, GatewayJobPollCoordinator.forNetwork(networkClient))
+    override suspend fun getCrawlerCapabilities(config: ProviderRequestConfig, forceRefresh: Boolean): GatewayCrawlerCapabilities? = GatewayCrawlerClient(networkClient).capabilities(config)
     private data class CapabilityAttempt(val runtimeIdentity: String, val readRevision: Long, val value: GatewayCapabilities? = null, val failure: GatewayCapabilityDiscoveryException? = null)
     private val capabilities = dev.chungjungsoo.gptmobile.data.context.RouteCapabilityCache<CapabilityAttempt>(
         { System.nanoTime() / 1_000_000 },

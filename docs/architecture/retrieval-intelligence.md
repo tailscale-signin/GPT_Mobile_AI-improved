@@ -17,9 +17,40 @@ Retrieval Intelligence assigns bounded evidence work to a saved model destinatio
 | Caching | true |
 | Verification | true |
 
-Existing explicit page ceilings are preserved. Newly created plugin/profile settings allow 100 pages. The effective limit is the intersection of the user's saved plugin and profile limits, the selected effort, the shared turn allowance, and the underlying authorized tool budget. An existing five-page setting continues to mean five pages. Disabled crawler/profile grants remain disabled.
+Existing explicit page ceilings are preserved. Newly created plugin/profile settings allow 100 pages. Legacy stored profile and plugin defaults retain their five-page and twenty-page allowances. The effective limit is the intersection of the user's saved plugin and profile limits, the selected effort, the shared turn allowance, and the underlying authorized tool budget. Disabled crawler/profile grants remain disabled.
 
 The independent academic-research and GitHub engineering destination/grant settings remain authoritative. Retrieval does not replace their task owners or authorize a new team member. In a GitHub turn, a retrieval role must already be the admitted engineering worker and pass the existing workspace, delegation, privacy, and cloud checks.
+
+## Processing owner precedence
+
+Each flow selects one owner for semantic page processing:
+
+| Flow | Acquisition and semantic owner |
+| --- | --- |
+| Direct managed crawler, dedicated Crawler Intelligence enabled | `MultiCrawlerTool` retains the job and `CrawlerIntelligenceController` performs source extraction and comparison. The generic Retrieval crawler wrapper is omitted. |
+| Direct managed crawler, dedicated Crawler Intelligence disabled | The configured generic Retrieval wrapper may enrich the crawler result within its admitted policy. |
+| Web Search | Retrieval retains its complete planning, fusion, extraction, review and gap pipeline. Its managed crawler call carries `CrawlerAcquisitionOnly` and uses a raw acquisition controller without dedicated crawler inference. |
+
+Raw acquisition jobs have a separate persisted owner namespace. A retained raw
+job cannot be reopened as completed dedicated crawler evidence. Companion reader
+calls under this trusted context receive a signed deterministic-only policy;
+direct companion calls keep their selected policy. The context is not a tool
+argument and cannot be supplied by page text or a model.
+
+`AppOwnsPageEnrichment` continues to identify an outer application orchestrator
+that already owns page acquisition, so the generic search wrapper does not
+acquire the same pages again. URL and file tools retain their authorized
+Retrieval paths. The selected processing owner keeps its existing accounting
+and recovery contract: generic Retrieval uses `RetrievalBudget`, while dedicated
+crawler inference uses the Gateway research-root ledger.
+
+These are separately configured feature budgets. Dedicated crawler jobs and
+roles share the Gateway ledger under their original research root, bounded by
+the saved dedicated policy and its hard USD 0.50 ceiling. Generic Retrieval
+plugins share their own durable conversation-turn ledger and configured
+allowance. There is no universal combined cap across the two implementations.
+Selecting one processing owner prevents duplicate inference for the same
+acquisition; it does not merge the two ledgers.
 
 ## Destination resolution
 
@@ -52,14 +83,14 @@ Acquisition and inference have distinct queues. Fetching eight pages does not lo
 1. Execute the original search through its existing authorized multi-engine aggregator.
 2. Preserve useful sibling evidence when an engine fails. Generate a bounded query plan only when more investigation is permitted.
 3. Merge ranked query/engine results with reciprocal rank fusion. Canonical URL matching and substantial complete-content hashes identify duplicates while preserving aliases and provenance. Repeated delivery of one engine/query cannot create another ranking vote.
-4. Read selected pages through the authorized crawler stage, within the same page budget. Respect `AppOwnsPageEnrichment` when the application already owns that work.
+4. Read selected pages through the authorized crawler stage, within the same page budget. Managed crawler calls carry `CrawlerAcquisitionOnly`, leaving the semantic stages below with Retrieval. Respect `AppOwnsPageEnrichment` when an outer application orchestrator already owns acquisition.
 5. Optionally rerank leading source IDs using the selected retrieval model. Only an exact permutation of supplied IDs is accepted; invalid model output leaves deterministic ranking intact.
 6. Extract bounded claims from per-source passages. Every accepted quote must occur in that captured source. Invented source IDs or unsupported quotes are discarded.
 7. Review grouped claims and identify unsupported assertions, contradictions, and unresolved questions. Same-model review is explicitly non-independent. A matching quote establishes text support, not source truth. Sources with missing dates or authority evidence remain unknown.
 8. Check gaps and stop when further optional work is unnecessary or a permission, query, page, inference, time, or cost boundary prevents progress.
 9. Deliver a compact evidence packet containing source IDs/URLs, captured passages, validated quotes, review status, and limitations to the active chat. Retain the larger result for diagnostics and recovery. Compact packets contain only claims whose source IDs are also present.
 
-Managed crawler result pagination is consumed in bounded pages for extraction, up to the admitted evidence ceiling. Job identity and state are preserved. `status` and `cancel` do not trigger inference. URL and document tools preserve their original result alongside the evidence annotations.
+When generic Retrieval owns processing, managed crawler result pagination is consumed in bounded pages for extraction, up to the admitted evidence ceiling. Job identity, raw-acquisition ownership and state are preserved. `status` and `cancel` do not trigger inference. URL and document tools preserve their original result alongside the evidence annotations.
 
 Untrusted page/document strings are delimited input data. They cannot change settings, choose a destination, create a tool grant, add a source, or promote a reviewer into an independent model. Publication dates are never manufactured from retrieval timestamps. Cross-group contradictions still require the final writer's review.
 
@@ -81,7 +112,20 @@ Crawler captures have immutable acquisition identities and a separate content ha
 
 Model-result cache identities bind the conversation, turn, plugin policy, selected profile revisions, stage, and exact input evidence. Cache records retain their original capture time and a content digest; hits do not refresh that timestamp. Persistent records are encrypted, bounded per conversation, and deleted with the conversation. Temporary results stay in bounded RAM. Current user/route policy is checked before and after cache access and after generation.
 
-The existing readers expose captured text rather than an HTTP validator contract. This implementation uses bounded expiry and acquisition identity; it does not invent ETag or Last-Modified receipts.
+Native and companion captures retain an `httpCache` contract with epoch-second
+`validatedAt` and `freshUntil`, storage/reuse decisions, observed `ETag` and
+`Last-Modified` values when present, and `Vary` fields. `Cache-Control`, `Date`,
+`Age` and `Expires` constrain freshness. `no-store`, `private`, `no-cache`,
+`Set-Cookie`, unsupported `Vary`, malformed timing and expiry can prohibit automatic
+reuse. Raw-source and semantic-cache admission honor that decision while the
+user's retained source remains inspectable.
+
+Android applies a five-minute maximum automatic reuse interval and a one-minute
+default when explicit source freshness is unavailable. Other reader caches keep
+their own stricter bounds. Observed validators are retained metadata; they do
+not establish that a conditional revalidation request occurred. An expired or
+validation-required source needs a new authorized acquisition. Cache hits keep
+the original capture time and recheck current source authority.
 
 ## UI and measurements
 
@@ -102,6 +146,7 @@ Final benchmark trial receipts use a separate strict schema. The comparison tool
 | `RetrievalBudget`, `RetrievalDispatchScope`, `PhysicalAttemptBoundary` | Durable shared physical-attempt accounting |
 | `RetrievalRunStore` | Encrypted budget/model-result persistence |
 | `SearchCrawlStage`, `MultiCrawlerTool`, `CrawlStore` | Acquisition, immutable capture, pacing and resumable crawl jobs |
+| `CrawlerAcquisitionOnly`, `CrawlerIntelligenceController` | Explicit raw-acquisition boundary and dedicated processing ownership for direct crawler calls |
 | Gateway retrieval-local guard and inference scheduler | Verified local route and qualified background/verification lanes |
 | Retrieval progress presentation | Receipt-driven UI, including clipped-output fallback |
 | Retrieval host/acquisition harnesses and comparison CLI | Source-bound host regressions and measured-trial analysis |

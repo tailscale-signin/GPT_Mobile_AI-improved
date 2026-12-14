@@ -101,13 +101,21 @@ private fun benchmarkUniqueCallEvidence(sample: BenchmarkSample): List<Benchmark
     }
 }
 
+private fun benchmarkSettledCallEvidence(receipt: BenchmarkFixtureCallReceipt): Boolean = when (receipt.disposition) {
+    "EXECUTED_SUCCESS" -> receipt.dispatched == true && receipt.schemaValid == true && receipt.relevantProgress != null
+    "EXECUTED_EXPECTED_ERROR", "EXECUTED_ERROR" -> receipt.dispatched == true
+    "REJECTED_BUDGET", "REJECTED_BEFORE_DISPATCH" -> receipt.dispatched == false
+    else -> false
+}
+
 private fun benchmarkCompleteCallInventory(sample: BenchmarkSample, unique: List<BenchmarkFixtureCallReceipt>): Boolean {
     val assessment = sample.toolAssessment ?: return false
     return unique.isNotEmpty() &&
         unique.size == assessment.attemptedCalls &&
         unique.size == sample.fixtureCallReceipts.map { it.callIdHash }.distinct().size &&
         unique.map { it.ordinal }.sorted().withIndex().all { (index, ordinal) -> ordinal == index + 1 } &&
-        unique.count { it.disposition == "EXECUTED_SUCCESS" } == assessment.successfulCalls
+        unique.count { it.disposition == "EXECUTED_SUCCESS" } == assessment.successfulCalls &&
+        unique.all(::benchmarkSettledCallEvidence)
 }
 
 private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>): BenchmarkVerifiedWorkflowEfficiency {
@@ -137,7 +145,7 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         rounds.size, DynamicScoreEngine.median(rounds), calls.size,
         calls.sumOf { receipts -> receipts.count { it.relevantProgress == true }.toLong() },
         calls.sumOf { it.size.toLong() },
-        policy = "benchmark-verified-workflow-efficiency-v2"
+        policy = "benchmark-verified-workflow-efficiency-v3"
     )
 }
 
@@ -243,7 +251,7 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { (it.firstPublicProgressMs ?: -1L) >= 0L },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
-        policy = "benchmark-independent-outcome-evidence-v4",
+        policy = "benchmark-independent-outcome-evidence-v5",
         workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal),
         overlappingExecutionCases = groups.keys.count { it in conflictingCaseIds }
     )

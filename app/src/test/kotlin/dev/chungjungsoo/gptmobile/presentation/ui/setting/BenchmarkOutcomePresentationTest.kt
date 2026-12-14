@@ -162,11 +162,11 @@ class BenchmarkOutcomePresentationTest {
         val evidence = benchmarkIndependentOutcomeEvidence(listOf(valid, invalid, unknown))
         assertEquals(1, evidence.publicProgressObserved)
         assertEquals(3, evidence.verifiedWorkflowAnswerDelivered)
-        assertEquals("benchmark-independent-outcome-evidence-v5", evidence.policy)
+        assertEquals("benchmark-independent-outcome-evidence-v6", evidence.policy)
         val efficiency = requireNotNull(requireNotNull(evidence.workloadEvidence).single().verifiedEfficiency)
         assertEquals(1, efficiency.casesWithTerminalRounds)
         assertEquals(1.0, requireNotNull(efficiency.medianRecordedRounds), 0.0)
-        assertEquals("benchmark-verified-workflow-efficiency-v3", efficiency.policy)
+        assertEquals("benchmark-verified-workflow-efficiency-v4", efficiency.policy)
     }
 
     @Test fun conflictingCallReceiptsCannotEstablishNonProgress() {
@@ -254,6 +254,34 @@ class BenchmarkOutcomePresentationTest {
                 checkInventory(second.copy(disposition = disposition, dispatched = dispatched), false)
             }
         }
+    }
+
+    @Test fun callRoundChronologyMustFollowGlobalOrdinal() {
+        val first = BenchmarkFixtureCallReceipt(
+            1, 0, "first", "tool", true,
+            disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false
+        )
+        val second = first.copy(ordinal = 2, round = 2, callIdHash = "second")
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            requestDispatched = true, terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = BenchmarkToolAssessment(true, true, true, true, true, true, null, false, 2, 2, 0, workflowCompleted = true)
+        )
+        fun check(calls: List<BenchmarkFixtureCallReceipt>, expectedRounds: Int) {
+            val evidence = benchmarkIndependentOutcomeEvidence(listOf(sample.copy(fixtureCallReceipts = calls)))
+            assertEquals(2, evidence.nonProgressSuccessfulCalls)
+            assertEquals(expectedRounds, evidence.exclusivelyNonProgressRounds)
+            val efficiency = requireNotNull(requireNotNull(evidence.workloadEvidence).single().verifiedEfficiency)
+            assertEquals(if (expectedRounds > 0) 1 else 0, efficiency.casesWithCompleteCallEvidence)
+        }
+        check(listOf(first, second), 2)
+        check(listOf(second, first), 2)
+        check(listOf(first, first, second), 2)
+        check(listOf(first, second.copy(round = 0)), 1)
+        check(listOf(first, second.copy(round = Int.MAX_VALUE)), 2)
+        check(listOf(first.copy(round = 3), second), 0)
+        check(listOf(second, first.copy(round = 3)), 0)
     }
 
     @Test fun capabilityPopulationExcludesAmbiguousAndUnexecutedReceipts() {

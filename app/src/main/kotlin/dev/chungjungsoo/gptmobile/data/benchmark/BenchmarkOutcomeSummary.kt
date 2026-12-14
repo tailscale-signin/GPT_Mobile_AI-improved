@@ -114,6 +114,7 @@ private fun benchmarkCompleteCallInventory(sample: BenchmarkSample, unique: List
         unique.size == assessment.attemptedCalls &&
         unique.size == sample.fixtureCallReceipts.map { it.callIdHash }.distinct().size &&
         unique.map { it.ordinal }.sorted().withIndex().all { (index, ordinal) -> ordinal == index + 1 } &&
+        unique.sortedBy { it.ordinal }.zipWithNext().all { (left, right) -> left.round <= right.round } &&
         unique.count { it.disposition == "EXECUTED_SUCCESS" } == assessment.successfulCalls &&
         unique.all(::benchmarkSettledCallEvidence)
 }
@@ -145,7 +146,7 @@ private fun benchmarkVerifiedWorkflowEfficiency(samples: List<BenchmarkSample>):
         rounds.size, DynamicScoreEngine.median(rounds), calls.size,
         calls.sumOf { receipts -> receipts.count { it.relevantProgress == true }.toLong() },
         calls.sumOf { it.size.toLong() },
-        policy = "benchmark-verified-workflow-efficiency-v3"
+        policy = "benchmark-verified-workflow-efficiency-v4"
     )
 }
 
@@ -251,7 +252,7 @@ internal fun benchmarkIndependentOutcomeEvidence(samples: List<BenchmarkSample>)
         exclusivelyNonProgressRounds = nonProgressRounds,
         publicProgressObserved = terminal.count { (it.firstPublicProgressMs ?: -1L) >= 0L },
         duplicateCaseIdentities = groups.count { (_, entries) -> entries.size > 1 },
-        policy = "benchmark-independent-outcome-evidence-v5",
+        policy = "benchmark-independent-outcome-evidence-v6",
         workloadEvidence = benchmarkWorkloadOutcomeEvidence(terminal),
         overlappingExecutionCases = groups.keys.count { it in conflictingCaseIds }
     )

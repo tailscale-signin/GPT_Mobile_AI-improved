@@ -7241,6 +7241,7 @@
     "scripts/tests/test_qualify_sopro_tokenizer.py",
     "scripts/tests/test_reconcile_android_release.py",
     "scripts/tests/test_recovery_public_declarations.py",
+    "scripts/tests/test_release_apk_compression.py",
     "scripts/tests/test_release_evidence.py",
     "scripts/tests/test_release_journal.py",
     "scripts/tests/test_release_scope.py",

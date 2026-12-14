@@ -2036,6 +2036,33 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                 self.assertIsNone(result["runs"]["n"]["checks"][target])
 
+    def test_engineering_delivery_requires_possible_typed_call_totals(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for attempted, successful in (
+                (0, 0), (1, 2), (-1, 0), (1, -1), (True, 1), (1, True),
+                (1.0, 1), (1, 1.0), (None, 1), (1, None), (2147483648, 1),
+                ([], 1), (1, {})):
+            with self.subTest(attempted=attempted, successful=successful):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample["toolAssessment"].update(attemptedCalls=attempted, successfulCalls=successful)
+                self.assertIsNone(qualification.terminal_workflow_delivery(sample))
+                checks = self.qualify(reports)["runs"]["n"]["checks"]
+                self.assertIsNone(checks["engineeringDelivered"])
+                self.assertIsNone(checks["firstPassTools"])
+                # Strict grading is independent of incomplete delivery evidence.
+                self.assertIs(checks["engineeringStrict"], True)
+        sample = copy.deepcopy(next(s for s in self.three[1]["runs"][0]["samples"]
+                                    if s["workload"] == "github_engineering_fixture_v1"))
+        sample["toolAssessment"].update(attemptedCalls=1, successfulCalls=0)
+        self.assertIs(qualification.terminal_workflow_delivery(sample), True)
+        sample["toolAssessment"].update(attemptedCalls=0, workflowCompleted=False,
+                                        firstPassWorkflowCompleted=False)
+        self.assertIs(qualification.terminal_workflow_delivery(sample), False)
+        sample["toolAssessment"]["successfulCalls"] = 1
+        self.assertIsNone(qualification.terminal_workflow_delivery(sample))
+
     def test_first_pass_call_counters_bind_completed_workflow(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for attempted, successful in (

@@ -750,6 +750,14 @@ def missing_execution_identity(sample):
     return (sample.get("outcome") == "PASSED" or terminal_dispatch_evidence(sample)) and not execution_identity_bound(sample)
 
 
+def workflow_call_counters_bound(assessment, completed):
+    """Bind independent workflow observations to possible typed call totals."""
+    attempted, successful = assessment.get("attemptedCalls"), assessment.get("successfulCalls")
+    return (type(attempted) is int and type(successful) is int
+            and 0 <= successful <= attempted <= 2147483647
+            and (not completed or attempted > 0))
+
+
 def terminal_workflow_delivery(sample):
     if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
             or not terminal_dispatch_evidence(sample)
@@ -760,9 +768,11 @@ def terminal_workflow_delivery(sample):
     if not isinstance(assessment, dict):
         return None
     completed = assessment.get("workflowCompleted")
+    if type(completed) is not bool or not workflow_call_counters_bound(assessment, completed):
+        return None
     if completed is False:
         return False
-    if completed is not True or not isinstance(validation, dict):
+    if not isinstance(validation, dict):
         return None
     checks = [validation.get(key) for key in ("factualCorrect", "formatCompliant", "protocolCompliant")]
     if any(check is False for check in checks):
@@ -781,10 +791,7 @@ def first_pass_workflow_evidence(sample):
     completed = assessment.get("workflowCompleted")
     if type(first_pass) is not bool or type(completed) is not bool or (first_pass and not completed):
         return None
-    attempted, successful = assessment.get("attemptedCalls"), assessment.get("successfulCalls")
-    if (type(attempted) is not int or type(successful) is not int
-            or not 0 <= successful <= attempted <= 2147483647
-            or (completed and attempted == 0)):
+    if not workflow_call_counters_bound(assessment, completed):
         return None
     return first_pass
 
@@ -1627,7 +1634,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
-            "workflowEvidencePolicy": "retained-workflow-inventory-v4",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v5",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",

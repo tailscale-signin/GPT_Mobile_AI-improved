@@ -26,7 +26,7 @@
     3754
   ],
   "report_source_commit": "d971e5c7d9330bb41700c875a39417d3cb4baa1c",
-  "status": "ready_for_issue_closure_after_push",
+  "status": "completed_action_based_issue_resolution",
   "groups": [
     {
       "issues": [
@@ -35,7 +35,7 @@
         3741
       ],
       "area": "web-search dispatch and reconciliation",
-      "status": "implemented",
+      "status": "implemented_pushed_and_closed",
       "action": "Preserve every child local read-only approval across measurement and repeated aggregation; require explicit crawler approval; prevent inherited retry flags overriding a current read-approval downgrade."
     },
     {
@@ -44,7 +44,7 @@
         3743
       ],
       "area": "voice input silencing",
-      "status": "implemented",
+      "status": "implemented_pushed_and_closed",
       "action": "Recheck RECORD_AUDIO during system silencing and route recovery; discard unaccepted PCM and restore the permission-specific repair action. The supplied reports do not establish the platform silencing cause."
     },
     {
@@ -56,7 +56,7 @@
         3748
       ],
       "area": "privacy context and diagnostic allocation crashes",
-      "status": "implemented",
+      "status": "implemented_pushed_and_closed",
       "action": "Remove per-dispatch ThreadLocal entry allocation, bound shared diagnostic input before redaction, and omit optional diagnostics safely under allocation pressure without a raw-text or public-privacy fallback."
     },
     {
@@ -64,7 +64,7 @@
         3749
       ],
       "area": "empty visible chat completion",
-      "status": "implemented",
+      "status": "implemented_pushed_and_closed",
       "action": "Distinguish public progress from final answers, reset unfinished progress at a typed nonterminal provider-round boundary, and reject fragmented thinking-only prefixes before bounded finalization."
     },
     {
@@ -76,7 +76,7 @@
         3754
       ],
       "area": "gateway capability reconnect",
-      "status": "implemented",
+      "status": "implemented_pushed_and_closed",
       "action": "Invalidate older capability failures and successes using completed observations scoped to the authenticated Gateway route, including separate API client instances."
     }
   ],
@@ -220,7 +220,24 @@
       "exit": 0
     }
   ],
-  "closed_issues": [],
+  "closed_issues": [
+    3739,
+    3740,
+    3741,
+    3742,
+    3743,
+    3744,
+    3745,
+    3746,
+    3747,
+    3748,
+    3749,
+    3750,
+    3751,
+    3752,
+    3753,
+    3754
+  ],
   "qualification_limits": [
     "Host checks do not establish physical Android microphone behavior or recovery from process-wide heap exhaustion.",
     "Issue closure is an action-based workflow disposition, not proof of a published or installed release."
@@ -279,5 +296,177 @@
     "head_repository": "tailscale-signin/GPT_Mobile_AI-improved",
     "head_branch": "feature/windows-native-benchmark-kit",
     "connected_account_push_permission": true
+  },
+  "published_repair_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+  "published_repair_tree": "5ebcdb223ccc0f6df7517fe47913d94a72930c3a",
+  "issue_closure_receipts": [
+    {
+      "number": 3739,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683520268,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:23Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3739"
+    },
+    {
+      "number": 3740,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683520810,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:25Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3740"
+    },
+    {
+      "number": 3741,
+      "area": "Web-search dispatch and reconciliation",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683521290,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:27Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3741"
+    },
+    {
+      "number": 3742,
+      "area": "Microphone permission recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683521707,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:28Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3742"
+    },
+    {
+      "number": 3743,
+      "area": "Microphone permission recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683522218,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:30Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3743"
+    },
+    {
+      "number": 3744,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683522591,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:31Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3744"
+    },
+    {
+      "number": 3745,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683523040,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:33Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3745"
+    },
+    {
+      "number": 3746,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683523534,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:35Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3746"
+    },
+    {
+      "number": 3747,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683524018,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:36Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3747"
+    },
+    {
+      "number": 3748,
+      "area": "Privacy-context and diagnostic allocation failures",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683524533,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:38Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3748"
+    },
+    {
+      "number": 3749,
+      "area": "Visible answer delivery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525029,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:40Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3749"
+    },
+    {
+      "number": 3750,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525483,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:41Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3750"
+    },
+    {
+      "number": 3751,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683525997,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:43Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3751"
+    },
+    {
+      "number": 3752,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683526513,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:45Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3752"
+    },
+    {
+      "number": 3753,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683527025,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:47Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3753"
+    },
+    {
+      "number": 3754,
+      "area": "Gateway capability recheck recovery",
+      "implementation_commit": "081c898e6fdbc14bbb171a42b4451682cc948377",
+      "comment_id": 7683527490,
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-14T00:24:48Z",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3754"
+    }
+  ],
+  "final_issue_inventory": {
+    "verified_at_utc": "2026-12-14 00:25:08 UTC",
+    "open_issues": 0,
+    "open_pull_requests": [
+      2651
+    ],
+    "scope": "Complete repository open inventory; one result, below the 100-item page boundary."
   }
 }

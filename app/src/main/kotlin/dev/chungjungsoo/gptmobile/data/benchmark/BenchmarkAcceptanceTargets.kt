@@ -31,7 +31,8 @@ internal fun benchmarkAcceptanceOutputCutoff(sample: BenchmarkSample): Boolean? 
     if (sample.failure?.code == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
         sample.failureCategory == BENCHMARK_OUTPUT_BUDGET_EXHAUSTED ||
         sample.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons ||
-        sample.rounds.any { it.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons }
+        sample.rounds.any { it.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons } ||
+        sample.assistedOutcome?.repair?.finishReason?.trim()?.lowercase() in benchmarkOutputCutoffReasons
     ) {
         return true
     }

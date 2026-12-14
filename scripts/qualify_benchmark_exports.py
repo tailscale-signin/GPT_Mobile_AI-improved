@@ -95,7 +95,14 @@ def output_cutoff_observation(sample):
     if not isinstance(rounds, list):
         uncertain = True
         rounds = []
-    for receipt in [sample, *rounds]:
+    assisted = sample.get("assistedOutcome")
+    repair = assisted.get("repair") if isinstance(assisted, dict) else None
+    if assisted is not None and not isinstance(assisted, dict):
+        uncertain = True
+    receipts = [sample, *rounds]
+    if repair is not None:
+        receipts.append(repair)
+    for receipt in receipts:
         if not isinstance(receipt, dict):
             uncertain = True
             continue
@@ -1616,7 +1623,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
     reliability = matched_reliability(rows, repeat_exclusions)
     return {"suiteVersion": suite_version, "sourceRevision": revision, "installedApkSetSha256": apk, "profileUid": profile,
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v3",
-            "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v2",
+            "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v3",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",

@@ -2661,3 +2661,31 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         result = self.qualify(reports)
         self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
         self.assertIsNone(result["runs"][run["id"]]["checks"]["relevantSuccessfulCalls"])
+
+    def test_retained_assisted_repair_cutoffs_withhold_zero_budget_target(self):
+        for reason in ("length", " MAX_TOKENS ", "output_limit", "stop", None, False, []):
+            with self.subTest(reason=reason):
+                reports = copy.deepcopy(self.three)
+                report = reports[2]
+                sample = next(s for s in report["runs"][0]["samples"] if s.get("warmup"))
+                sample["finishReason"] = "stop"
+                sample["assistedOutcome"] = dict(deliveredAnswerMatches=False, correctedFormat=False,
+                    taskValidationPassed=False, repair=dict(kind="FORMAT", outcome="FAILED",
+                    requestDispatched=True, terminalReceived=True, finishReason=reason))
+                expected = (True if isinstance(reason, str) and reason.strip().lower() in
+                            ("length", "max_tokens", "output_limit") else
+                            False if reason in ("stop", None) else None)
+                original = copy.deepcopy(sample)
+                self.assertIs(expected, qualification.output_cutoff_observation(sample))
+                result = self.qualify(reports)
+                self.assertIs(result["runs"]["i"]["checks"]["visibleBudgetFailures"],
+                              True if expected is False else None)
+                if expected is True:
+                    report["perRunMetrics"][0]["acceptanceTargets"]["visibleBudgetFailures"] = 1
+                    self.assertEqual("MISSED", self.qualify(reports)["benchmarkTargetStatus"])
+                    sample["rounds"][0]["finishReason"] = "length"
+                    self.assertEqual(1, qualification.visible_budget_failure_count([sample]))
+                    sample["rounds"][0].pop("finishReason")
+                self.assertEqual(original, sample)
+        for repair in (False, 0, [], "malformed"):
+            self.assertIsNone(qualification.output_cutoff_observation({"assistedOutcome": {"repair": repair}}))

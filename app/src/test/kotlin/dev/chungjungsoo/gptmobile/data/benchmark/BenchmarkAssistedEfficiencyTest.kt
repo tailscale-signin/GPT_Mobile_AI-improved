@@ -106,4 +106,28 @@ class BenchmarkAssistedEfficiencyTest {
         assertNull(benchmarkMeasuredTokenTotal(listOf(partial), input = true))
         assertEquals(17L, benchmarkMeasuredTokenTotal(listOf(partial), input = false))
     }
+
+    @Test fun retainedAssistedRepairCutoffCannotQualifyZeroBudgetFailures() {
+        val sample = BenchmarkSample(
+            "repair", "Repair", "text", BenchmarkOutcome.PASSED,
+            requestDispatched = true,
+            terminalReceived = true,
+            finishReason = "stop"
+        )
+        for (reason in listOf("length", " MAX_TOKENS ", "output_limit", "stop", null)) {
+            val repaired = sample.copy(
+                assistedOutcome = BenchmarkAssistedOutcome(
+                    false, false, false,
+                    repair = repair().copy(outcome = "FAILED", finishReason = reason)
+                )
+            )
+            val expected = if (reason == null || reason == "stop") 0 else 1
+            assertEquals(BenchmarkAcceptanceBudgetEvidence(expected, expected), benchmarkAcceptanceBudgetEvidence(listOf(repaired)))
+            assertEquals(BenchmarkOutcome.PASSED, repaired.outcome)
+            if (expected == 1) {
+                val dual = repaired.copy(finishReason = "length")
+                assertEquals(BenchmarkAcceptanceBudgetEvidence(1, 1), benchmarkAcceptanceBudgetEvidence(listOf(dual)))
+            }
+        }
+    }
 }

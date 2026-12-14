@@ -336,14 +336,23 @@ class ProgressWatchdogSessionTest {
     @Test
     fun roundTimingCannotBorrowPriorOrRetryReceiptsAndSeparatesAcceptedEffort() = runTest {
         val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint(
-            "connection", "route", "credential", "model", "model", "epoch", "template", "allocation"
+            "connection",
+            "route",
+            "credential",
+            "model",
+            "model",
+            "epoch",
+            "template",
+            "allocation"
         )
         val receipt = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare(
             "payload",
             "primary",
             dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 10_000),
             dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(
-                1, 1, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE
+                1,
+                1,
+                dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE
             ),
             128,
             "permissions"
@@ -375,7 +384,10 @@ class ProgressWatchdogSessionTest {
             }
             val events = kotlinx.coroutines.withContext(dispatch + AcceptedIntelligenceEffortScope(effort)) {
                 session.withProgressWatchdog(
-                    1000L, 1000L, history = history, nowMillis = { testScheduler.currentTime }
+                    1000L,
+                    1000L,
+                    history = history,
+                    nowMillis = { testScheduler.currentTime }
                 ).streamRound(emptyList(), emptyList()).toList()
             }
             assertEquals(listOf(ProviderEvent.TextDelta("answer"), ProviderEvent.Completed), events)

@@ -32,6 +32,7 @@ class AgentRunnerTerminalPublicationTest {
                 override suspend fun completeFromReceipts(exchanges: List<AgentToolExchange>): Flow<ProviderEvent>? = if (resultObserved) {
                     flow {
                         nativeCompletions++
+                        emit(applicationReport(ANSWER))
                         emit(ProviderEvent.Completed)
                     }
                 } else {
@@ -55,9 +56,11 @@ class AgentRunnerTerminalPublicationTest {
             if (userStop) {
                 assertEquals(stop, events.last())
                 assertFalse(events.any { it == ProviderEvent.Completed })
+                assertFalse(events.filterIsInstance<ProviderEvent.TextDelta>().any { it.text == ANSWER })
                 assertEquals(1, checkpoint.pending().size)
             } else {
                 assertEquals(ProviderEvent.Completed, events.last())
+                assertEquals(listOf(ANSWER), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
                 assertEquals(0, checkpoint.pending().size)
             }
         }

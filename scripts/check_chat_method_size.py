@@ -22,9 +22,12 @@ CHAT = 'Ldev/chungjungsoo/gptmobile/presentation/ui/chat/'
 VOICE = 'Ldev/chungjungsoo/gptmobile/presentation/ui/voice/'
 SCREEN = CHAT + 'ChatScreenKt;'
 GATEWAY_COORDINATOR = 'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunCoordinator'
+AGENT_RUNNER = 'Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner'
 TOOL_EXECUTION_BUDGET = 'Ldev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget'
 PROVIDER_TRANSPORT = 'Ldev/chungjungsoo/gptmobile/data/network/OpenAI'
 PROVIDER_API = PROVIDER_TRANSPORT + 'APIImpl;'
+MEASURED_PREFIXES = (CHAT, VOICE, GATEWAY_COORDINATOR, AGENT_RUNNER,
+                     TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT)
 GATEWAY_RECOVERY_METHODS = (
     'recoverInterruptedGatewayRuns', 'recoverSavedGatewayRuns', 'recoverSavedGatewayRun',
     'parkUnavailableGatewayResult', 'inspectSavedGatewayResult', 'savedGatewayRecoveryError',
@@ -36,7 +39,7 @@ def measured_method(owner, method):
     # Capture every execution phase and generated continuation, even when a
     # refactor renames it. The original oversized execute body was outside the
     # narrower Gateway-recovery allowlist.
-    return owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT))
+    return owner.startswith(MEASURED_PREFIXES)
 
 
 def gateway_recovery_method(owner, method):
@@ -171,7 +174,7 @@ def dex_methods(data, dex_name, all_methods=False):
     for index in range(word(96)):
         entry = word(100) + index * 32
         owner = type_name(word(entry))
-        if not all_methods and not owner.startswith((CHAT, VOICE, GATEWAY_COORDINATOR, TOOL_EXECUTION_BUDGET, PROVIDER_TRANSPORT)):
+        if not all_methods and not owner.startswith(MEASURED_PREFIXES):
             continue
         if owner in owners:
             raise ValueError('Duplicate chat/voice class definition')
@@ -274,7 +277,7 @@ def inspect_apk(apk, all_methods=False):
 
 
 def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_agent_execution=False,
-               require_provider_transport=False):
+               require_provider_transport=False, require_agent_runner=False):
     report = {
         'schema_version': 1, 'apk': apk.name, 'status': 'ERROR',
         'source_commit': source_commit,
@@ -282,7 +285,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
         'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
         'art_warning_condition': 'code_item.insns_size >= UINT16_MAX / 4',
         'measurement': '16-bit DEX code units, including variable-width instructions and payloads',
-        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'Tool execution budget, prepared-call phases and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
+        'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'Agent runner, tool batch phases and generated classes', 'Tool execution budget, prepared-call phases and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
         'limitation': 'Static packaged size; not evidence of device ART compilation or frame-time performance',
     }
     try:
@@ -314,6 +317,12 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
             errors.append('Missing actual Agent execution entry point; wrappers are insufficient')
         report['agent_coordinator_methods'] = coordinator
         report['gateway_recovery_methods'] = gateway_recovery
+        runner = [row for row in rows if row['class'].startswith(AGENT_RUNNER)]
+        if require_agent_runner:
+            for method in ('executeLoop', 'processToolCalls'):
+                if not any(row['class'] == AGENT_RUNNER + ';' and row['method'] == method for row in runner):
+                    errors.append(f'Missing actual AgentRunner {method} definition; wrappers are insufficient')
+        report['agent_runner_methods'] = runner
         provider = [row for row in rows if row['class'].startswith(PROVIDER_TRANSPORT)]
         if require_provider_transport:
             for method in ('streamChatCompletion', 'streamResponses'):
@@ -382,11 +391,12 @@ def main(argv=None):
     arguments.add_argument('--source-commit', default=os.environ.get('GITHUB_SHA'))
     arguments.add_argument('--require-gateway-recovery', action='store_true')
     arguments.add_argument('--require-agent-execution', action='store_true')
+    arguments.add_argument('--require-agent-runner', action='store_true')
     arguments.add_argument('--require-provider-transport', action='store_true')
     arguments.add_argument('--all-methods', action='store_true', help='Audit all packaged APK or AAB methods, including obfuscated code')
     arguments.add_argument('--mapping', type=Path, help='R8 mapping used only to attribute obfuscated all-method findings')
     args = arguments.parse_args(argv)
-    if args.all_methods and (args.require_gateway_recovery or args.require_agent_execution or args.require_provider_transport):
+    if args.all_methods and (args.require_gateway_recovery or args.require_agent_execution or args.require_provider_transport or args.require_agent_runner):
         arguments.error('Original-name requirements cannot be combined with --all-methods')
     if args.mapping is not None and not args.all_methods:
         arguments.error('--mapping requires --all-methods')
@@ -394,7 +404,7 @@ def main(argv=None):
         report = report_all_apk(args.apk, args.source_commit, args.mapping)
     else:
         report = report_apk(args.apk, args.source_commit, args.require_gateway_recovery, args.require_agent_execution,
-                            args.require_provider_transport)
+                            args.require_provider_transport, args.require_agent_runner)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps({key: report.get(key) for key in (

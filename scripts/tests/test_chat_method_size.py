@@ -270,6 +270,50 @@ class ChatMethodSizeTest(unittest.TestCase):
         self.assertEqual('FAIL', report['status'])
         self.assertIn('Missing actual Agent execution', report['errors'][0])
 
+    def test_agent_runner_batch_and_extracted_phases_cannot_escape_size_gate(self):
+        owner = SIZE.AGENT_RUNNER + ';'
+        for phase_owner, method in (
+            (owner, 'processToolCalls'),
+            (owner, 'prepareToolCallBatch'),
+            (owner, 'executeAdmittedToolCallBatch'),
+            (SIZE.AGENT_RUNNER + '$processToolCalls$1;', 'invokeSuspend'),
+            (SIZE.AGENT_RUNNER + '$executeAdmittedToolCallBatch$1;', 'invokeSuspend'),
+            (SIZE.AGENT_RUNNER + '$RenamedBatchPhase;', 'run'),
+        ):
+            with self.subTest(owner=phase_owner, method=method):
+                definitions = primary_definitions()
+                definitions[owner] = {'executeLoop': 20, 'processToolCalls': 20}
+                definitions.setdefault(phase_owner, {})[method] = 16446
+                report = SIZE.report_apk(self.archive(executable_fixture(definitions)), COMMIT,
+                                         require_agent_runner=True)
+                self.assertEqual('FAIL', report['status'])
+                self.assertEqual([(phase_owner, method, 16446)], [
+                    (row['class'], row['method'], row['code_units'])
+                    for row in report['oversized_methods']
+                ])
+                definitions[phase_owner][method] = SIZE.ART_CODE_UNIT_LIMIT - 1
+                report = SIZE.report_apk(self.archive(executable_fixture(definitions)), COMMIT,
+                                         require_agent_runner=True)
+                self.assertEqual('PASS', report['status'], report)
+
+    def test_required_runner_definitions_cannot_be_replaced_by_wrappers_or_references(self):
+        owner = SIZE.AGENT_RUNNER + ';'
+        for missing in ('executeLoop', 'processToolCalls'):
+            with self.subTest(missing=missing):
+                definitions = primary_definitions()
+                definitions[owner] = {
+                    name: 20 for name in ('executeLoop', 'processToolCalls') if name != missing
+                }
+                definitions[owner]['access$' + missing] = 20
+                definitions[SIZE.AGENT_RUNNER + '$' + missing + '$1;'] = {'invokeSuspend': 20}
+                report = SIZE.report_apk(
+                    self.archive(executable_fixture(definitions, ((owner, missing),))), COMMIT,
+                    require_agent_runner=True,
+                )
+                self.assertEqual('FAIL', report['status'])
+                self.assertEqual([f'Missing actual AgentRunner {missing} definition; wrappers are insufficient'],
+                                 report['errors'])
+
     def test_required_gateway_recovery_cannot_be_replaced_by_a_wrapper(self):
         definitions = primary_definitions()
         definitions[SIZE.GATEWAY_COORDINATOR + '$recoverInterruptedGatewayRuns$1;'] = {'invokeSuspend': 10}

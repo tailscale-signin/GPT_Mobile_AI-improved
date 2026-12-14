@@ -1232,8 +1232,8 @@ class IssueReportSubmissionTest {
         val empty = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "PROVIDER"), 1_000L))
         val variants = listOf(
             context,
-            context.withDiagnostics(diagnostic.copy(values = diagnostic.values - GatewayCapabilityFailureEvidence.fields, omittedFields = GatewayCapabilityFailureEvidence.fields.toList())),
-            context.withDiagnostics(empty.copy(omittedFields = GatewayCapabilityFailureEvidence.fields.toList()))
+            context.withDiagnostics(diagnostic.copy(values = diagnostic.values - GatewayCapabilityFailureEvidence.reportFields, omittedFields = GatewayCapabilityFailureEvidence.reportFields.toList())),
+            context.withDiagnostics(empty.copy(omittedFields = GatewayCapabilityFailureEvidence.reportFields.toList()))
         ) + GatewayCapabilityFailureEvidence.codes.map { code ->
             IssueReportContext.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "PROVIDER", "provider_failure_code" to code), 1_000L)
         }

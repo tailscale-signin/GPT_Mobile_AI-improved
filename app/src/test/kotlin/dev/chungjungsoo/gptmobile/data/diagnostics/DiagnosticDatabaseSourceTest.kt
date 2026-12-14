@@ -552,7 +552,12 @@ class DiagnosticDatabaseSourceTest {
         assertTrue("PROTECTED_PAYLOAD_BYTE_LIMIT" in omissions)
         val continuation = rows.single { it["kind"] == JsonPrimitive("protected_continuation_reference") }
         val restored = requireNotNull(dev.chungjungsoo.gptmobile.data.workspace.readDiagnosticContinuationRequest(chat, continuation.toString(), 0) { selected, reference, offset -> workspace.diagnosticContinuation(selected, reference, emptyList(), offset) })
-        assertEquals(payload["task_recovery_checkpoint"], kotlinx.serialization.json.Json.parseToJsonElement(restored.getValue("content").jsonPrimitive.content))
+        assertEquals(JsonPrimitive("gptmobile.protected-semantic-page.v1"), restored["schema"])
+        assertEquals(JsonPrimitive(false), restored["execution_authority"])
+        val restoredRow = (restored.getValue("rows") as JsonArray).single().jsonObject
+        assertEquals(JsonPrimitive("EXACT_VALUE"), restoredRow["state"])
+        assertEquals(JsonPrimitive("/task_recovery_checkpoint"), restoredRow["pointer"])
+        assertEquals(payload["task_recovery_checkpoint"], restoredRow["value"])
         assertNull(workspace.diagnosticContinuation(chat + 1, recordId, continuation, emptyList()))
         assertNull(workspace.diagnosticContinuation(chat, recordId, JsonObject(continuation + ("parent_source_sha256" to JsonPrimitive("0".repeat(64)))), emptyList()))
         var checks = 0

@@ -80,11 +80,20 @@ class ProtectedDiagnosticProjectionTest {
         }
         val continuation = records.single { it["kind"] == JsonPrimitive("protected_continuation_reference") }
         val parsed = Json.parseToJsonElement(source).jsonObject
+        val semantic = semanticRows(parsed, hash(source), continuation)
+        val cursor = semantic.single { it["pointer"] == JsonPrimitive("/task_recovery_checkpoint/next_arguments/view_cursor") }
+        assertEquals(JsonPrimitive("EXACT_VALUE_REQUIRES_TEXT_CONTINUATION"), cursor["state"])
+        assertEquals(JsonPrimitive(hash(parsed.getValue("task_recovery_checkpoint").jsonObject.getValue("next_arguments").jsonObject.getValue("view_cursor").toString())), cursor["value_sha256"])
+        assertFalse(semantic.toString().contains("private-cursor-canary"))
+        assertEquals(JsonPrimitive(3), semantic.single { it["pointer"] == JsonPrimitive("/task_recovery_checkpoint/next_arguments/page") }["value"])
+        // The semantic page retains the oversized scalar's authenticated text
+        // continuation; explicitly selecting text still reconstructs every byte.
+        val textContinuation = JsonObject(continuation + ("fields" to JsonObject(continuation.getValue("fields").jsonObject - "page_format")))
         var offset = 0
         var valueDigest: String? = null
         val restored = StringBuilder()
         do {
-            val page = requireNotNull(WorkspaceDiagnosticReferences.resolvePage(parsed, hash(source), continuation, offset, valueDigest))
+            val page = requireNotNull(WorkspaceDiagnosticReferences.resolvePage(parsed, hash(source), textContinuation, offset, valueDigest))
             val content = (page["content"] as JsonPrimitive).content
             assertTrue(content.length <= 4096)
             assertEquals(JsonPrimitive(hash(content)), page["page_sha256"])
@@ -191,11 +200,20 @@ class ProtectedDiagnosticProjectionTest {
         assertEquals(333, criteria.size)
         assertEquals(JsonPrimitive("criterion-332"), criteria.last().jsonObject["id"])
         assertEquals(12, (criteria.last().jsonObject["receipt_ids"] as JsonArray).size)
-        val first = requireNotNull(WorkspaceDiagnosticReferences.resolvePage(parsed, hash(source), root))
-        val length = (first["characters"] as JsonPrimitive).intOrNull!!
-        val tail = requireNotNull(WorkspaceDiagnosticReferences.resolvePage(parsed, hash(source), root, length - 4096, (first["value_sha256"] as JsonPrimitive).content))
-        assertEquals(JsonPrimitive(true), tail["complete"])
-        assertTrue((tail["content"] as JsonPrimitive).content.contains("recovery_jw"))
+        val rows = semanticRows(parsed, hash(source), root).associateBy { (it.getValue("pointer") as JsonPrimitive).content }
+        for ((ordinal, criterion) in criteria.withIndex()) {
+            val row = requireNotNull(rows["/acceptance_ledger/requirements/$ordinal"])
+            assertEquals(JsonPrimitive("EXACT_VALUE"), row["state"])
+            assertEquals(criterion, row["value"])
+        }
+        for ((name, value) in roots) {
+            val row = requireNotNull(rows["/$name"])
+            assertEquals(JsonPrimitive("EXACT_VALUE"), row["state"])
+            assertEquals(value, row["value"])
+        }
+        assertFalse(rows.toString().contains("private-history-canary"))
+        assertFalse(rows.toString().contains("private-criterion-canary"))
+        assertFalse(rows.toString().contains("unrelated-private-canary"))
         assertNull(WorkspaceDiagnosticReferences.resolvePage(JsonObject(parsed - "recovery_jw"), hash(source), root))
     }
 
@@ -352,6 +370,30 @@ class ProtectedDiagnosticProjectionTest {
             assertEquals(reason, result.omissionReason)
             assertNull(result.payload)
         }
+    }
+
+    private fun semanticRows(source: JsonObject, sourceDigest: String, reference: JsonObject): List<JsonObject> {
+        val rows = mutableListOf<JsonObject>()
+        var offset = 0
+        var valueDigest: String? = null
+        do {
+            val page = requireNotNull(WorkspaceDiagnosticReferences.resolvePage(source, sourceDigest, reference, offset, valueDigest))
+            assertEquals(JsonPrimitive("gptmobile.protected-semantic-page.v1"), page["schema"])
+            assertEquals(JsonPrimitive(false), page["execution_authority"])
+            assertTrue(page.toString().encodeToByteArray().size <= 16 * 1024)
+            val selected = page.getValue("rows") as JsonArray
+            assertTrue(selected.size in 1..32)
+            assertEquals(JsonPrimitive(hash(selected.toString())), page["page_sha256"])
+            val digest = (page.getValue("value_sha256") as JsonPrimitive).content
+            if (valueDigest != null) assertEquals(valueDigest, digest)
+            valueDigest = digest
+            rows += selected.map { it.jsonObject }
+            val next = (page.getValue("next_offset") as JsonPrimitive).intOrNull!!
+            assertEquals(offset + selected.size, next)
+            offset = next
+        } while (page["complete"] != JsonPrimitive(true))
+        assertEquals(rows.size, rows.map { it["pointer"] }.distinct().size)
+        return rows
     }
 
     private fun fixture() = buildJsonObject {

@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "date": "2026-12-14",
+  "original_failure_evidence": {
+    "workflow_run_id": 49306506363,
+    "job_id": 151712336254,
+    "artifact_id": 16766140645,
+    "source_commit": "02bf9fc60fcfa0538eeef196ffd3a7cfcf649d31",
+    "tests_completed": 3779,
+    "failed": 14,
+    "skipped": 1
+  },
+  "implementation_base_commit": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+  "reconciled_pr_head_commit": "2783894dcf3799999bc65a6829de1ab574455a53",
+  "revision_qualification": "The 55 unique host tests were run before the PR head advanced, on the modified 63d8e731 checkout. Recorded whole-source and source-slice owner hashes were reverified against the modified 2783894d checkout before copying these receipts. This establishes identical tested inputs, not a new full Android/CI execution at the reconciled head. The gateway receipt did not record a revision; the implementation base is recorded here separately.",
+  "incoming_source_overlap": "No overlap in the repaired production sources. Incoming benchmark effort/export changes are outside these host scopes. The BenchmarkOutcomePresentationTest formatting fix was identical and is present in the reconciled upstream head.",
+  "cases": [
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScopeTest",
+      "method": "reported24573ByteExhaustionDoesNotResetTheFiveConsumedCalls",
+      "classification": "fixture_drift",
+      "repair": "Source tools now have independent per-result allowance. Assert calls remain charged across the source dispatch, ordinary byte debt remains charged, and an exhausted ordinary tool cannot dispatch.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetScopeTest.kt"
+      ],
+      "original_ci_xml_sha256": "5ff37376ed2ef7993d2da2a1c8e1a6d606fccece40a6b273d1b93e88c257285c",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkMetricsReplayTest",
+      "method": "independentRepairSuccessRequiresConsistentDispatchedTerminalEvidence",
+      "classification": "fixture_drift",
+      "repair": "Expect current independent outcome evidence policy v6; retain dispatched-terminal consistency assertions.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt"
+      ],
+      "original_ci_xml_sha256": "df1e8ef9b6637919e84874b5bc36c1d44ade3f9f16a617a43ee3a7197be23d26",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.DiagnosticDatabaseSourceTest",
+      "method": "oversizedProtectedCriterionIndexPrecedesItsParentAndSharesItsAuthenticatedIdentity",
+      "classification": "fixture_drift",
+      "repair": "Inspect default semantic page schema, execution authority, exact value and authenticated pointer; retain database authorization and source-replacement rejection assertions.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt"
+      ],
+      "original_ci_xml_sha256": "2dede7291b7e4a4132cf8c43b28bd93fb4070cd5614d5c7ec2ad948c1cc759a6",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "method": "gatewayCapabilityEvidenceCodesAndOmissionsWaitForCompatibleReporterWithoutChangingApprovedBytes",
+      "classification": "production_defect",
+      "repair": "Separate public V1 kind/decode fields from local wait, prepared-route and cooldown evidence. Public sanitization no longer discards valid failure cause because local-only fields cannot be exported. Keep internal evidence intact and preserve readiness/approved-byte assertions.",
+      "changed_sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GatewayCapabilityFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt"
+      ],
+      "original_ci_xml_sha256": "30ef6ed1b4926de704b8f33ab7e1b49baeff792805e45b6d6e9eff0e817645c7",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportSubmissionTest",
+      "method": "extendedAcceptanceAndValidatorEvidenceRequiresReceiverSupportBeforePosting",
+      "classification": "production_defect",
+      "repair": "Request extended readiness when the report requires causal identity C1. The existing strict endpoint and receiver-capability test remains unchanged.",
+      "changed_sources": [
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt"
+      ],
+      "original_ci_xml_sha256": "30ef6ed1b4926de704b8f33ab7e1b49baeff792805e45b6d6e9eff0e817645c7",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "method": "explicitAiModeRequiresTheSelectedAnalysisWhileAppModeNeverInvokesThePrimary",
+      "classification": "fixture_drift",
+      "repair": "Supply map-backed save/load so final explanation reservation can be authenticated on completion. Preserve selected invocation, failure cause, participation and completion assertions.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt"
+      ],
+      "original_ci_xml_sha256": "109b284dc1f267b7d4b87cdf4811a13d0baf1c9ecf6d5b0c122502d5428b6d5f",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.github.GitHubVerifiedSessionTest",
+      "method": "integrationRoundLimitPublishesItsStopInsteadOfReportingMissingCapabilities",
+      "classification": "fixture_drift",
+      "repair": "Expect typed GITHUB_EXECUTION_ROUND_LIMIT instead of the former generic final-response code; retain blocked outcome, stop reason, budget and publication assertions.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt"
+      ],
+      "original_ci_xml_sha256": "109b284dc1f267b7d4b87cdf4811a13d0baf1c9ecf6d5b0c122502d5428b6d5f",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.voice.PocketCaptionFactoryTest",
+      "method": "everyCpuPocketFactoryPreservesContinuousInputAndWarmReuseRefreshesTheObserver",
+      "classification": "fixture_drift",
+      "repair": "Read the intended empty PACK_UNAVAILABLE status callback and assert VoiceStreamFrames rejects it as a playback replacement. Preserve estimated fallback cues, warm voice reuse, language and close behavior.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt"
+      ],
+      "original_ci_xml_sha256": "32b963d7ea503da6c88537ae1378feb4b092a1cc8da8f6f27217c4ebcc390f33",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest",
+      "method": "indexAndRecoveryRootLimitsAlwaysRetainOneGenericSourceContinuation",
+      "classification": "fixture_drift",
+      "repair": "Read all semantic continuation pages and verify bounded bytes, row hashes, stable value digest, monotonic offsets, every one of 333 criteria and 257 recovery roots, and private-field exclusion.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjectionTest.kt"
+      ],
+      "original_ci_xml_sha256": "af830bad1e5d4371348abb39ed71629db19eace02fde35da07bab136d5a5b484",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.data.workspace.ProtectedDiagnosticProjectionTest",
+      "method": "everyReferenceAndRecoveryCursorReconstructsAcrossBoundedRecordsWithoutPublishingPrivateTokens",
+      "classification": "fixture_drift",
+      "repair": "Validate semantic recovery rows and oversized scalar digest, then explicitly select the supported authenticated text continuation to reconstruct the complete cursor. Preserve authorization, source-digest and private-token assertions.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjectionTest.kt"
+      ],
+      "original_ci_xml_sha256": "af830bad1e5d4371348abb39ed71629db19eace02fde35da07bab136d5a5b484",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawObserverTest",
+      "method": "unknownProvenanceStillNeedsTheExactReportInputAndAnActualDraw",
+      "classification": "test_draw_synchronization",
+      "repair": "Wait for prepared text semantics within the original five-second bound and capture native drawing while both suppressed and enabled. Preserve nonempty positive observations, exact owner/content digest, revision and UNKNOWN provenance checks; no production draw callback changes.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserverTest.kt"
+      ],
+      "original_ci_xml_sha256": "9eda2b5ed1e3c997ddf43dc4bdcde25d0b2f656b8b2310ab88ca6947275ef297",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawObserverTest",
+      "method": "changingTheReportRevisionRequiresTheNewContentTreeToDraw",
+      "classification": "test_draw_synchronization",
+      "repair": "Wait for prepared text semantics within the original five-second bound and capture native drawing while both suppressed and enabled. Preserve nonempty positive observations, exact owner/content digest, revision and UNKNOWN provenance checks; no production draw callback changes.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserverTest.kt"
+      ],
+      "original_ci_xml_sha256": "9eda2b5ed1e3c997ddf43dc4bdcde25d0b2f656b8b2310ab88ca6947275ef297",
+      "canonical_android_case_executed_locally": false
+    },
+    {
+      "class": "dev.chungjungsoo.gptmobile.presentation.ui.chat.ResearchReportDrawObserverTest",
+      "method": "compositionWithoutContentDrawDoesNotAcknowledgeAReport",
+      "classification": "test_draw_synchronization",
+      "repair": "Wait for prepared text semantics within the original five-second bound and capture native drawing while both suppressed and enabled. Preserve nonempty positive observations, exact owner/content digest, revision and UNKNOWN provenance checks; no production draw callback changes.",
+      "changed_sources": [
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserverTest.kt"
+      ],
+      "original_ci_xml_sha256": "9eda2b5ed1e3c997ddf43dc4bdcde25d0b2f656b8b2310ab88ca6947275ef297",
+      "canonical_android_case_executed_locally": false
+    }
+  ],
+  "excluded_case": {
+    "class": "dev.chungjungsoo.gptmobile.data.agent.AgentRunnerTerminalPublicationTest",
+    "method": "explicitUserStopCannotBeOverriddenByReadyReceiptCompletionWhileBudgetStopCan",
+    "owner": "AgentRunner repair scope"
+  },
+  "changed_source_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt": "b2fdb80f7e20d37a993a9cf4016bd68569956e11d2333429197f59b168109003",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": "85996ce1aca2e15b304a35a4be300bbd1f5725aec07aa0bf798d9eb549488c91",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ProviderFailureReport.kt": "2112af925fd9a32f815efcc039cbd6b9b81b41a0266ed5a834426ed2dd1b22fd",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt": "e8c0167df0daac674377f0e93959decc8789600460c027104da305ad06cc8abf",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetScopeTest.kt": "f0a72a60c51d4e288969284bedc482cd93fb751a2498b4b38c15c68c28960f65",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkMetricsReplayTest.kt": "72b632bca9f38be1a90b9ee063736e2ba1ff096ac0395d3eabe06f0027d3e3ae",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt": "34642d1ff8e67a733c7a1a6b593045a1bbf505a01b54f508b5b77a2e82f63a77",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/GatewayCapabilityFailureReportTest.kt": "a6b8a71e3b2a2580f7dbe3e53280ab639c84a1bc0fda7ce64f919aab43099c6c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmissionTest.kt": "9e76a30ffe90fdbda503632afc9cbc47307243e13d39c48683a758ca9105dd2c",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt": "18a278dca6cc81caf83486efdc21d8fd1513ab4c6467db663f1d317ee4c51f40",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionFactoryTest.kt": "893e2fa3b8ecf35a456c67d4ac9c2f18b8a5f0d32d5579b3318159cd8ed2a3bb",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedDiagnosticProjectionTest.kt": "4937d0f304089b8436d1413dbd8caf78ffab61bd8d254c467eb03f2bd304fc89",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchReportDrawObserverTest.kt": "6ff7f1efc02a8985fe001003f0cd717b78446b0ad28564aedaacf850eed5d2ba"
+  },
+  "lint_fix": {
+    "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BenchmarkOutcomePresentationTest.kt",
+    "rule": "standard:argument-list-wrapping",
+    "status": "Identical fix incorporated in reconciled upstream head"
+  },
+  "host_validation": {
+    "unique_tests_passed": 55,
+    "tests_failed": 0,
+    "receipts": [
+      {
+        "scope": "pocket-host",
+        "receipt": "ci-caption-host.json",
+        "receipt_sha256": "9258edcbd5e4dc65f450c97f54bcf504cdbc3d7b602e52fa8c1f2f9434860cd7",
+        "receipt_copied_verbatim": true,
+        "tests_passed": 23,
+        "tests_failed": 0,
+        "junit_stdout": "JUnit version 4.13.2\n.......................\nTime: 0.53\n\nOK (23 tests)",
+        "recorded_base_revision": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+        "source_owner_files_verified_against_reconciled_worktree": 77,
+        "source_hash_mismatches": [],
+        "scope_limitations": "Whole current deterministic caption core, final-PCM plugin adapter/source projection, Kotlin Pocket capture, worker, native gate, source/aligner, wrapper, replay, frame map, caption queue, pause/clock, privacy, speech text and VoiceCaption reader with focused tests; exact VoicePhraseEngine, language and VoiceState excerpts. Android model-store acquisition and Moonshine/JNI loading defaults are explicit unexercised ports; recognition fields in the state excerpt are boundary types. Controlled native API callbacks test ownership and validation only. No real CTC inference, full Android build, AudioTrack execution or physical-device synchronization claim.",
+        "additional_qualification_limits": []
+      },
+      {
+        "scope": "diagnostic-host",
+        "receipt": "ci-diagnostic-host.json",
+        "receipt_sha256": "c96066b5273344d31af1afc1a2b9d509f4635afc2ae9202d0420777a18a953f5",
+        "receipt_copied_verbatim": true,
+        "tests_passed": 26,
+        "tests_failed": 0,
+        "junit_stdout": "JUnit version 4.13.2\n..........................\nTime: 0.347\n\nOK (26 tests)",
+        "recorded_base_revision": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+        "source_owner_files_verified_against_reconciled_worktree": 23,
+        "source_hash_mismatches": [],
+        "scope_limitations": "Execute production graph effects, acceptance kind, evidence phases, scoped body codec,\nCI projections, semantic continuation resolution and JVM causal evidence on the host JVM.\nRoom/Android keystore publication, AudioRecord/device behavior, UI and network are not qualified.\nOnly explicitly named declaration slices and constant/fail-fast ports replace unrelated owners.\n",
+        "additional_qualification_limits": [
+          "No Room transaction or process-death execution",
+          "No Android keystore or physical AudioRecord execution",
+          "No network or server qualification",
+          "Full EvidenceBook orchestration is qualified by canonical Android CI, not this host scope"
+        ]
+      },
+      {
+        "scope": "gateway-host",
+        "receipt": "ci-gateway-host.json",
+        "receipt_sha256": "d49f4eede11cb427755d35ea812653b05aa1dda1e8dbc685dbf6d3ed0ed0584f",
+        "receipt_copied_verbatim": true,
+        "tests_passed": 6,
+        "tests_failed": 0,
+        "junit_stdout": "JUnit version 4.13.2\n......\nTime: 0.06\n\nOK (6 tests)",
+        "recorded_base_revision": null,
+        "source_owner_files_verified_against_reconciled_worktree": 7,
+        "source_hash_mismatches": [],
+        "scope_limitations": "Current gateway failure evidence, cooldown evidence, complete existing six-test class. Exact exception, enum and SHA declarations; local network epoch only has its actual initial atomic state. No HTTP, reporter projection, Room or Android execution.",
+        "additional_qualification_limits": []
+      }
+    ],
+    "runnable_commands": [
+      "python3 docs/repairs/evidence/build-stability-2026-12-14/pocket-caption-host.py --repository . --dependencies \"$CI_KOTLIN_DEPS\" --out \"$CI_HOST_OUT/caption\"",
+      "python3 scripts/validation/diagnostic_evidence_host.py --dependencies \"$CI_KOTLIN_DEPS\" --out \"$CI_HOST_OUT/diagnostic\"",
+      "python3 docs/repairs/evidence/build-stability-2026-12-14/gateway-capability-host.py --repository . --dependencies \"$CI_KOTLIN_DEPS\" --out \"$CI_HOST_OUT/gateway\""
+    ],
+    "command_prerequisites": [
+      "Run from the repository root with Java available.",
+      "CI_KOTLIN_DEPS points to the jars recorded in the receipts, verified against gradle/verification-metadata.xml; the diagnostic runner also consumes pinned-sha256.json containing those same verified filename-to-digest entries.",
+      "CI_HOST_OUT is a fresh scratch output directory. No Android SDK, native model execution or memory-gate override is involved."
+    ],
+    "caption_wrapper_binding": "The compact adapter reproduces the original verified derived host runner byte-for-byte; its hash equals ci-caption-host.json harness_sha256.",
+    "portable_gateway_wrapper_verification": {
+      "compile_exit": 0,
+      "test_exit": 0,
+      "repeated_tests_passed": 6,
+      "unique_test_total_unchanged": 55,
+      "whole_sources_slices_and_dependencies_identical_to_recorded_receipt": true,
+      "execution_head": "2783894dcf3799999bc65a6829de1ab574455a53"
+    }
+  },
+  "local_limitations": [
+    "The 13 failed Android regression cases were repaired but not directly rerun locally.",
+    "Room/database, Android model-factory and Compose native draw integrations require canonical Android CI.",
+    "The full IssueReportSubmission, ToolBudgetScope and GitHubVerifiedSession test classes were not compiled or executed by these host scopes.",
+    "The host receipts do not qualify HTTP transport, issue-report receiver integration, native speech inference, AudioTrack execution or physical-device rendering.",
+    "No compile-memory guard was bypassed."
+  ],
+  "evidence_wrapper_sha256": {
+    "pocket-caption-host.py": "266771bac6d3e50361b5542a177d53f80f629c63b46e6fb97b7b58449a37c748",
+    "gateway-capability-host.py": "bcd22f1e1232f3b1926e32760fbc0da5617f4d4043df5f5b8e8717b6e7c5fa4a"
+  }
+}

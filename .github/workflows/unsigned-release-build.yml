@@ -241,6 +241,16 @@ jobs:
           path: app/build/outputs/mapping/release/
           if-no-files-found: ignore
 
+      - name: Retain unqualified unsigned APKs after a failed gate
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          retention-days: 7
+          compression-level: 0
+          name: unqualified-unsigned-apk-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: ignore
+
       - name: Save release APK size diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

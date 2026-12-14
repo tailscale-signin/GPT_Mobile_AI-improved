@@ -160,8 +160,13 @@ class BenchmarkEffortComparisonTest {
         val manifest = cases + cases.single().copy(id = "warmup", warmup = true)
         val projections = batch(cases = manifest).items.map { item ->
             val sample = BenchmarkSample(
-                "one", "One", "task", BenchmarkOutcome.PASSED,
-                requestDispatched = true, terminalReceived = true, physicalRequestIds = listOf(item.runId)
+                "one",
+                "One",
+                "task",
+                BenchmarkOutcome.PASSED,
+                requestDispatched = true,
+                terminalReceived = true,
+                physicalRequestIds = listOf(item.runId)
             )
             val run = BenchmarkRun(
                 item.runId, profile.uid, profile.name, "OPENAI", profile.model, "config", false, BenchmarkMode.STANDARD, 100,

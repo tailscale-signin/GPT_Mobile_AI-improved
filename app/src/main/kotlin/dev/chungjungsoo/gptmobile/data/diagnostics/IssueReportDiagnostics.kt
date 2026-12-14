@@ -160,7 +160,7 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields + unavailableFields).any { it in IssueReportIncidentCapsule.tlsTransportPhaseFields }) add(IssueReportIncidentCapsule.TLS_TRANSPORT_PHASE_FEATURE)
         if (values["tool_reason_code"] == JsonPrimitive("EVIDENCE_REVISION_MISMATCH")) add(GITHUB_READ_REVISION_FEATURE)
         if ("claim_extraction_schema_hash" in values.keys + omittedFields + unavailableFields) add("CLAIM_EXTRACTION_SCHEMA_HASH_V1")
-        if ((values.keys + omittedFields + unavailableFields).any { it in GatewayCapabilityFailureEvidence.fields } ||
+        if ((values.keys + omittedFields + unavailableFields).any { it in GatewayCapabilityFailureEvidence.reportFields } ||
             (values["provider_failure_code"] as? JsonPrimitive)?.contentOrNull in GatewayCapabilityFailureEvidence.codes
         ) {
             add(GatewayCapabilityFailureEvidence.FEATURE)
@@ -729,7 +729,7 @@ internal data class IssueReportDiagnostics(
             "gateway_model_state", "gateway_failure_category", "gateway_dependency", "gateway_upstream_status", "gateway_upstream_message_code", "gateway_reconciliation_status"
         )
         private val fieldsByArea = mapOf(
-            "PROVIDER" to dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields + selectedModelObservationFields + GatewayCapabilityFailureEvidence.fields + reasoningProbeFields + githubCooldownFields + profileSelectionFields + completionEvidenceFields + capacityEvidenceFields + githubSchemaBudgetFields + conflictEvidenceFields + conflictFields + capacityDetailFields + setOf("reasoning_capability_age_ms", "admission_prompt_tokens", "admission_safety_tokens", "admission_output_tokens", "admission_capacity_tokens", "admission_dominant_tokens", "admission_measurement", "admission_dominant_component", "reasoning_recovery_action", "reasoning_model_state") + commonHashes + setOf(
+            "PROVIDER" to dev.chungjungsoo.gptmobile.data.network.RequestByteBudget.fields + selectedModelObservationFields + GatewayCapabilityFailureEvidence.reportFields + reasoningProbeFields + githubCooldownFields + profileSelectionFields + completionEvidenceFields + capacityEvidenceFields + githubSchemaBudgetFields + conflictEvidenceFields + conflictFields + capacityDetailFields + setOf("reasoning_capability_age_ms", "admission_prompt_tokens", "admission_safety_tokens", "admission_output_tokens", "admission_capacity_tokens", "admission_dominant_tokens", "admission_measurement", "admission_dominant_component", "reasoning_recovery_action", "reasoning_model_state") + commonHashes + setOf(
                 "reasoning_requested_mode", "reasoning_admission_basis", "reasoning_route_kind", "reasoning_control_state", "reasoning_template_hash",
                 "provider_failure_stage", "provider_failure_domain", "provider_failure_code",
                 "provider_error_code_state", "provider_error_origin", "chat_failure_code_state",
@@ -821,8 +821,8 @@ internal data class IssueReportDiagnostics(
                 IssueReportIncidentCapsule.repeatHistoryFields.forEach(values::remove)
                 values.remove(IssueReportIncidentCapsule.LAST_UNSENT_CODE)
             }
-            if (GatewayCapabilityFailureEvidence.fields.any { it in fields && it !in values } || !GatewayCapabilityFailureEvidence.valid(values)) {
-                GatewayCapabilityFailureEvidence.fields.forEach(values::remove)
+            if (GatewayCapabilityFailureEvidence.reportFields.any { it in fields && it !in values } || !GatewayCapabilityFailureEvidence.valid(values)) {
+                GatewayCapabilityFailureEvidence.reportFields.forEach(values::remove)
             }
             if (!PrivacyFinalRequestFailureEvidence.valid(values)) {
                 PrivacyFinalRequestFailureEvidence.fields.forEach(values::remove)
@@ -870,7 +870,7 @@ internal data class IssueReportDiagnostics(
                 }
                 val shapePair = listOf("argument", "resolved_argument").firstOrNull { key in setOf("${it}_field_names", "${it}_field_types") }
                 val remove = when {
-                    key in GatewayCapabilityFailureEvidence.fields || key == "provider_failure_code" -> (listOf(key) + GatewayCapabilityFailureEvidence.fields.filter { it in values } + PrivacyFinalRequestFailureEvidence.fields.filter { key == "provider_failure_code" && it in values }).distinct()
+                    key in GatewayCapabilityFailureEvidence.reportFields || key == "provider_failure_code" -> (listOf(key) + GatewayCapabilityFailureEvidence.reportFields.filter { it in values } + PrivacyFinalRequestFailureEvidence.fields.filter { key == "provider_failure_code" && it in values }).distinct()
                     key in PrivacyFinalRequestFailureEvidence.identityFields -> listOf(key) + PrivacyFinalRequestFailureEvidence.fields.filter { it in values }
                     key in composerSlotFields -> composerSlotFields.filter { it in values }
                     key in setOf("composer_generation", "composer_events_dropped") -> listOf(key) + composerSlotFields.filter { it in values }

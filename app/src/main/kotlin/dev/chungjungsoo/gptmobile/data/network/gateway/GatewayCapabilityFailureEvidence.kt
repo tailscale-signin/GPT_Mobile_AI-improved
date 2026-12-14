@@ -32,7 +32,11 @@ internal object GatewayCapabilityFailureEvidence {
     const val WAIT_INELIGIBLE = "gateway_capability_wait_ineligible"
     const val INITIAL_WAIT = "INITIAL_NEVER_DISPATCHED_WITH_BOUND_MODEL"
     val waitPrerequisites = setOf("BOUND_MODEL_REQUIRED", "PRIMARY_INVOCATION_REQUIRED")
-    val fields = setOf(KIND, DECODE_REASON, COOLDOWN, REQUESTED, WAIT_SCOPE, WAIT_INELIGIBLE)
+
+    // The receiver's V1 report contract contains only the closed failure cause.
+    // Wait ownership and route observations remain local runtime evidence.
+    val reportFields = setOf(KIND, DECODE_REASON)
+    val fields = reportFields + setOf(COOLDOWN, REQUESTED, WAIT_SCOPE, WAIT_INELIGIBLE)
     val codes = setOf("GATEWAY_CAPABILITY_UNAVAILABLE", "GATEWAY_ISOLATION_UNAVAILABLE")
     val kinds = setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "TLS", "CONNECTION", "CONNECTION_CLOSED", "HTTP_REJECTED", "DECODE_REJECTED", "ISOLATION_UNVERIFIED", "UNKNOWN")
     val decodeReasons = setOf("MALFORMED_JSON", "SCHEMA_MISMATCH", "NULL_NOT_ALLOWED", "EXPECTED_BOOLEAN", "EXPECTED_INTEGER", "EXPECTED_STRING", "EXPECTED_OBJECT", "MISSING_REQUIRED_FIELD", "EXPECTED_ARRAY")

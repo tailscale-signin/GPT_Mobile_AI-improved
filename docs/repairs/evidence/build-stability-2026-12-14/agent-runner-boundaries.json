@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "status": "PASS_SOURCE_BOUND_HOST_COMPARISON",
+  "qualification_date": "2026-12-14",
+  "evaluated_worktree_base_commit": "63d8e7312bc5ff8c14c513546b1a7098c91671ee",
+  "verified_current_worktree_base_commit": "2783894dcf3799999bc65a6829de1ab574455a53",
+  "candidate_has_uncommitted_production_changes": true,
+  "source_hashes_match_current_worktree": true,
+  "scope": "Exact AgentRunner batch methods plus production planning, scheduling, repeat history, reconciliation and selected authority helpers; explicit ports for surrounding application systems.",
+  "ci_failure": {
+    "run_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49307063254",
+    "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49307063254/job/151748765641",
+    "source_commit": "56ad77bd4bd5dbd8fee09134637c8ffafaf240f6",
+    "method": "Ldev/chungjungsoo/gptmobile/data/agent/AgentRunner;->processToolCalls",
+    "packaged_code_units": 16446,
+    "required_exclusive_maximum": 16383
+  },
+  "dex_comparison": {
+    "unit": "16-bit DEX code units",
+    "compiler": "Kotlin 2.4.20",
+    "d8": "9.4.24",
+    "agp_builder": "9.4.1",
+    "jvm_target": 21,
+    "min_api": 31,
+    "d8_mode": "debug",
+    "exclusive_maximum": 16383,
+    "baseline_process_tool_calls": 16424,
+    "candidate_process_tool_calls": 7448,
+    "candidate_execute_admitted_tool_call_batch": 2462,
+    "candidate_prepare_tool_call_batch": 992,
+    "candidate_largest_runner_method": 7448,
+    "reduction_code_units": 8976,
+    "reduction_percent": 54.65,
+    "baseline_exceeds_limit": true,
+    "candidate_passes_limit": true,
+    "baseline_differs_from_packaged_by_code_units": 22
+  },
+  "behavior_tests": {
+    "baseline_passed": 14,
+    "candidate_passed": 14,
+    "failures": 0,
+    "cases": [
+      "callbacksRunOnCollectorAndReceiptsRetainModelOrder",
+      "failedReadBlocksDependentWriteAcrossLegacyChunkSize",
+      "dependencyClosureRefundsExcludedAdmissions",
+      "admittedCallStillUsesItsPlanWhenRepeatLimitDisablesFutureCalls",
+      "pendingDecisionPreventsMutationAndReceiptCompletion",
+      "restoredDecisionDoesNotSpendOrExecuteAndDefersMutation",
+      "authorityLossAfterCommittedSuccessPreservesReceiptAndBlocksDeferredWork",
+      "retainedUnknownDebtKeepsAuthorityFailurePartial",
+      "unknownMutationCannotBeRetriedInFollowingBatch",
+      "callbackCancellationPropagatesAfterReceiptCommitWithoutTerminal",
+      "toolCancellationCannotHangSchedulerOrClaimCompletion",
+      "simultaneousBatchesHaveIndependentAdmissionState",
+      "receiptOnlyCompletionReturnsBeforeDiscoveryAndFinalization",
+      "legacySchedulingRetainsModelOrderAndSameNameSerialization"
+    ],
+    "junit_output_sha256": {
+      "baseline": "8945cbbb29695268679d9407d9cd174bf293025b4c90730b5a4e13ce5f3995f1",
+      "candidate": "830276f2b6ac57c4ceeda0ed758b2c5ef6a238b087272c645df1cdd4bda2e712"
+    }
+  },
+  "baseline_agent_runner_sha256": "3f811d9cd53c81fdbf15101facfd5085bdec888bd0fc469e5f681301fc3f9d7d",
+  "candidate_production_sources_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchPlan.kt": "eaef486c6d26c92f8d736d571f133cec22cdb351b8b52d5d4546616530fa0b1d",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionHistory.kt": "48a9a08bf7d637531ea41178c26aaee6382c8485008f1dbe1404c5e23b2fd095",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolRepeatAdmissionEvidence.kt": "fd5eef119fcb7970c16ba2512c4b1f59cbb2497d0500bb4078d368258e021ae9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolDependencyDiagnostics.kt": "1fe438248f9436215c737f81ff2f2f902e6456bd530dc5e1b309b7b3aa3f020a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligentToolBatch.kt": "328d0ddfc709cd5189860544bb5dc18dd8bdd79ea8b03bbef07deca167b1ee1f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt": "cafe7015b674222b18909a6b19f2387e1b49df930c1d5faa3681b8ea9fffd0ce",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt": "1d85790f22a66822e1737697781d0dbad82be63d453e7359957d6431f35508fa",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolResultEnvelope.kt": "66690e86c2b6f5ef2fe151d4feae28d1b5400cb79811056cc6ad747eb311b17a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolContractIdentity.kt": "8b3a9d42923a2a1773388c4067eae89462c957c0d0eb04e1544d1756c7a1ac5a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt": "f77a98457659773dcdd279896d519640986cf5b923c9e22d71cd039e2397db96",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolFailureMetadata.kt": "ba567376c768b1074fc3759ed3b6cc77b35291f754e6c0bd40d0cd6bf17437df",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt": "573ffc8d54d6cb002e4bd03ff5fe9e4182161931da57e2457b683c9c71ca6f6b"
+  },
+  "baseline_extracted_sources_sha256": {
+    "agent/AgentContracts": "f3e5946f5ce148f863078048d24bc7ffca4821894fa33543348160d039155d24",
+    "agent/ToolResultEnvelope": "15d3dadd22bcb3629ecf54519dd2bf97a6b17b8c3b4dfbf421621074ab53d8d3",
+    "agent/ToolContractIdentity": "a343f9b0530e01e26dde82a70ff4d824ea66c631410ef3c61331c135ce0149e1",
+    "agent/ToolBatchCheckpoint": "002f2a33dd5a7c14798b4546edf6a8b3b4695d4c91769d3ad7ecc10386655f83",
+    "agent/ToolFailureMetadata": "2a6a9ae382f300fe078ea89f3bc9c1853c536ad4b4ad9a0722fad53dddb98c7f",
+    "agent/AgentRunner": "67e8235ac17adcf0feebd7833c87957a4d61556f9e7d4fe81cffaf7fbc06de01"
+  },
+  "candidate_extracted_sources_sha256": {
+    "agent/AgentContracts": "f3e5946f5ce148f863078048d24bc7ffca4821894fa33543348160d039155d24",
+    "agent/ToolResultEnvelope": "15d3dadd22bcb3629ecf54519dd2bf97a6b17b8c3b4dfbf421621074ab53d8d3",
+    "agent/ToolContractIdentity": "a343f9b0530e01e26dde82a70ff4d824ea66c631410ef3c61331c135ce0149e1",
+    "agent/ToolBatchCheckpoint": "002f2a33dd5a7c14798b4546edf6a8b3b4695d4c91769d3ad7ecc10386655f83",
+    "agent/ToolFailureMetadata": "2a6a9ae382f300fe078ea89f3bc9c1853c536ad4b4ad9a0722fad53dddb98c7f",
+    "agent/AgentRunner": "5b873dfb3b6c3b412f167fc45daf0204764d7a8c7490be9a02c2b7f6610749c6"
+  },
+  "fixture_ports_sha256": {
+    "BatchPorts.kt": "c3e7ec30740406e2965fb47ce8b5b6265250639be47b8f537425007d892f825f",
+    "NativePolicyPorts.kt": "f2f0b3777ae62246eea84f763baefb33ea60642f90a0f11f07a6edfb81a7e610",
+    "PermissionPorts.kt": "f48f64d1bc1ced2f8abe3a15a356c3e89f67938fc480bebcee3b1fbe4802495d",
+    "ResearchPorts.kt": "3f0890a82aa92536bc1f9d7e3f928cc537d626c7c4fc3213b0a990266dd07c9b",
+    "ResearchDeliveryPorts.kt": "199c8842f3a71e863c96e6bef2194903c2aed47918dcc47934ec51a113e98474",
+    "ContextPorts.kt": "c9c29ba54b457a183ce46feec071cb9f124e85adab1e93d146176ff9f2999a37",
+    "NetworkPorts.kt": "f15182c40fe924cadf19d4d18fd035abfdfd9af52cf1c76ac50643ec099a7421",
+    "PrivacyPorts.kt": "97716abc0c5d8398a6967aaaa7636ee31b8e3e0a5d2ad52d92a476436fa336c2",
+    "GitHubPorts.kt": "aa55e520e3124abbe7714faf870d772ecb325b9f63b57f80fc82856984ec2977",
+    "DiagnosticPorts.kt": "170ebd7083acf47b5f4221efca1348577088be1c3070d34763b65bfa9d094e8b",
+    "RunnerBatchHostTest.kt": "33e718b88f31028988e5b90dee800bb1cb2b103bccbc7aece8b1cad0b5ee5fa7"
+  },
+  "compiled_artifacts_sha256": {
+    "baseline": {
+      "jar": "53986a74c61c27e4b1c5dac20bb83b0a041a208a0c59d6bbae4905a9f152dc7c",
+      "dex": "8871e8f46fbdcc2fca00a0531e8f2fb45a5047f3b26d633d43ab416a7a7c3ded"
+    },
+    "candidate": {
+      "jar": "e7d4ec346305ebe005a5eb4085f32b771c56a41b2526ecc2e9d3f6eec9339ca3",
+      "dex": "8255c41994c19598ea49358657cde9efa1ab99cf9a98b0d23aeae55f1710e573"
+    }
+  },
+  "reproducer": {
+    "script": "docs/repairs/evidence/build-stability-2026-12-14/qualify_runner_batch.py",
+    "script_sha256": "291f95a75f245e9849b09e045cd69f3f60ae58334d2521fcd4eae7abd0ace642",
+    "tests": "docs/repairs/evidence/build-stability-2026-12-14/RunnerBatchHostTest.kt",
+    "tests_sha256": "33e718b88f31028988e5b90dee800bb1cb2b103bccbc7aece8b1cad0b5ee5fa7",
+    "baseline_input": "git show 63d8e7312bc5ff8c14c513546b1a7098c91671ee:app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt > /tmp/AgentRunner.baseline.kt",
+    "baseline_command": "python3 docs/repairs/evidence/build-stability-2026-12-14/qualify_runner_batch.py --repository . --tools /path/to/pinned-jars --output /tmp/runner-baseline --baseline /tmp/AgentRunner.baseline.kt",
+    "candidate_command": "python3 docs/repairs/evidence/build-stability-2026-12-14/qualify_runner_batch.py --repository . --tools /path/to/pinned-jars --output /tmp/runner-candidate"
+  },
+  "dependencies": {
+    "matched_gradle_verification_metadata": true,
+    "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+    "artifacts_sha256": {
+      "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+      "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+      "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+      "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+      "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+      "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+      "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+      "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+      "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+      "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+      "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+      "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+      "builder-9.4.1.jar": "3ac6cce8e9aaa42683d66cf3b0d10b0bb44e40f9dea4a4db512481e858197b75"
+    }
+  },
+  "limitations": [
+    "Host fixture sizes are not packaged APK or device ART results; baseline is 22 code units below the observed APK baseline.",
+    "Durable checkpoint I/O, saved-page persistence, native GitHub policy/adapters, physical tool execution, catalog growth, health storage, failure-circuit updates and finalization are explicit fixture ports.",
+    "ToolResultEnvelope and ToolFailureMetadata compile selected production members; secondary receipt formatting is a fixture port.",
+    "The complete AgentRunner, Android SDK build, packaged DEX gate, optimized R8 output, device behavior and native AgentRunnerTerminalPublicationTest suite were not run locally.",
+    "The terminal-publication correction updates the positive fixture to emit a visible answer; the production empty-answer guard is unchanged."
+  ],
+  "formatting": {
+    "status": "PASS",
+    "tool": "ktlint 1.3.1",
+    "rule_suppressions_added": false,
+    "file": "docs/repairs/evidence/build-stability-2026-12-14/RunnerBatchHostTest.kt",
+    "file_sha256": "33e718b88f31028988e5b90dee800bb1cb2b103bccbc7aece8b1cad0b5ee5fa7",
+    "tool_sha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "command": "java -jar /path/to/ktlint-1.3.1.jar docs/repairs/evidence/build-stability-2026-12-14/RunnerBatchHostTest.kt"
+  }
+}

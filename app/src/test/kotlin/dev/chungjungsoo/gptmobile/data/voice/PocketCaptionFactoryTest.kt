@@ -10,6 +10,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -503,7 +504,7 @@ class PocketCaptionFactoryTest {
                 val other = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = nextVoice, onValidatedSynthesis = { voice, _ -> reused += voice }) { error("Warm reuse must not reopen native speech") }
                 val unavailable = MediaPipeVoicePhraseEngineFactory(store, type, backend, 1f, voiceId = "unavailable") { error("A failed voice switch must not reopen native speech") }
                 assertEquals(factory.residentIdentity, other.residentIdentity)
-                val captionUpdates = AtomicInteger()
+                val captionUpdates = LinkedBlockingQueue<VoiceCaptionUpdate>()
                 factory.create(files.root, "unused", 2).use { engine ->
                     assertTrue(engine is PocketCaptionVoicePhraseEngine)
                     assertTrue(engine.supportsIncrementalInput)
@@ -513,14 +514,17 @@ class PocketCaptionFactoryTest {
                     assertTrue(engine.supportsIncrementalInput)
                     val frames = VoiceStreamFrames("Bonjour")
                     val final = mutableListOf<VoiceWordCue>()
-                    engine.streamCaptioned("Bonjour", 0, 1f, { captionUpdates.incrementAndGet() }) {
+                    engine.streamCaptioned("Bonjour", 0, 1f, { captionUpdates.add(it) }) {
                         frames.accept(it)
                         final += it.wordCues.filter(VoiceWordCue::finalEnd)
                         true
                     }
                     frames.finish()
                     awaitCaptionEvidence { engine.captionAlignmentEvidence?.status == "PACK_UNAVAILABLE" }
-                    assertEquals("Unavailable refinement cannot publish an empty replacement", 0, captionUpdates.get())
+                    val unavailableCaption = requireNotNull(captionUpdates.poll(3, TimeUnit.SECONDS))
+                    assertTrue(unavailableCaption.wordCues.isEmpty())
+                    assertEquals("PACK_UNAVAILABLE", unavailableCaption.alignmentEvidence?.status)
+                    assertNull("Unavailable refinement cannot replace retained playback captions", frames.captionUpdate(unavailableCaption))
                     assertEquals(1, final.size)
                     assertEquals(VoiceWordCueProvenance.ESTIMATED, final.single().provenance)
                     assertEquals(2_400L, final.single().endFrame)
@@ -529,9 +533,17 @@ class PocketCaptionFactoryTest {
                     assertEquals("PACK_UNAVAILABLE", engine.captionAlignmentEvidence?.status)
                     assertEquals(0, engine.captionAlignmentEvidence?.fallbackSegments)
                     other.prepareForPlayback(engine)
-                    engine.streamCaptioned("Again", 0, 1f, { captionUpdates.incrementAndGet() }) { true }
+                    val reusedFrames = VoiceStreamFrames("Again")
+                    engine.streamCaptioned("Again", 0, 1f, { captionUpdates.add(it) }) {
+                        reusedFrames.accept(it)
+                        true
+                    }
+                    reusedFrames.finish()
                     awaitCaptionEvidence { engine.captionAlignmentEvidence?.status == "PACK_UNAVAILABLE" }
-                    assertEquals(0, captionUpdates.get())
+                    val reusedCaption = requireNotNull(captionUpdates.poll(3, TimeUnit.SECONDS))
+                    assertTrue(reusedCaption.wordCues.isEmpty())
+                    assertEquals("PACK_UNAVAILABLE", reusedCaption.alignmentEvidence?.status)
+                    assertNull(reusedFrames.captionUpdate(reusedCaption))
                     assertEquals(listOf(model.defaultVoice), first)
                     assertEquals(listOf(nextVoice), reused)
                     val language = if (type == MediaPipeSpeechEngine.POCKET_MULTILINGUAL) "fr-FR" else "en-US"
@@ -542,7 +554,7 @@ class PocketCaptionFactoryTest {
                     engine.setCaptionAlignmentEnabled(false)
                     assertTrue(engine.supportsIncrementalInput)
                 }
-                assertEquals("Warm reuse and close cannot publish an unavailable refinement", 0, captionUpdates.get())
+                assertTrue("Warm reuse and close cannot publish an additional refinement", captionUpdates.isEmpty())
                 store.remove(type)
                 assertFalse(store.isReady(type))
             } finally {

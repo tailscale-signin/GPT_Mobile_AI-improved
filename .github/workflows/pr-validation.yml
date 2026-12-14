@@ -695,15 +695,39 @@ jobs:
           check_retries: false
           fail_on_parse_error: true
 
+      - name: Prepare validation DEX before native compilation
+        timeout-minutes: 15
+        run: >-
+          python3 scripts/build_metrics.py --label validation-dex --output build/reports/pipeline/validation-dex.json --
+          python3 scripts/gradle_retry.py --timeout-seconds 840 --
+          :app:mergeProjectDexDebug :app:mergeLibDexDebug :app:mergeExtDexDebug
+          --no-daemon --stacktrace --console=plain --max-workers=1 --profile
+          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+
+      - name: Reject oversized project DEX before native compilation
+        timeout-minutes: 5
+        run: >-
+          python3 scripts/check_project_dex.py app/build/intermediates/dex/debug/mergeProjectDexDebug
+          --source-commit "$GITHUB_SHA" --report build/reports/project-dex/validation.json
+
+      - name: Build validation native runtimes in a separate process
+        timeout-minutes: 20
+        run: >-
+          python3 scripts/build_metrics.py --label validation-native --output build/reports/pipeline/validation-native.json --
+          python3 scripts/gradle_retry.py --timeout-seconds 1140 --
+          :local-gguf-runtime:externalNativeBuildDebug :local-kokoro-runtime:externalNativeBuildDebug
+          --no-daemon --stacktrace --console=plain --max-workers=1 --profile
+          '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
+
       - name: Build review APK and verify packaged runtime
         id: review_apk
-        timeout-minutes: 20
+        timeout-minutes: 30
         shell: bash
         run: |
           set -o pipefail
           # Audit run 43165575025 exhausted 3 GiB after cold DEX tasks.
           # Match the successful same-tree UI APK memory bounds for cache misses.
-          python3 scripts/build_metrics.py --label review-apk --output build/reports/profile/review-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 1140 -- :app:assembleDebug --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Djava.util.concurrent.ForkJoinPool.common.parallelism=2 -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee apk.log
+          python3 scripts/build_metrics.py --label review-apk --output build/reports/profile/review-metrics.json -- python3 scripts/gradle_retry.py --timeout-seconds 1740 -- :app:assembleDebug --no-daemon --max-workers=1 '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Djava.util.concurrent.ForkJoinPool.common.parallelism=2 -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8' 2>&1 | tee apk.log
           python3 scripts/check_local_runtime_apk.py app/build/outputs/apk/debug/*.apk
           python3 scripts/check_no_telemetry.py app/build/outputs/apk/debug/*.apk
           python3 scripts/check_apk_size.py app/build/outputs/apk/debug --build-type debug --report apk-size-report.json
@@ -712,7 +736,7 @@ jobs:
             # production. Keep this gate on every critical first-party execution path; the
             # native-smoke and signed/unsigned release workflows independently enforce the
             # all-method ART limit on the exact optimized packages.
-            python3 scripts/check_chat_method_size.py "$apk" --require-gateway-recovery --require-agent-execution --require-provider-transport --source-commit "$GITHUB_SHA" --report "build/reports/chat-method-size/${apk##*/}.json"
+            python3 scripts/check_chat_method_size.py "$apk" --require-gateway-recovery --require-agent-execution --require-agent-runner --require-provider-transport --source-commit "$GITHUB_SHA" --report "build/reports/chat-method-size/${apk##*/}.json"
             python3 scripts/check_research_dispatch_size.py "$apk"
           done
 
@@ -722,7 +746,9 @@ jobs:
         with:
           retention-days: 14
           name: chat-method-sizes-validation-${{ github.sha }}
-          path: build/reports/chat-method-size/*.json
+          path: |
+            build/reports/chat-method-size/*.json
+            build/reports/project-dex/*.json
           if-no-files-found: warn
 
       - name: Publish compiled caller and test index
@@ -756,6 +782,15 @@ jobs:
           name: jacoco-coverage-report
           path: app/build/reports/jacoco/jacocoTestReport/
           if-no-files-found: ignore
+
+      - name: Retain unqualified validation APKs after a failed gate
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: unqualified-validation-apk-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload dependency verification failures
         if: failure()
@@ -798,6 +833,7 @@ jobs:
             app/build/test-results/diagnosticHeapRecovery/*.xml
             app/build/reports/reliability-ui/*.png
             build/reports/profile/*-metrics.json
+            build/reports/pipeline/
             build/reports/configuration-cache-verification/*.log
             core-domain/build/test-results/jvmTest/*.xml
             caption-core/build/test-results/jvmTest/*.xml

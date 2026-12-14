@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputTraceOwner
 import dev.chungjungsoo.gptmobile.data.research.researchHash
@@ -40,13 +43,16 @@ class ResearchReportDrawObserverTest {
                 }
             }
         }
-        compose.waitForIdle()
+        drawPreparedContent(text)
         compose.runOnIdle {
             assertTrue(observed.isEmpty())
             allowDraw = true
         }
-        compose.waitUntil(timeoutMillis = 5000) { observed.isNotEmpty() }
-        compose.runOnIdle { assertTrue(observed.all { it.owner == owner && it.contentDigest == researchHash(text) }) }
+        drawPreparedContent(text)
+        compose.runOnIdle {
+            assertTrue(observed.isNotEmpty())
+            assertTrue(observed.all { it.owner == owner && it.contentDigest == researchHash(text) })
+        }
     }
 
     @Test fun changingTheReportRevisionRequiresTheNewContentTreeToDraw() {
@@ -68,17 +74,19 @@ class ResearchReportDrawObserverTest {
                 }
             }
         }
-        compose.waitUntil(timeoutMillis = 5000) { "first-revision" in observed }
+        drawPreparedContent("Saved report first-revision.")
         compose.runOnIdle {
+            assertTrue("first-revision" in observed)
             allowDraw = false
             revision = "second-revision"
         }
-        compose.waitForIdle()
+        drawPreparedContent("Saved report second-revision.")
         compose.runOnIdle {
             assertEquals(0, observed.count { it == "second-revision" })
             allowDraw = true
         }
-        compose.waitUntil(timeoutMillis = 5000) { "second-revision" in observed }
+        drawPreparedContent("Saved report second-revision.")
+        compose.runOnIdle { assertTrue("second-revision" in observed) }
     }
 
     @Test fun unknownProvenanceStillNeedsTheExactReportInputAndAnActualDraw() {
@@ -101,18 +109,31 @@ class ResearchReportDrawObserverTest {
                 }
             }
         }
-        compose.waitUntil(timeoutMillis = 5000) { observed.isNotEmpty() }
+        drawPreparedContent("A different part of the same message.")
         compose.runOnIdle {
+            assertTrue(observed.isNotEmpty())
             assertTrue(acknowledged.isEmpty())
             allowDraw = false
             displayed = report
         }
-        compose.waitForIdle()
+        drawPreparedContent(report)
         compose.runOnIdle {
             assertTrue(acknowledged.isEmpty())
             allowDraw = true
         }
-        compose.waitUntil(timeoutMillis = 5000) { acknowledged.isNotEmpty() }
-        compose.runOnIdle { assertTrue(acknowledged.all { it.owner.origin == OutputOrigin.UNKNOWN && it.contentDigest == expected }) }
+        drawPreparedContent(report)
+        compose.runOnIdle {
+            assertTrue(acknowledged.isNotEmpty())
+            assertTrue(acknowledged.all { it.owner.origin == OutputOrigin.UNKNOWN && it.contentDigest == expected })
+        }
+    }
+
+    private fun drawPreparedContent(text: String) {
+        compose.waitUntil(timeoutMillis = 5000) {
+            compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        // Background preparation establishes semantics. A native capture drives
+        // the actual draw pass, including the test's drawWithContent boundary.
+        compose.onRoot().captureToImage()
     }
 }

@@ -57,7 +57,7 @@ internal object ProviderFailureReport {
             failure.failureDetails?.get(key)?.let { put(key, it) }
         }
         if (failure.errorCode == "BUDGET_RESTRICTED" && failure.failureDetails?.get("provider_local_budget_block") == JsonPrimitive(true)) put("failure_origin", "APPLICATION")
-        GatewayCapabilityFailureEvidence.retained(receipt.errorCode, failure.failureDetails).forEach { (key, value) -> put(key, value) }
+        GatewayCapabilityFailureEvidence.retained(receipt.errorCode, failure.failureDetails).filterKeys { it in GatewayCapabilityFailureEvidence.reportFields }.forEach { (key, value) -> put(key, value) }
         if (receipt.errorCode == PrivacyFailureEvidence.CODE) {
             receipt.privacyReasonCode?.let { put("privacy_reason_code", it) }
             receipt.privacyStatus?.let { put("privacy_status", it) }

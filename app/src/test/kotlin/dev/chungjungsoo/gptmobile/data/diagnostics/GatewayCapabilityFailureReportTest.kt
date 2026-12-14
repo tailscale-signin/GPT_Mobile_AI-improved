@@ -46,12 +46,18 @@ class GatewayCapabilityFailureReportTest {
             assertEquals(RemoteRequestAcceptance.NO, receipt.remoteAcceptance)
             assertEquals(false, receipt.requestReplayAllowed)
             assertEquals(false, receipt.logicalContinuationAllowed)
-            val fields = failure.failureDetails.orEmpty() + ProviderFailureReport.fields("PRIVATE_RUN", failure, receipt)
+            val localFields = GatewayCapabilityFailureEvidence.fields - GatewayCapabilityFailureEvidence.reportFields
+            val retained = GatewayCapabilityFailureEvidence.retained(receipt.errorCode, failure.failureDetails)
+            assertEquals(JsonPrimitive(GatewayCapabilityFailureEvidence.INITIAL_WAIT), retained[GatewayCapabilityFailureEvidence.WAIT_SCOPE])
+            val projected = ProviderFailureReport.fields("PRIVATE_RUN", failure, receipt)
+            assertTrue(localFields.none { it in projected })
+            val fields = failure.failureDetails.orEmpty() + projected
             val context = IssueReportContext.fromFields("CHAT_FAILURE", fields, 1_000L)
             val diagnostic = requireNotNull(context.diagnostics)
             assertEquals(JsonPrimitive(error.code), diagnostic.values["provider_failure_code"])
             assertEquals(failure.failureDetails?.get(GatewayCapabilityFailureEvidence.KIND), diagnostic.values[GatewayCapabilityFailureEvidence.KIND])
             assertEquals(failure.failureDetails?.get(GatewayCapabilityFailureEvidence.DECODE_REASON), diagnostic.values[GatewayCapabilityFailureEvidence.DECODE_REASON])
+            assertTrue(localFields.none { it in diagnostic.values || it in diagnostic.omittedFields || it in diagnostic.unavailableFields })
             assertTrue(GatewayCapabilityFailureEvidence.FEATURE in diagnostic.requiredServiceFeatures())
             assertEquals(false, context.dispatched)
             assertEquals("NO", context.remoteAcceptance)
@@ -104,7 +110,7 @@ class GatewayCapabilityFailureReportTest {
             val sanitized = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", values + ("diagnostic_area" to "PROVIDER"), 1_000L))
             assertTrue(GatewayCapabilityFailureEvidence.fields.none { it in sanitized.values })
         }
-        val omitted = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "PROVIDER"), 1_000L)).copy(omittedFields = GatewayCapabilityFailureEvidence.fields.toList())
+        val omitted = requireNotNull(IssueReportDiagnostics.fromFields("CHAT_FAILURE", mapOf("diagnostic_area" to "PROVIDER"), 1_000L)).copy(omittedFields = GatewayCapabilityFailureEvidence.reportFields.toList())
         assertTrue(omitted.isValid())
         assertTrue(GatewayCapabilityFailureEvidence.FEATURE in omitted.requiredServiceFeatures())
         for (code in GatewayCapabilityFailureEvidence.codes) {

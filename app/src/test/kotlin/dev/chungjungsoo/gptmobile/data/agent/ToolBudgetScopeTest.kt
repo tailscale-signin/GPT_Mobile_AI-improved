@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -175,10 +176,25 @@ class ToolBudgetScopeTest {
             override val definition = read.definition.copy(capabilities = setOf(AgentToolCapability.PAGE_READER))
             override suspend fun execute(callId: String, arguments: JsonObject) = read.execute(callId, arguments)
         })
-        val blocked = source.execute("oversized-follow-up", buildJsonObject { put("page", 6) })
+        val acquired = source.execute("independent-source-follow-up", buildJsonObject { put("page", 6) })
+        assertFalse(acquired.isError)
+        assertTrue(acquired.dispatched)
+        assertEquals(6, physicalReads)
+        assertEquals(6, acquired.toolCallBudgetUsed)
+        assertEquals(before.callsLimit, acquired.toolCallBudgetLimit)
+        assertNull(acquired.toolResultBudgetUsedBytes)
+        assertNull(acquired.toolResultBudgetLimitBytes)
+        // Source projections get an independent allowance, but ordinary tools
+        // still owe their original bytes and all tools share the same call count.
+        val ordinary = tool.execute("ordinary-follow-up", buildJsonObject { put("page", 7) })
+        assertEquals(24_576, ordinary.toolResultBudgetUsedBytes)
+        assertEquals(24_576, ordinary.toolResultBudgetLimitBytes)
+        assertEquals(7, ordinary.toolCallBudgetUsed)
+        assertTrue(ordinary.outputBudgetExhausted)
+        val blocked = tool.execute("ordinary-exhausted", buildJsonObject { put("page", 8) })
         assertTrue(blocked.isError)
         assertFalse(blocked.dispatched)
-        assertEquals(5, physicalReads)
-        assertEquals(before, budget.snapshot())
+        assertEquals(7, physicalReads)
+        assertEquals(7, budget.usedCalls())
     }
 }

@@ -1526,7 +1526,7 @@ class GitHubVerifiedSessionTest {
         val visible = events.filterIsInstance<AgentRunEvent.Provider>().map { it.event }
         val terminal = visible.filterIsInstance<ProviderEvent.Failed>().single()
         assertEquals(1, calls)
-        assertEquals("FINAL_RESPONSE_REQUIRED", terminal.errorCode)
+        assertEquals("GITHUB_EXECUTION_ROUND_LIMIT", terminal.errorCode)
         assertEquals("BLOCKED", terminal.taskOutcome)
         assertEquals(JsonPrimitive("MODEL_TOOL_ROUND_LIMIT"), terminal.failureDetails?.get("stop_reason"))
         assertEquals(JsonPrimitive(1), terminal.failureDetails?.get("rounds_used"))
@@ -1941,7 +1941,8 @@ class GitHubVerifiedSessionTest {
     @Test fun explicitAiModeRequiresTheSelectedAnalysisWhileAppModeNeverInvokesThePrimary() = runBlocking {
         for (mode in GitHubIntegrationExecutionMode.entries) {
             val tools = listOf("github_read", "github_commit").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
-            val book = GitHubEvidenceBook("mode-${mode.name}", "o/r", "main", tools.map { it.name }.toSet(), now = { 1000L }, fixtureDecisionMode = GitHubDecisionMode.ASK)
+            val saved = mutableMapOf<String, JsonObject>()
+            val book = GitHubEvidenceBook("mode-${mode.name}", "o/r", "main", tools.map { it.name }.toSet(), now = { 1000L }, load = { saved[it] }, save = { id, value -> saved[id] = value }, fixtureDecisionMode = GitHubDecisionMode.ASK)
             val call = ProviderEvent.ToolCall("read", "github_read", Json.parseToJsonElement("""{"commit_sha":"${"a".repeat(40)}","ranges":[{"path":"Test.kt","start_line":1,"end_line":5}]}""").jsonObject)
             book.observe(call, AgentToolResult("read", ToolResultContent.Text("test source"), false))
             val provider = object : AgentProviderSession {

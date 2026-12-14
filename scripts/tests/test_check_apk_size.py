@@ -82,6 +82,9 @@ class ApkSizeTest(unittest.TestCase):
             self.assertEqual(230 * 1024 * 1024, report["budget_bytes"])
             self.assertFalse(report["passed"])
             self.assertEqual(12_547_302, report["bytes"] - report["budget_bytes"])
+            self.assertEqual(-12_547_302, report["headroom_bytes"])
+            self.assertTrue(report["headroom_below_ten_mib"])
+            self.assertLess(report["headroom_percent"], 0)
             self.assertEqual(180 * 1024 * 1024, module.BUDGETS["arm64-v8a"])
             self.assertEqual(180 * 1024 * 1024, module.BUDGETS["x86_64"])
             with patch.dict(module.BUDGETS, {"universal": report["bytes"] - 1}):

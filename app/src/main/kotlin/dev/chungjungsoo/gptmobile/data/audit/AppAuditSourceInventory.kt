@@ -30,7 +30,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 76, 9046),
         AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 722, 125540),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 205, 9363),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 343, 66555),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 343, 66569),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 124, 29843),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 31, 5045),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),

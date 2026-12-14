@@ -589,7 +589,17 @@ internal class IntelligenceWorkflowSession(
             reasons += "ADVISORY_MIXED_OUTPUT_LINEAGE"
         }
         val resolvedInvocationId = lineage.invocationId ?: invocationId
-        val usable = completed && !failed && text.isNotBlank() && !outputLimited
+        val transportComplete = completed && !failed && text.isNotBlank() && !outputLimited
+        val usable = transportComplete && when (role) {
+            PLAN_ROLE -> parsePlan(text.toString()) != null
+            REVIEW_ROLE -> {
+                val (_, candidateDigest, evidenceDigest) = key.split(':')
+                parseReview(text.toString(), candidateDigest, evidenceDigest) != null
+            }
+            REPAIR_ROLE -> true
+            else -> false
+        }
+        if (transportComplete && !usable) reasons += "ADVISORY_OUTPUT_INVALID"
         stages[index] = buildJsonObject {
             put("key", key)
             put("role", role)
@@ -628,7 +638,7 @@ internal class IntelligenceWorkflowSession(
             val value = Json.parseToJsonElement(text) as? JsonObject ?: return null
             val steps = value["steps"] as? JsonArray ?: return null
             if (value.keys != setOf("steps") || steps.size !in 1..6) return null
-            if (!steps.all { it is JsonObject && it.keys == setOf("goal", "check") && it.text("goal").length in 1..300 && it.text("check").length in 1..300 }) return null
+            if (!steps.all { it is JsonObject && it.keys == setOf("goal", "check") && it.text("goal").length in 1..300 && it.text("goal").isNotBlank() && it.text("check").length in 1..300 && it.text("check").isNotBlank() }) return null
             value
         }.getOrNull()
 
@@ -636,8 +646,12 @@ internal class IntelligenceWorkflowSession(
             val value = Json.parseToJsonElement(text) as? JsonObject ?: return null
             val issues = value["issues"] as? JsonArray ?: return null
             if (value.keys != setOf("candidateDigest", "evidenceDigest", "verdict", "reason", "issues") || value.text("candidateDigest") != candidateDigest || value.text("evidenceDigest") != evidenceDigest) return null
-            if (value.text("verdict") !in setOf("CONSISTENT", "REVISE", "INSUFFICIENT_EVIDENCE") || value.text("reason").length !in 1..600 || issues.size > 4) return null
-            if (issues.any { (it as? JsonPrimitive)?.takeIf { item -> item.isString }?.contentOrNull?.length !in 1..400 }) return null
+            if (value.text("verdict") !in setOf("CONSISTENT", "REVISE", "INSUFFICIENT_EVIDENCE") || value.text("reason").length !in 1..600 || value.text("reason").isBlank() || issues.size > 4) return null
+            if (issues.any { issue ->
+                    val item = (issue as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    item == null || item.isBlank() || item.length !in 1..400
+                }
+            ) return null
             if (value.text("verdict") == "CONSISTENT" && issues.isNotEmpty() || value.text("verdict") != "CONSISTENT" && issues.isEmpty()) return null
             value
         }.getOrNull()

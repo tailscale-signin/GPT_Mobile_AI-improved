@@ -800,6 +800,73 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
+    @Test
+    fun invalidAdvisoryPayloadCannotSettleAsReusableCompletion() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (defect in listOf("blankReason", "blankIssue", "wrongDigest", "valid")) {
+                val fixture = Fixture(effort)
+                fixture.response = { role, instruction ->
+                    if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                        answer(PLAN)
+                    } else {
+                        val valid = Json.parseToJsonElement(verdict(instruction)).jsonObject
+                        val payload = when (defect) {
+                            "blankReason" -> JsonObject(valid + ("reason" to JsonPrimitive("  ")))
+                            "blankIssue" -> JsonObject(valid + mapOf("verdict" to JsonPrimitive("REVISE"), "issues" to JsonArray(listOf(JsonPrimitive("  ")))))
+                            "wrongDigest" -> JsonObject(valid + ("candidateDigest" to JsonPrimitive("wrong")))
+                            else -> valid
+                        }
+                        answer(payload.toString())
+                    }
+                }
+                repeat(2) { attempt ->
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    val accepted = defect == "valid"
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(if (accepted) 1 else 0, session.receipt().completedChecks)
+                    assertEquals(if (accepted) "CONSISTENT" else "NOT_COMPLETED", session.receipt().reviewStatus)
+                    if (attempt == 0) assertEquals(!accepted, "ADVISORY_OUTPUT_INVALID" in session.receipt().unresolvedReasons)
+                    val records = requireNotNull(fixture.saved).getValue("stages") as JsonArray
+                    val review = records.single { it.jsonObject.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }.jsonObject
+                    assertEquals(if (accepted) "COMPLETED" else "FAILED", review.text("status"))
+                    assertEquals(accepted, "output" in review)
+                    assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+                    assertFalse(IntelligenceWorkflowSession.REPAIR_ROLE in fixture.trace)
+                    assertEquals(ProviderEvent.Completed, events.last())
+                }
+            }
+        }
+        for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (field in listOf("goal", "check")) {
+                val fixture = Fixture(effort)
+                fixture.response = { role, instruction ->
+                    if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                        val step = buildJsonObject {
+                            put("goal", if (field == "goal") "  " else "Implement retry")
+                            put("check", if (field == "check") "  " else "Check bounds")
+                        }
+                        answer(buildJsonObject { put("steps", JsonArray(listOf(step))) }.toString())
+                    } else {
+                        answer(verdict(instruction))
+                    }
+                }
+                repeat(2) {
+                    val session = fixture.session()
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals("NOT_COMPLETED", session.receipt().planningStatus)
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    val records = requireNotNull(fixture.saved).getValue("stages") as JsonArray
+                    val plan = records.single { it.jsonObject.text("role") == IntelligenceWorkflowSession.PLAN_ROLE }.jsonObject
+                    assertEquals("FAILED", plan.text("status"))
+                    assertFalse("output" in plan)
+                    assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.PLAN_ROLE })
+                    assertEquals(ProviderEvent.Completed, events.last())
+                }
+            }
+        }
+    }
+
     private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling") {
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
         var now = 1_000L

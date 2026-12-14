@@ -138,8 +138,13 @@ class BenchmarkAssistedEfficiencyTest {
 
     @Test fun malformedCutoffMarkersCannotQualifyZeroBudgetFailures() {
         val sample = BenchmarkSample(
-            "cutoff-marker", "Cutoff marker", "text", BenchmarkOutcome.PASSED,
-            requestDispatched = true, terminalReceived = true, finishReason = "stop"
+            "cutoff-marker",
+            "Cutoff marker",
+            "text",
+            BenchmarkOutcome.PASSED,
+            requestDispatched = true,
+            terminalReceived = true,
+            finishReason = "stop"
         )
         for (marker in listOf("", " ", "\t")) {
             val invalid = listOf(
@@ -147,7 +152,10 @@ class BenchmarkAssistedEfficiencyTest {
                 sample.copy(failureCategory = marker),
                 sample.copy(
                     assistedOutcome = BenchmarkAssistedOutcome(
-                        false, false, false, repair = repair().copy(finishReason = marker)
+                        false,
+                        false,
+                        false,
+                        repair = repair().copy(finishReason = marker)
                     )
                 )
             )

@@ -145,6 +145,47 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun uncertainAdvisoryAdmissionPreservesPrimaryAndRetiresOptionalWork() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val roles = if (effort == IntelligenceEffort.BALANCED) {
+                listOf(IntelligenceWorkflowSession.REVIEW_ROLE)
+            } else {
+                listOf(IntelligenceWorkflowSession.PLAN_ROLE, IntelligenceWorkflowSession.REVIEW_ROLE)
+            }
+            for (role in roles) {
+                for (cancel in listOf(false, true)) {
+                    val fixture = Fixture(effort)
+                    fixture.admissionFailureRole = role
+                    fixture.cancelAdmission = cancel
+                    val session = fixture.session()
+                    if (cancel) {
+                        var cancelled = false
+                        try {
+                            session.streamRound(emptyList(), emptyList()).toList()
+                        } catch (_: CancellationException) {
+                            cancelled = true
+                        }
+                        assertTrue(cancelled)
+                    } else {
+                        val events = session.streamRound(emptyList(), emptyList()).toList()
+                        assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                        assertTrue("ADVISORY_ADMISSION_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                    }
+                    assertFalse(role in fixture.trace)
+                    val admissions = fixture.admissionAttempts.toList()
+                    val checkpoint = fixture.saved
+                    val trace = fixture.trace.toList()
+                    val retry = session.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(listOf("draft answer"), retry.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(trace + "primary", fixture.trace)
+                    assertEquals(admissions, fixture.admissionAttempts)
+                    assertEquals(checkpoint, fixture.saved)
+                }
+            }
+        }
+    }
+
+    @Test
     fun advisoryProgressOnlyAnnouncesFreshDurablyReservedWork() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             val messages = setOf("Planning the requirements and useful checks", "Checking the answer against the request and available evidence")
@@ -764,6 +805,9 @@ class IntelligenceWorkflowSessionTest {
         var now = 1_000L
         var saved: JsonObject? = null
         var allowed = true
+        var admissionFailureRole: String? = null
+        var cancelAdmission = false
+        val admissionAttempts = mutableListOf<String>()
         var failSave = false
         var failReviewSaveStatus: String? = null
         var commitFailedReviewSave = false
@@ -834,8 +878,13 @@ class IntelligenceWorkflowSessionTest {
                 }
                 saved = it
             },
-            admit = { _, input, output ->
+            admit = { role, input, output ->
                 assertTrue(input > 0 && output > 0)
+                admissionAttempts += role
+                if (role == admissionFailureRole) {
+                    if (cancelAdmission) throw CancellationException("admission outcome unknown")
+                    error("admission outcome unknown")
+                }
                 allowed
             },
             evidence = { context },

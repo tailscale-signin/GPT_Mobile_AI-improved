@@ -485,7 +485,21 @@ internal class IntelligenceWorkflowSession(
             return null
         }
         val outputCap = policy.outputFor(role)
-        if (!admit(role, instruction.length, outputCap)) {
+        val admitted = try {
+            val accepted = admit(role, instruction.length, outputCap)
+            currentCoroutineContext().ensureActive()
+            accepted
+        } catch (cancelled: CancellationException) {
+            // Admission may already have charged shared accounting. Never retry it
+            // from this owner after an uncertain result.
+            stateUsable = false
+            throw cancelled
+        } catch (_: Exception) {
+            stateUsable = false
+            reasons += "ADVISORY_ADMISSION_UNAVAILABLE"
+            return null
+        }
+        if (!admitted) {
             reasons += "SHARED_TASK_BUDGET"
             return null
         }

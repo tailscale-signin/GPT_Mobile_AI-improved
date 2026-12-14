@@ -7,7 +7,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "starting_head": "2f578618b0b45cadcbc431c914d4cc3b77154ce5",
   "intent": "Implement every accepted Crawler Intelligence feature: dedicated profile and independent processing strategy, shared acquisition/inference pools, Gateway processing, evidence/cache/budget/checkpoints, settings/progress and matched validation; push draft, qualify current PR, merge, qualify main and publish.",
-  "state": "qualifying_combined_ci_repairs",
+  "state": "qualifying_hosted_after_ci_repairs",
   "authorization": "User authorized implementation, draft push, merge only after all checks pass, and publication only after main passes; preserve concurrent commits.",
   "requirements": [
     "Dedicated eligible saved Gateway profile by default and explicitly configured fallback only",
@@ -102,6 +102,29 @@
       "skipped": 0,
       "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.json",
       "qualification": "Exact working source hashes, full capabilities parity and unchanged package validation; hosted current-head release gates remain required."
+    },
+    {
+      "suite": "canonical host gate after scanner and Gateway CI repair",
+      "command": "bash scripts/validate-local.sh fast",
+      "exit_code": 0,
+      "tests_run": 1636,
+      "skipped": 10,
+      "failures": 0,
+      "errors": 0,
+      "source_revision": "16831e5741f67153cead44e2e4c982d631c93704",
+      "log_sha256": "62e699e8f9629730957a8c8269c2ddd5fc4c219822093760c50a406f7278831d",
+      "qualification": "Committed combined host checks; current PR and independent exact-main gates still required."
+    },
+    {
+      "suite": "committed complete-history credential gate",
+      "command": "bash scripts/scan_secret_history.sh --verify-integrity",
+      "source_revision": "16831e5741f67153cead44e2e4c982d631c93704",
+      "exit_code": 0,
+      "integrity_cases": 3,
+      "scanner_controls": 3995,
+      "findings": 0,
+      "source_binding": "docs/repairs/secret-history-release-153-2026-12-13.json",
+      "qualification": "All retained local refs on the exact combined commit; hosted complete-ref scan remains required."
     }
   ],
   "publication": {
@@ -142,5 +165,14 @@
     "speech_tokenizer": "one push job failed on pinned asset HTTP429; equivalent PR job passed; full workflow must finish before GitHub permits rerun",
     "merge_and_publication": "pending required current-head and main qualification"
   },
-  "secret_history_repair_evidence": "docs/repairs/secret-history-release-153-2026-12-13.json"
+  "secret_history_repair_evidence": "docs/repairs/secret-history-release-153-2026-12-13.json",
+  "ci_repair_delivery": {
+    "method": "authenticated GitHub Git-data connector; expected-head non-forced branch update",
+    "validated_local_commit": "16831e5741f67153cead44e2e4c982d631c93704",
+    "validated_tree": "c9706aebc13d822ec5d103ac536707a3eec0dfe8",
+    "uploaded_integration_commit": "4866b59d1bb2f2334f603d6fb075697eca99a70a",
+    "uploaded_tree_matches_local": true,
+    "preserved_remote_parent": "ea775a895928b52b205a607883e1162477fed5af",
+    "gateway_source_binding": "Only manifest sourceCommit is rebound to the uploaded identical package source; test receipt preserves its original tested manifest hash."
+  }
 }

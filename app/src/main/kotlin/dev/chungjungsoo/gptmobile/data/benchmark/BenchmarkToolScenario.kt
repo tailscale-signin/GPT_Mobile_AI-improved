@@ -198,12 +198,31 @@ internal class BenchmarkToolScenario(private val test: BenchmarkCase, private va
         else -> null
     }
 
-    fun relevantProgress(call: ProviderEvent.ToolCall, before: Int?, result: AgentToolResult): Boolean =
+    // A bounded set of fixture milestones, not a count of successful dispatches.
+    // Repeated deliveries of the same receipt retain their original attribution.
+    private val progressOwners = mutableMapOf<String, String>()
+
+    @Synchronized
+    fun relevantProgress(call: ProviderEvent.ToolCall, before: Int?, result: AgentToolResult): Boolean {
         if (engineering != null) {
-            call.name == engineering.tool.definition.name && before != null && engineering.workflowStep > before
-        } else {
-            !result.isError || expectedError(call, result)
+            return call.name == engineering.tool.definition.name && before != null && engineering.workflowStep > before
         }
+        if (!result.dispatched || call.callId.isBlank() || result.callId != call.callId || !valid(call)) return false
+        val milestone = when {
+            result.isError && !expectedError(call, result) -> return false
+            result.isError && recovery -> "retryable-error"
+            result.isError && permanent -> "permanent-error"
+            result.isError || permanent -> return false
+            research && call.name == "benchmark_read" && "benchmark_search" !in progressOwners -> return false
+            recovery && "retryable-error" !in progressOwners -> return false
+            else -> call.name
+        }
+        val owner = progressOwners[milestone]
+        if (owner != null) return owner == call.callId
+        if (call.callId in progressOwners.values) return false
+        progressOwners[milestone] = call.callId
+        return true
+    }
 
     private fun summarizedArgumentEvidence(calls: List<ProviderEvent.ToolCall>): BenchmarkToolArgumentEvidence? =
         calls.map(::argumentEvidence).let { evidence -> evidence.firstOrNull { !it.exactArguments } ?: evidence.firstOrNull() }

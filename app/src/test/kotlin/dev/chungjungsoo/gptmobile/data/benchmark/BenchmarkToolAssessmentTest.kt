@@ -68,4 +68,56 @@ class BenchmarkToolAssessmentTest {
         assertEquals(true, sample.toolAssessment!!.progressProtocolCompliant)
         assertEquals(true, sample.toolAssessment.finalFormatCompliant)
     }
+
+    @Test fun ordinaryFixtureProgressCountsEachMilestoneOnce() = runTest {
+        val scenario = BenchmarkToolScenario(test("tool_call_limit"), "PKG-TEST")
+        val arguments = buildJsonObject { put("key", "parcel") }
+        val tool = scenario.tools.single()
+        val first = ProviderEvent.ToolCall("first", tool.definition.name, arguments)
+        val firstResult = tool.execute(first.callId, first.arguments)
+        assertFalse(scenario.relevantProgress(first, null, firstResult.copy(dispatched = false)))
+        assertFalse(scenario.relevantProgress(first, null, firstResult.copy(callId = "foreign")))
+        assertTrue(scenario.relevantProgress(first, null, firstResult))
+        assertTrue(scenario.relevantProgress(first, null, firstResult))
+        val repeat = first.copy(callId = "repeat")
+        val repeatResult = tool.execute(repeat.callId, repeat.arguments)
+        assertFalse(repeatResult.isError)
+        assertFalse(scenario.relevantProgress(repeat, null, repeatResult))
+        assertFalse(scenario.relevantProgress(repeat.copy(arguments = buildJsonObject { put("key", "other") }), null, repeatResult))
+        assertFalse(scenario.passed(listOf(first, repeat), setOf("first", "repeat"), emptySet()))
+    }
+
+    @Test fun recoveryProgressDistinguishesExpectedErrorFromRepeatedSuccess() = runTest {
+        val scenario = BenchmarkToolScenario(test("tool_error_recovery"), "PKG-TEST")
+        val tool = scenario.tools.single()
+        val first = ProviderEvent.ToolCall("failure", tool.definition.name, buildJsonObject { put("key", "parcel") })
+        val failed = tool.execute(first.callId, first.arguments)
+        assertTrue(failed.isError)
+        assertFalse(scenario.relevantProgress(first, null, failed.copy(errorCode = "UNKNOWN")))
+        assertTrue(scenario.relevantProgress(first, null, failed))
+        assertFalse(scenario.relevantProgress(first.copy(callId = "another-failure"), null, failed.copy(callId = "another-failure")))
+        val retry = first.copy(callId = "retry")
+        val success = tool.execute(retry.callId, retry.arguments)
+        assertFalse(success.isError)
+        assertTrue(scenario.relevantProgress(retry, null, success))
+        val extra = first.copy(callId = "extra")
+        assertFalse(scenario.relevantProgress(extra, null, tool.execute(extra.callId, extra.arguments)))
+        assertTrue(scenario.verifiedWorkflow(listOf(first, retry), setOf("retry"), setOf("failure")))
+    }
+
+    @Test fun researchProgressRequiresObservedSearchAndDistinctRead() = runTest {
+        val scenario = BenchmarkToolScenario(test("research_fixture"), "PKG-TEST")
+        val searchTool = scenario.tools.single { it.definition.name == "benchmark_search" }
+        val readTool = scenario.tools.single { it.definition.name == "benchmark_read" }
+        val search = ProviderEvent.ToolCall("search", searchTool.definition.name, buildJsonObject { put("query", "parcel") })
+        val read = ProviderEvent.ToolCall("read", readTool.definition.name, buildJsonObject { put("url", "fixture://parcel-record") })
+        val searchResult = searchTool.execute(search.callId, search.arguments)
+        val readResult = readTool.execute(read.callId, read.arguments)
+        assertFalse(scenario.relevantProgress(read, null, readResult))
+        assertTrue(scenario.relevantProgress(search, null, searchResult))
+        assertFalse(scenario.relevantProgress(read.copy(callId = "search"), null, readResult.copy(callId = "search")))
+        assertTrue(scenario.relevantProgress(read, null, readResult))
+        val repeat = read.copy(callId = "repeat-read")
+        assertFalse(scenario.relevantProgress(repeat, null, readTool.execute(repeat.callId, repeat.arguments)))
+    }
 }

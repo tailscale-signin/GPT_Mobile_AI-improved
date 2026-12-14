@@ -794,6 +794,17 @@ def workflow_call_counters_bound(assessment, completed):
             and (not completed or attempted > 0))
 
 
+def workflow_recovery_consistent(assessment, completed):
+    """A recovered workflow cannot also be first-pass or unfinished."""
+    first_pass = assessment.get("firstPassWorkflowCompleted")
+    recovered = assessment.get("recoveredWorkflowCompleted")
+    if any(value is not None and type(value) is not bool for value in (first_pass, recovered)):
+        return False
+    if first_pass is True and not completed:
+        return False
+    return recovered is not True or (completed and first_pass is not True)
+
+
 def terminal_workflow_delivery(sample):
     if (sample.get("evidenceScope") != "OFFLINE_ENGINEERING_SIMULATION"
             or not terminal_dispatch_evidence(sample)
@@ -804,7 +815,8 @@ def terminal_workflow_delivery(sample):
     if not isinstance(assessment, dict):
         return None
     completed = assessment.get("workflowCompleted")
-    if type(completed) is not bool or not workflow_call_counters_bound(assessment, completed):
+    if (type(completed) is not bool or not workflow_call_counters_bound(assessment, completed)
+            or not workflow_recovery_consistent(assessment, completed)):
         return None
     if completed is False:
         return False
@@ -827,7 +839,8 @@ def first_pass_workflow_evidence(sample):
     completed = assessment.get("workflowCompleted")
     if type(first_pass) is not bool or type(completed) is not bool or (first_pass and not completed):
         return None
-    if not workflow_call_counters_bound(assessment, completed):
+    if (not workflow_call_counters_bound(assessment, completed)
+            or not workflow_recovery_consistent(assessment, completed)):
         return None
     return first_pass
 
@@ -1328,7 +1341,7 @@ def sample_qualification_projection(sample):
     for group, keys in (
             ("validation", ("factualCorrect", "formatCompliant", "protocolCompliant", "gradePassed")),
             ("toolAssessment", ("firstPassWorkflowCompleted", "workflowCompleted",
-                                "attemptedCalls", "successfulCalls"))):
+                                "recoveredWorkflowCompleted", "attemptedCalls", "successfulCalls"))):
         receipt = sample.get(group)
         projection[group] = ({key: receipt.get(key) for key in keys}
                              if isinstance(receipt, dict) else receipt)
@@ -1677,7 +1690,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v3",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
-            "workflowEvidencePolicy": "retained-workflow-inventory-v6",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v7",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",
             "gradingContractEvidencePolicy": "retained-grading-measurement-contract-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",

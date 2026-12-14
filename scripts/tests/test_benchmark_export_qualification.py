@@ -2309,6 +2309,41 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertIs(result["runs"]["n"]["checks"]["firstPassTools"], False)
             self.assertEqual("MISSED", result["benchmarkTargetStatus"])
 
+    def test_recovered_workflow_cannot_claim_first_pass_or_incomplete_delivery(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for completed, first, recovered in (
+                (True, True, True), (False, False, True), (False, True, False),
+                (True, True, 1), (True, True, "true"), (True, True, [])):
+            with self.subTest(completed=completed, first=first, recovered=recovered):
+                reports = copy.deepcopy(self.three)
+                sample = next(s for s in reports[1]["runs"][0]["samples"]
+                              if s["workload"] == "github_engineering_fixture_v1")
+                sample["toolAssessment"].update(workflowCompleted=completed,
+                                                firstPassWorkflowCompleted=first,
+                                                recoveredWorkflowCompleted=recovered)
+                self.assertIsNone(qualification.terminal_workflow_delivery(sample))
+                self.assertIsNone(qualification.first_pass_workflow_evidence(sample))
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["engineeringDelivered"])
+                self.assertIsNone(result["runs"]["n"]["checks"]["firstPassTools"])
+                self.assertIs(result["runs"]["n"]["checks"]["engineeringStrict"], True)
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+        sample = copy.deepcopy(next(s for s in self.three[1]["runs"][0]["samples"]
+                                    if s["workload"] == "github_engineering_fixture_v1"))
+        for recovered in (None, False):
+            sample["toolAssessment"]["recoveredWorkflowCompleted"] = recovered
+            self.assertIs(qualification.terminal_workflow_delivery(sample), True)
+            self.assertIs(qualification.first_pass_workflow_evidence(sample), True)
+        sample["toolAssessment"].update(firstPassWorkflowCompleted=False, recoveredWorkflowCompleted=True)
+        self.assertIs(qualification.terminal_workflow_delivery(sample), True)
+        self.assertIs(qualification.first_pass_workflow_evidence(sample), False)
+        duplicate = copy.deepcopy(self.three[1])
+        sample = next(s for s in duplicate["runs"][0]["samples"]
+                      if s["workload"] == "github_engineering_fixture_v1")
+        sample["toolAssessment"]["recoveredWorkflowCompleted"] = False
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify([*self.three, duplicate])
+
     def test_malformed_workflow_receipts_withhold_qualification_without_crashing(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for field, value, check in (

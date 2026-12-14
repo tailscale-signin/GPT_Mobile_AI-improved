@@ -258,8 +258,14 @@ class BenchmarkOutcomePresentationTest {
 
     @Test fun callRoundChronologyMustFollowGlobalOrdinal() {
         val first = BenchmarkFixtureCallReceipt(
-            1, 0, "first", "tool", true,
-            disposition = "EXECUTED_SUCCESS", dispatched = true, relevantProgress = false
+            1,
+            0,
+            "first",
+            "tool",
+            true,
+            disposition = "EXECUTED_SUCCESS",
+            dispatched = true,
+            relevantProgress = false
         )
         val second = first.copy(ordinal = 2, round = 2, callIdHash = "second")
         val sample = BenchmarkSample(

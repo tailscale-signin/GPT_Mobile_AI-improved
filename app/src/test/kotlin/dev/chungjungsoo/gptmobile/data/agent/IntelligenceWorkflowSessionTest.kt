@@ -241,6 +241,52 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun malformedRetainedStageCannotBeReusedOrReadmitOptionalWork() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val fixture = Fixture(effort)
+            fixture.session().streamRound(emptyList(), emptyList()).toList()
+            val checkpoint = requireNotNull(fixture.saved)
+            val records = checkpoint.getValue("stages") as JsonArray
+            val review = records.last().jsonObject
+            val key = review.getValue("key")
+            val mutations = listOf(
+                JsonObject(review + ("role" to JsonPrimitive(IntelligenceWorkflowSession.REPAIR_ROLE))),
+                JsonObject(review + ("key" to JsonPrimitive("review:invalid:invalid"))),
+                JsonObject(review - "output"),
+                JsonObject(review + ("output" to JsonPrimitive(42))),
+                JsonObject(review + ("output" to JsonPrimitive(" "))),
+                JsonObject(review + ("status" to JsonPrimitive("STARTED"))),
+                JsonObject(review + ("invocationId" to JsonPrimitive(42)))
+            ).map { invalid ->
+                JsonObject(checkpoint + ("stages" to JsonArray(records.dropLast(1) + invalid)))
+            } + listOf(
+                JsonObject(checkpoint + ("completedChecks" to JsonPrimitive("invalid"))),
+                JsonObject(checkpoint + ("completedChecks" to JsonArray(listOf(key, key))))
+            )
+            for (malformed in mutations) {
+                fixture.saved = malformed
+                val before = fixture.trace.toList()
+                val session = fixture.session()
+                repeat(2) {
+                    val events = session.streamRound(emptyList(), emptyList()).toList()
+                    assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                    assertEquals(ProviderEvent.Completed, events.last())
+                    assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                }
+                assertEquals(before + listOf("primary", "primary"), fixture.trace)
+                assertEquals(malformed, fixture.saved)
+            }
+            fixture.saved = checkpoint
+            val before = fixture.trace.toList()
+            val restored = fixture.session()
+            restored.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(before + "primary", fixture.trace)
+            assertEquals(1, restored.receipt().completedChecks)
+            assertFalse("CHECKPOINT_UNAVAILABLE" in restored.receipt().unresolvedReasons)
+        }
+    }
+
+    @Test
     fun unavailableCheckpointPreventsPrivateDispatch() = runBlocking {
         val fixture = Fixture()
         fixture.failSave = true

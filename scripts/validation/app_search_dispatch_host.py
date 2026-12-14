@@ -215,7 +215,7 @@ path = base + "agent/tool/LocalResearchWorkflow.kt"
 sliced(path, header("agent.tool") + block(read(path), "internal fun looksLikeConsentOrScriptShell("))
 
 port("MessageBoundary.kt", "database.entity", """
-data class MessageV2(val content: String, val platformType: String? = null, val attachments: List<String> = emptyList())
+data class MessageV2(val content: String, val platformType: String?, val attachments: List<String> = emptyList())
 class ToolEvent { val sequence: Int get() = error("ToolEvent is mocked"); val callId: String get() = error("ToolEvent is mocked"); val modelToolName: String get() = error("ToolEvent is mocked") }
 """, "Message data only; Room persistence is absent. Original tests mock ToolEvent.")
 port("TraceBoundary.kt", "repository", """

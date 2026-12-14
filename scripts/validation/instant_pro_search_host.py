@@ -135,7 +135,7 @@ internal class ToolTraceSession {
 }
 ''',
         'MessagePort.kt': header('database.entity') + '''
-data class MessageV2(val content: String, val platformType: String? = null, val attachments: List<String> = emptyList())
+data class MessageV2(val content: String, val platformType: String?, val attachments: List<String> = emptyList())
 data class ToolEvent(val sequence: Int, val callId: String, val modelToolName: String)
 ''',
         'ApiStatePort.kt': header('dto') + '''

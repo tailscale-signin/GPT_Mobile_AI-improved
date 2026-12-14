@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f73c8844a6c1e7531be182d1c9da0af23317def22a6154fffd11c82c84c02c90",
+  "source_digest": "8fbd5b9763356a062b95b085ea64b905e7fb79b20844f71c44b3f623424fa8f2",
   "file_count": 4013,
-  "indexed_line_count": 712190,
+  "indexed_line_count": 712220,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 346,
-      "indexed_line_count": 67698
+      "indexed_line_count": 67728
     },
     {
       "id": "agent_tools",
@@ -2260,8 +2260,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "73d3f78e09c94c674ebeb26b5749881027baf97b1845321fffeb3f7d6be14f91",
-      "indexed_lines": 218
+      "sha256": "a8eee68b9b31abd206cd20de9d4995d426bffd4721a452174e701cead9fd562b",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",

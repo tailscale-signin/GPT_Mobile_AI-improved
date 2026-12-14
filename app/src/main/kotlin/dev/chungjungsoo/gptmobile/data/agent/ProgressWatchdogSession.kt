@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import dev.chungjungsoo.gptmobile.data.context.RequestAdmissionReceipt
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,28 @@ internal data class ProgressObservation(
     val visible: Boolean = false,
     val completedTools: Int = 0
 )
+
+/** Only a newly admitted, unambiguous physical attempt can own this round's timing. */
+internal fun progressObservationKey(
+    receipts: List<RequestAdmissionReceipt>,
+    roundStartReceiptCount: Int,
+    effort: IntelligenceEffort?
+): String? {
+    if (roundStartReceiptCount < 0 || receipts.size - roundStartReceiptCount != 1) return null
+    val receipt = receipts[roundStartReceiptCount]
+    if (receipt.physicalAttemptId.isNullOrBlank()) return null
+    val bucket = java.lang.Long.highestOneBit(receipt.promptTokens.coerceAtLeast(1))
+    val policy = listOf(
+        receipt.runtime,
+        receipt.role,
+        receipt.permissionRevision,
+        bucket,
+        receipt.outputTokens,
+        effort?.name,
+        receipt.reasoning
+    )
+    return dev.chungjungsoo.gptmobile.data.research.researchHash(policy.joinToString("|"))
+}
 
 /**
  * Heartbeats cannot extend a stalled request. Productive reasoning is progress, not
@@ -74,10 +97,12 @@ internal fun AgentProviderSession.withProgressWatchdog(
                 return advanced
             }
             val dispatch = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]
-            fun observationKey(): String? = dispatch?.receipts?.lastOrNull()?.let { receipt ->
-                val bucket = java.lang.Long.highestOneBit(receipt.promptTokens.coerceAtLeast(1))
-                dev.chungjungsoo.gptmobile.data.research.researchHash("${receipt.runtime}|${receipt.role}|${receipt.permissionRevision}|$bucket")
+            val roundStartReceiptCount = dispatch?.receipts?.size ?: 0
+            val acceptedEffort = currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort
+            fun observationKey(): String? = dispatch?.receipts?.toList()?.let { receipts ->
+                progressObservationKey(receipts, roundStartReceiptCount, acceptedEffort)
             }
+            var firstProgressKey: String? = null
             val upstream = transportScope.launch(dev.chungjungsoo.gptmobile.data.network.ProfileConnectionTimeout(settings.connectMillis)) {
                 try {
                     delegate.streamRound(tools, exchanges).collect { event ->
@@ -142,8 +167,13 @@ internal fun AgentProviderSession.withProgressWatchdog(
                             )
                             if (observation.compareAndSet(prior, next)) {
                                 if (stage != prior.stage) dispatch?.progress(stage, now - started)
+                                if (meaningful && prior.firstProgressAt == null) firstProgressKey = observationKey()
                                 if (event == ProviderEvent.Completed) {
-                                    next.firstProgressAt?.let { first -> observationKey()?.let { key -> history.record(key, first - started) } }
+                                    val key = observationKey()
+                                    // Do not credit earlier progress to a later retry or an unobserved request.
+                                    if (key != null && key == firstProgressKey) {
+                                        next.firstProgressAt?.let { first -> history.record(key, first - started) }
+                                    }
                                 }
                                 break
                             }

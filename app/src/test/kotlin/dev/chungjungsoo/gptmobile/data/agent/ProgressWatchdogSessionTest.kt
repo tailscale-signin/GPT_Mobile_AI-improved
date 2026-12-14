@@ -334,6 +334,68 @@ class ProgressWatchdogSessionTest {
     }
 
     @Test
+    fun roundTimingCannotBorrowPriorOrRetryReceiptsAndSeparatesAcceptedEffort() = runTest {
+        val runtime = dev.chungjungsoo.gptmobile.data.context.RuntimeFingerprint(
+            "connection", "route", "credential", "model", "model", "epoch", "template", "allocation"
+        )
+        val receipt = dev.chungjungsoo.gptmobile.data.context.RequestAdmission.prepare(
+            "payload",
+            "primary",
+            dev.chungjungsoo.gptmobile.data.context.CapacitySnapshot(runtime, 10_000),
+            dev.chungjungsoo.gptmobile.data.context.RequestMeasurement(
+                1, 1, dev.chungjungsoo.gptmobile.data.context.TokenMeasurementKind.UTF8_ESTIMATE
+            ),
+            128,
+            "permissions"
+        ).receipt.copy(physicalAttemptId = "prior")
+        val history = AdaptiveProgressHistory { testScheduler.currentTime }
+        val effort = IntelligenceEffort.DEEP
+        val key = requireNotNull(progressObservationKey(listOf(receipt), 0, effort))
+        val proKey = requireNotNull(progressObservationKey(listOf(receipt), 0, IntelligenceEffort.PRO))
+        val reducedKey = requireNotNull(progressObservationKey(listOf(receipt.copy(outputTokens = 64)), 0, effort))
+        val settings = ProgressDeadlineSettings()
+        fun allowance(cohort: String = key) = history.firstProgressMillis(cohort, 100L, settings)
+
+        suspend fun runRound(kind: String) {
+            val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(emptySet()).apply {
+                receipts += receipt
+            }
+            val session = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                    if (kind == "fresh" || kind == "retry") {
+                        dispatch.receipts += receipt.copy(physicalAttemptId = "new")
+                    }
+                    delay(300L)
+                    emit(ProviderEvent.TextDelta("answer"))
+                    if (kind == "retry" || kind == "late") {
+                        dispatch.receipts += receipt.copy(physicalAttemptId = "later")
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            }
+            val events = kotlinx.coroutines.withContext(dispatch + AcceptedIntelligenceEffortScope(effort)) {
+                session.withProgressWatchdog(
+                    1000L, 1000L, history = history, nowMillis = { testScheduler.currentTime }
+                ).streamRound(emptyList(), emptyList()).toList()
+            }
+            assertEquals(listOf(ProviderEvent.TextDelta("answer"), ProviderEvent.Completed), events)
+        }
+
+        assertEquals(null, progressObservationKey(listOf(receipt), 1, effort))
+        assertEquals(null, progressObservationKey(listOf(receipt.copy(physicalAttemptId = null)), 0, effort))
+        assertEquals(null, progressObservationKey(listOf(receipt, receipt.copy(physicalAttemptId = "retry")), 0, effort))
+        for (kind in listOf("prior", "late", "retry")) {
+            repeat(3) { runRound(kind) }
+            assertEquals(100L, allowance())
+        }
+        repeat(3) { runRound("fresh") }
+        assertEquals(600L, allowance())
+        assertEquals(100L, allowance(proKey))
+        assertEquals(100L, allowance(reducedKey))
+        assertEquals(20L, history.firstProgressMillis(key, 100L, ProgressDeadlineSettings(firstProgressMillis = 20L)))
+    }
+
+    @Test
     fun adaptiveProgressSamplesExpireIndependentlyWithoutChangingExplicitLimits() {
         var now = 0L
         val history = AdaptiveProgressHistory { now }

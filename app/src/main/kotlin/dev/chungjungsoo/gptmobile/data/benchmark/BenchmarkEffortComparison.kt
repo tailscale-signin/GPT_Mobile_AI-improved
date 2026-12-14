@@ -374,6 +374,23 @@ internal fun benchmarkEffortComparisons(runs: List<BenchmarkRun>): List<Benchmar
     benchmarkUniqueRuns(runs).mapNotNull { benchmarkEffortRunProjection(it) }
 )
 
+private fun pairedEffortVariation(
+    repeats: Map<Int, List<BenchmarkEffortRunProjection>>,
+    eligible: Set<Int>,
+    effort: IntelligenceEffort,
+    metric: (BenchmarkEffortObservation) -> Double?
+): BenchmarkEffortVariation {
+    val values = eligible.mapNotNull { index ->
+        val measured = repeats.getValue(index).map { it.trial.effort to metric(it.observation) }
+        if (measured.any { (_, value) -> value == null || !value.isFinite() }) {
+            null
+        } else {
+            measured.single { it.first == effort }.second
+        }
+    }
+    return benchmarkEffortVariation(values)
+}
+
 internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEffortRunProjection>): List<BenchmarkEffortComparison> = trials.distinct()
     .groupBy { it.trial.comparisonId }
     .map { (id, same) ->
@@ -407,17 +424,28 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
         val observations = same.sortedWith(compareBy({ it.trial.effort.ordinal }, { it.trial.repeatIndex })).map { it.observation }
         val levels = observations.groupBy { it.effort }.map { (effort, recorded) ->
             val complete = recorded.filter { it.finished && it.unattempted == 0 }
-            // Raw counts retain all observations, but paired distributions must use the same
-            // independently executed repeat population for every effort.
-            val comparable = same.filter { it.trial.effort == effort && it.trial.repeatIndex in completeRepeatIndices }
-                .map { it.observation }
+            // Each metric uses the same independently executed, observed repeat population
+            // for every effort. Raw observations still retain missing measurements.
             BenchmarkEffortLevelSummary(
                 effort, recorded.size, complete.size, plannedRepeats,
                 recorded.sumOf { it.passed }, recorded.sumOf { it.planned }, recorded.sumOf { it.executed },
-                benchmarkEffortVariation(comparable.mapNotNull { it.quality?.customScore }),
-                benchmarkEffortVariation(comparable.mapNotNull { run -> run.planned.takeIf { it > 0 }?.let { 100.0 * run.passed / it } }),
-                benchmarkEffortVariation(comparable.mapNotNull { run -> run.quality?.let { q -> if ((q.questionsPlanned ?: 0) > 0 && q.questionsGraded == q.questionsPlanned) q.questionsCorrect?.let { 100.0 * it / requireNotNull(q.questionsPlanned) } else null } }),
-                benchmarkEffortVariation(comparable.mapNotNull { it.allInElapsedMs?.toDouble() }), recorded.sumOf { it.physicalRequests }
+                pairedEffortVariation(repeats, completeRepeatIndices, effort) { it.quality?.customScore },
+                pairedEffortVariation(repeats, completeRepeatIndices, effort) { run ->
+                    run.planned.takeIf { it > 0 && run.passed in 0..it }?.let { 100.0 * run.passed / it }
+                },
+                pairedEffortVariation(repeats, completeRepeatIndices, effort) { run ->
+                    run.quality?.let { quality ->
+                        val planned = quality.questionsPlanned ?: 0
+                        val correct = quality.questionsCorrect
+                        if (planned > 0 && quality.questionsGraded == planned && correct != null && correct in 0..planned) {
+                            100.0 * correct / planned
+                        } else {
+                            null
+                        }
+                    }
+                },
+                pairedEffortVariation(repeats, completeRepeatIndices, effort) { it.allInElapsedMs?.takeIf { elapsed -> elapsed >= 0 }?.toDouble() },
+                recorded.sumOf { it.physicalRequests }
             )
         }
         BenchmarkEffortComparison(
@@ -432,6 +460,13 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
                 if (completeRepeats != plannedRepeats) {
                     add("Only $completeRepeats/$plannedRepeats paired repeats have all five levels completed with distinct physical execution receipts.")
                     add("Paired distributions exclude incomplete repeats; raw observations and counts retain them.")
+                }
+                if (levels.any { level ->
+                        listOf(level.customScore, level.strictSuccessPercent, level.questionAccuracyPercent, level.allInElapsedMs)
+                            .any { it.observedRuns < completeRepeats }
+                    }
+                ) {
+                    add("Each paired metric excludes repeats with missing or invalid values in any effort arm; raw observations remain available.")
                 }
                 if (same.map { it.observedRoutes }.distinct().size > 1) add("Observed serving routes changed between levels.")
                 if (same.map { it.observedModels }.distinct().size > 1) add("Observed model identities changed between levels.")

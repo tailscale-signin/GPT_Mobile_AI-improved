@@ -299,6 +299,45 @@ class BenchmarkEffortComparisonTest {
         }
     }
 
+    @Test fun missingMetricInOneArmExcludesThatMetricForAllEfforts() {
+        val projected = repeatedBatch().items.map { item ->
+            val trial = item.effortTrial!!
+            BenchmarkEffortRunProjection(
+                item.runId, profile.uid, trial, "repeat-${trial.repeatIndex}", true, setOf(item.runId), listOf("route"), listOf("model"), "uncached",
+                BenchmarkEffortObservation(
+                    item.runId, trial.effort, true, 2, 2, 1, 1, 0, 1000L + trial.repeatIndex * 1000L, 2,
+                    null, null, null, null, emptyList(), emptyList(), repeatIndex = trial.repeatIndex, plannedRepeats = 3,
+                    quality = BenchmarkEffortQuality(customScore = 70.0 + trial.repeatIndex * 10, questionsCorrect = 3, questionsGraded = 4, questionsPlanned = 4)
+                )
+            )
+        }
+        val last = projected.last()
+        val variants = listOf(
+            last.observation.copy(quality = null),
+            last.observation.copy(quality = last.observation.quality!!.copy(customScore = null, questionsCorrect = null)),
+            last.observation.copy(quality = last.observation.quality!!.copy(customScore = Double.NaN, questionsCorrect = 5))
+        )
+        for (variant in variants) {
+            val result = benchmarkEffortComparisonsFromProjections(projected.dropLast(1) + last.copy(observation = variant)).single()
+            assertTrue(result.allFiveLevelsComplete)
+            assertEquals(3, result.completePairedRepeats)
+            assertEquals(15, result.observations.size)
+            assertTrue(result.levels.all { it.customScore.observedRuns == 2 && it.customScore.median == 75.0 })
+            assertTrue(result.levels.all { it.questionAccuracyPercent.observedRuns == 2 && it.questionAccuracyPercent.median == 75.0 })
+            assertTrue(result.levels.all { it.strictSuccessPercent.observedRuns == 3 && it.allInElapsedMs.observedRuns == 3 })
+            assertTrue(result.limitations.any { "missing or invalid values" in it })
+        }
+        for (elapsed in listOf(null, -1L)) {
+            val result = benchmarkEffortComparisonsFromProjections(
+                projected.dropLast(1) + last.copy(observation = last.observation.copy(allInElapsedMs = elapsed))
+            ).single()
+            assertTrue(result.allFiveLevelsComplete)
+            assertTrue(result.levels.all { it.allInElapsedMs.observedRuns == 2 && it.allInElapsedMs.median == 1500.0 })
+            assertTrue(result.levels.all { it.customScore.observedRuns == 3 && it.questionAccuracyPercent.observedRuns == 3 })
+            assertEquals(15, result.observations.size)
+        }
+    }
+
     @Test fun oneObservationHasNoEstimatedVariationAndMissingValuesStayUnknown() {
         val single = benchmarkEffortVariation(listOf(3.0, Double.NaN))
         assertEquals(1, single.observedRuns)

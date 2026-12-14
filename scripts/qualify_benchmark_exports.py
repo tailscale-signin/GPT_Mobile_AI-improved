@@ -248,9 +248,11 @@ def strict_grade_consistent(sample):
 
 
 def readiness_probe_pass_consistent(sample):
-    """A passing canary cannot conceal a retained cutoff or uncertain cutoff evidence."""
+    """A passing canary cannot conceal a retained cutoff or rejected final HTTP status."""
+    status = sample.get("providerHttpStatus")
     return (sample.get("outcome") == "PASSED" and strict_grade_consistent(sample)
-            and output_cutoff_observation(sample) is False)
+            and output_cutoff_observation(sample) is False
+            and (status is None or type(status) is int and 200 <= status <= 299))
 
 
 def readiness_sample_matches(check_sample, probe_sample):
@@ -1712,7 +1714,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v5",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v6",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

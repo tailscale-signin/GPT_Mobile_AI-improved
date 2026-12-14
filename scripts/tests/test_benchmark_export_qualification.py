@@ -1387,6 +1387,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             readiness["checks"][0]["sample"].update(answerTruncated=value, validation={"gradePassed": True})
             self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_passing_readiness_requires_consistent_final_http_status(self):
+        for index in range(4):
+            for status in (0, 199, 300, 401, 429, 503, True, False, "200", 200.0, {}, []):
+                with self.subTest(index=index, status=status):
+                    reports = copy.deepcopy(self.three)
+                    run = reports[1]["runs"][0]
+                    readiness = run["readiness"]
+                    # Both receipts agree; the explicit final status itself is invalid.
+                    readiness["probes"][index]["sample"]["providerHttpStatus"] = status
+                    readiness["checks"][index]["sample"]["providerHttpStatus"] = status
+                    self.assertFalse(qualification.readiness_terminal_evidence(run))
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                    self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for status in (None, 200, 201, 204, 299):
+            with self.subTest(status=status):
+                reports = copy.deepcopy(self.three)
+                readiness = reports[1]["runs"][0]["readiness"]
+                readiness["probes"][0]["sample"]["providerHttpStatus"] = status
+                readiness["checks"][0]["sample"]["providerHttpStatus"] = status
+                self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_passing_readiness_cannot_conceal_retained_cutoffs(self):
         invalid = (
             {"finishReason": "length"}, {"finishReason": " MAX_TOKENS "},
@@ -1433,7 +1455,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertNotEqual(original, qualification.observed_qualification_digest(run))
                 result = self.qualify(reports)
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
-                self.assertEqual("retained-readiness-receipts-v5", result["readinessReceiptEvidencePolicy"])
+                self.assertEqual("retained-readiness-receipts-v6", result["readinessReceiptEvidencePolicy"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
         # Export-local storage references are still excluded from the digest.
         run = copy.deepcopy(self.three[1]["runs"][0])

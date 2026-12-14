@@ -396,7 +396,14 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val state = AppSearchContext()
         val events = mutableListOf<ApiState>()
         val evidence = withContext(state) {
-            AppAssistedSearch.prepare(listOf(MessageV2(content = "Search the web for project evidence")), listOf(search), trace(), "normalized-envelope", 8_000, { events += it })
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search the web for project evidence", platformType = null)),
+                listOf(search),
+                trace(),
+                "normalized-envelope",
+                8_000,
+                { events += it }
+            )
         }
         assertEquals(5, state.sourceCount)
         assertEquals(1, state.evidenceReceipt?.pagesRead)
@@ -431,7 +438,14 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val failures = responses.mapIndexed { index, response ->
             val events = mutableListOf<ApiState>()
             val search = tool("web_search", "web_search") { id, _ -> response.copy(callId = id) }
-            val evidence = AppAssistedSearch.prepare(listOf(MessageV2(content = "Search the web for project evidence")), listOf(search), trace(), "failure-$index", 8_000, { events += it })
+            val evidence = AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search the web for project evidence", platformType = null)),
+                listOf(search),
+                trace(),
+                "failure-$index",
+                8_000,
+                { events += it }
+            )
             assertEquals(null, evidence)
             events.filterIsInstance<ApiState.Error>().single()
         }
@@ -472,7 +486,16 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             )
             val state = AppSearchContext()
             val evidence = withContext(state + policy) {
-                AppAssistedSearch.prepare(listOf(MessageV2(content = "Is Orion Example dead?")), listOf(aggregate), trace(), "cache-$index", 8_000, {}, policy, cache)
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(aggregate),
+                    trace(),
+                    "cache-$index",
+                    8_000,
+                    {},
+                    policy,
+                    cache
+                )
             }
             assertTrue(requireNotNull(evidence).contains("Orion Example has died"))
             assertEquals(2, state.sourceCount)

@@ -342,7 +342,8 @@ class ToolExecutionBudget(
             semanticArgumentRejections[signature]?.let { previous ->
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
-            if (!independentResults) restoreResultAllowance()
+            // Establish ordinary byte debt before even an independently funded source call spends a durable slot.
+            if (!separateResultAllowance) restoreResultAllowance()
             sourceOutputPreflight()?.let { rejected -> return { rejected } }
             if (!independentResults && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()

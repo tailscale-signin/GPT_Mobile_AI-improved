@@ -45,6 +45,30 @@ class ToolOutputBudgetRecoveryTest {
         assertEquals(0, checkpoint().remainingResultBytes(8192))
     }
 
+    @Test fun sourceFirstDoesNotExhaustUnspentOrdinaryBytesOnResume() = runBlocking {
+        var state: JsonObject? = null
+        fun checkpoint() = ToolCallBudgetCheckpoint("source-first-byte-debt", { state }, { state = it })
+        suspend fun budget(): ToolExecutionBudget {
+            val owner = checkpoint()
+            return ToolExecutionBudget(AgentRunLimits(maxToolCalls = 8, maxToolOutputBytes = 512), initialCalls = owner.initialize(8), durableCalls = owner)
+        }
+        val source = object : AgentTool {
+            override val definition = AgentToolDefinition("read_source", "Source", arguments, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("s".repeat(128)), false)
+        }
+        val ordinary = object : AgentTool {
+            override val definition = AgentToolDefinition("ordinary_read", "Ordinary", arguments)
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("e".repeat(256)), false)
+        }
+        assertFalse(budget().bind(source).execute("first-source", arguments).isError)
+        assertEquals(512, checkpoint().remainingResultBytes(512))
+        assertFalse(budget().bind(ordinary).execute("ordinary", arguments).isError)
+        assertEquals(256, checkpoint().remainingResultBytes(512))
+        assertFalse(budget().bind(source).execute("second-source", arguments).isError)
+        assertEquals(256, checkpoint().remainingResultBytes(512))
+        assertEquals(3, checkpoint().initialize(8))
+    }
+
     @Test fun byteNarrowingAndMetadataUpdatesCannotRenewEachOthersDebt() = runBlocking {
         var state: JsonObject? = null
         val owner = ToolCallBudgetCheckpoint("byte-metadata-debt", { state }, { state = it })

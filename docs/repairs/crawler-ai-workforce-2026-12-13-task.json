@@ -7,7 +7,7 @@
   "working_branch": "feature/windows-native-benchmark-kit",
   "starting_head": "2f578618b0b45cadcbc431c914d4cc3b77154ce5",
   "intent": "Implement every accepted Crawler Intelligence feature: dedicated profile and independent processing strategy, shared acquisition/inference pools, Gateway processing, evidence/cache/budget/checkpoints, settings/progress and matched validation; push draft, qualify current PR, merge, qualify main and publish.",
-  "state": "awaiting_exact_head_hosted_qualification",
+  "state": "qualifying_combined_ci_repairs",
   "authorization": "User authorized implementation, draft push, merge only after all checks pass, and publication only after main passes; preserve concurrent commits.",
   "requirements": [
     "Dedicated eligible saved Gateway profile by default and explicitly configured fallback only",
@@ -95,6 +95,13 @@
       "source_revision": "d64a61c092e1b62a5f735eacaa8fc0f9a427b847",
       "log_sha256": "8ee4110122d0d45792374f1b8b33d6529dbf3c69e5c0a7987321c2a2dbb2f40b",
       "qualification": "Host checks only; full Android and independent exact-main release workflows remain required."
+    },
+    {
+      "suite": "Gateway capabilities and delegate CI followup",
+      "tests_passed": 92,
+      "skipped": 0,
+      "source_binding": "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.json",
+      "qualification": "Exact working source hashes, full capabilities parity and unchanged package validation; hosted current-head release gates remain required."
     }
   ],
   "publication": {
@@ -109,7 +116,9 @@
     "a45bc9ea86a80e52f52c20dc24dd2a8ab8c11961",
     "33ddf9773b07b9dad0258ffdf751183dfc33bf96",
     "fc7a1aba0c9e3811dfe2a06ce3b63b9438d01977",
-    "42e65d1889f8e47812da8185cb1eaa0e434af2fc"
+    "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
+    "8a6d24635279ee351d508ddf843b5e91ab61cd78",
+    "ea775a895928b52b205a607883e1162477fed5af"
   ],
   "integration_decisions": [
     "Direct managed crawler calls retain the dedicated semantic owner when enabled; generic crawler Retrieval applies only when dedicated processing is disabled.",
@@ -125,5 +134,13 @@
     "uploaded_tree_matches_local": true,
     "preserved_remote_parent": "42e65d1889f8e47812da8185cb1eaa0e434af2fc",
     "gateway_source_binding": "The uploaded integration commit contains the identical Gateway files qualified locally; the manifest is bound to that remote commit before branch publication."
-  }
+  },
+  "hosted_observations": {
+    "source_commit": "172af9a4c19420e3ac03cab9c9797375916a3996",
+    "full_android_application_compilation": "passed; full Build Android APK workflow completed successfully for the recorded source commit",
+    "secret_history": "precommit full-history scan passed 3 integrity cases and 3995 controls with zero findings; exact committed repair scan still required",
+    "speech_tokenizer": "one push job failed on pinned asset HTTP429; equivalent PR job passed; full workflow must finish before GitHub permits rerun",
+    "merge_and_publication": "pending required current-head and main qualification"
+  },
+  "secret_history_repair_evidence": "docs/repairs/secret-history-release-153-2026-12-13.json"
 }

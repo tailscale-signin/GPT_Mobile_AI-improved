@@ -329,6 +329,40 @@ regexes = [
     '''^github_api_governor\.py":\s*"0afae709f318754982facaa435adab5c9b2411216995ef5dc801c8b79947feee"$'''
 ]
 
+# Release 153: five reviewed noncredential declarations. Frozen source/receipt
+# objects and real-scanner controls bind every complete line, path and literal.
+# The archived checksum does not requalify the historical execution.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^gateway/v14/crawler_contracts\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*'inputTokenEstimateMethod':\ 'utf8_bytes_plus_fixed_framing_upper_bound',\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPI\.kt":"736fa83f9993cdd7deb098ea80dc0de4d23b8d7f",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"b922a6b02367c2a9f5b117b81ab75dd4540d3c3b",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/tests/fixtures/github\-engineering\-failure\-replay\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"key":\ "09da63ee45f1ad391c5293590b8c1510e488accd03164b89c2298c7fe5bff698",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/gateway\-20\-intelligence\-10\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"gateway/v14/repository_provider_access\.py":\ "ccb650ab86f536dfa8be9386c2a22f46003e805435cbb83ef5ae9171d571d9ba",\s*$''']
+
 # BEGIN VERIFIED RECOVERY PUBLIC DECLARATIONS
 # Each exact declaration has immutable public preimages and adversarial controls.
 # Source provenance is verified by scripts/recovery_public_declarations.py.

@@ -8,6 +8,8 @@ Crawler Intelligence has source-bound JVM/Python and synthetic matched-corpus ev
 
 See `docs/repairs/crawler-ai-workforce-2026-12-13.md` for the requirement map, retained test evidence and configuration boundaries.
 
+The history-scan repair classifies five exact public metadata declarations using their source roles and narrowly bound scanner exceptions. Additional credential-substitution and path controls retain secret detection; repository history and the default scanner rules remain intact. See `docs/repairs/secret-history-release-153-2026-12-13.json` for the classification evidence and its limits. Gateway CI fixtures now include the enabled local retrieval capability, and the delegate regression harness executes both production function definitions. The 92-test followup retains complete response parity, route denial checks and package hash validation.
+
 ## December 13 retrieval intelligence
 
 - Assign a dedicated saved retrieval profile to Web Search, Crawlers, URL reading and file reading. New defaults are Gateway, no fallback, Adaptive, eight acquisition workers, two requested inference slots, 100 maximum pages, USD 0.50 cloud inference budget, caching and verification. Existing explicit limits and disabled grants remain intact.

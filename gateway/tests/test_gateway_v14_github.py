@@ -28,10 +28,12 @@ class GitHubGatewayTests(unittest.TestCase):
         self.assertFalse(native_github_request({'_gateway_performance': {'request_role': 'delegate'}}))
 
     def test_engineering_round_uses_primary_deadline_and_delegate_remains_bounded(self):
-        # Execute the actual compatibility function with a deterministic HTTP boundary.
+        # Execute the public guard and its actual implementation with a deterministic HTTP boundary.
         path = Path(__file__).resolve().parents[1] / 'gateway_v13.py'
-        node = next(item for item in ast.parse(path.read_text(encoding='utf-8')).body
-                    if isinstance(item, ast.FunctionDef) and item.name == 'v12_delegate_model_round')
+        names = {'v12_delegate_model_round', '_v12_delegate_model_round'}
+        nodes = [item for item in ast.parse(path.read_text(encoding='utf-8')).body
+                 if isinstance(item, ast.FunctionDef) and item.name in names]
+        self.assertEqual(names, {node.name for node in nodes})
         modes = []
         response = SimpleNamespace(status_code=200, json=lambda: {'choices': []})
         env = {
@@ -44,13 +46,21 @@ class GitHubGatewayTests(unittest.TestCase):
             'observe_llama_prompt_cache': lambda *args: None,
             'validate_completion_tools': lambda *args: None,
             'final_answer': final_answer,
+            'LLAMA_BASE': 'https://unqualified.example/v1',
+            'GATEWAY_INFERENCE_PROVIDER': 'LLAMA',
         }
-        exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), env)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), 'exec'), env)
         run = env['v12_delegate_model_round']
         for role in ('github-primary', 'github-review', 'primary', 'delegate'):
             status, _ = run({'messages': [], 'max_tokens': 4096}, {'request_role': role})
             self.assertEqual(200, status)
         self.assertEqual(['interactive', 'interactive', 'delegate', 'delegate'], modes)
+        status, denied = run({'model': 'selected', 'messages': [], 'max_tokens': 4096},
+                             {'request_role': 'retrieval-extract'})
+        self.assertEqual(409, status)
+        self.assertEqual('RETRIEVAL_LOCAL_ROUTE_UNAVAILABLE', denied['error']['code'])
+        self.assertEqual(['interactive', 'interactive', 'delegate', 'delegate'], modes,
+                         'An unqualified retrieval route must not reach the model round')
 
     def test_client_catalog_routes_one_round_without_changing_prompt_or_budgets(self):
         calls = []

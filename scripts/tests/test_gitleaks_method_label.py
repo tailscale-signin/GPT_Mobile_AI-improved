@@ -1,7 +1,9 @@
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -148,6 +150,82 @@ class GitleaksCurrentArchitecturePinTest(unittest.TestCase):
         self.assertIn(blob, objects)
         self.assertEqual(digest, hashlib.sha256(objects[blob]).hexdigest())
         self.assertEqual(13, len(self.pins.MANIFEST_PINS) + len(self.pins.EVIDENCE_PINS))
+
+
+class GitleaksRelease153PinTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.objects = PINS.release_153_history_objects()
+        cls.identities = {name: identity for name, _path, identity, _size in PINS.RELEASE_153_PUBLIC_INPUTS}
+        cls.alternate = hashlib.sha256(b"unapproved release 153 credential-shaped value").hexdigest()
+
+    def cases(self, changes=None):
+        objects = self.objects | {self.identities[name]: raw for name, raw in (changes or {}).items()}
+        with mock.patch.object(PINS, "release_153_history_objects", return_value=objects):
+            return PINS.release_153_declaration_cases(self.alternate)
+
+    def test_five_frozen_declarations_each_have_nine_adversarial_controls(self):
+        cases = self.cases()
+        self.assertEqual(50, len(cases))
+        self.assertEqual(50, len({case[0] for case in cases}))
+        for start in range(0, 50, 10):
+            self.assertEqual([0, 1, 1, 1, 1, 1, 1, 1, 2, 2], [case[3] for case in cases[start:start + 10]])
+
+    def test_new_exceptions_require_exact_path_field_value_and_whole_line(self):
+        config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
+        self.assertIs(config["extend"]["useDefault"], True)
+        rule = next(row for row in config["rules"] if row["id"] == "generic-api-key")
+        cases = self.cases()
+        for start in range(0, 50, 10):
+            exact = cases[start]
+            entries = [row for row in rule["allowlists"]
+                       if any(re.search(pattern, exact[1]) for pattern in row.get("paths", []))
+                       and any(re.search(pattern, exact[2]) for pattern in row.get("regexes", []))]
+            self.assertEqual(1, len(entries))
+            entry = entries[0]
+            self.assertEqual(("AND", "line", 1, 1),
+                             (entry["condition"], entry["regexTarget"], len(entry["paths"]), len(entry["regexes"])))
+            for case in cases[start + 1:start + 10]:
+                with self.subTest(case=case[0]):
+                    self.assertFalse(re.search(entry["paths"][0], case[1])
+                                     and re.search(entry["regexes"][0], case[2]))
+
+    def test_diagnostic_label_and_failure_identity_consumer_drift_fail_closed(self):
+        source = self.objects[self.identities["crawler"]]
+        reader = self.objects[self.identities["failure_reader"]]
+        fixture = json.loads(self.objects[self.identities["failure_fixture"]])
+        fixture["runs"][0]["failures"][0]["category"] = "transport"
+        variants = (
+            {"crawler": source.replace(b"utf8_bytes_plus_fixed_framing_upper_bound", self.alternate.encode())},
+            {"failure_reader": reader.replace(b'failure_keys.add(failure["key"])', b'headers.add(failure["key"])')},
+            {"failure_fixture": json.dumps(fixture).encode()},
+        )
+        for changes in variants:
+            with self.subTest(input=next(iter(changes))), self.assertRaises(ValueError):
+                self.cases(changes)
+
+    def test_archived_value_must_bind_to_its_exact_receipt_and_hash_producer(self):
+        archive = self.objects[self.identities["archive"]]
+        receipt = json.loads(self.objects[self.identities["receipt"]])
+        receipt["source_hashes"]["gateway/v14/repository_provider_access.py"] = self.alternate
+        runner = self.objects[self.identities["receipt_runner"]]
+        variants = (
+            {"archive": archive.replace(b'"previous_executions"', b'"unverified_current"')},
+            {"receipt": json.dumps(receipt).encode()},
+            {"receipt_runner": runner.replace(b"hashlib.sha256(path.read_bytes()).hexdigest()", b"str(path)")},
+        )
+        for changes in variants:
+            with self.subTest(input=next(iter(changes))), self.assertRaises(ValueError):
+                self.cases(changes)
+
+    def test_registered_large_archive_requires_its_exact_size_and_git_identity(self):
+        identity = self.identities["archive"]
+        raw = self.objects[identity]
+        self.assertGreater(len(raw), 2 * 1024 * 1024)
+        self.assertEqual(len(raw), PINS.RELEASE_153_OBJECT_SIZES[identity])
+        with mock.patch.object(PINS.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, raw[:-1], b"")):
+            with self.assertRaisesRegex(ValueError, "public_reference_object_identity"):
+                PINS.verified_public_object(identity, "blob")
 
 
 if __name__ == "__main__":

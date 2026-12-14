@@ -592,7 +592,9 @@
     "Preserve structured final answers from internally handled tool rounds; keep pure report rendering independent of optional publisher signing imports; verify exact public historical metadata with complete scanner controls and retain unresolved history findings as release blockers.",
     "Repair chat startup selection, streaming method sizes, search validation and Android 12–14 structured verification. Share the compact JVM row budget across methods and invocations. Stage offline native libraries before APK assembly, retain timeout evidence and supply commit history to the UI and post-merge checks.",
     "Add dedicated Crawler Intelligence profiles, independent Fast/Adaptive/Deep processing, shared eight acquisition workers and two inference slots, HTTP-aware source and semantic caches, durable USD 0.50 research-request reservations, original-operation recovery, source-grounded comparisons, settings/progress/source views and matched synthetic validation. Managed companion acquisition avoids duplicate AI processing.",
-    "Implement dedicated retrieval profiles for Web Search, Crawlers, URL and file readers with Gateway/None/Adaptive defaults, bounded acquisition and inference, strict shared physical-attempt cloud accounting, immutable cache capture identities, grounded evidence, live progress receipts, verified local Gateway routing and measured-trial comparison/export. Preserve explicit saved limits, permissions, active-chat synthesis and concurrent branch changes."
+    "Implement dedicated retrieval profiles for Web Search, Crawlers, URL and file readers with Gateway/None/Adaptive defaults, bounded acquisition and inference, strict shared physical-attempt cloud accounting, immutable cache capture identities, grounded evidence, live progress receipts, verified local Gateway routing and measured-trial comparison/export. Preserve explicit saved limits, permissions, active-chat synthesis and concurrent branch changes.",
+    "Preserve credential detection while narrowly classifying five proven noncredential metadata declarations in retained history, with credential substitution and path controls.",
+    "Refresh the complete Gateway capabilities fixtures for the enabled local retrieval route and execute both real delegate wrapper and implementation in the AST regression harness; preserve package validation and verify denial before inference."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -7539,7 +7541,10 @@
     "docs/repairs/websearch-intelligence-canonical-host-2026-12-13.json",
     "docs/repairs/retrieval-acquisition-host-2026-12-13.log",
     "docs/repairs/websearch-intelligence-host-2026-12-13.log",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryPolicyTest.kt"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactoryPolicyTest.kt",
+    "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.json",
+    "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.log",
+    "docs/repairs/secret-history-release-153-2026-12-13.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

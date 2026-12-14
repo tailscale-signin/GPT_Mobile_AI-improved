@@ -30,6 +30,23 @@ _recovery_pins = importlib.util.module_from_spec(_recovery_spec)
 _recovery_spec.loader.exec_module(_recovery_pins)
 RECOVERY_FIXTURE_INPUTS = _recovery_pins.FIXTURE_INPUTS
 
+# These immutable published inputs establish the role of five declarations in
+# release 153. They are not a credential allowlist or current execution evidence.
+RELEASE_153_PUBLIC_INPUTS = (
+    ("crawler", "gateway/v14/crawler_contracts.py", "e3d01b5da3f211f083156850eda4c2df37bb8225", 14126),
+    ("feature_map", "docs/architecture/feature-map.json", "4dd38e3cb3d3c7ed85e66396458dbc72c6d99715", 524185),
+    ("failure_fixture", "scripts/tests/fixtures/github-engineering-failure-replay.json",
+     "5d90c25913c12e38dae332075571885d48010e7d", 1247),
+    ("failure_reader", "scripts/github_routing_replay.py", "a8c85d11fc4f7a723c0489e9c645a28cf15bb23f", 17235),
+    ("archive", "docs/architecture/gateway-20-intelligence-10.json",
+     "e227a61dd6614c2a80c2a404bef85c96f34a2e62", 2926941),
+    ("receipt", "docs/repairs/evidence/gateway20-bottom-up-2026-12-12/host-01.json",
+     "da5d57568c5ec1c248eda1bfc2f53d33a282e09a", 183536),
+    ("receipt_runner", "scripts/validation/qualify_gateway_host_evidence.py",
+     "7425910eca5dce0c41d48c6f52f07154c6536343", 11023),
+)
+RELEASE_153_OBJECT_SIZES = {identity: size for _name, _path, identity, size in RELEASE_153_PUBLIC_INPUTS}
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "8.30.1"
 NATIVE_PATH = "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py"
@@ -797,6 +814,7 @@ def architecture_history_fixture_objects():
     for identity in december_objects - objects.keys():
         objects[identity] = verified_public_object(identity, "blob")
     objects.update(_recovery_pins.history_fixture_objects(ROOT, verified_public_object))
+    objects.update(release_153_history_objects())
     return objects
 
 
@@ -826,7 +844,11 @@ def verified_public_object(identity, kind):
         raise ValueError("public_reference_object_kind")
     # Only the closed, hash-bound catalog can use a larger exact object size.
     # Unlisted historical controls retain the existing two-MiB bound.
-    registered_size = _recovery_pins.object_limits(ROOT).get(identity) if kind == "blob" else None
+    registered_size = None
+    if kind == "blob":
+        registered_size = RELEASE_153_OBJECT_SIZES.get(identity)
+        if registered_size is None:
+            registered_size = _recovery_pins.object_limits(ROOT).get(identity)
     limit = registered_size if registered_size is not None else 2 * 1024 * 1024
     result = subprocess.run(["git", "cat-file", kind, identity], cwd=ROOT,
                             env=isolated_environment(), capture_output=True, timeout=10)
@@ -853,6 +875,118 @@ def strict_public_declaration_cases(name, path, field, value, exact, alternate_d
         (name + "_trailing_credential", path, exact + " " + adjacent.lstrip(), 2),
         (name + "_preceding_credential", path, adjacent + " " + exact.lstrip(), 2),
     ]
+
+
+def release_153_history_objects():
+    """Keep the reviewed declarations and their producer/consumer bytes immutable."""
+    objects = {identity: verified_public_object(identity, "blob")
+               for _name, _path, identity, _size in RELEASE_153_PUBLIC_INPUTS}
+    map_identity = next(identity for name, _path, identity, _size in RELEASE_153_PUBLIC_INPUTS
+                        if name == "feature_map")
+    manifest = json.loads(objects[map_identity])
+    base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/"
+    for name in ("GatewayAPI.kt", "GatewayAPIImpl.kt"):
+        identity = manifest["file_blobs"][base + name]
+        objects[identity] = verified_public_object(identity, "blob")
+    return objects
+
+
+def release_153_declaration_cases(alternate_digest):
+    """Exercise exact public labels, blob IDs, replay IDs and archived checksums.
+
+    The archived receipt's original working-file bytes and the fixture ID's
+    generation preimage are not retained. Their noncredential roles are bound
+    to the frozen producer/schema/consumer; this does not requalify execution.
+    """
+    objects = release_153_history_objects()
+    inputs = {name: (path, objects[identity]) for name, path, identity, _size in RELEASE_153_PUBLIC_INPUTS}
+    cases = []
+
+    def append(name, source, field, value, *, python=False):
+        path, raw = inputs[source]
+        literal = repr if python else json.dumps
+        declaration = r"\s*" + re.escape(literal(field)) + r"\s*:\s*" + re.escape(literal(value)) + r",\s*"
+        matches = [line for line in raw.decode().splitlines() if re.fullmatch(declaration, line)]
+        if not matches or (source != "archive" and len(matches) != 1):
+            raise ValueError("release_153_exact_declaration")
+        cases.extend(strict_public_declaration_cases(
+            "release_153_" + name, path, field, value, matches[0], alternate_digest))
+
+    tree = ast.parse(inputs["crawler"][1])
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                 and node.name == "evidence_projection"]
+    labels = []
+    for function in functions:
+        for node in ast.walk(function):
+            if isinstance(node, ast.Dict):
+                for key, value in zip(node.keys, node.values):
+                    if isinstance(key, ast.Constant) and key.value == "inputTokenEstimateMethod":
+                        labels.append(ast.literal_eval(value))
+    if labels != ["utf8_bytes_plus_fixed_framing_upper_bound"]:
+        raise ValueError("release_153_crawler_diagnostic_label")
+    append("crawler_method", "crawler", "inputTokenEstimateMethod", labels[0], python=True)
+
+    manifest = json.loads(inputs["feature_map"][1])
+    base = "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/"
+    for index, name in enumerate(("GatewayAPI.kt", "GatewayAPIImpl.kt")):
+        path = base + name
+        identity = manifest["file_blobs"][path]
+        raw = objects[identity]
+        if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != identity:
+            raise ValueError("release_153_feature_map_source_blob")
+        append("source_blob_" + str(index), "feature_map", path, identity)
+
+    fixture = json.loads(inputs["failure_fixture"][1])
+    failures = [row for run in fixture["runs"] for row in run["failures"]]
+    if (fixture.get("schema") != "github.routing-replay.v2" or len(failures) != 1
+            or set(failures[0]) != {"key", "category", "stage", "outcome", "receipt", "replayAllowed", "nextAction"}
+            or not re.fullmatch(r"[0-9a-f]{64}", failures[0]["key"])
+            or (failures[0]["category"], failures[0]["stage"], failures[0]["outcome"],
+                failures[0]["replayAllowed"], failures[0]["nextAction"]) != (
+                    "quota", "verification", "partial", False, "resume-checkpoint")):
+        raise ValueError("release_153_failure_fixture_identity")
+    reader = ast.parse(inputs["failure_reader"][1])
+    dedup = ast.parse('failure_keys.add(failure["key"])', mode="eval").body
+    if not any(isinstance(node, ast.Call) and ast.dump(node) == ast.dump(dedup)
+               for node in ast.walk(reader)):
+        raise ValueError("release_153_failure_identity_consumer")
+    append("failure_id", "failure_fixture", "key", failures[0]["key"])
+
+    receipt_path, receipt_raw = inputs["receipt"]
+    receipt = json.loads(receipt_raw)
+    runner_path, runner_raw = inputs["receipt_runner"]
+    field = "gateway/v14/repository_provider_access.py"
+    value = receipt["source_hashes"][field]
+    if (receipt.get("schema") != "gateway.host-evidence.v1"
+            or not re.fullmatch(r"[0-9a-f]{64}", value)
+            or receipt["runner"] != {"path": runner_path, "sha256": hashlib.sha256(runner_raw).hexdigest()}
+            or "working files" not in receipt["source_state"]):
+        raise ValueError("release_153_archived_source_hash_receipt")
+    runner = ast.parse(runner_raw)
+    digest_function = [node for node in runner.body if isinstance(node, ast.FunctionDef) and node.name == "digest"]
+    expression = ast.parse("hashlib.sha256(path.read_bytes()).hexdigest()", mode="eval").body
+    if (len(digest_function) != 1 or len(digest_function[0].body) != 1
+            or not isinstance(digest_function[0].body[0], ast.Return)
+            or ast.dump(digest_function[0].body[0].value) != ast.dump(expression)):
+        raise ValueError("release_153_archived_source_hash_producer")
+    expected_receipt = {"path": receipt_path, "sha256": hashlib.sha256(receipt_raw).hexdigest()}
+    retained = []
+
+    def visit(item, trail=()):
+        if isinstance(item, dict):
+            if isinstance(item.get("sha256"), dict) and item["sha256"].get(field) == value:
+                retained.append("previous_executions" in trail and item.get("execution_receipt") == expected_receipt)
+            for key, child in item.items():
+                visit(child, trail + (key,))
+        elif isinstance(item, list):
+            for child in item:
+                visit(child, trail)
+
+    visit(json.loads(inputs["archive"][1]))
+    if len(retained) != 57 or not all(retained):
+        raise ValueError("release_153_archived_source_hash_binding")
+    append("archived_source_hash", "archive", field, value)
+    return cases
 
 
 def pr_repair_log_label_cases(alternate_digest):
@@ -1326,6 +1460,8 @@ def main():
                 f"routing_requirement_{index}", ROUTING_FIXTURE_PATH, "key", digest, alternate_digest))
         cases.extend(pr_repair_log_label_cases(alternate_digest))
         summary["prRepairLogLabelSourceVerified"] = True
+        cases.extend(release_153_declaration_cases(alternate_digest))
+        summary["release153PublicDeclarationRolesVerified"] = 5
         cases.extend(retained_architecture_declaration_cases(ROOT, verified_public_object, alternate_digest))
         cases.extend(_architecture_pins.december_11_declaration_cases(verified_public_object, alternate_digest))
         summary["december11HistoricalSourcePinsVerified"] = (

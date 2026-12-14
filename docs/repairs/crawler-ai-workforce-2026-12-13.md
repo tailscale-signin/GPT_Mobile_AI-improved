@@ -182,3 +182,23 @@ release workflows. The existing version request remains Android 0.9.66.19
 (153) and Gateway 18.1.6. Only an observed non-draft release with the expected
 verified artifacts establishes publication. The task checkpoint records
 current integration/publication status separately from this implementation map.
+
+## December 14 integrated cache and profile repairs
+
+The follow-up working tree based on `172af9a4c19420e3ac03cab9c9797375916a3996`
+repairs observed integration defects without promoting broader acceptance:
+
+- Encode capture time, original capture identity and content hash explicitly. Legacy records without complete identity remain inspectable with unknown age and cannot enter automatic reuse.
+- Derive each job's cited source identity from its own job and the original capture, so another query cannot replace historical findings. Reject changes to committed capture fields.
+- Retain HTTP freshness through managed and search-stage wrappers. New calls require fresh, authorized, intact captures and enabled caching before reusing a completed job.
+- Keep exact-call replay and unfinished-operation recovery idempotent. A new call can retry an exhausted partial acquisition; pending model inference keeps its original operation and submission.
+- Reject ambiguous saved Gateway identities and render one disabled menu choice per duplicate identity. Unknown legacy retrieval times are shown explicitly.
+
+The retained current host receipts record 125 Retrieval tests, 58 managed-crawler
+tests, 43 acquisition tests and 33 settings/presentation tests. These suites
+overlap; their counts are separate observations, not a unique-test total.
+Compilation and execution succeeded against the recorded working-tree source
+hashes and approved dependencies. The baseline Android APK and Kotlin-lint
+workflows on `172af9a4` passed; those baseline results do not qualify the follow-up
+source. Exact follow-up hosted CI, independent main checks and verified public
+artifacts remain mandatory.

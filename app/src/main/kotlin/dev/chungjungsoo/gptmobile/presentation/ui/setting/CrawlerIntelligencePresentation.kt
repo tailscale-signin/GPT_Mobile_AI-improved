@@ -1,7 +1,12 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
 import dev.chungjungsoo.gptmobile.data.model.CrawlerProcessingStrategy
+import dev.chungjungsoo.gptmobile.data.model.RetrievalProfileMode
 import java.math.BigDecimal
+
+/** Reuse saved-profile identity rules while exposing each UID once to keyed dropdowns. */
+internal fun crawlerSavedProfileChoices(profiles: List<RetrievalProfileItem>): List<RetrievalProfileChoice> =
+    retrievalProfileChoices(profiles, allowNone = false).filter { it.selection?.mode == RetrievalProfileMode.SAVED_PROFILE }
 
 internal fun crawlerStrategyLabel(strategy: CrawlerProcessingStrategy): String = when (strategy) {
     CrawlerProcessingStrategy.FAST -> "Fast"

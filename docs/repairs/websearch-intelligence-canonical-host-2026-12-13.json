@@ -1,15 +1,15 @@
 {
   "command": "bash scripts/validate-local.sh fast",
   "exitCode": 0,
-  "durationSeconds": 136.964,
-  "parentRevision": "e13e47164670caf489cb4510cd6e02cdcb4e2cf5",
-  "priorFailuresRepaired": [
-    "Moved cache-reader telemetry inventory",
-    "Readiness policy v3 expectation after concurrent update"
-  ],
-  "scriptTests": 1625,
+  "durationSeconds": 145.31,
+  "parentRevision": "a7d25521506279c805683cc29f1787a6b95a6e48",
+  "reason": "Frozen crawler repair tree after concurrent benchmark, progress-admission, Gateway contract and secret-scanning integration",
+  "scriptTests": 1636,
   "scriptTestsSkipped": 10,
   "androidRegexErrors": 0,
   "resourceXmlFilesChecked": 41,
-  "qualificationBoundary": "Host policy, metadata, Python, regex and resource checks; no Android device, Compose, DEX, Windows installer or release-signature qualification is claimed."
+  "priorFailuresRepaired": [
+    "Extra empty EOF lines in copied JUnit logs"
+  ],
+  "qualificationBoundary": "Host policy, metadata, Python, regex and resource checks with the frozen crawler repair working tree. No Android device, Compose, DEX, Windows installer or release-signature qualification is claimed."
 }

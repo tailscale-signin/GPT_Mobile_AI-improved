@@ -40,6 +40,7 @@ class CrawlerIntelligenceTest {
         var observations = 0
         var capability = true
         var loseResponse = false
+        var withholdObservation = false
         var rejectBudget = false
         var corrupt = false
         var spent = 0L
@@ -50,7 +51,7 @@ class CrawlerIntelligenceTest {
         override suspend fun observe(config: ProviderRequestConfig, operationId: String): JsonObject? {
             observations++
             observedOperations += operationId
-            return saved
+            return if (withholdObservation) null else saved
         }
         override suspend fun cancel(config: ProviderRequestConfig, operationId: String): JsonObject? = null
         override suspend fun infer(config: ProviderRequestConfig, request: JsonObject): JsonObject {
@@ -659,6 +660,9 @@ class CrawlerIntelligenceTest {
             assertTrue(dedicated.pendingAnalysis.isEmpty())
             assertEquals(1, dedicated.cacheHits)
             assertEquals("GATEWAY_SEMANTIC_EXTRACTION", store.page(scope, dedicated.pageIds.single())!!.analysis!!.method)
+            assertNull(store.page(scope, rawJob.pageIds.single())!!.analysis)
+            assertNotEquals(rawJob.pageIds.single(), dedicated.pageIds.single())
+            assertEquals(store.page(scope, rawJob.pageIds.single())!!.captureId, store.page(scope, dedicated.pageIds.single())!!.captureId)
             val reverseOwner = withContext(CrawlerAcquisitionOnly()) {
                 tool.execute(
                     "wrong-raw-owner",
@@ -671,6 +675,59 @@ class CrawlerIntelligenceTest {
             assertTrue(reverseOwner.isError)
             assertEquals(1, fake.posts)
             assertEquals(1, reads)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun aNewCallReconcilesTheOriginalPendingInferenceWithoutAnotherSubmission() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-new-call-pending").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val fake = FakeGateway().also {
+                it.loseResponse = true
+                it.withholdObservation = true
+            }
+            val controller = CrawlerIntelligenceController(store, scope, settings, selection, fake, { true })
+            var reads = 0
+            val reader = callbackReader { callId, arguments ->
+                reads++
+                dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                    callId,
+                    dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                        buildJsonObject {
+                            put("url", arguments.getValue("url"))
+                            put("content", page().content)
+                        }
+                    ),
+                    false
+                )
+            }
+            val robots = callbackReader { callId, _ -> dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(callId, dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Text(""), false) }
+            val tool = MultiCrawlerTool(store, scope, listOf(CrawlEngine("native", "Native", reader)), robots, 1, 0, { true }, intelligence = controller).withChildBudget { it }
+            val arguments = buildJsonObject {
+                put("action", "fetch")
+                put("url", "https://pending-request.example/source")
+                put("query", "research")
+            }
+            val first = tool.execute("first-request", arguments)
+            assertFalse(first.content.toString(), first.isError)
+            val original = store.list(scope).single()
+            assertEquals("PAUSED", original.state)
+            assertFalse(original.pendingAnalysis.isEmpty())
+            assertEquals(1, fake.posts)
+            val operationId = fake.lastRequest!!.getValue("operationId").jsonPrimitive.content
+            fake.withholdObservation = false
+            val next = tool.execute("new-request", arguments)
+            assertFalse(next.content.toString(), next.isError)
+            val resumed = store.list(scope).single()
+            assertEquals(original.id, resumed.id)
+            assertEquals(original.pageIds, resumed.pageIds)
+            assertEquals("COMPLETED", resumed.state)
+            assertTrue(resumed.pendingAnalysis.isEmpty())
+            assertEquals(1, reads)
+            assertEquals(1, fake.posts)
+            assertEquals(operationId, fake.observedOperations.last())
         } finally {
             directory.deleteRecursively()
         }

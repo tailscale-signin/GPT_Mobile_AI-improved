@@ -4,6 +4,8 @@
 
 Add dedicated Crawler Intelligence profiles, independent Fast/Adaptive/Deep processing, shared eight acquisition workers and two inference slots, HTTP-aware source and semantic caches, durable USD 0.50 research-request reservations, original-operation recovery, source-grounded comparisons, settings/progress/source views and matched synthetic validation. Managed companion acquisition avoids duplicate AI processing.
 
+Retain stable capture identifiers and timestamps across restarts, isolate findings per job, and apply HTTP cache rules to search-stage and completed-job reuse. Duplicate saved-profile identities are shown as unavailable and cannot silently select another Gateway.
+
 Crawler Intelligence has source-bound JVM/Python and synthetic matched-corpus evidence. These tests do not establish live model accuracy, provider latency or paid-provider bills, physical handset behavior, native GPU scheduling, full Android/Compose/Hilt execution or signed publication. Exact-source hosted workflows, independent main checks and verified release artifacts remain required.
 
 See `docs/repairs/crawler-ai-workforce-2026-12-13.md` for the requirement map, retained test evidence and configuration boundaries.
@@ -12,7 +14,7 @@ The history-scan repair classifies five exact public metadata declarations using
 
 ## December 13 retrieval intelligence
 
-- Assign a dedicated saved retrieval profile to Web Search, Crawlers, URL reading and file reading. New defaults are Gateway, no fallback, Adaptive, eight acquisition workers, two requested inference slots, 100 maximum pages, USD 0.50 cloud inference budget, caching and verification. Existing explicit limits and disabled grants remain intact.
+- Assign a dedicated saved retrieval profile to Web Search, URL reading and file reading; the generic crawler path remains available when the dedicated Crawler Intelligence owner is disabled. New defaults are Gateway, no fallback, Adaptive, eight acquisition workers, two requested inference slots, 100 maximum pages, USD 0.50 cloud inference budget, caching and verification. Existing explicit limits and disabled grants remain intact.
 - Coordinate query planning, source fusion, semantic reranking, passage extraction, claim checks and gap resolution with bounded logical workers. The active chat retains final-answer ownership. Preserve source citations, unknown freshness and same-model verification distinctions.
 - Reserve every physical helper attempt, including retries, against shared durable turn accounting. Unknown costs fail cloud admission; uncertain outcomes keep their reservation. Profile/permission changes revoke access rather than silently selecting another model.
 - Require the new Gateway local-route capability before classifying inference as local, enforce loopback exact-model GGUF serving without proxy/redirect escape, and route retrieval/review through the existing qualified background/verification scheduler.

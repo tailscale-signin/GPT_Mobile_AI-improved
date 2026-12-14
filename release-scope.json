@@ -594,7 +594,8 @@
     "Add dedicated Crawler Intelligence profiles, independent Fast/Adaptive/Deep processing, shared eight acquisition workers and two inference slots, HTTP-aware source and semantic caches, durable USD 0.50 research-request reservations, original-operation recovery, source-grounded comparisons, settings/progress/source views and matched synthetic validation. Managed companion acquisition avoids duplicate AI processing.",
     "Implement dedicated retrieval profiles for Web Search, Crawlers, URL and file readers with Gateway/None/Adaptive defaults, bounded acquisition and inference, strict shared physical-attempt cloud accounting, immutable cache capture identities, grounded evidence, live progress receipts, verified local Gateway routing and measured-trial comparison/export. Preserve explicit saved limits, permissions, active-chat synthesis and concurrent branch changes.",
     "Preserve credential detection while narrowly classifying five proven noncredential metadata declarations in retained history, with credential substitution and path controls.",
-    "Refresh the complete Gateway capabilities fixtures for the enabled local retrieval route and execute both real delegate wrapper and implementation in the AST regression harness; preserve package validation and verify denial before inference."
+    "Refresh the complete Gateway capabilities fixtures for the enabled local retrieval route and execute both real delegate wrapper and implementation in the AST regression harness; preserve package validation and verify denial before inference.",
+    "Repair integrated crawler cache identity serialization, immutable per-job findings, HTTP freshness at search and completed-job reuse, terminal partial-fetch recovery, and ambiguous saved Gateway profile resolution and presentation."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -7546,7 +7547,9 @@
     "docs/repairs/evidence/crawler-ai-workforce-2026-12-13/gateway-ci-followup.log",
     "docs/repairs/secret-history-release-153-2026-12-13.json",
     "gateway/tests/test_gateway_capabilities.py",
-    "gateway/tests/test_gateway_v14_github.py"
+    "gateway/tests/test_gateway_v14_github.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlCacheIsolationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerProfileResolverTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

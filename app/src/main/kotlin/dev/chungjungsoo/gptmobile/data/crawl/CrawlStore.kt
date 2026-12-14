@@ -12,9 +12,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.longOrNull
 
 @Serializable
 data class CrawlScope(val profileUid: String, val chatId: Int, val turnId: String, val revision: String, val persistent: Boolean) {
@@ -25,6 +31,7 @@ data class CrawlScope(val profileUid: String, val chatId: Int, val turnId: Strin
 data class CrawlTarget(val url: String, val depth: Int = 0)
 
 @Serializable
+@OptIn(ExperimentalSerializationApi::class)
 data class CrawlPage(
     val url: String,
     val finalUrl: String = url,
@@ -33,12 +40,14 @@ data class CrawlPage(
     val links: List<String> = emptyList(),
     val engine: String,
     val truncated: Boolean = false,
-    val retrievedAt: Long = System.currentTimeMillis(),
+    @EncodeDefault val retrievedAt: Long = System.currentTimeMillis(),
     val metadata: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
-    val sourceId: String = crawlHash("$url\n$finalUrl\n$engine\n$retrievedAt\n${crawlHash(content)}"),
-    val contentHash: String = crawlHash(content),
+    @EncodeDefault val sourceId: String = crawlHash("$url\n$finalUrl\n$engine\n$retrievedAt\n${crawlHash(content)}"),
+    @EncodeDefault val contentHash: String = crawlHash(content),
     val analysis: CrawlerPageAnalysis? = null,
-    val httpCache: kotlinx.serialization.json.JsonObject? = null
+    val httpCache: kotlinx.serialization.json.JsonObject? = null,
+    /** Original acquisition identity, retained when a job creates its own cited findings. */
+    @EncodeDefault val captureId: String = sourceId
 )
 
 @Serializable
@@ -69,7 +78,8 @@ data class CrawlJob(
     val caching: Boolean = true,
     val readerAttempts: Int = 0,
     val cacheHits: Int = 0,
-    val retainedBytes: Long = 0
+    val retainedBytes: Long = 0,
+    val requestKey: String = ""
 )
 
 /** Per-object commits on IO. A committed page is durable before its job receipt references it. */
@@ -84,7 +94,10 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
     private val temporaryAnalyses = ConcurrentHashMap<String, CrawlerAnalysisCheckpoint>()
     private val mutable = MutableStateFlow<List<CrawlJob>>(emptyList())
     val jobs = mutable.asStateFlow()
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
     private fun lock(id: String) = locks[(id.hashCode() and Int.MAX_VALUE) % locks.size]
     private fun path(kind: String, id: String): File {
         require(id.matches(Regex("[a-f0-9]{64}"))) { "Invalid crawler record identity" }
@@ -107,13 +120,41 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
     }
     suspend fun page(scope: CrawlScope, id: String): CrawlPage? = withContext(Dispatchers.IO) {
         val key = crawlHash("${scope.evidenceScope}:$id")
-        temporaryPages[key] ?: lock(key).withLock { path("pages", key).takeIf(File::exists)?.readText()?.let { json.decodeFromString<CrawlPage>(it) } }
+        temporaryPages[key] ?: lock(key).withLock { path("pages", key).takeIf(File::exists)?.readText()?.let { decodePage(it, id) } }
     }
-    private suspend fun capture(scope: CrawlScope, page: CrawlPage) = withContext(Dispatchers.IO) {
+    private fun decodePage(encoded: String, id: String): CrawlPage? = runCatching {
+        val fields = json.parseToJsonElement(encoded) as JsonObject
+        fun text(name: String) = (fields[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val content = requireNotNull(text("content"))
+        val retrievedAt = (fields["retrievedAt"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it > 0 }
+        val sourceId = text("sourceId")
+        require(sourceId == null || sourceId == id) { "Stored crawler source identity changed" }
+        val contentHash = crawlHash(content)
+        val captureId = text("captureId") ?: sourceId
+        val completeIdentity = retrievedAt != null && sourceId == id && text("contentHash") == contentHash && captureId?.matches(Regex("[a-f0-9]{64}")) == true
+        // Older codecs omitted dynamic defaults. Keep the known record identity without inventing a new capture age.
+        json.decodeFromJsonElement<CrawlPage>(
+            JsonObject(
+                fields + mapOf(
+                    "retrievedAt" to JsonPrimitive(retrievedAt ?: 0L),
+                    "sourceId" to JsonPrimitive(id),
+                    "contentHash" to JsonPrimitive(contentHash),
+                    "captureId" to JsonPrimitive(if (completeIdentity) requireNotNull(captureId) else "")
+                )
+            )
+        )
+    }.getOrNull()
+
+    private suspend fun capture(scope: CrawlScope, page: CrawlPage, jobId: String) = withContext(Dispatchers.IO) {
         require(page.content.toByteArray().size <= 256_000) { "Crawler page exceeds the evidence limit" }
         require(page.contentHash == crawlHash(page.content)) { "Crawler content identity does not match its capture" }
         val key = crawlHash("${scope.evidenceScope}:${page.sourceId}")
         lock(key).withLock {
+            val previous = temporaryPages[key] ?: path("pages", key).takeIf(File::exists)?.readText()?.let { decodePage(it, page.sourceId) }
+            require(previous == null || previous.copy(analysis = page.analysis) == page) { "Committed crawler capture fields are immutable" }
+            if (previous != null && previous.analysis != page.analysis && (page.sourceId == page.captureId || page.captureId.isBlank())) {
+                check(list(scope).none { it.id != jobId && page.sourceId in it.pageIds }) { "Legacy shared findings cannot be changed; start a new crawler job" }
+            }
             if (!scope.persistent) {
                 check(temporaryPages.size < 500 || temporaryPages.containsKey(key)) { "Temporary crawler evidence is full" }
                 temporaryPages[key] = page
@@ -143,6 +184,7 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
             val saved = page(scope, id)?.takeIf {
                 it.url == url &&
                     !it.truncated &&
+                    it.captureId.matches(Regex("[a-f0-9]{64}")) &&
                     (engineIds == null || it.engine in engineIds) &&
                     now >= it.retrievedAt &&
                     now - it.retrievedAt < maxAgeMillis &&
@@ -185,7 +227,7 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
     suspend fun commitPage(id: String, page: CrawlPage?, change: (CrawlJob) -> CrawlJob): CrawlJob = maintenance.withReadLock {
         val job = requireNotNull(read(id))
         if (job.state == "CANCELLED") return@withReadLock job
-        if (page != null) capture(job.scope, page)
+        if (page != null) capture(job.scope, page, id)
         update(id) { change(requireNotNull(it)) }
     }
     suspend fun delete(id: String) = maintenance.withLock {

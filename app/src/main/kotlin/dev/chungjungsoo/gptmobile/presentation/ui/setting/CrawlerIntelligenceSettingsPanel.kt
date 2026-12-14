@@ -52,6 +52,14 @@ internal fun CrawlerIntelligenceSettingsPanel(
     viewModel: CrawlerIntelligenceSettingsViewModel = hiltViewModel()
 ) {
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val profileChoices = remember(profiles) { crawlerSavedProfileChoices(profiles.map { RetrievalProfileItem(it.uid, it.name, it.model, it.enabled) }) }
+    val choicesByUid = remember(profileChoices) { profileChoices.associateBy { it.selection?.profileUid } }
+    val pickerProfiles = remember(profiles, profileChoices) {
+        profileChoices.mapNotNull { choice ->
+            val uid = choice.selection?.profileUid ?: return@mapNotNull null
+            profiles.firstOrNull { it.uid == uid }?.copy(name = choice.label)
+        }
+    }
     val prices by viewModel.pricing.state.collectAsStateWithLifecycle()
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val draft = settings.normalized()
@@ -94,7 +102,7 @@ internal fun CrawlerIntelligenceSettingsPanel(
         SettingsPanel("AI configuration") {
             CrawlerSettingSwitch("Deterministic processing only", "Extract text and retain sources without AI inference.", current.deterministicOnly, editable && limits?.deterministicOnly != true) { onChange(draft.copy(deterministicOnly = it)) }
             DelegateModelDropdown(
-                profiles = profiles,
+                profiles = pickerProfiles,
                 selectedProfileUid = current.defaultProfileUid.orEmpty(),
                 enabled = editable && current.enabled && !current.deterministicOnly,
                 onSelected = { onChange(draft.copy(defaultProfileUid = it?.uid)) },
@@ -104,6 +112,7 @@ internal fun CrawlerIntelligenceSettingsPanel(
                 blockedReason = { profile ->
                     when {
                         !profile.enabled -> "Profile disabled"
+                        choicesByUid[profile.uid]?.selectable != true -> "Saved profile identity is ambiguous"
                         profile.model.isBlank() -> "Choose a model in this profile"
                         !CrawlerProfileResolver.eligible(profile, current, primary) -> "Unavailable under the current crawler permissions"
                         else -> null
@@ -139,7 +148,7 @@ internal fun CrawlerIntelligenceSettingsPanel(
                 TextButton(onClick = { viewModel.checkConnection(profile) }, enabled = observation?.checking != true && editable) { Text("Check Gateway") }
             }
             DelegateModelDropdown(
-                profiles = profiles,
+                profiles = pickerProfiles,
                 selectedProfileUid = current.fallbackProfileUid.orEmpty(),
                 enabled = editable && current.enabled && !current.deterministicOnly,
                 onSelected = { onChange(draft.copy(fallbackProfileUid = it?.uid)) },
@@ -147,7 +156,9 @@ internal fun CrawlerIntelligenceSettingsPanel(
                 automaticLabel = "None",
                 testTag = "crawler_fallback_profile",
                 blockedReason = { profile ->
-                    if (profile.uid == selected.worker?.uid) {
+                    if (choicesByUid[profile.uid]?.selectable != true) {
+                        "Saved profile is disabled or ambiguous"
+                    } else if (profile.uid == selected.worker?.uid) {
                         "Already selected as the main crawler profile"
                     } else if (!CrawlerProfileResolver.eligible(profile, current, primary)) {
                         "Unavailable under the current crawler permissions"

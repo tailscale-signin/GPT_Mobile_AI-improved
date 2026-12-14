@@ -7543,9 +7543,9 @@
       "feature": "document-attachments",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt",
-      "blob_sha": "0e02756bd73cf143c188c177d3650dfcb1f6c0b2",
-      "bytes": 34201,
-      "sha256": "4af3ce6e779406a4507aa9fc85bdc62365f40c49a68916f0b62ad8033f15c632"
+      "blob_sha": "f945d8848188fe9749895bc545eb7c5f026b9746",
+      "bytes": 34566,
+      "sha256": "1431341cbcb285daf8a0bc6d31dca5e8a8ece8193c8c726d7ffed25a0ea0b56e"
     },
     {
       "feature": "document-attachments",
@@ -7559,9 +7559,9 @@
       "feature": "document-attachments",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalIntelligenceSettingsPanel.kt",
-      "blob_sha": "a958822c98ae6873c4f75f9225e1876108e7e8aa",
-      "bytes": 8785,
-      "sha256": "9f68246e05f37850fd27b9ce87815485cd234918f1032d0d9bcef4abc3960ae2"
+      "blob_sha": "ec6e4d273775c5cf36c1d04abfc1062e8f451b05",
+      "bytes": 8888,
+      "sha256": "62f54446210bed9b18eb1016f4fdb66d626327e9c5751867692c27488f25f8c5"
     },
     {
       "feature": "document-attachments",
@@ -7575,9 +7575,9 @@
       "feature": "document-attachments",
       "field": "tests",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceToolTest.kt",
-      "blob_sha": "88f040d509b846c6d897c7623e6af6e436420ea9",
-      "bytes": 18880,
-      "sha256": "0f0a7b0d6ddcf5da6791b91e3e5c17e0f7986f9b802c0f53b129643289c7b417"
+      "blob_sha": "5f08b21e7617745a49b58a4b159921e33593e0df",
+      "bytes": 22402,
+      "sha256": "e5381bb0f14815309682c5a61582d0e2abab43395430a4f633fcd313beb92862"
     },
     {
       "feature": "document-attachments",
@@ -7591,57 +7591,57 @@
       "feature": "document-attachments",
       "field": "documents",
       "path": "docs/architecture/retrieval-intelligence.md",
-      "blob_sha": "22a010ebf88ebd692e6ddbac2d6cc9ac2014f071",
-      "bytes": 12784,
-      "sha256": "7e3113b9085ad491f6cbb2b38d0c40f41986d2bd9e70d75f81995ad9dfc8d838"
+      "blob_sha": "e589ecb741fb767e5c54d352d0eed194aed4169e",
+      "bytes": 16849,
+      "sha256": "2b6aba9e0e8187df27f7d7af3d217b970ae212cccdfe54f3d6f52727991fa7a1"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlStore.kt",
-      "blob_sha": "61fe2749001780c4c6d82cb8ad14a955928093a4",
-      "bytes": 10182,
-      "sha256": "50fc5970edacacd7a4d2b9375f10728b2c84086692ec93f737a0ba4b0a9c900b"
+      "blob_sha": "d671d5df870662a31a0e52899780d8003b46cbaf",
+      "bytes": 15533,
+      "sha256": "00af3239bf1129283e4814cb92f0fdbfb81050278a5172b2cf4257d37491515a"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntegration.kt",
-      "blob_sha": "c8fdefb5b08133aba346476b255887eaff961a08",
-      "bytes": 3130,
-      "sha256": "b70f93a0fe94bb31b2e87fcaf5e4efee66b857ab4cafab2486d6433568f6d960"
+      "blob_sha": "56bb9e4591b9fefd36e6cf899826ffda7f7f389f",
+      "bytes": 4482,
+      "sha256": "c92caae11891ab54dc0b7d377315f4aad8e9efb3f6f9a60b9cf6db12d2532aea"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt",
-      "blob_sha": "1aed083b3e63adb2531cd618366145a46dd776d2",
-      "bytes": 6821,
-      "sha256": "f0b9a251c53d8ec049e306ed3cc91e1a56d00952cea39240f115da0ef8dcb713"
+      "blob_sha": "6a2e823923adad6febb054c13c2620c1cb597bae",
+      "bytes": 7781,
+      "sha256": "f6b6064606c2ec861d8473b461cf86ef2f9ee728165d7b9d8517c70291c6eaf9"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
-      "blob_sha": "943c3367a35401e4c905d848885321ce99de266b",
-      "bytes": 21341,
-      "sha256": "b393db754c1024fe85fbbf1c4bafd8f552fade1cf3212f6dae55c6eda284b7f6"
+      "blob_sha": "64bef8609f340df73aef68c7d106b8b6db016d43",
+      "bytes": 35778,
+      "sha256": "0901718faa91d05b5e216f9d33a9e15a551b35e064cb6ce8422d5e33fb38eb18"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStage.kt",
-      "blob_sha": "24d8c1195ba6813b82b6e1870fc41dbccdc82ea1",
-      "bytes": 9354,
-      "sha256": "5c50baf96e69fd640754ace4e470282aceba476314f3e2e0c382132bac1622e7"
+      "blob_sha": "f7e127a8350a8137ed5528e9728a130f9a0dcf2a",
+      "bytes": 11971,
+      "sha256": "dff84a44f8b2961506874f34c650b34790f6b95e2544ce2ba1afe7849f4eddf7"
     },
     {
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt",
-      "blob_sha": "38724edb466727c2c14ba6fbd082bc1d633de6a8",
-      "bytes": 1719,
-      "sha256": "031d8717e0bb83b4240fd4a490c822393d6cc5859c42945ea61f3ab531b0c577"
+      "blob_sha": "04bc1e1af56afec999406fcd63490478853c0bcc",
+      "bytes": 2184,
+      "sha256": "da34589ea5e7a4644d371e9b4b1a625ecf12610c4a5d828e6505d605c815c351"
     },
     {
       "feature": "retrieved-pages",
@@ -7663,9 +7663,9 @@
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt",
-      "blob_sha": "9dc2de458ece0cf4cb3eef2d440ee6203f0193aa",
-      "bytes": 3078,
-      "sha256": "7f97530ecec08df4bb2c0d04b56e701f3b8ce8eb4861695f4a9b120cd7e2ae18"
+      "blob_sha": "face554e776ccc9ca86e5b757b0b7684b6e77828",
+      "bytes": 3273,
+      "sha256": "f325b1914fd32a31c0660c9d6fb696f06be43acdae4f44272fbf2c3db4b1f197"
     },
     {
       "feature": "retrieved-pages",
@@ -7727,9 +7727,9 @@
       "feature": "retrieved-pages",
       "field": "paths",
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
-      "blob_sha": "6992fadd0112d43e566b183f9d1f1cfbe74076b4",
-      "bytes": 791671,
-      "sha256": "1450c4e5bd97221b27a452982df11fb1d94b29694ed764aa49481a5e97d71b3a"
+      "blob_sha": "5af9b64d0004d70749b68c9e7bfed2962ade5a78",
+      "bytes": 792815,
+      "sha256": "057d8a91b500b9f48f8fefd769146fa0e4905bf22a61a3a2a6cce99659c01c7b"
     },
     {
       "feature": "retrieved-pages",
@@ -7799,17 +7799,17 @@
       "feature": "retrieved-pages",
       "field": "tests",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStageTest.kt",
-      "blob_sha": "38d66339aefb2369a198d46b635b78ddd615111c",
-      "bytes": 8413,
-      "sha256": "737c2c7dac98e2e16dbfba834dfb054f2eff0c672e36a3b773c2b9a9f840ea16"
+      "blob_sha": "059d07177ea4e52952fc790524756e0840331fae",
+      "bytes": 17715,
+      "sha256": "46bb447a87105b1607b6232023835e34d9c2863444142c86798e07356d5a7680"
     },
     {
       "feature": "retrieved-pages",
       "field": "tests",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalProfilePageLimitTest.kt",
-      "blob_sha": "2c88d8ac35f0cf58dbcc9285cb664ee092bb81af",
-      "bytes": 1320,
-      "sha256": "77646a347c52b77454ecdc8aa90b98f011977b716ea0fd1cc16b713b631a0cd2"
+      "blob_sha": "36a59ee5eb1a9027095fc3eb0e2a1db331049fc8",
+      "bytes": 1454,
+      "sha256": "fd326ff8b7b9ed8eddef75a0065c88928bf09e3127ee3d9cd516ab14c750bfd3"
     },
     {
       "feature": "retrieved-pages",
@@ -7823,17 +7823,17 @@
       "feature": "retrieved-pages",
       "field": "tests",
       "path": "scripts/validation/retrieval_acquisition_host.py",
-      "blob_sha": "018f3d4d10721cffc15d3de46996178c4ad39382",
-      "bytes": 7959,
-      "sha256": "ad084dd9594c1b313589d061ef69d928f3d6f386eceeb89936cf87c633363faa"
+      "blob_sha": "9c7e0bc9d9b6f2ab5ff2f3f69c2f7dddb6fa66cd",
+      "bytes": 2170,
+      "sha256": "28f60a721a55735dde5b6822c4574633956a7d1cdf57f0c05a34e7ae383f3d3a"
     },
     {
       "feature": "retrieved-pages",
       "field": "documents",
       "path": "docs/architecture/retrieval-intelligence.md",
-      "blob_sha": "22a010ebf88ebd692e6ddbac2d6cc9ac2014f071",
-      "bytes": 12784,
-      "sha256": "7e3113b9085ad491f6cbb2b38d0c40f41986d2bd9e70d75f81995ad9dfc8d838"
+      "blob_sha": "e589ecb741fb767e5c54d352d0eed194aed4169e",
+      "bytes": 16849,
+      "sha256": "2b6aba9e0e8187df27f7d7af3d217b970ae212cccdfe54f3d6f52727991fa7a1"
     },
     {
       "feature": "web-academic-research",
@@ -7871,9 +7871,9 @@
       "feature": "web-academic-research",
       "field": "tests",
       "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceToolTest.kt",
-      "blob_sha": "88f040d509b846c6d897c7623e6af6e436420ea9",
-      "bytes": 18880,
-      "sha256": "0f0a7b0d6ddcf5da6791b91e3e5c17e0f7986f9b802c0f53b129643289c7b417"
+      "blob_sha": "5f08b21e7617745a49b58a4b159921e33593e0df",
+      "bytes": 22402,
+      "sha256": "e5381bb0f14815309682c5a61582d0e2abab43395430a4f633fcd313beb92862"
     },
     {
       "feature": "web-academic-research",
@@ -8052,7 +8052,7 @@
     },
     {
       "task": "websearch-intelligence-2026-12-13",
-      "reviewed_at_head": "e13e47164670caf489cb4510cd6e02cdcb4e2cf5",
+      "reviewed_at_head": "a7d25521506279c805683cc29f1787a6b95a6e48",
       "purpose": "Add complete retrieval source/test navigation while preserving all existing direct references, routing contracts, validation gates and the 524288-byte runtime feature-map limit.",
       "source_binding": "These records bind the final formatted working-tree source bytes by Git blob and SHA-256; the reviewed head identifies the integrated baseline, not a test or publication receipt.",
       "reference_count": 54

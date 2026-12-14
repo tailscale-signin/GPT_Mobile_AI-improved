@@ -1,12 +1,5 @@
-/workspace/scratch/7c85990fc278/ci-audit/retrieval-merged-host/sources/AmazonProducts.kt:140:13: warning: 'when' is exhaustive so 'else' is redundant here.
-            else -> payload
-            ^^^^
-/workspace/scratch/7c85990fc278/ci-audit/retrieval-merged-host/sources/AmazonProducts.kt:296:13: warning: 'when' is exhaustive so 'else' is redundant here.
-            else -> emptyList()
-            ^^^^
-
 JUnit version 4.13.2
 .............................................................................................................................
-Time: 0.569
+Time: 1.5
 
 OK (125 tests)

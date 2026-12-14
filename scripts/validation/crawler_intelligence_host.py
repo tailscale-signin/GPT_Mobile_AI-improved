@@ -93,9 +93,9 @@ def main():
     for path in owners:
         whole(base + path)
     classes = []
-    tests = ['crawl/CrawlerIntelligenceTest.kt', 'crawl/CrawlerCompanionTest.kt', 'agent/tool/SearchCrawlStageTest.kt']
+    tests = ['crawl/CrawlerIntelligenceTest.kt', 'crawl/CrawlerCompanionTest.kt', 'crawl/CrawlerProfileResolverTest.kt', 'crawl/CrawlCacheIsolationTest.kt', 'agent/tool/SearchCrawlStageTest.kt']
     if args.suite == 'acquisition':
-        tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt']
+        tests = ['agent/tool/AdaptiveWebSearchTest.kt', 'agent/tool/SearchCrawlStageTest.kt', 'crawl/CrawlerAcquisitionTest.kt', 'crawl/CrawlCacheIsolationTest.kt']
     for path in tests:
         if (root / testbase / path).exists():
             whole(testbase + path)

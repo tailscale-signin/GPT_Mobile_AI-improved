@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -12,10 +13,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** One turn-wide cache and page allowance; readers are alternatives, not duplicate jobs. */
@@ -26,12 +30,15 @@ internal class SearchCrawlStage(
     acquisitionWorkers: Int = 2,
     private val caching: Boolean = true,
     pageLimitCeiling: Int = 20,
-    private val maxRetainedBytes: Int = 8 * 1024 * 1024
+    private val maxRetainedBytes: Int = 8 * 1024 * 1024,
+    private val nowMillis: () -> Long = System::currentTimeMillis
 ) {
     val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect =
         if (crawlers.all { it.operationEffect == dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY }) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN
 
-    private data class CapturedPage(val page: JsonObject, val reader: ResolvedAgentTool)
+    private data class CapturedPage(val page: JsonObject, val reader: ResolvedAgentTool, val retrievedAt: Long, val httpCache: JsonObject?, val cacheEligible: Boolean) {
+        fun fresh(now: Long): Boolean = cacheEligible && CrawlHttpCache.reusable(retrievedAt, httpCache, now)
+    }
     private val cache = ConcurrentHashMap<String, CapturedPage>()
     private val locks = Array(64) { Mutex() }
     private val attemptedPages = AtomicInteger()
@@ -62,7 +69,7 @@ internal class SearchCrawlStage(
                         if (caching) {
                             cache[key]?.let { saved ->
                                 val reusable = reusable(saved.reader)
-                                if (reusable && stillEnabled()) {
+                                if (reusable && saved.fresh(nowMillis()) && stillEnabled()) {
                                     reusedPages.incrementAndGet()
                                     return@withLock JsonObject(saved.page + ("reusedResult" to JsonPrimitive(true)))
                                 }
@@ -76,7 +83,7 @@ internal class SearchCrawlStage(
                             if (page != null) {
                                 val bytes = page.page.toString().toByteArray(Charsets.UTF_8).size
                                 if (!reserveBytes(bytes)) return@withPermit failed(url, "The shared page evidence byte allowance was reached.")
-                                if (caching && (page.reader.connectionUid == null || page.reader.canReuseResult != null)) cache[key] = page
+                                if (caching && page.fresh(nowMillis()) && (page.reader.connectionUid == null || page.reader.canReuseResult != null)) cache[key] = page
                                 page.page
                             } else {
                                 failed(url, "No enabled reader returned usable page evidence.")
@@ -155,12 +162,28 @@ internal class SearchCrawlStage(
             val payload = retained.researchPayload()
             val text = pageText(payload).ifBlank { retained.researchText() }
             if (text.isBlank() || looksLikeConsentOrScriptShell(text)) continue
+            val envelope = payload as? JsonObject
+            val rows = envelope?.get("results") as? JsonArray
+            val source = if (envelope?.containsKey("results") == true) rows?.singleOrNull() as? JsonObject else envelope
+            val policy = source?.get("httpCache") as? JsonObject
+            val retrievedAt = when {
+                source?.containsKey("retrievedAt") == true -> (source["retrievedAt"] as? JsonPrimitive)?.longOrNull ?: 0L
+                policy?.containsKey("validatedAt") == true -> (policy["validatedAt"] as? JsonPrimitive)?.doubleOrNull
+                    ?.takeIf { it.isFinite() && it > 0 && it < Long.MAX_VALUE / 1000.0 }?.let { (it * 1000).toLong() } ?: 0L
+                result.sharedResult || managed -> 0L
+                else -> nowMillis()
+            }
+            val cacheEligible = !evidenceHasTruncation(payload) &&
+                (envelope?.containsKey("results") != true || source != null) &&
+                (source?.get("httpCache") == null || source["httpCache"] == JsonNull || policy != null)
             return CapturedPage(
                 buildJsonObject {
                     put("url", url)
                     put("crawler", reader.realToolName)
                     put("status", "completed")
                     put("content", text)
+                    if (retrievedAt > 0) put("retrievedAt", retrievedAt)
+                    policy?.let { put("httpCache", it) }
                     if (managed && !acquisitionOnly) put("crawlerEvidence", payload)
                     put("reusedResult", result.sharedResult)
                     put("retainedBytes", text.toByteArray(Charsets.UTF_8).size)
@@ -168,7 +191,10 @@ internal class SearchCrawlStage(
                     put("evidenceOutcome", if (evidenceHasTruncation(payload)) SearchEvidenceOutcome.PARTIAL.name else SearchEvidenceOutcome.SUCCESS.name)
                     if ((payload as? JsonObject)?.get("truncated") == JsonPrimitive(false) && evidenceHasTruncation(payload)) put("truncationInconsistent", true)
                 },
-                reader
+                reader,
+                retrievedAt,
+                policy,
+                cacheEligible
             )
         }
         return null

@@ -7,6 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrawlerIntelligencePresentationTest {
+    @Test fun duplicateProfileChoicesHaveOneDisabledRowPerIdentity() {
+        val profiles = listOf(
+            RetrievalProfileItem("duplicate", "First Gateway", "local", true),
+            RetrievalProfileItem("duplicate", "Another saved entry", "local", true),
+            RetrievalProfileItem("available", "Available Gateway", "local", true)
+        )
+        val choices = crawlerSavedProfileChoices(profiles)
+        val identities = choices.map { it.selection?.profileUid }
+        assertEquals(2, choices.size)
+        assertEquals(identities.size, identities.distinct().size)
+        val ambiguous = choices.single { it.selection?.profileUid == "duplicate" }
+        assertFalse(ambiguous.selectable)
+        assertTrue(ambiguous.label.contains("Ambiguous profile"))
+        assertTrue(choices.single { it.selection?.profileUid == "available" }.selectable)
+    }
+
     @Test fun moneyInputCannotRoundPastTheAuthorizedBudget() {
         assertEquals(500_000L, crawlerBudgetMicros("0.50"))
         assertEquals(125_001L, crawlerBudgetMicros(".125001"))

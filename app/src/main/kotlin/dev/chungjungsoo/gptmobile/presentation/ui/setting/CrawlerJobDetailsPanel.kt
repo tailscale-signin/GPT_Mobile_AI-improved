@@ -43,7 +43,10 @@ internal fun CrawlerSourceDialog(page: CrawlerSourcePage, onPage: (Int) -> Unit,
                                 Text(source.title, style = MaterialTheme.typography.titleSmall)
                                 Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 Text("${if (source.partial) "Partial text" else "Captured text"} · ${source.engine}", style = MaterialTheme.typography.labelSmall)
-                                Text("Retrieved ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(source.retrievedAt))}", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    if (source.retrievedAt <= 0) "Retrieval time unavailable" else "Retrieved ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(source.retrievedAt))}",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                                 if (source.passages.isEmpty()) {
                                     Text("Unverified excerpt", style = MaterialTheme.typography.labelMedium)
                                     Text(source.excerpt, style = MaterialTheme.typography.bodySmall)

@@ -110,6 +110,12 @@ Search/crawler caches and model-result caches remain separate. Disabling caching
 
 Crawler captures have immutable acquisition identities and a separate content hash. Refetching unchanged content produces a new valid acquisition timestamp instead of perpetually reusing an expired capture. Future-dated, stale, truncated, changed-reader, and revoked captures are not eligible for automatic reuse.
 
+Serialized captures retain `retrievedAt`, `captureId` and `contentHash` explicitly.
+Each job derives its cited `sourceId` from the original capture identity and its
+own job identity, so another query can reuse a capture without replacing the
+earlier job's findings. Legacy records missing trustworthy identity or age remain
+historical evidence with unknown age and are excluded from automatic reuse.
+
 Model-result cache identities bind the conversation, turn, plugin policy, selected profile revisions, stage, and exact input evidence. Cache records retain their original capture time and a content digest; hits do not refresh that timestamp. Persistent records are encrypted, bounded per conversation, and deleted with the conversation. Temporary results stay in bounded RAM. Current user/route policy is checked before and after cache access and after generation.
 
 Native and companion captures retain an `httpCache` contract with epoch-second
@@ -126,6 +132,12 @@ their own stricter bounds. Observed validators are retained metadata; they do
 not establish that a conditional revalidation request occurred. An expired or
 validation-required source needs a new authorized acquisition. Cache hits keep
 the original capture time and recheck current source authority.
+
+The search-stage cache carries these capture fields through its flattened page
+view and checks them again on every hit. A new fetch/start call reuses a completed
+crawler job only when caching is enabled and all of its captures remain fresh,
+intact and authorized. Exact-call replay, unfinished-job recovery and explicit
+status/results/resume requests retain their original identities and history.
 
 ## UI and measurements
 

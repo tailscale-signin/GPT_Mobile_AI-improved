@@ -199,6 +199,125 @@ class SearchCrawlStageTest {
         assertEquals(2, calls.size)
     }
 
+    @Test fun `HTTP cache restrictions and expired captures require another reader attempt`() = runTest {
+        val now = System.currentTimeMillis()
+        for ((headers, capturedAt) in listOf(
+            mapOf("cache-control" to "no-store") to now,
+            mapOf("cache-control" to "no-cache") to now,
+            mapOf("cache-control" to "max-age=1") to now - 2000
+        )) {
+            val calls = mutableListOf<String>()
+            val original = crawler(calls)
+            val reader = original.copy(
+                tool = object : AgentTool by original.tool {
+                    override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                        original.tool.execute(callId, arguments)
+                        return AgentToolResult(
+                            callId,
+                            ToolResultContent.Json(
+                                buildJsonObject {
+                                    put("url", arguments.getValue("url"))
+                                    put("content", "Retained source with explicit HTTP policy")
+                                    put("retrievedAt", capturedAt)
+                                    put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(headers, capturedAt))
+                                }
+                            ),
+                            false
+                        )
+                    }
+                }
+            )
+            val stage = SearchCrawlStage(listOf(reader), 2)
+            val sources = listOf(source("https://example.org/policy"))
+            stage.execute("first", sources)
+            val second = stage.execute("second", sources)
+            assertEquals(headers.toString(), 2, calls.size)
+            assertEquals(JsonPrimitive(0), second["cacheHits"])
+        }
+    }
+
+    @Test fun `managed source freshness survives compact search result wrapping`() = runTest {
+        val capturedAt = System.currentTimeMillis() - 1000
+        val policy = dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "no-store"), capturedAt)
+        val calls = mutableListOf<String>()
+        val original = crawler(calls)
+        val managed = original.copy(
+            realToolName = "crawler",
+            modelToolName = "crawler",
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    original.tool.execute(callId, arguments)
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put(
+                                    "results",
+                                    JsonArray(
+                                        listOf(
+                                            buildJsonObject {
+                                                put("url", arguments.getValue("url"))
+                                                put("content", "Compact cited source finding")
+                                                put("retrievedAt", capturedAt)
+                                                put("httpCache", policy)
+                                            }
+                                        )
+                                    )
+                                )
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+        )
+        val stage = SearchCrawlStage(listOf(managed), 2)
+        val sources = listOf(source("https://example.org/managed-policy"))
+        val first = stage.execute("first", sources)
+        val page = (first["results"] as JsonArray).single() as JsonObject
+        assertEquals(JsonPrimitive(capturedAt), page["retrievedAt"])
+        assertEquals(policy, page["httpCache"])
+        stage.execute("second", sources)
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun `cached HTTP evidence keeps its capture age and expires within five minutes`() = runTest {
+        var now = 1_000_000L
+        val calls = mutableListOf<String>()
+        val original = crawler(calls)
+        val reader = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    original.tool.execute(callId, arguments)
+                    return AgentToolResult(
+                        callId,
+                        ToolResultContent.Json(
+                            buildJsonObject {
+                                put("url", arguments.getValue("url"))
+                                put("content", "Source with origin validation time")
+                                // Native HTTP responses carry the original fetch time inside this policy.
+                                put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "max-age=600"), now))
+                            }
+                        ),
+                        false
+                    )
+                }
+            }
+        )
+        val stage = SearchCrawlStage(listOf(reader), 2, nowMillis = { now })
+        val sources = listOf(source("https://example.org/freshness"))
+        stage.execute("first", sources)
+        now += 299_999
+        val reused = stage.execute("fresh", sources)
+        assertEquals(1, calls.size)
+        assertEquals(JsonPrimitive(1_000_000L), ((reused["results"] as JsonArray).single() as JsonObject)["retrievedAt"])
+        now++
+        val refreshed = stage.execute("expired", sources)
+        assertEquals(2, calls.size)
+        assertEquals(JsonPrimitive(now), ((refreshed["results"] as JsonArray).single() as JsonObject)["retrievedAt"])
+        assertEquals(JsonPrimitive(2), refreshed["attemptedPages"])
+    }
+
     @Test fun `retained byte ceiling withholds excess page content`() = runTest {
         val stage = SearchCrawlStage(listOf(crawler(mutableListOf())), 1, maxRetainedBytes = 8)
         val result = stage.execute("bounded", listOf(source("https://example.org/page")))

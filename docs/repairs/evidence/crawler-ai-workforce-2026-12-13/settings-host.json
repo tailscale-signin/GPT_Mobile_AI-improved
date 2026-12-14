@@ -1,6 +1,6 @@
 {
   "scope": "Run the production crawler settings, migration, backup and presentation policies.\n\nThe Android-independent owners are compiled without Gradle. The enclosing\nAppFeatureSettings schema is projected to its exact crawler/plugin fields and\npermission methods; unrelated settings, Room annotations and home configuration\ntypes are declared ports. Compose, Hilt, Android storage and live Gateway readiness\nremain separate Android/runtime gates. All tested code and dependency hashes are\nbound into the receipt; ports never stand in for the crawler implementations.\n",
-  "source_revision": "77bbff502a066fc4232bf00742be42ec78c42791",
+  "source_revision": "172af9a4c19420e3ac03cab9c9797375916a3996",
   "source_binding": "Exact working-tree hashes; source_revision identifies the starting commit.",
   "whole_files": {
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/CrawlerIntelligenceSettings.kt": "7f54a9225fa275e916f599f5f96f2821f14dc6172e153a868e643674595b1e05",
@@ -12,7 +12,8 @@
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/PluginConfiguration.kt": "dfabbc6db4893b1db451adaa7432fa025dfc9ec235512fb3159059dfeef6743d",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/amazon/AmazonProducts.kt": "f5a7a7722d0bad7667ecf3f408a87e88151bfb534a75e505ef2dc183a822ef75",
-    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentation.kt": "435b5927d4eaf923c03397764e961fcdc1969f75857a355c4928b2eae2b667be",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentation.kt": "bb84f582f8c04c8fcc7a938586c75df1da69f4f38540d621d54452af2fe50e60",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoices.kt": "947dbb72631eff3e87b3610b3fb6370050b3700b9aa36e0f95e40a619e130445",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt": "da34589ea5e7a4644d371e9b4b1a625ecf12610c4a5d828e6505d605c815c351",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/LocalAssistConfig.kt": "aebea35e24b5bc2d6e7a9b45565c0802caf6a318bf9162379ef38bead5fb8f28",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchive.kt": "28c345b1831fa2f0df8f5047746a85a06343c76254b47846d9a44c58257886b3",
@@ -23,7 +24,7 @@
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalProfilePageLimitTest.kt": "fd326ff8b7b9ed8eddef75a0065c88928bf09e3127ee3d9cd516ab14c750bfd3",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/CrawlerPluginConfigurationTest.kt": "5944d4890fba674f559400381791e0f1dad2acb3271f0ea9a9d4c4881217b4b5",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CrawlerBackupPreferencesTest.kt": "5012c580ac6678247f61a10cad255b680bcc2c7f2fa9e6464682eb2763bca663",
-    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentationTest.kt": "aa72325c08e12de88fa4aaab8e20b31530665b43c99623abca788e63c8b398f8"
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CrawlerIntelligencePresentationTest.kt": "f6cd0b6336107cb6afea97c842f344f8eb9e3ce3f307595af73a547f948b26c3"
   },
   "slices": {
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt": {
@@ -96,6 +97,7 @@
       "crawlerConfigurationRestoreRetainsPinnedProfilesAndTheExistingPagePermission"
     ],
     "dev.chungjungsoo.gptmobile.presentation.ui.setting.CrawlerIntelligencePresentationTest": [
+      "duplicateProfileChoicesHaveOneDisabledRowPerIdentity",
       "moneyInputCannotRoundPastTheAuthorizedBudget",
       "smallNonzeroChargesRemainVisible",
       "interruptedJobsOfferResumeAndLiveJobsOfferPause",
@@ -119,7 +121,7 @@
   },
   "junit_runner_sha256": "43c1a826134868613300aa5a856c4967c080c5369e1bffe58089f373bdf5e74b",
   "outcome": "PASSED",
-  "tests_executed": 32,
+  "tests_executed": 33,
   "tests_skipped": 0,
-  "runner_sha256": "91a60421c20e21edbf33ab18198285284e9647f29637e7722dcd2399c73a564b"
+  "runner_sha256": "0098c31ba11606e1889a653ebe31122564a3f5797d914133d2042b9a9e8907e5"
 }

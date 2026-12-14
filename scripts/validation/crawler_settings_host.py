@@ -60,6 +60,7 @@ def main():
         'data/backup/PluginBackupPreferences.kt', 'data/workspace/PluginConfiguration.kt',
         'data/database/entity/ToolConnection.kt', 'data/amazon/AmazonProducts.kt',
         'presentation/ui/setting/CrawlerIntelligencePresentation.kt',
+        'presentation/ui/setting/RetrievalProfileChoices.kt',
     ]:
         whole(base + path)
     sliced(base + 'data/model/ProfileBehaviorSettings.kt', 'ProfileBehaviorSettings.kt',

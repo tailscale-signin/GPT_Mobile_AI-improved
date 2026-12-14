@@ -34,17 +34,22 @@ object CrawlerProfileResolver {
     fun resolve(settings: CrawlerIntelligenceSettings, profiles: List<PlatformV2>, primary: PlatformV2? = null): CrawlerProfileSelection {
         val policy = settings.normalized()
         if (!policy.enabled || policy.deterministicOnly) return CrawlerProfileSelection(null, null, null, deterministic = true)
-        val unique = profiles.filter { candidate -> profiles.count { it.uid == candidate.uid } == 1 }
-        val candidates = unique.filter { eligible(it, policy, primary) }
+        val identities = profiles.groupBy { it.uid }
+        val candidates = profiles.filter { eligible(it, policy, primary) }
         val gateways = candidates.filter(::isGatewayCandidate)
+        fun uniqueIdentity(profile: PlatformV2?): PlatformV2? = profile?.takeIf { it.uid.isNotBlank() && identities[it.uid]?.size == 1 }
+        fun automaticGateway(): PlatformV2? {
+            val active = gateways.filter { it.uid == primary?.uid }
+            return uniqueIdentity(if (active.isNotEmpty()) active.singleOrNull() else gateways.singleOrNull())
+        }
         val worker = if (!policy.defaultProfileUid.isNullOrBlank()) {
-            candidates.singleOrNull { it.uid == policy.defaultProfileUid }
-                ?: return CrawlerProfileSelection(null, null, "The selected crawler AI profile is missing, disabled or restricted.")
+            uniqueIdentity(candidates.singleOrNull { it.uid == policy.defaultProfileUid })
+                ?: return CrawlerProfileSelection(null, null, "The selected crawler AI profile is missing, disabled, ambiguous or restricted.")
         } else {
-            gateways.singleOrNull { it.uid == primary?.uid } ?: gateways.singleOrNull()
+            automaticGateway()
                 ?: return CrawlerProfileSelection(null, null, if (gateways.isEmpty()) "Choose a saved private Gateway profile for crawler AI." else "Choose which saved Gateway profile should process crawler evidence.")
         }
-        val gateway = worker.takeIf(::isGatewayCandidate) ?: gateways.singleOrNull { it.uid == primary?.uid } ?: gateways.singleOrNull()
+        val gateway = worker.takeIf(::isGatewayCandidate) ?: automaticGateway()
         return CrawlerProfileSelection(worker, gateway, if (gateway == null) "Choose one private Gateway connection to host this crawler profile." else null)
     }
 }

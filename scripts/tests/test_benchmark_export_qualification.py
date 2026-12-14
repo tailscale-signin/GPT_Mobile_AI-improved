@@ -335,6 +335,43 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[2]["runs"][0]["samples"][0]["assistedOutcome"] = {"correctedFormat": True}
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_assistance_lineage_requires_explicit_policy(self):
+        legacy = dict(deliveredAnswerMatches=True, correctedFormat=False, verifiedWorkflow=True)
+        digest = "a" * 64
+        for policy in (None, "benchmark-assisted-delivery-v1", "other"):
+            for key, value in (("deliverySource", "AUTHORIZED_PUBLIC_TOOL_RESULT"),
+                               ("publicField", "CODE"), ("sourceReceiptIds", ["receipt"]),
+                               ("sourceReceiptIds", None), ("sourceReceiptIds", False),
+                               ("failureCode", "PUBLIC_SCALAR_MISSING"),
+                               ("correctedAnswerDigest", digest)):
+                with self.subTest(policy=policy, key=key, value=value):
+                    receipt = dict(legacy, policy=policy, **{key: value})
+                    for index, lane in ((1, qualification.NATIVE), (2, qualification.ASSISTED)):
+                        reports = copy.deepcopy(self.three)
+                        sample = reports[index]["runs"][0]["samples"][0]
+                        sample["assistedOutcome"] = receipt
+                        original = copy.deepcopy(reports)
+                        self.assertFalse(qualification.sample_policy_consistent(sample, lane))
+                        result = self.qualify(reports)
+                        self.assertIsNone(result["runs"]["n" if index == 1 else "i"]["checks"]["executionPolicyEvidence"])
+                        self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                        self.assertEqual(original, reports)
+        for receipt in (legacy, dict(legacy, sourceReceiptIds=[], deliverySource=None,
+                                     publicField=None, failureCode=None)):
+            self.assertTrue(qualification.sample_policy_consistent(
+                {"assistedOutcome": receipt}, qualification.NATIVE))
+        public = dict(legacy, policy="benchmark-assisted-public-scalar-v2",
+                      taskValidationPassed=True, correctedAnswerDigest=digest,
+                      deliverySource="AUTHORIZED_PUBLIC_TOOL_RESULT",
+                      publicField="CODE", sourceReceiptIds=["receipt"])
+        self.assertFalse(qualification.sample_policy_consistent(
+            {"assistedOutcome": public}, qualification.NATIVE))
+        self.assertTrue(qualification.sample_policy_consistent(
+            {"assistedOutcome": public}, qualification.ASSISTED))
+        correction = dict(legacy, correctedFormat=True, correctedAnswerDigest=digest)
+        self.assertTrue(qualification.sample_policy_consistent(
+            {"assistedOutcome": correction}, qualification.ASSISTED))
+
     def test_current_assistance_receipts_bind_original_and_corrected_delivery(self):
         digest = "a" * 64
         public = dict(policy="benchmark-assisted-public-scalar-v2", verifiedWorkflow=True,

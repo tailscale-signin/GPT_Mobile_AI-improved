@@ -171,6 +171,14 @@ def assistance_receipt_consistent(assisted):
     digest = assisted.get("correctedAnswerDigest")
     if digest is not None and (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)):
         return False
+    # Public-scalar lineage belongs only to its explicit delivery policy. A
+    # missing or changed policy must not disguise an assisted observation.
+    if policy != "benchmark-assisted-public-scalar-v2" and (
+            assisted.get("deliverySource") is not None or assisted.get("publicField") is not None
+            or assisted.get("sourceReceiptIds", []) != [] or assisted.get("failureCode") is not None):
+        return False
+    if repair is None and policy != "benchmark-assisted-public-scalar-v2" and digest is not None and not corrected:
+        return False
     if repair is not None:
         if not isinstance(repair, dict) or policy == "benchmark-assisted-public-scalar-v2":
             return False
@@ -1662,7 +1670,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "benchmarkTargetStatus": status, "speedEvidencePolicy": "retained-stream-measurement-v5",
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
-            "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
+            "cohortPolicyEvidence": "retained-execution-policy-consistency-v3",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
             "workflowEvidencePolicy": "retained-workflow-inventory-v5",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",

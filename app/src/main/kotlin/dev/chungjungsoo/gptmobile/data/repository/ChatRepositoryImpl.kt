@@ -178,7 +178,7 @@ internal data class DelegatedChildResolution(
     val text: String?
 )
 
-internal fun requiresCompleteDelegatedResponse(role: String): Boolean = role in setOf("reviewer", "assist", "combined-verifier", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || role.startsWith("research-") || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(role)
+internal fun requiresCompleteDelegatedResponse(role: String): Boolean = role in setOf("reviewer", "assist", "combined-verifier", GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE) || role.startsWith("research-") || role.startsWith("retrieval-") || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(role)
 
 internal fun usableDelegatedToolResult(result: AgentToolResult): String? {
     if (result.isError) return null
@@ -295,7 +295,8 @@ class ChatRepositoryImpl(
     private val privacyMode: PrivacyModeStore? = null,
     private val repositoryTaskContext: dev.chungjungsoo.gptmobile.data.github.GitHubTaskContextPreparation? = null,
     private val modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
-    conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null
+    conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
+    private val retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory? = null
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
@@ -1799,6 +1800,7 @@ class ChatRepositoryImpl(
             }
             "reviewer" -> team?.reviewer == target
             "delegate" -> team?.worker == target
+            "retrieval-plan", "retrieval-rank", "retrieval-extract", "retrieval-review", "retrieval-gaps" -> team?.worker == target
             dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.INCIDENT_ROLE, dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.SOURCE_ROLE -> team?.worker == target && team?.reviewer != null
             dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.VERIFIER_ROLE -> team?.reviewer == target
             else -> false
@@ -1841,7 +1843,7 @@ class ChatRepositoryImpl(
             check(registered == target && target.compatibleType == ClientType.LITERT_LM && !allowTools && parentAuthority != null)
             dispatchAuthority.validate()
         }
-        val singleGeneration = requestRole == GitHubRecoveryConsult.ROLE || requestRole == GitHubRecoveryReadSession.ROLE || requestRole == GitHubPrimaryPatchReview.ROLE || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(requestRole)
+        val singleGeneration = requestRole.startsWith("retrieval-") || requestRole == GitHubRecoveryConsult.ROLE || requestRole == GitHubRecoveryReadSession.ROLE || requestRole == GitHubPrimaryPatchReview.ROLE || dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.isRole(requestRole)
         val reviewing = requestRole == "reviewer" || requestRole == GitHubPrimaryPatchReview.ROLE || requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubSpecialistWork.VERIFIER_ROLE
         val structuredStage = requiresCompleteDelegatedResponse(requestRole)
         val followingUp = requestRole == "follow_up"
@@ -1897,7 +1899,7 @@ class ChatRepositoryImpl(
             // Concision is a prompt preference. llama.cpp Auto must not become strict Off.
             allowReasoning = target.compatibleType == ClientType.LLAMA || !concise,
             allowGatewayLocalTools = allowGatewayLocalTools,
-            lockSelectedRoute = chatToolConfig.github != null,
+            lockSelectedRoute = chatToolConfig.github != null || requestRole.startsWith("retrieval-"),
             requestRole = requestRole,
             attemptId = attemptId,
             queueScope = "$turnKey:$parentRunId",
@@ -1938,7 +1940,7 @@ class ChatRepositoryImpl(
             estimatedRequestInputTokens, maxTokens,
             settingRepository.getFeatureSettings().tokenBudget.normalized().totalRunTokens,
             profileUid = target.uid,
-            forceAccounting = chatToolConfig.github != null || requestRole == "assist" || requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE || requestRole.startsWith("research-") || chatToolConfig.combined != null,
+            forceAccounting = requestRole.startsWith("retrieval-") || chatToolConfig.github != null || requestRole == "assist" || requestRole == dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.ROLE || requestRole.startsWith("research-") || chatToolConfig.combined != null,
             combined = constraints.combined,
             taskObjective = childObjective,
             onInvocation = { id ->
@@ -3163,7 +3165,13 @@ class ChatRepositoryImpl(
                             if (contextPlan.tools.any { it.name == planning.modelToolName }) toolBudget.admitPlannedOutputAllowance(contextPlan.toolResultBytes)
                         }
                         val delegationConfig = effectiveDelegationSettings()
-                        val aggregatedTools = prepareSearchStage(boundedTools, behavior, localResearch, delegationConfig, acquisitionBudget, searchPolicy, runId, platform.uid, adaptiveSearch?.sequential == true)
+                        val aggregatedTools = prepareSearchStage(
+                            boundedTools, behavior, localResearch, delegationConfig, acquisitionBudget, searchPolicy,
+                            runId, platform, preparationInput, admission, adaptiveSearch?.sequential == true,
+                            generate = { target, stage, prompt, cap ->
+                                generateRetrieval(target, stage, prompt, cap, runId, admission.turnKey, chatToolConfig ?: ChatMcpToolConfig())
+                            }, progress = { emit(ApiState.ActivitySummary(retrievalProgressText(it), modelAuthored = false)) }
+                        )
                         delegatedTools = aggregatedTools.filterNot { it.realToolName == "delegate_to_model" }
                         // The model calls the aggregate name, while local workers can call individual
                         // engines. Preserve both snapshots, preferring aggregate metadata on a name collision.
@@ -4006,7 +4014,7 @@ class ChatRepositoryImpl(
         return recovery.bindAcceptedTask(source, accepted, consumed)
     }
 
-    private fun prepareSearchStage(
+    private suspend fun prepareSearchStage(
         boundedTools: List<ResolvedAgentTool>,
         behavior: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings,
         localResearch: Boolean,
@@ -4014,33 +4022,103 @@ class ChatRepositoryImpl(
         acquisitionBudget: ToolExecutionBudget,
         searchPolicy: dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy,
         runId: String,
-        profileUid: String,
-        foregroundSearch: Boolean = false
+        profile: PlatformV2,
+        input: PrimaryPreparationInput,
+        admission: PrimaryRunAdmission,
+        foregroundSearch: Boolean = false,
+        generate: suspend (PlatformV2, dev.chungjungsoo.gptmobile.data.retrieval.RetrievalStage, String, Int) -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalModelOutput,
+        progress: suspend (JsonObject) -> Unit
     ): List<ResolvedAgentTool> {
-        val selectedCrawlers = boundedTools.filter { it.selectionId() in behavior.crawlerToolIds }
+        val features = settingRepository.getFeatureSettings()
+        val retrieval = (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.WEB_SEARCH] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).retrievalIntelligence.normalized()
+        val enabled = retrievalRuntimeFactory != null && retrieval.enabled
+        val limits = dev.chungjungsoo.gptmobile.data.retrieval.RetrievalLimits.forEffort(input.chatToolConfig?.intelligenceEffort, retrieval)
+        val selectedCrawlers = boundedTools.filter { it.selectionId() in behavior.crawlerToolIds }.map { reader ->
+            reader.copy(canReuseResult = {
+                val live = settingRepository.getFeatureSettings()
+                val current = live.profileBehavior[profile.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()
+                current.crawlersEnabled &&
+                    reader.selectionId() in current.crawlerToolIds &&
+                    live.isToolPluginEnabledForProfile(profile.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS) &&
+                    (reader.canReuseResult?.invoke() ?: (reader.connectionUid == null))
+            })
+        }
         val crawlStage = if (behavior.crawlersEnabled && !(localResearch && delegationConfig.deepResearch.enabled)) {
             dev.chungjungsoo.gptmobile.data.agent.tool.SearchCrawlStage(
                 selectedCrawlers,
-                behavior.maxCrawlPages
+                minOf(behavior.maxCrawlPages, if (enabled) limits.pages else behavior.maxCrawlPages),
+                acquisitionWorkers = if (enabled) limits.workers else 2,
+                caching = retrieval.caching,
+                pageLimitCeiling = if (enabled) 100 else 20
             )
         } else {
             null
         }
-        val searchStageTools = if (crawlStage != null) boundedTools.filterNot { it in selectedCrawlers } else boundedTools
-        return dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(
-            searchStageTools,
-            true,
-            true,
-            afterSearch = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+        val searchStageTools = if (crawlStage != null && !enabled) boundedTools.filterNot { candidate -> selectedCrawlers.any { it.selectionId() == candidate.selectionId() } } else boundedTools
+        val aggregate = dev.chungjungsoo.gptmobile.data.agent.tool.aggregateWebSearch(
+            searchStageTools, true, true,
+            afterSearch = if (enabled) null else crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
             afterSearchEffect = crawlStage?.operationEffect ?: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY,
             afterSearchReadOnly = selectedCrawlers.all { it.shareableReadOnly },
             canExecute = acquisitionBudget::canExecute,
             remainingBytes = acquisitionBudget::remainingOutputBytes,
             budgetSnapshot = acquisitionBudget::snapshot,
-            policy = searchPolicy,
-            ownerRoute = if (foregroundSearch) "foreground:$profileUid" else "$runId:$profileUid",
+            policy = searchPolicy.copy(reuseIdenticalRequests = searchPolicy.reuseIdenticalRequests && retrieval.caching),
+            ownerRoute = if (foregroundSearch) "foreground:${profile.uid}" else "$runId:${profile.uid}",
             configurationRevision = { settingRepository.getFeatureSettings().hashCode().toString() }
         )
+        val factory = retrievalRuntimeFactory ?: return aggregate
+        return factory.attach(
+            aggregate, profile, admission.turnKey, admission.researchChatId, admission.researchPersistent,
+            input.effectiveUserMessages.lastOrNull()?.content.orEmpty(), input.chatToolConfig?.intelligenceEffort,
+            webPageCeiling = behavior.maxCrawlPages,
+            authorityTools = boundedTools,
+            chatToolPolicy = buildJsonObject {
+                val policy = input.chatToolConfig ?: ChatMcpToolConfig()
+                put("enabledToolIds", JsonArray(policy.enabledToolIds.sorted().map(::JsonPrimitive)))
+                put("disabledToolIds", JsonArray(policy.disabledToolIds.sorted().map(::JsonPrimitive)))
+                put("allowAllByDefault", policy.allowAllByDefault)
+                put("allToolsDisabled", policy.allToolsDisabled)
+                put("maxTools", policy.maxTools?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+                put("maxToolCalls", policy.maxToolCalls?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+            },
+            readPages = crawlStage?.let { stage -> { id, sources -> stage.execute(id, sources) } },
+            generate = generate, progress = progress
+        )
+    }
+
+    private suspend fun generateRetrieval(
+        target: PlatformV2,
+        stage: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalStage,
+        prompt: String,
+        cap: Int,
+        runId: String,
+        turnKey: String,
+        chatToolConfig: ChatMcpToolConfig
+    ): dev.chungjungsoo.gptmobile.data.retrieval.RetrievalModelOutput {
+        val ledger = requireNotNull(invocationLedger) { "Retrieval accounting is unavailable" }
+        var invocationId: String? = null
+        val text = delegateToProfile(
+            target, prompt, cap, runId, turnKey, maxInputTokens = 12_000,
+            onProgress = { event -> if (event.kind == DelegateProgressKind.INVOCATION_LINKED) invocationId = event.invocationId },
+            allowTools = false, chatToolConfig = chatToolConfig, authorizedTools = emptyList(),
+            requestRole = "retrieval-${stage.name.lowercase(java.util.Locale.ROOT)}"
+        )
+        val observed = invocationId?.let { ledger.dao.byId(it) }
+        val source = observed?.takeIf { !it.estimated && it.inputTokenSource == it.outputTokenSource }?.inputTokenSource?.let {
+            when (it) {
+                "provider_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.PROVIDER_REPORTED
+                "runtime_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.RUNTIME_REPORTED
+                "gateway_reported" -> dev.chungjungsoo.gptmobile.data.retrieval.RetrievalUsageSource.GATEWAY_REPORTED
+                else -> null
+            }
+        }
+        return dev.chungjungsoo.gptmobile.data.retrieval.RetrievalModelOutput(text, target.uid, target.model, invocationId, observed?.observedInputTokens.takeIf { source != null }, observed?.observedOutputTokens.takeIf { source != null }, source, observed?.actualRuntime)
+    }
+
+    private fun retrievalProgressText(receipt: JsonObject): String {
+        fun field(key: String) = (receipt[key] as? JsonPrimitive)?.content.orEmpty()
+        return "Retrieval · ${field("stage").lowercase(java.util.Locale.ROOT)} · ${field("queries")} queries · ${field("uniqueSources")} sources · ${field("workerCalls")} worker calls · peak ${field("observedPeakInference")} requests in flight"
     }
 
     /** Advisory only: do not cancel a primary or already dispatched helper request. */

@@ -19,14 +19,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }) {
+internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
     suspend fun read(callId: String, url: String): CrawlPage {
         check(allowed()) { "Crawler engine permission changed" }
         val arguments = requireNotNull(crawlerArguments(tool.definition, url)) { "Reader has no compatible URL schema" }
         val properties = tool.definition.inputSchema["properties"] as? JsonObject
         val bounded = JsonObject(arguments + if (properties?.containsKey("includeLinks") == true) mapOf("includeLinks" to JsonPrimitive(true)) else emptyMap())
         val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(java.net.URI(url).host))))) else bounded
+        if (id !in setOf("native", "jina")) {
+            check(kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch]?.reservePage() != false) { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
+            check(dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) { "BUDGET_EXHAUSTED:RETRIEVAL_PAGE_BUDGET_EXHAUSTED" }
+        }
         val result = tool.execute(callId, scoped)
+        check(allowed()) { "Crawler engine permission changed" }
+        check(result.errorCode != "PAGE_EFFORT_EXHAUSTED") { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
         check(!result.isError) { "${result.errorCode.orEmpty()} ${result.content.toString().take(240)}" }
         val content = result.retainedContent ?: result.content

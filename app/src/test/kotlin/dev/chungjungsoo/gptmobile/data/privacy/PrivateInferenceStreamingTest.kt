@@ -155,6 +155,30 @@ class PrivateInferenceStreamingTest {
     }
 
     @Test
+    fun retrievalWorkloadHeaderIsScopedToTheVerifiedGatewayEndpoint() = runBlocking {
+        for ((role, expected) in listOf("retrieval-extract" to "retrieval", "retrieval-review" to "verification", "primary" to null)) {
+            for (kind in listOf(ClientType.LLAMA, ClientType.OLLAMA, ClientType.OPENAI)) {
+                val fixture = Fixture(kind, requestRole = role, routePath = VerifiedPrivateRoute.GATEWAY_PATH)
+                fixture.serve({ exchange, token ->
+                    assertEquals(if (kind == ClientType.OPENAI) null else expected, exchange.requestHeaders.getFirst("X-Melo-Workload"))
+                    if (kind == ClientType.OPENAI) {
+                        exchange.startStream()
+                        exchange.responseBody.use { it.write((frame("Answer: $token") + "data: [DONE]\n\n").toByteArray()) }
+                    } else {
+                        val bytes = JsonObject(mapOf("text" to JsonPrimitive("Answer: $token"))).toString().toByteArray()
+                        exchange.responseHeaders.add("Content-Type", "application/json")
+                        exchange.sendResponseHeaders(200, bytes.size.toLong())
+                        exchange.responseBody.use { it.write(bytes) }
+                    }
+                }) {
+                    assertEquals(ProviderEvent.Completed, fixture.events().last())
+                    assertFalse(requireNotNull(fixture.wire).containsKey("workload"))
+                }
+            }
+        }
+    }
+
+    @Test
     fun changedApprovalAtThePhysicalBoundarySendsNoInferenceBody() = runBlocking {
         val fixture = Fixture()
         fixture.routingAllowed = false
@@ -214,7 +238,9 @@ class PrivateInferenceStreamingTest {
     private class Fixture(
         private val kind: ClientType = ClientType.OPENAI,
         private val input: String = "value=$SECRET",
-        categories: Set<PrivacyCategory> = setOf(PrivacyCategory.CUSTOM)
+        categories: Set<PrivacyCategory> = setOf(PrivacyCategory.CUSTOM),
+        private val requestRole: String? = null,
+        private val routePath: String = "/"
     ) {
         private val store = mockk<PrivacyModeStore>()
         private val verifier = mockk<PrivacyProviderVerifier>()
@@ -259,10 +285,10 @@ class PrivateInferenceStreamingTest {
                 handler(exchange, token)
             }
             server.start()
-            val url = "http://127.0.0.1:${server.address.port}/"
+            val url = "http://127.0.0.1:${server.address.port}$routePath"
             val profile = PlatformV2(uid = "verified", name = "Private fixture", compatibleType = kind, model = "fixture", apiUrl = url)
             coEvery { verifier.verify(profile) } returns PrivacyProviderVerifier.Result(PrivacyProfileEligibility.Decision(true, "Verified fixture"), VerifiedPrivateRoute(url, kind))
-            session = PrivateInferenceSession(verifier, store, profile, listOf(ConversationTurn(MessageV2(content = input, platformType = null), null, true)), RequestConstraints()) { "" }
+            session = PrivateInferenceSession(verifier, store, profile, listOf(ConversationTurn(MessageV2(content = input, platformType = null), null, true)), RequestConstraints(requestRole = requestRole)) { "" }
             try {
                 block()
             } finally {

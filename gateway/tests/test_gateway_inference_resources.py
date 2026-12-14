@@ -169,6 +169,38 @@ class MemoryAdmissionTests(unittest.TestCase):
             scheduler.release(first)
             scheduler.release(second)
 
+    def test_retrieval_aliases_queue_behind_interactive_and_do_not_raise_qualified_slots(self):
+        runtime = SimpleNamespace(LLAMA_SLOT_COUNT=8, GATEWAY_QUALIFIED_LOCAL_SLOTS=1,
+                                  inference_memory_snapshot=lambda: {'host': measured(), 'backend': {}})
+        scheduler = install_scheduler(runtime)
+        self.assertEqual(1, scheduler.slots)
+        active = scheduler.acquire('interactive')
+        order, errors = [], []
+        def acquire(mode):
+            try:
+                ticket = scheduler.acquire(mode, timeout=2)
+                order.append((mode, ticket.lane))
+                scheduler.release(ticket)
+            except BaseException as error:
+                errors.append(error)
+        workers = [threading.Thread(target=acquire, args=(mode,)) for mode in ('retrieval', 'search', 'crawl', 'interactive')]
+        try:
+            for index, worker in enumerate(workers):
+                worker.start()
+                deadline = time.monotonic() + 1
+                while scheduler.snapshot()['queued'] < index + 1 and time.monotonic() < deadline:
+                    time.sleep(.001)
+            self.assertEqual({'interactive': 1, 'verification': 0, 'background': 3, 'maintenance': 0}, scheduler.snapshot()['queued_by_lane'])
+        finally:
+            scheduler.release(active)
+            for worker in workers:
+                if worker.ident is not None:
+                    worker.join(2)
+        self.assertEqual([], errors)
+        self.assertEqual(('interactive', 'interactive'), order[0])
+        self.assertEqual([('retrieval', 'background'), ('search', 'background'), ('crawl', 'background')], order[1:])
+        self.assertEqual(0, scheduler.snapshot()['active'])
+
     def test_profile_is_invalidated_by_any_exact_runtime_identity_or_remote_host(self):
         profile = self.profile()
         for key in self.capability:

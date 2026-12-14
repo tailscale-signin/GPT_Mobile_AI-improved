@@ -1239,7 +1239,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 self.assertNotEqual(original, qualification.observed_qualification_digest(run))
                 result = self.qualify(reports)
                 self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
-                self.assertEqual("retained-readiness-receipts-v2", result["readinessReceiptEvidencePolicy"])
+                self.assertEqual("retained-readiness-receipts-v3", result["readinessReceiptEvidencePolicy"])
                 self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
         # Export-local storage references are still excluded from the digest.
         run = copy.deepcopy(self.three[1]["runs"][0])

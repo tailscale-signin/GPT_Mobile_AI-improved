@@ -103,7 +103,8 @@ object ChatRepositoryModule {
         privacyMode: PrivacyModeStore,
         repositoryTaskContext: dev.chungjungsoo.gptmobile.data.github.GitHubTaskContextPreparation,
         modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository,
-        conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository
+        conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository,
+        retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory
     ): ChatRepository = ChatRepositoryImpl(
         context = context,
         chatRoomV2Dao = chatRoomV2Dao,
@@ -158,6 +159,7 @@ object ChatRepositoryModule {
         privacyMode = privacyMode,
         repositoryTaskContext = repositoryTaskContext,
         modelPreparation = modelPreparation,
-        conversationSearch = conversationSearch
+        conversationSearch = conversationSearch,
+        retrievalRuntimeFactory = retrievalRuntimeFactory
     )
 }

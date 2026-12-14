@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.amazon.AmazonProducts
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
@@ -43,11 +45,14 @@ internal fun PluginConfigurationDialog(
     onConnection: () -> Unit,
     onDismiss: () -> Unit,
     onRevokePermissions: () -> Unit = {},
-    isAmazon: Boolean = id == ToolPluginId.AMAZON_SEARCH
+    isAmazon: Boolean = id == ToolPluginId.AMAZON_SEARCH,
+    profiles: List<PlatformV2> = emptyList()
 ) {
     var config by remember(id) { mutableStateOf(features.pluginExecution[id] ?: (if (isAmazon) features.pluginExecution[ToolPluginId.AMAZON_SEARCH] else null) ?: PluginExecutionSettings()) }
     var options by remember(id) { mutableStateOf(features) }
     var marketplaceMenu by remember(id) { mutableStateOf(false) }
+    var retrievalValid by remember(id) { mutableStateOf(true) }
+    var resetGeneration by remember(id) { mutableStateOf(0) }
     val nativeAmazon = id == ToolPluginId.AMAZON_FREE
     val validZone = config.timeZone.isBlank() || runCatching { java.time.ZoneId.of(config.timeZone) }.isSuccess
     AlertDialog(
@@ -140,14 +145,31 @@ internal fun PluginConfigurationDialog(
                         Text("Choose engines and crawlers in each model profile.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                if (id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+                    key(id, resetGeneration) {
+                        RetrievalIntelligenceSettingsPanel(
+                            title = when (id) {
+                                ToolPluginId.WEB_SEARCH -> "WebSearch Intelligence"
+                                ToolPluginId.CRAWLERS -> "Crawler Intelligence"
+                                else -> "Document Intelligence"
+                            },
+                            settings = if (id == ToolPluginId.CRAWLERS) config.crawlerRetrievalIntelligence() else config.retrievalIntelligence,
+                            profiles = profiles,
+                            onChange = { config = if (id == ToolPluginId.CRAWLERS) config.withCrawlerRetrievalIntelligence(it) else config.copy(retrievalIntelligence = it) },
+                            onValidityChange = { retrievalValid = it },
+                            maxPageLimit = if (id == ToolPluginId.CRAWLERS) 100 else 200,
+                            privateDocumentEvidence = id == ToolPluginId.READ_FILES
+                        )
+                    }
+                }
                 if (id == ToolPluginId.CRAWLERS) {
                     SettingsPanel("Multi-crawler") {
                         PluginSwitch("Native HTML, PDF and Office reader · free", config.crawlerNative) { config = config.copy(crawlerNative = it) }
                         PluginSwitch("Jina Reader · optional public URL sharing", config.crawlerJina) { config = config.copy(crawlerJina = it) }
                         Text("Jina receives each selected public URL. Anonymous access has shared limits; select it separately in each profile's crawler list. No conversation, cookies or credentials are sent.", style = MaterialTheme.typography.bodySmall)
-                        PluginSlider("Pages per job", config.crawlerMaxPages, 1..100) { config = config.copy(crawlerMaxPages = it) }
+                        if (!config.retrievalIntelligence.enabled) PluginSlider("Pages per job", config.crawlerMaxPages, 1..100) { config = config.copy(crawlerMaxPages = it) }
                         PluginSlider("Maximum deep-crawl depth", config.crawlerMaxDepth, 0..5) { config = config.copy(crawlerMaxDepth = it) }
-                        Text("Quick and smart modes read seed pages. Deep mode follows links only within the seed hosts. Two workers share tool budgets, robots rules and source hashes. Paused jobs continue only when resumed; status and results never start downloads.", style = MaterialTheme.typography.bodySmall)
+                        Text("Quick and smart modes read seed pages. Deep mode follows links only within the seed hosts. Workers share tool budgets, robots rules and source hashes. Paused jobs continue only when resumed; status and results never start downloads.", style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = onConnection) { Text("Connected crawler engines") }
                         CrawlerJobsPanel()
                     }
@@ -186,11 +208,13 @@ internal fun PluginConfigurationDialog(
                 TextButton(onClick = {
                     config = PluginExecutionSettings()
                     options = AppFeatureSettings()
+                    retrievalValid = true
+                    resetGeneration++
                 }) { Text("Recommended defaults") }
             }
         },
         confirmButton = {
-            TextButton(enabled = validZone, onClick = {
+            TextButton(enabled = validZone && retrievalValid, onClick = {
                 if (id == ToolPluginId.GITHUB) {
                     onFeature(AppFeature.GITHUB_CONDITIONAL_READS, options.githubConditionalReads)
                     onFeature(AppFeature.GITHUB_BLOB_CACHE, options.githubBlobCache)

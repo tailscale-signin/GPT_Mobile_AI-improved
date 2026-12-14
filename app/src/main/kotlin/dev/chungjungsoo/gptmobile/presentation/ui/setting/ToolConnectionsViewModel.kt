@@ -151,6 +151,9 @@ class ToolConnectionsViewModel @Inject constructor(
     }
 
     val features = settingRepository.observeFeatureSettings().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings())
+    val retrievalProfiles: StateFlow<List<dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2>> by lazy {
+        settingRepository.observePlatformV2s().stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
     private val pluginMutex = dev.chungjungsoo.gptmobile.data.marketplace.MarketplaceMutations.mutex
     fun configurePlugin(id: String, config: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings) {
         viewModelScope.launch {

@@ -501,6 +501,11 @@ fun ToolConnectionsScreen(
                 confirmButton = { TextButton(onClick = { pluginSettings = null }) { Text("Close") } }
             )
         } else {
+            val retrievalProfiles = if (plugin.id in setOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+                viewModel.retrievalProfiles.collectAsStateWithLifecycle().value
+            } else {
+                emptyList()
+            }
             PluginConfigurationDialog(
                 plugin.id,
                 plugin.name,
@@ -514,6 +519,7 @@ fun ToolConnectionsScreen(
                 },
                 onDismiss = { pluginSettings = null },
                 onRevokePermissions = { viewModel.revokePluginGrants(plugin.id) },
+                profiles = retrievalProfiles,
                 isAmazon = plugin.id == ToolPluginId.AMAZON_SEARCH || uiState.connections.any { ToolPluginId.connection(it.connectionUid) == plugin.id && it.type == ToolConnectionType.AMAZON_SERPAPI }
             )
         }

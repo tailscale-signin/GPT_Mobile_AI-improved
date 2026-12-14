@@ -1,5 +1,15 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 13 retrieval intelligence
+
+- Assign a dedicated saved retrieval profile to Web Search, Crawlers, URL reading and file reading. New defaults are Gateway, no fallback, Adaptive, eight acquisition workers, two requested inference slots, 100 maximum pages, USD 0.50 cloud inference budget, caching and verification. Existing explicit limits and disabled grants remain intact.
+- Coordinate query planning, source fusion, semantic reranking, passage extraction, claim checks and gap resolution with bounded logical workers. The active chat retains final-answer ownership. Preserve source citations, unknown freshness and same-model verification distinctions.
+- Reserve every physical helper attempt, including retries, against shared durable turn accounting. Unknown costs fail cloud admission; uncertain outcomes keep their reservation. Profile/permission changes revoke access rather than silently selecting another model.
+- Require the new Gateway local-route capability before classifying inference as local, enforce loopback exact-model GGUF serving without proxy/redirect escape, and route retrieval/review through the existing qualified background/verification scheduler.
+- Repair cache freshness for identical refetches, preserve immutable capture identities, apply live reader authorization, and expose progress from execution receipts even when display output is clipped. Compare actual exported trial receipts with unknown measurements retained.
+
+Retrieval Intelligence host and Gateway regression checks establish the recorded source-bound policy behavior only. Live provider quality, comparative cost savings, physical-device throughput and two-slot backend performance require actual matched trial receipts; requested concurrency and missing usage are never counted as measured results. Older Gateways without the enforced retrieval_local_only capability cannot qualify as the default zero-cloud-cost retrieval route.
+
 ## December 13 intelligence recovery and delivery
 
 Add bounded diagnostic processing and explicit privacy authority, trusted read-member recovery, original/current attempt lineage, fenced Gateway capability waits, scoped answer-delivery recovery, typed microphone recovery, recurrence observations and matched qualification manifests.

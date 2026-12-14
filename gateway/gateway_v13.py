@@ -3700,6 +3700,10 @@ def get_http_session():
     requests.Session is intentionally not shared between threads, while
     each thread still benefits from urllib3 keep-alive/connection pools.
     """
+    from v14.retrieval_local import local_http_session
+    local = local_http_session()
+    if local is not None:
+        return local
 
     session = getattr(
         _http_thread_local,
@@ -20209,12 +20213,30 @@ def v12_isolated_delegate(runtime_perf):
 
 def v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
                              cancel_event=None, hard_cancel_event=None):
+    from v14.execution_binding import ExecutionBindingError
+    from v14.retrieval_local import retrieval_local_scope
+    role = str(runtime_perf.get('request_role') or '')
+    if not role.startswith('retrieval-'):
+        return _v12_delegate_model_round(incoming, runtime_perf, progress_callback, cancel_event, hard_cancel_event)
+    try:
+        with retrieval_local_scope(LLAMA_BASE, incoming.get('model'), globals().get('GATEWAY_INFERENCE_PROVIDER'),
+                                   enabled=True):
+            return _v12_delegate_model_round(incoming, runtime_perf, progress_callback, cancel_event, hard_cancel_event)
+    except ExecutionBindingError as error:
+        return error.status, {'error': error.error_payload(stage='retrieval_route_verification')}
+
+
+def _v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
+                              cancel_event=None, hard_cancel_event=None):
     """One bounded model round; client tools are returned for the app to execute."""
     engineering = str(runtime_perf.get("request_role") or "").startswith("github-") or (
         runtime_perf.get("github_client_owned") and runtime_perf.get("request_role") == "primary"
     )
     # Client-owned is an execution boundary, not a lightweight reasoning/deadline policy.
-    round_mode = "interactive" if engineering else "delegate"
+    role = str(runtime_perf.get("request_role") or "")
+    round_mode = ("verification" if role == "retrieval-review" else
+                  "retrieval" if role.startswith("retrieval-") else
+                  "interactive" if engineering else "delegate")
     payload = v12_enforce_request_budget(incoming)
     payload["stream"] = False
     payload.pop("stream_options", None)

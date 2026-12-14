@@ -73,6 +73,7 @@ class SearchCrawlStageTest {
         stage.execute("third", listOf(source("https://example.org/b")))
         assertEquals(listOf("https://example.org/a"), calls)
         assertEquals(JsonPrimitive(1), repeated["completedPages"])
+        assertEquals(JsonPrimitive(true), ((repeated["results"] as JsonArray).single() as JsonObject)["reusedResult"])
     }
 
     @Test fun `a usable first reader prevents redundant alternative page reads`() = runTest {
@@ -82,5 +83,76 @@ class SearchCrawlStageTest {
         stage.execute("search", listOf(source("https://example.org/a")))
         assertEquals(1, first.size)
         assertTrue(second.isEmpty())
+    }
+
+    @Test fun `explicit policy admits one hundred pages through eight bounded acquisition workers`() = runTest {
+        val calls = mutableListOf<String>()
+        val original = crawler(calls)
+        val active = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        val reader = original.copy(
+            tool = object : AgentTool by original.tool {
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    val running = active.incrementAndGet()
+                    peak.updateAndGet { maxOf(it, running) }
+                    return try {
+                        kotlinx.coroutines.delay(10)
+                        original.tool.execute(callId, arguments)
+                    } finally {
+                        active.decrementAndGet()
+                    }
+                }
+            }
+        )
+        val stage = SearchCrawlStage(listOf(reader), 100, acquisitionWorkers = 8, pageLimitCeiling = 100)
+        val result = stage.execute("expanded", (0 until 100).map { source("https://example.org/page-$it") })
+        assertEquals(100, calls.size)
+        assertEquals(8, peak.get())
+        assertEquals(JsonPrimitive(100), result["completedPages"])
+        assertEquals(JsonPrimitive(8), result["acquisitionWorkers"])
+        val legacy = SearchCrawlStage(listOf(crawler(mutableListOf())), 100)
+        assertEquals(JsonPrimitive(20), legacy.execute("legacy", (0 until 100).map { source("https://example.org/$it") })["completedPages"])
+    }
+
+    @Test fun `live reader revocation prevents cached evidence and further dispatch`() = runTest {
+        val calls = mutableListOf<String>()
+        var allowed = true
+        val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "connected", canReuseResult = { allowed })), 2)
+        val input = listOf(source("https://example.org/page"))
+        assertEquals(JsonPrimitive(1), stage.execute("first", input)["completedPages"])
+        allowed = false
+        val denied = stage.execute("revoked", input)
+        assertEquals(JsonPrimitive(0), denied["completedPages"])
+        assertEquals(JsonPrimitive(0), denied["cacheHits"])
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `disabled caching reads again while retaining the shared page allowance`() = runTest {
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(crawler(calls)), 2, caching = false)
+        val input = listOf(source("https://example.org/page"))
+        repeat(3) { stage.execute("attempt-$it", input) }
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun `retained byte ceiling withholds excess page content`() = runTest {
+        val stage = SearchCrawlStage(listOf(crawler(mutableListOf())), 1, maxRetainedBytes = 8)
+        val result = stage.execute("bounded", listOf(source("https://example.org/page")))
+        assertEquals(JsonPrimitive(0), result["completedPages"])
+        assertEquals(JsonPrimitive(0), result["retainedBytes"])
+        assertFalse(result.toString().contains("Page contents"))
+        assertTrue(result.toString().contains("byte allowance"))
+    }
+
+    @Test fun `effort page counters persist across repeated expanded acquisition batches`() = runTest {
+        val calls = mutableListOf<String>()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST))
+        val stage = SearchCrawlStage(listOf(crawler(calls).copy(connectionUid = "external", canReuseResult = { true })), 100, acquisitionWorkers = 8, pageLimitCeiling = 100)
+        kotlinx.coroutines.withContext(policy) {
+            stage.execute("first", (0 until 100).map { source("https://example.org/first-$it") })
+            stage.execute("second", (0 until 100).map { source("https://example.org/second-$it") })
+        }
+        assertEquals(10, calls.size)
+        assertEquals(10, policy.usedPages)
     }
 }

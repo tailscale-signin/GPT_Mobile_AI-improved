@@ -22,11 +22,11 @@ internal class AdaptiveWebSearch(
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
         fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = when (effort) {
-            IntelligenceEffort.INSTANT -> AdaptiveWebSearch(effort, 2, 1, 3, 2_800, searchAllowed)
-            IntelligenceEffort.FAST -> AdaptiveWebSearch(effort, 3, 2, 5, 6_000, searchAllowed)
-            IntelligenceEffort.BALANCED -> AdaptiveWebSearch(effort, 6, 2, 8, 10_000, searchAllowed)
-            IntelligenceEffort.DEEP -> AdaptiveWebSearch(effort, 16, 3, 12, 12_000, searchAllowed)
-            IntelligenceEffort.PRO -> AdaptiveWebSearch(effort, 128, 48, 20, 12_000, searchAllowed)
+            IntelligenceEffort.INSTANT -> AdaptiveWebSearch(effort, 2, 3, 3, 2_800, searchAllowed)
+            IntelligenceEffort.FAST -> AdaptiveWebSearch(effort, 3, 10, 5, 6_000, searchAllowed)
+            IntelligenceEffort.BALANCED -> AdaptiveWebSearch(effort, 6, 25, 8, 10_000, searchAllowed)
+            IntelligenceEffort.DEEP -> AdaptiveWebSearch(effort, 16, 50, 12, 12_000, searchAllowed)
+            IntelligenceEffort.PRO -> AdaptiveWebSearch(effort, 128, 100, 20, 12_000, searchAllowed)
             null -> null
         }
     }

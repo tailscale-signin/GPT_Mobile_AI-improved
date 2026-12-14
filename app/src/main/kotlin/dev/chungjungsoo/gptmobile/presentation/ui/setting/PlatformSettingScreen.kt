@@ -987,8 +987,12 @@ private fun SearchBackendDialog(
                         Switch(crawlerEnabled, { crawlerEnabled = it })
                     }
                     if (crawlerEnabled) {
-                        Text("Pages To Read · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
-                        androidx.compose.material3.Slider(crawlPages, { crawlPages = it }, valueRange = 1f..20f, steps = 18)
+                        val crawlerConfig = (features.pluginExecution[dev.chungjungsoo.gptmobile.data.model.ToolPluginId.CRAWLERS] ?: dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings()).normalized()
+                        val pluginPageLimit = if (crawlerConfig.retrievalIntelligence.enabled) crawlerConfig.crawlerRetrievalIntelligence().maxPages else crawlerConfig.crawlerMaxPages
+                        val effectivePageLimit = minOf(crawlPages.toInt(), pluginPageLimit)
+                        Text("Maximum pages for this profile · ${crawlPages.toInt()}", style = MaterialTheme.typography.labelLarge)
+                        androidx.compose.material3.Slider(crawlPages.coerceIn(1f, 100f), { crawlPages = it }, valueRange = 1f..100f, steps = 98)
+                        Text("Current managed-crawl ceiling · $effectivePageLimit pages. Research depth and remaining task budgets can reduce this limit.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.ui_v2_built_in_page_reader), Modifier.weight(1f))
                             Switch(":read_url" in crawlerIds, { checked -> crawlerIds = if (checked) crawlerIds + ":read_url" else crawlerIds - ":read_url" })

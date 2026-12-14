@@ -315,7 +315,7 @@
       "upstreamAttempts": "Observable MCP calls and correlated Ktor sends (including request retries/redirects); gateway-internal retries remain unavailable unless explicitly reported"
     },
     {
-      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntegration.kt",
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CachedPageReader.kt",
       "canonicalOwner": "Native read_url with shared capture cache",
       "capture": "Bound Web Fetch records cache results as shared and not dispatched; underlying reader captures acquisition telemetry",
       "outcome": "Committed evidence, partial, paused, cancelled and unavailable remain distinct; restart does not imply dispatch",

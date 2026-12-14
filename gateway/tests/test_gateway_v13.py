@@ -301,6 +301,38 @@ class V13IntegrationTests(_IntegrationBase):
         self.assertNotIn('tools', forwarded)
         self.assertEqual(forwarded['tool_choice'], 'none')
 
+    def test_retrieval_helpers_dispatch_in_background_and_review_in_verification(self):
+        for role, lane in (('retrieval-plan', 'retrieval'), ('retrieval-extract', 'retrieval'),
+                           ('retrieval-review', 'verification'), ('github-primary', 'interactive'),
+                           ('reviewer', 'delegate')):
+            with self.subTest(role=role):
+                body = request()
+                body['_gateway_performance'] = {'request_role': role, 'delegated_worker': True,
+                                                'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+                upstream = Mock(status_code=200)
+                upstream.json.return_value = result()
+                with patch.object(self.gateway, 'post_llama_model_round', return_value=(upstream, 1)) as dispatch, \
+                     patch.object(self.gateway, 'apply_context_guard'), patch.object(self.gateway, 'observe_llama_prompt_cache'), \
+                     patch('v14.retrieval_local.verify_model'):
+                    status, _ = self.gateway.process_chat_payload(body)
+                self.assertEqual(200, status)
+                self.assertEqual(lane, dispatch.call_args.kwargs['job_mode'])
+                self.assertNotIn('tools', dispatch.call_args.args[0])
+                self.assertEqual(body['max_tokens'], dispatch.call_args.args[0]['max_tokens'])
+
+    def test_retrieval_local_guard_rejects_remote_backend_before_any_context_or_inference_work(self):
+        body = request()
+        body['_gateway_performance'] = {'request_role': 'retrieval-extract', 'delegated_worker': True,
+                                        'allow_gateway_local_tools': False, 'client_tool_choice': 'none'}
+        with patch.object(self.gateway, 'LLAMA_BASE', 'https://paid.example/v1'), \
+             patch.object(self.gateway, 'post_llama_model_round') as dispatch, \
+             patch.object(self.gateway, 'apply_context_guard') as context:
+            status, data = self.gateway.process_chat_payload(body)
+        self.assertEqual(409, status)
+        self.assertEqual('RETRIEVAL_LOCAL_ROUTE_UNAVAILABLE', data['error']['code'])
+        dispatch.assert_not_called()
+        context.assert_not_called()
+
     def test_synthesis_retains_all_unique_evidence_and_requested_budget(self):
         body = request()
         body['messages'].append({'role': 'assistant', 'content': 'Earlier decision'})

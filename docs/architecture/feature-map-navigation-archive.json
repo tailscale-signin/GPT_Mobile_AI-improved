@@ -7538,6 +7538,438 @@
       "blob_sha": "f91c9be30a5a0b7930c390f2ff4a21283a346f15",
       "bytes": 9969,
       "sha256": "43dfe011a4470ade989cc09c6df2a690ae37a81cf4a4f2e7ebec30ecb92ec6a9"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt",
+      "blob_sha": "0e02756bd73cf143c188c177d3650dfcb1f6c0b2",
+      "bytes": 34201,
+      "sha256": "4af3ce6e779406a4507aa9fc85bdc62365f40c49a68916f0b62ad8033f15c632"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt",
+      "blob_sha": "18cacd59c8c5fac267c5ba3dff93c9b7f72d0aeb",
+      "bytes": 10821,
+      "sha256": "0d63c885ad470b2780d4d65ccbed5a9e2dd25152af05b77ff12366c3e577598f"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalIntelligenceSettingsPanel.kt",
+      "blob_sha": "a958822c98ae6873c4f75f9225e1876108e7e8aa",
+      "bytes": 8785,
+      "sha256": "9f68246e05f37850fd27b9ce87815485cd234918f1032d0d9bcef4abc3960ae2"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoices.kt",
+      "blob_sha": "e6d80f33c30678502c57c04e9af1abbdfb2704db",
+      "bytes": 3487,
+      "sha256": "947dbb72631eff3e87b3610b3fb6370050b3700b9aa36e0f95e40a619e130445"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceToolTest.kt",
+      "blob_sha": "88f040d509b846c6d897c7623e6af6e436420ea9",
+      "bytes": 18880,
+      "sha256": "0f0a7b0d6ddcf5da6791b91e3e5c17e0f7986f9b802c0f53b129643289c7b417"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeCacheTest.kt",
+      "blob_sha": "5bea315c253759acbbc84a5519d3c4fbfe2d2313",
+      "bytes": 4159,
+      "sha256": "f9b60793b6e530922fa311a018b9403feb3e4eae93e9514f7e48cf2ab17e4ce0"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "documents",
+      "path": "docs/architecture/retrieval-intelligence.md",
+      "blob_sha": "22a010ebf88ebd692e6ddbac2d6cc9ac2014f071",
+      "bytes": 12784,
+      "sha256": "7e3113b9085ad491f6cbb2b38d0c40f41986d2bd9e70d75f81995ad9dfc8d838"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlStore.kt",
+      "blob_sha": "61fe2749001780c4c6d82cb8ad14a955928093a4",
+      "bytes": 10182,
+      "sha256": "50fc5970edacacd7a4d2b9375f10728b2c84086692ec93f737a0ba4b0a9c900b"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerIntegration.kt",
+      "blob_sha": "c8fdefb5b08133aba346476b255887eaff961a08",
+      "bytes": 3130,
+      "sha256": "b70f93a0fe94bb31b2e87fcaf5e4efee66b857ab4cafab2486d6433568f6d960"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt",
+      "blob_sha": "1aed083b3e63adb2531cd618366145a46dd776d2",
+      "bytes": 6821,
+      "sha256": "f0b9a251c53d8ec049e306ed3cc91e1a56d00952cea39240f115da0ef8dcb713"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
+      "blob_sha": "943c3367a35401e4c905d848885321ce99de266b",
+      "bytes": 21341,
+      "sha256": "b393db754c1024fe85fbbf1c4bafd8f552fade1cf3212f6dae55c6eda284b7f6"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStage.kt",
+      "blob_sha": "24d8c1195ba6813b82b6e1870fc41dbccdc82ea1",
+      "bytes": 9354,
+      "sha256": "5c50baf96e69fd640754ace4e470282aceba476314f3e2e0c382132bac1622e7"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileBehaviorSettings.kt",
+      "blob_sha": "38724edb466727c2c14ba6fbd082bc1d633de6a8",
+      "bytes": 1719,
+      "sha256": "031d8717e0bb83b4240fd4a490c822393d6cc5859c42945ea61f3ab531b0c577"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt",
+      "blob_sha": "18cacd59c8c5fac267c5ba3dff93c9b7f72d0aeb",
+      "bytes": 10821,
+      "sha256": "0d63c885ad470b2780d4d65ccbed5a9e2dd25152af05b77ff12366c3e577598f"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettings.kt",
+      "blob_sha": "16f5090ff389a04d2fbfa38fbedf424b9172a990",
+      "bytes": 2486,
+      "sha256": "80ff50448277c6af793c1692dbd24ade656e39061ec4f39e45bb2fe3be380275"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginExecutionSettings.kt",
+      "blob_sha": "9dc2de458ece0cf4cb3eef2d440ee6203f0193aa",
+      "bytes": 3078,
+      "sha256": "7f97530ecec08df4bb2c0d04b56e701f3b8ce8eb4861695f4a9b120cd7e2ae18"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalBudget.kt",
+      "blob_sha": "cd32e1c7bf68882ba52278874fde2f6d68a406c2",
+      "bytes": 13524,
+      "sha256": "ec2bab29db67603dfb516908221b3ff0ed35c6dce6f7b92863dd35fe1ac67c4d"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDispatchScope.kt",
+      "blob_sha": "2e6a7569171a756266b2dba082a34e451ee4eb6a",
+      "bytes": 2247,
+      "sha256": "bcf06830c9806f869656a31281840f79f401c396d96c18968877f54ac0ab791f"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalEvidenceRanker.kt",
+      "blob_sha": "d78d3afec70bfeff3dfd07dca906e1b5c699a9e2",
+      "bytes": 9863,
+      "sha256": "bc0bd7f8a8d0cbcc27140b309bd4e9023932539a8c9a9230216dc578a2824361"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolver.kt",
+      "blob_sha": "d1dd7629843882d015ca4d6848d73a0017e82985",
+      "bytes": 2296,
+      "sha256": "59a0938f02f6837452acee5afe5c7a418f7f45088da10668282952c72a85dd47"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRunStore.kt",
+      "blob_sha": "3eeab621e488c2af81b6bc665d504575a74431f6",
+      "bytes": 6959,
+      "sha256": "779f0052e712ebbee039e19f29cd3671f104575a7ba682c602ae074e18b944bc"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalTrialReceipt.kt",
+      "blob_sha": "ea6d9a038320394df43d71eba5a99ee9871f0baa",
+      "bytes": 11458,
+      "sha256": "23c8b0be297b0ef636e6c0e42a947307701b8d8a30d45823369cc5df9d87aa46"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+      "blob_sha": "632c2bd2a15758120a21238a6e950aaf3e1f3ee4",
+      "bytes": 16924,
+      "sha256": "ac1a334a57afbf184511d1ca36df476d84148bbd21636014755aaa4fc63a2cb8"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "blob_sha": "6992fadd0112d43e566b183f9d1f1cfbe74076b4",
+      "bytes": 791671,
+      "sha256": "1450c4e5bd97221b27a452982df11fb1d94b29694ed764aa49481a5e97d71b3a"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PhysicalAttemptBoundary.kt",
+      "blob_sha": "af47a0ead3141dded9d982a7a8c93332e9c5577e",
+      "bytes": 3221,
+      "sha256": "41815fb05725242720ede60c8c4ba4b18b9a4511dff9f5b6c95652388fffa695"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/PrivateInferenceSession.kt",
+      "blob_sha": "be47df79b8146216e200096bb71a7193bf6b580a",
+      "bytes": 23668,
+      "sha256": "bf9a835885b40abf1aba3e6534ab9ce837504a2c6c4dfc33dbb55cdfaf85d10c"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletion.kt",
+      "blob_sha": "4593d511aa633ee22f4936cb5abb43e33f6bf2cc",
+      "bytes": 6436,
+      "sha256": "c00029561d2218440973b2bc9b0ea410eecf0c684c56ef51ee0143175ca8e1e4"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentation.kt",
+      "blob_sha": "ba93cb37a447415c066dc61b762bb2fd91b44a0a",
+      "bytes": 4961,
+      "sha256": "d8e34a963dc4419bbf14719a5d2be99321dffa82c4c79845c79c7f4fe2bcb1c4"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressCard.kt",
+      "blob_sha": "6cab86586b235a5d2b215ad2398dd63306d55aa2",
+      "bytes": 2171,
+      "sha256": "e1e8569de7b85a3e7e723fa7a9b7b7878a9ded022da58967b1342f003e7ee394"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "gateway/v14/retrieval_local.py",
+      "blob_sha": "186a3acafa07abe5f5c29c7b8148da61b95030e6",
+      "bytes": 5405,
+      "sha256": "fc99185a67ddee75793ea3389c7afb843a565b7f5b08a319565ba4732a1356ff"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "gateway/v14/inference_execution.py",
+      "blob_sha": "2ba6f56b38048cf522c1b561d9dde425b4fd01cb",
+      "bytes": 26618,
+      "sha256": "3d11b09c7bfe9fa51e91103c80b173a8e1686ef65ab5ea8d648c0100a8b3448a"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "gateway/benchmarks/retrieval_comparison.py",
+      "blob_sha": "774e09991c78b65482c40467e143a6b7243fb77e",
+      "bytes": 14155,
+      "sha256": "202062de8928346cdb0890c442c757b4e8c58603c9951bcab3b6acd0e1e54734"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchCrawlStageTest.kt",
+      "blob_sha": "38d66339aefb2369a198d46b635b78ddd615111c",
+      "bytes": 8413,
+      "sha256": "737c2c7dac98e2e16dbfba834dfb054f2eff0c672e36a3b773c2b9a9f840ea16"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalProfilePageLimitTest.kt",
+      "blob_sha": "2c88d8ac35f0cf58dbcc9285cb664ee092bb81af",
+      "bytes": 1320,
+      "sha256": "77646a347c52b77454ecdc8aa90b98f011977b716ea0fd1cc16b713b631a0cd2"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalPageEnrichmentTest.kt",
+      "blob_sha": "f96a6944c6e7ea5a93a4b7b9ff999546661cd839",
+      "bytes": 5554,
+      "sha256": "17eaff39ce0512fd8e29a4711aef41f94249028300d6b3b8d6a973fd98b4fcdc"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "scripts/validation/retrieval_acquisition_host.py",
+      "blob_sha": "018f3d4d10721cffc15d3de46996178c4ad39382",
+      "bytes": 7959,
+      "sha256": "ad084dd9594c1b313589d061ef69d928f3d6f386eceeb89936cf87c633363faa"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "documents",
+      "path": "docs/architecture/retrieval-intelligence.md",
+      "blob_sha": "22a010ebf88ebd692e6ddbac2d6cc9ac2014f071",
+      "bytes": 12784,
+      "sha256": "7e3113b9085ad491f6cbb2b38d0c40f41986d2bd9e70d75f81995ad9dfc8d838"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettingsTest.kt",
+      "blob_sha": "a2dd6e2f96ab0773ced2a24174c98f3058f79b80",
+      "bytes": 7717,
+      "sha256": "9a74a686f015c059b5f9f132269f550b5713c6bb11bc4773b88eb3d5ebb91a47"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalBudgetTest.kt",
+      "blob_sha": "de851bc850c3558d2d649d25df41eebc3c660451",
+      "bytes": 13190,
+      "sha256": "42c5b780e053d64001d1923d9c2a6fdcaca5c9968c67146029a761dbfb27798e"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalEvidenceRankerTest.kt",
+      "blob_sha": "ede7a44caeacf13b102a723f075b8debefb9d3e0",
+      "bytes": 9933,
+      "sha256": "ffdc5bfc8b5cd4856ea4fddc68ef9820079d3cca8303fa7a165d787cbd550984"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeCacheTest.kt",
+      "blob_sha": "5bea315c253759acbbc84a5519d3c4fbfe2d2313",
+      "bytes": 4159,
+      "sha256": "f9b60793b6e530922fa311a018b9403feb3e4eae93e9514f7e48cf2ab17e4ce0"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceToolTest.kt",
+      "blob_sha": "88f040d509b846c6d897c7623e6af6e436420ea9",
+      "bytes": 18880,
+      "sha256": "0f0a7b0d6ddcf5da6791b91e3e5c17e0f7986f9b802c0f53b129643289c7b417"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalProfileResolverTest.kt",
+      "blob_sha": "df535b922b6778ade05c225d9c65760c14c5e712",
+      "bytes": 6592,
+      "sha256": "b4fb56ccb111e13aa3584705dcc9f9fa06200198ca4f7df1aa235aa167b26e97"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRunStoreTest.kt",
+      "blob_sha": "b43642ddd5ab66cafc7911fb49e7eb172095bfff",
+      "bytes": 14003,
+      "sha256": "d0fdd51142b5c8073fcbb97c12dd47c06d3c9fe85897ca76202995cc29822f3e"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt",
+      "blob_sha": "ffa8a9edd3eeec32b03478d194fd827754341cac",
+      "bytes": 14494,
+      "sha256": "2a623e257de472a685e57902f28df871a44c0a7b1c29bf6f87c0e99ed7a8f87a"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/RetrievalProfileChoicesTest.kt",
+      "blob_sha": "2c8734bd76d9506b9ae6528cb1d691ef7d8b6361",
+      "bytes": 3907,
+      "sha256": "854818fff0d72a135041e0e4f4d1bf0cb3e31ccb0bb85a47b87c56176cbb0c48"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/RetrievalProgressPresentationTest.kt",
+      "blob_sha": "56ac17a3bcc352f4741426209f205f98e758e622",
+      "bytes": 6289,
+      "sha256": "4ca268424ed500bd4f7ed4ca3fcaf1dcbe070c2ae5d87a1c47dee652f1e21ddb"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "gateway/tests/test_retrieval_local.py",
+      "blob_sha": "0c13c654f8fc2cf3e39d3f0676a023c4f27ffe8d",
+      "bytes": 4696,
+      "sha256": "bed36bdc53c4d10be0faad35b2b72e43cb3bdbfe2872c4516fddc76c35d8d23f"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "gateway/tests/test_retrieval_comparison.py",
+      "blob_sha": "5d610cb112e59cca90a4517d47b146f63725fffd",
+      "bytes": 10159,
+      "sha256": "e4ef95791b1a175e477c36e5392daf32cf68a485bbc60507f45dc8bf3252a5f5"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "documents",
+      "path": "gateway/benchmarks/RETRIEVAL_COMPARISON.md",
+      "blob_sha": "9400b5459a32a79cc8f3957fb943c7d294888a43",
+      "bytes": 8265,
+      "sha256": "2d08051178ba2a4cd3fa041382bd639a2b83b5cde517135d730fcd181722aada"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalTrialReceiptTest.kt",
+      "blob_sha": "f2c8fcf8b5b543491f4e948481267b065582ffd5",
+      "bytes": 13311,
+      "sha256": "cc5673d004b443f74dbacf6820d941c1607ef491c8f4ce4a4b3b7f7d1192fbda"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "paths",
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalPageAdmission.kt",
+      "blob_sha": "a2f1a509b5184396a2ee3d69588b30c0307acba5",
+      "bytes": 607,
+      "sha256": "0c60ff3b4a4fdad85c1b996f8ea0ce168e75706538c4a39635003dd18aa07b54"
+    },
+    {
+      "feature": "retrieved-pages",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalPageAdmissionTest.kt",
+      "blob_sha": "ffe3e25462fbb28aaa0aba183ca190ec5160bd20",
+      "bytes": 1517,
+      "sha256": "afc8caecf39e7f46548a07a7841a3d9201bf72317fc3f89ede776cba068ed059"
+    },
+    {
+      "feature": "document-attachments",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDocumentVerificationTest.kt",
+      "blob_sha": "e84661669cb98630e1d85a09b33a7690884cefe3",
+      "bytes": 10292,
+      "sha256": "9841a16981fdbd2b599f528f8334c678ed705f7a3d2c577a3a52d6eaf209f1c8"
     }
   ],
   "extensions": [
@@ -7585,6 +8017,13 @@
       "reviewed_at_head": "562f08cc8284d0590e831e99f957e9bb32249f0e",
       "purpose": "Keep prior repair guidance at exact source identities while the bounded runtime map adds current evidence-query, source-wave and incident-fixture navigation. No source, tests, validation gates or routing authority removed.",
       "reference_count": 2
+    },
+    {
+      "task": "websearch-intelligence-2026-12-13",
+      "reviewed_at_head": "e13e47164670caf489cb4510cd6e02cdcb4e2cf5",
+      "purpose": "Add complete retrieval source/test navigation while preserving all existing direct references, routing contracts, validation gates and the 524288-byte runtime feature-map limit.",
+      "source_binding": "These records bind the final formatted working-tree source bytes by Git blob and SHA-256; the reviewed head identifies the integrated baseline, not a test or publication receipt.",
+      "reference_count": 54
     }
   ],
   "additional_batches": [

@@ -23,54 +23,112 @@ import kotlinx.serialization.json.put
 internal class SearchCrawlStage(
     private val crawlers: List<ResolvedAgentTool>,
     private val maxPages: Int,
-    private val stillEnabled: () -> Boolean = { true }
+    private val stillEnabled: () -> Boolean = { true },
+    acquisitionWorkers: Int = 2,
+    private val caching: Boolean = true,
+    pageLimitCeiling: Int = 20,
+    private val maxRetainedBytes: Int = 8 * 1024 * 1024
 ) {
     val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect =
         if (crawlers.all { it.operationEffect == dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY }) dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY else dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.UNKNOWN
 
-    private val cache = ConcurrentHashMap<String, JsonObject>()
-    private val locks = ConcurrentHashMap<String, Mutex>()
+    private data class CapturedPage(val page: JsonObject, val reader: ResolvedAgentTool)
+    private val cache = ConcurrentHashMap<String, CapturedPage>()
+    private val locks = Array(64) { Mutex() }
     private val attemptedPages = AtomicInteger()
-    private val permits = Semaphore(2)
+    private val reusedPages = AtomicInteger()
+    private val retainedBytes = AtomicInteger()
+    private val pageLimit = maxPages.coerceIn(0, pageLimitCeiling.coerceIn(0, 200))
+    private val workers = acquisitionWorkers.coerceIn(1, 32)
+    private val permits = Semaphore(workers)
 
     suspend fun execute(callId: String, sources: List<JsonObject>): JsonObject = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val urls = sources.mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
             .filter { runCatching { URI(it).let { uri -> uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null } }.getOrDefault(false) }
-            .distinctBy(::canonicalSearchUrl).take(minOf(maxPages, effort?.pages ?: maxPages).coerceIn(0, 20))
-        val pages = urls.mapIndexed { index, url ->
+            .distinctBy(::canonicalSearchUrl).take(minOf(pageLimit, effort?.pages ?: pageLimit))
+        val pending = AtomicInteger()
+        val captured = arrayOfNulls<JsonObject>(urls.size)
+        List(minOf(workers, urls.size)) {
             async {
-                val key = canonicalSearchUrl(url)
-                locks.computeIfAbsent(key) { Mutex() }.withLock {
-                    cache[key]?.let { return@withLock it }
-                    if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages) || !reservePage()) return@withLock null
-                    val page = permits.withPermit { read("$callId:crawl:$index", url) }
-                    cache[key] = page
-                    page
+                while (true) {
+                    val index = pending.getAndIncrement()
+                    if (index >= urls.size) break
+                    val url = urls[index]
+                    val key = canonicalSearchUrl(url)
+                    captured[index] = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size].withLock {
+                        if (!stillEnabled() || effort?.searchAllowed == false) return@withLock null
+                        if (caching) {
+                            cache[key]?.let { saved ->
+                                val reusable = reusable(saved.reader)
+                                if (reusable && stillEnabled()) {
+                                    reusedPages.incrementAndGet()
+                                    return@withLock JsonObject(saved.page + ("reusedResult" to JsonPrimitive(true)))
+                                }
+                                cache.remove(key, saved)
+                            }
+                        }
+                        permits.withPermit {
+                            if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages) || !reservePage()) return@withPermit null
+                            val page = read("$callId:crawl:$index", url)
+                            if (!stillEnabled()) return@withPermit null
+                            if (page != null) {
+                                val bytes = page.page.toString().toByteArray(Charsets.UTF_8).size
+                                if (!reserveBytes(bytes)) return@withPermit failed(url, "The shared page evidence byte allowance was reached.")
+                                if (caching && (page.reader.connectionUid == null || page.reader.canReuseResult != null)) cache[key] = page
+                                page.page
+                            } else {
+                                failed(url, "No enabled reader returned usable page evidence.")
+                            }
+                        }
+                    }
                 }
             }
-        }.awaitAll().filterNotNull()
+        }.awaitAll()
+        val pages = if (stillEnabled() && effort?.searchAllowed != false) captured.filterNotNull() else emptyList()
         buildJsonObject {
             put("owner", "search")
             put("requestedPages", urls.size)
-            put("attemptedPages", attemptedPages.get().coerceAtMost(maxPages.coerceAtLeast(0)))
+            put("attemptedPages", attemptedPages.get())
             put("completedPages", pages.count { it["status"] == JsonPrimitive("completed") })
+            put("effectivePageLimit", pageLimit)
+            put("acquisitionWorkers", workers)
+            put("cacheHits", reusedPages.get())
+            put("retainedBytes", retainedBytes.get())
             put("results", JsonArray(pages))
             if (crawlers.isEmpty()) put("notice", "No selected crawler is available for this profile.")
         }
     }
 
     private fun reservePage(): Boolean {
-        val limit = maxPages.coerceIn(0, 20)
         while (true) {
             val used = attemptedPages.get()
-            if (used >= limit) return false
+            if (used >= pageLimit) return false
             if (attemptedPages.compareAndSet(used, used + 1)) return true
         }
     }
 
-    private suspend fun read(callId: String, url: String): JsonObject {
+    private suspend fun reusable(reader: ResolvedAgentTool): Boolean = try {
+        reader.canReuseResult?.invoke() ?: (reader.connectionUid == null)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun reserveBytes(bytes: Int): Boolean {
+        val limit = maxRetainedBytes.coerceIn(0, 32 * 1024 * 1024)
+        while (true) {
+            val used = retainedBytes.get()
+            if (bytes > limit - used) return false
+            if (retainedBytes.compareAndSet(used, used + bytes)) return true
+        }
+    }
+
+    private suspend fun read(callId: String, url: String): CapturedPage? {
         for (reader in crawlers) {
+            if (!stillEnabled()) break
+            if (reader.canReuseResult != null && !reusable(reader)) continue
             val arguments = crawlerArguments(reader.tool.definition, url) ?: continue
             val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
             // The native reader reserves after validating the URL. Each external reader is a separate attempt.
@@ -88,25 +146,32 @@ internal class SearchCrawlStage(
                 if (Regex("(?i)HTTP (401|403)|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(result.errorCode.orEmpty() + result.content.toString())) break
                 continue
             }
+            if (reader.canReuseResult != null && !reusable(reader)) continue
             val retained = result.retainedContent ?: result.content
             val payload = retained.researchPayload()
             val text = pageText(payload).ifBlank { retained.researchText() }
             if (text.isBlank() || looksLikeConsentOrScriptShell(text)) continue
-            return buildJsonObject {
-                put("url", url)
-                put("crawler", reader.realToolName)
-                put("status", "completed")
-                put("content", text)
-                put("retainedBytes", text.toByteArray(Charsets.UTF_8).size)
-                put("truncated", evidenceHasTruncation(payload))
-                put("evidenceOutcome", if (evidenceHasTruncation(payload)) SearchEvidenceOutcome.PARTIAL.name else SearchEvidenceOutcome.SUCCESS.name)
-                if ((payload as? JsonObject)?.get("truncated") == JsonPrimitive(false) && evidenceHasTruncation(payload)) put("truncationInconsistent", true)
-            }
+            return CapturedPage(
+                buildJsonObject {
+                    put("url", url)
+                    put("crawler", reader.realToolName)
+                    put("status", "completed")
+                    put("content", text)
+                    put("reusedResult", result.sharedResult)
+                    put("retainedBytes", text.toByteArray(Charsets.UTF_8).size)
+                    put("truncated", evidenceHasTruncation(payload))
+                    put("evidenceOutcome", if (evidenceHasTruncation(payload)) SearchEvidenceOutcome.PARTIAL.name else SearchEvidenceOutcome.SUCCESS.name)
+                    if ((payload as? JsonObject)?.get("truncated") == JsonPrimitive(false) && evidenceHasTruncation(payload)) put("truncationInconsistent", true)
+                },
+                reader
+            )
         }
-        return buildJsonObject {
-            put("url", url)
-            put("status", "failed")
-            put("content", "No enabled reader returned usable page evidence.")
-        }
+        return null
+    }
+
+    private fun failed(url: String, reason: String): JsonObject = buildJsonObject {
+        put("url", url)
+        put("status", "failed")
+        put("content", reason)
     }
 }

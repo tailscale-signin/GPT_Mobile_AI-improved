@@ -19,6 +19,7 @@ LANES = ('interactive', 'verification', 'background', 'maintenance')
 LANE_ALIASES = {
     'verification': 'verification', 'verify': 'verification', 'test': 'verification', 'qualification': 'verification',
     'background': 'background', 'long': 'background', 'review': 'background',
+    'retrieval': 'background', 'search': 'background', 'crawl': 'background',
     'maintenance': 'maintenance', 'index': 'maintenance', 'indexing': 'maintenance',
 }
 

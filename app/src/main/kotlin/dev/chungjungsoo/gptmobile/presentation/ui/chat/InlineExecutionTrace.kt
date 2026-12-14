@@ -95,6 +95,9 @@ fun InlineExecutionTrace(
         }
         events.sortedBy { it.sequence }.forEach { event ->
             val displayResult = remember(event.result, event.resultType) { event.displayResult() }
+            val retrievalProgress = remember(event.toolName, event.modelToolName, event.result, event.resultType) {
+                event.retrievalProgressPresentation(displayResult)
+            }
             val toolItem = timeline.firstOrNull { it.toolSequence == event.sequence }
             val metrics = toolItem?.toolMetrics
             val delegatedTool = debugMode && debugSettings.debugShowDelegationTrace && toolItem?.delegatedTool == true
@@ -201,6 +204,7 @@ fun InlineExecutionTrace(
                         }
                         Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                     }
+                    retrievalProgress?.let { RetrievalProgressCard(it, Modifier.padding(top = 8.dp)) }
                     AnimatedVisibility(
                         visible = expanded,
                         enter = expandVertically(defaultSpatialSpec()) + fadeIn(fastEffectsSpec()),
@@ -277,7 +281,7 @@ fun InlineExecutionTrace(
                                     contentIdentity = "$contentIdentity:${event.eventId}:memory"
                                 )
                             } else if (!debugMode || !isFollowUp) {
-                                ToolTraceBlock(events = listOf(event))
+                                ToolTraceBlock(events = listOf(event), showRetrievalProgress = false)
                             }
                         }
                     }

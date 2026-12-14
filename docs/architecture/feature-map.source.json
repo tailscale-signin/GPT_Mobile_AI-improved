@@ -2424,10 +2424,12 @@
         "file attachment"
       ],
       "paths": [
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceTool.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettings.kt"
       ],
       "tests": [
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceToolTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadFileSliceToolTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/RetrievalIntelligenceSettingsTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -2587,13 +2589,17 @@
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlTool.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoff.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOrigin.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntimeFactory.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CachedPageReader.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlDocumentContinuationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DocumentExtractionHandoffTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ReadUrlOriginTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerAcquisitionTest.kt"
       ],
       "commands": [],
       "documents": [],
@@ -2685,11 +2691,13 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchEffortAllocationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchRunLedgerTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ResearchDeferredResumeTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStoreTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchSessionStoreTest.kt",
+        "scripts/validation/retrieval_intelligence_host.py"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/architecture/retrieval-intelligence.md"
       ],
       "invariants": [
         "A research follow-up reuses a bounded projection of the existing same-conversation research session only when captured source versions, passages and exact quotes still verify.",

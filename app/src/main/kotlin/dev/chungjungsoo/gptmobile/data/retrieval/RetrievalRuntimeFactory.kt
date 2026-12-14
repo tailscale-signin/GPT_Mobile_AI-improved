@@ -1,0 +1,259 @@
+package dev.chungjungsoo.gptmobile.data.retrieval
+
+import dev.chungjungsoo.gptmobile.data.accounting.ModelPrice
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
+import dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy
+import dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore
+import dev.chungjungsoo.gptmobile.data.github.engineeringConfig
+import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.data.model.delegationFor
+import dev.chungjungsoo.gptmobile.data.model.isPrivateDestination
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAPI
+import dev.chungjungsoo.gptmobile.data.pricing.ProviderPricingRepository
+import dev.chungjungsoo.gptmobile.data.pricing.resolveProfilePrice
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import java.math.BigDecimal
+import java.math.RoundingMode
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+
+@Singleton
+class RetrievalRuntimeFactory @Inject internal constructor(
+    private val settings: SettingRepository,
+    private val knownGateways: GatewayKnownProfileStore,
+    private val prices: ProviderPricingRepository,
+    private val store: RetrievalRunStore,
+    private val gateway: GatewayAPI
+) {
+    internal suspend fun attach(
+        tools: List<ResolvedAgentTool>,
+        active: PlatformV2,
+        turnId: String,
+        chatId: Int,
+        persistent: Boolean,
+        userQuery: String,
+        effort: IntelligenceEffort?,
+        webPageCeiling: Int?,
+        readPages: (suspend (String, List<JsonObject>) -> JsonObject)?,
+        generate: suspend (PlatformV2, RetrievalStage, String, Int) -> RetrievalModelOutput,
+        progress: suspend (JsonObject) -> Unit,
+        authorityTools: List<ResolvedAgentTool> = tools,
+        chatToolPolicy: JsonObject? = null
+    ): List<ResolvedAgentTool> {
+        val captured = settings.getFeatureSettings()
+        val profiles = settings.fetchPlatformV2s()
+        val gateways = profiles.filter { it.enabled && it.compatibleType == ClientType.LLAMA && GatewayChatProfilePolicy.configured(it) && knownGateways.remembered(it) }.map { it.uid }.toSet()
+        val runtimes = mutableMapOf<String, RetrievalRuntime>()
+        val sharedSlots = listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)
+            .filter { id -> tools.any { plugin(it) == id } }
+            .map { id -> RetrievalLimits.forEffort(effort, (captured.pluginExecution[id] ?: PluginExecutionSettings()).retrievalIntelligence.normalized()).slots }
+            .minOrNull() ?: 1
+        val sharedInference = kotlinx.coroutines.sync.Semaphore(sharedSlots)
+        val privacyMode = dev.chungjungsoo.gptmobile.data.privacy.PrivacyModeStore.active()
+        val privateTurn = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] != null
+        val retain = persistent && !privacyMode && !privateTurn
+        val providerPermission = try {
+            settings.providerPermissionRevision(active).takeIf { it.isNotBlank() && it != "legacy" }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        // Missing connection authority is explicitly incomparable. The callable
+        // still retains its own live authorization; this snapshot grants nothing.
+        val completeAuthority = providerPermission != null && chatToolPolicy != null && authorityTools.none { it.connectionUid != null && it.authorizationIdentity.isNullOrBlank() }
+        for (plugin in listOf(ToolPluginId.WEB_SEARCH, ToolPluginId.CRAWLERS, ToolPluginId.READ_URL, ToolPluginId.READ_FILES)) {
+            val pluginSettings = (captured.pluginExecution[plugin] ?: PluginExecutionSettings()).normalized()
+            val config = if (plugin == ToolPluginId.CRAWLERS) pluginSettings.crawlerRetrievalIntelligence() else pluginSettings.retrievalIntelligence
+            if (!config.enabled || tools.none { plugin(it) == plugin }) continue
+            val effortLimits = RetrievalLimits.forEffort(effort, config)
+            val limits = if (plugin == ToolPluginId.WEB_SEARCH && webPageCeiling != null) effortLimits.copy(pages = minOf(effortLimits.pages, webPageCeiling)) else effortLimits
+            val budget = store.open(chatId, turnId, retain, config.cloudBudgetMicros, limits.pages, limits.queries)
+            val selections = listOfNotNull(config.defaultProfile, config.fallbackProfile).distinct()
+            val routes = selections.map { RetrievalProfileResolver.resolve(it, active.uid, profiles, gateways) }
+            val comparisonAuthority = if (!completeAuthority) {
+                null
+            } else {
+                buildJsonObject {
+                    put("sourceProfileUid", active.uid)
+                    put("chatId", chatId)
+                    put("providerPermissionRevision", providerPermission)
+                    put("privacyMode", privacyMode)
+                    put("privateTurn", privateTurn)
+                    put("retained", retain)
+                    put("plugin", plugin)
+                    put("toolPluginStates", Json.encodeToJsonElement(captured.toolPluginStates.toSortedMap()))
+                    put("profileGrants", Json.encodeToJsonElement(captured.profileBehavior[active.uid] ?: dev.chungjungsoo.gptmobile.data.model.ProfileBehaviorSettings()))
+                    put("remoteMcpConnections", captured.remoteMcpConnections)
+                    put("remoteWorkersAllowed", captured.delegationFor(active.uid).remoteWorkersAllowed())
+                    put("disableAllTools", active.disableAllTools)
+                    put("disableRemoteTools", active.disableRemoteTools)
+                    put("disableLocalTools", active.disableLocalTools)
+                    put("chatToolPolicy", requireNotNull(chatToolPolicy))
+                    put("acquisitionPolicy", JsonObject((Json.encodeToJsonElement(pluginSettings) as JsonObject) - "retrievalIntelligence"))
+                    put(
+                        "resolvedAuthorities",
+                        JsonArray(
+                            authorityTools.map { item ->
+                                buildJsonObject {
+                                    put("connection", item.connectionUid)
+                                    put("tool", item.realToolName)
+                                    put("authorization", item.authorizationIdentity)
+                                }
+                            }.sortedBy { it.toString() }
+                        )
+                    )
+                }
+            }
+            val routeFailures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val cacheIdentity = dev.chungjungsoo.gptmobile.data.research.researchHash(turnId + plugin + config.toString() + routes.mapNotNull { it.profile?.let(ConfiguredDispatchAuthority::profileRevision) }.joinToString() + ConfiguredDispatchAuthority.profileRevision(active))
+            suspend fun allowed(): Boolean {
+                val live = settings.getFeatureSettings()
+                return live.pluginExecution[plugin]?.normalized()?.retrievalIntelligence.let { it ?: PluginExecutionSettings().retrievalIntelligence } == pluginSettings.retrievalIntelligence &&
+                    live.isToolPluginEnabledForProfile(active.uid, plugin) &&
+                    routes.mapNotNull { it.profile }.all { selected ->
+                        settings.fetchPlatformV2s().singleOrNull { it.uid == selected.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == ConfiguredDispatchAuthority.profileRevision(selected) } == true
+                    }
+            }
+            val runtime = RetrievalRuntime(
+                config, limits, ::allowed,
+                generate = generation@{ stage, prompt, cap ->
+                    if (!allowed()) return@generation null
+                    for (resolution in routes) {
+                        val target = resolution.profile ?: continue
+                        val revision = ConfiguredDispatchAuthority.profileRevision(target)
+                        val current = settings.fetchPlatformV2s().singleOrNull { it.uid == target.uid && it.enabled } ?: continue
+                        if (ConfiguredDispatchAuthority.profileRevision(current) != revision) continue
+                        val gatewayLocal = target.uid in gateways && target.isPrivateDestination()
+                        if (gatewayLocal) {
+                            val capabilities = try {
+                                gateway.getCapabilities(target.engineeringConfig(), forceRefresh = true)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                routeFailures += "RETRIEVAL_GATEWAY_CAPABILITY_UNAVAILABLE"
+                                null
+                            }
+                            if (capabilities?.features?.get("retrieval_local_only") != kotlinx.serialization.json.JsonPrimitive(true)) {
+                                routeFailures += "RETRIEVAL_GATEWAY_LOCAL_GUARD_UNAVAILABLE"
+                                continue
+                            }
+                        }
+                        val local = target.compatibleType == ClientType.LITERT_LM || gatewayLocal
+                        val cloudAllowed = captured.delegationFor(active.uid).remoteWorkersAllowed() && settings.getFeatureSettings().delegationFor(active.uid).remoteWorkersAllowed()
+                        // File data remains on private destinations; cloud workers are an explicit public-retrieval opt-in.
+                        if (!local && (!cloudAllowed || plugin == ToolPluginId.READ_FILES)) {
+                            routeFailures += "RETRIEVAL_CLOUD_DISABLED"
+                            continue
+                        }
+                        val price = price(target, local)
+                        if (!local && price == null) {
+                            routeFailures += "RETRIEVAL_CLOUD_PRICE_UNKNOWN"
+                            continue
+                        }
+                        val scope = RetrievalDispatchScope(budget, price, local) {
+                            allowed() &&
+                                settings.fetchPlatformV2s().singleOrNull { it.uid == target.uid && it.enabled }?.let { ConfiguredDispatchAuthority.profileRevision(it) == revision } == true &&
+                                (local || settings.getFeatureSettings().delegationFor(active.uid).remoteWorkersAllowed())
+                        }
+                        val trial = kotlinx.coroutines.currentCoroutineContext()[RetrievalTrialReceipt]
+                        val trialRoute = if (gatewayLocal) {
+                            "gateway_multiagent"
+                        } else if (target.compatibleType == ClientType.LITERT_LM) {
+                            "device_multiagent"
+                        } else {
+                            "cloud_multiagent"
+                        }
+                        var trialResult: RetrievalModelOutput? = null
+                        var trialFailure: Throwable? = null
+                        try {
+                            val result = withContext(scope) { generate(target, stage, prompt, cap) }
+                            trialResult = result
+                            withContext(NonCancellable) { scope.finish(result.inputTokens, result.outputTokens, result.usageSource) }
+                            return@generation result
+                        } catch (cancelled: CancellationException) {
+                            trialFailure = cancelled
+                            withContext(NonCancellable) { scope.finish() }
+                            throw cancelled
+                        } catch (error: Exception) {
+                            trialFailure = error
+                            routeFailures += (error as? RetrievalBudgetRejected)?.code
+                                ?: (error as? dev.chungjungsoo.gptmobile.data.context.PhysicalAttemptRejected)?.reason?.takeIf { it.startsWith("RETRIEVAL_") }
+                                ?: "RETRIEVAL_MODEL_UNAVAILABLE"
+                            withContext(NonCancellable) { scope.finish() }
+                            // Only a separately selected fallback is eligible; reservations remain charged on unknown failures.
+                        } finally {
+                            trial?.model(trialRoute, trialResult, scope.observations(), trialFailure, configuredModelIdentity = target.model)
+                        }
+                    }
+                    null
+                },
+                cost = {
+                    val snapshot = budget.snapshot()
+                    buildJsonObject {
+                        put("cloudReservedMicros", snapshot.reservedCloudMicros)
+                        put("cloudCostMicros", snapshot.measuredCloudMicros?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: JsonNull)
+                        put("cloudChargedOrReservedMicros", snapshot.chargedCloudMicros)
+                        put("physicalAttempts", snapshot.physicalAttempts)
+                        put("routeStatus", routes.first().reason)
+                        put("routeBlockReasons", kotlinx.serialization.json.JsonArray(routeFailures.sorted().take(16).map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                        put("fallbackConfigured", config.fallbackProfile != null)
+                    }
+                }, progress = progress, budget = budget, sharedInference = sharedInference,
+                loadCached = { store.loadCached(chatId, cacheIdentity, it, retain) },
+                saveCached = { key, value -> store.saveCached(chatId, cacheIdentity, key, value, retain) },
+                trialAuthority = comparisonAuthority,
+                trialConfiguration = buildJsonObject {
+                    put("activeProfileRevision", ConfiguredDispatchAuthority.profileRevision(active))
+                    put("selectedProfileRevisions", JsonArray(routes.map { it.profile?.let(ConfiguredDispatchAuthority::profileRevision)?.let(::JsonPrimitive) ?: JsonNull }))
+                    put("authorityStatus", if (completeAuthority) "SOURCE_GRANTS_CAPTURED" else "UNKNOWN_AUTHORITY_COMPARISON_UNAVAILABLE")
+                }
+            )
+            runtimes[plugin] = runtime
+        }
+        return tools.map { tool ->
+            val plugin = plugin(tool)
+            val runtime = runtimes[plugin] ?: return@map tool
+            tool.copy(tool = RetrievalIntelligenceTool(tool.tool, runtime, userQuery, plugin == ToolPluginId.WEB_SEARCH, readPages.takeIf { plugin == ToolPluginId.WEB_SEARCH }))
+        }
+    }
+
+    private fun plugin(tool: ResolvedAgentTool): String? = when (tool.realToolName) {
+        "web_search" -> ToolPluginId.WEB_SEARCH
+        "crawler" -> ToolPluginId.CRAWLERS
+        "read_url" -> ToolPluginId.READ_URL
+        "read_file_slice" -> ToolPluginId.READ_FILES
+        else -> null
+    }
+
+    private suspend fun price(target: PlatformV2, local: Boolean): ModelPrice? {
+        val now = System.currentTimeMillis()
+        if (local) return ModelPrice(target.model, 0, 0, "Selected local inference route", now)
+        val features = settings.getFeatureSettings()
+        prices.hydrate()
+        val quote = resolveProfilePrice(target, features.manualPrices, prices.state.value.entries, now)
+        if (quote != null && quote.currency == "USD" && !quote.conditionalPricing && !quote.routingReference && quote.extras.isEmpty()) {
+            fun micros(value: String) = BigDecimal(value).multiply(BigDecimal(1_000_000)).setScale(0, RoundingMode.CEILING).longValueExact()
+            return runCatching { ModelPrice(target.model, micros(quote.inputPerMillion), micros(quote.outputPerMillion), quote.sourceUrl, now) }.getOrNull()
+        }
+        return features.spendBudget.prices[target.uid]?.takeIf {
+            features.spendBudget.currency == "USD" && it.model == target.model && now - it.checkedAt in 0..30L * 86_400_000L
+        }
+    }
+}

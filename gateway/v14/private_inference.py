@@ -18,6 +18,7 @@ from v14.prefix_cache import invalidate_unbound
 
 BASE = "/gateway/privacy/inference"
 MAX_BYTES = 2 * 1024 * 1024
+WORKLOADS = frozenset(('interactive', 'retrieval', 'search', 'crawl', 'verification'))
 
 
 def local_backend(base):
@@ -95,14 +96,16 @@ def text_request(payload, models):
 
 
 @asynccontextmanager
-async def private_model_lease(runtime, payload):
+async def private_model_lease(runtime, payload, mode='interactive'):
     """Share capacity without storing a conversation, prompt, or job receipt."""
+    if mode not in WORKLOADS:
+        raise ValueError('Unsupported private inference workload')
     scheduler, cancelled = install_scheduler(runtime), threading.Event()
     size = len(json.dumps(payload, ensure_ascii=False).encode())
     values = admission(runtime, size, size + 64 + payload['max_tokens'])
     ownership, lock = {}, threading.Lock()
     def acquire():
-        ticket = scheduler.acquire('interactive', timeout=120, cancelled=cancelled.is_set, **values)
+        ticket = scheduler.acquire(mode, timeout=120, cancelled=cancelled.is_set, **values)
         with lock:
             if cancelled.is_set():
                 scheduler.release(ticket)
@@ -128,6 +131,11 @@ def install_private_inference(app, runtime):
     @app.api_route(BASE, methods=["GET", "POST"])
     async def private_inference(request: Request):
         try:
+            # The application labels its own helper calls; this header is never
+            # forwarded to the model server and cannot change qualified slots.
+            workload = request.headers.get('X-Melo-Workload', 'interactive')
+            if workload not in WORKLOADS:
+                raise ValueError()
             root = local_backend(runtime.LLAMA_BASE)
             async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=120) as client:
                 kind = str(getattr(runtime, "GATEWAY_INFERENCE_PROVIDER", None) or os.getenv("GATEWAY_INFERENCE_PROVIDER", "LLAMA")).upper()
@@ -138,7 +146,11 @@ def install_private_inference(app, runtime):
                 if request.method == "GET":
                     return {"protocol": "private-local-text-v1", "provider_kind": kind, "models": models}
                 payload = text_request(await bounded_json(request.stream()), models)
-                async with private_model_lease(runtime, payload):
+                async with private_model_lease(runtime, payload, workload):
+                    # Admission may have waited while the local server changed.
+                    current_models = await (installed_ollama_models(client, root) if ollama else installed_models(client, root))
+                    if payload['model'] not in current_models:
+                        raise ValueError()
                     if ollama:
                         message = await local_ollama_text(client, root, payload)
                     else:

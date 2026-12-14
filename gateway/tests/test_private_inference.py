@@ -31,11 +31,36 @@ class PrivateInferenceTest(unittest.TestCase):
 
     def test_catalog_then_stateless_text(self):
         with patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-            upstream.side_effect = self.responses() + self.responses() + [{"choices": [{"message": {"content": "ok"}}]}]
+            upstream.side_effect = self.responses() * 3 + [{"choices": [{"message": {"content": "ok"}}]}]
             self.assertEqual(self.client.get(BASE).json(), {"protocol": "private-local-text-v1", "provider_kind": "LLAMA", "models": ["test"]})
             self.assertEqual(self.client.post(BASE, json=self.message).json(), {"text": "ok"})
             body = upstream.await_args.args[-1]
             self.assertEqual(body, dict(self.message, stream=False, cache_prompt=False))
+
+    def test_retrieval_and_verification_use_the_existing_qualified_scheduler(self):
+        scheduler = install_scheduler(self.runtime)
+        for mode, expected in ((None, 'interactive'), ('retrieval', 'background'), ('search', 'background'),
+                               ('crawl', 'background'), ('verification', 'verification')):
+            with self.subTest(mode=mode), patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+                upstream.side_effect = self.responses() * 2 + [{'choices': [{'message': {'content': 'ok'}}]}]
+                tickets = []
+                original = scheduler.acquire
+                def acquire(*args, **kwargs):
+                    ticket = original(*args, **kwargs)
+                    tickets.append(ticket)
+                    return ticket
+                with patch.object(scheduler, 'acquire', side_effect=acquire):
+                    result = self.client.post(BASE, json=self.message, headers={'X-Melo-Workload': mode} if mode else {})
+                self.assertEqual(200, result.status_code)
+                self.assertEqual([expected], [ticket.lane for ticket in tickets])
+                self.assertEqual(0, scheduler.snapshot()['active'])
+                self.assertEqual(1, scheduler.slots)
+                self.assertEqual(dict(self.message, stream=False, cache_prompt=False), upstream.await_args.args[-1])
+
+    def test_unrecognized_workload_cannot_dispatch_or_be_forwarded(self):
+        with patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+            self.assertEqual(409, self.client.post(BASE, json=self.message, headers={'X-Melo-Workload': 'unbounded'}).status_code)
+            upstream.assert_not_awaited()
 
     def test_changed_model_incomplete_generation_and_non_public_payloads_are_withheld(self):
         choice = {"finish_reason": "stop", "message": {"role": "assistant", "content": "answer"}}
@@ -45,7 +70,7 @@ class PrivateInferenceTest(unittest.TestCase):
                  {"choices": [dict(choice, message={"content": "   "})]}]
         for reply in cases:
             with self.subTest(reply=reply), patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-                upstream.side_effect = self.responses() + [reply]
+                upstream.side_effect = self.responses() * 2 + [reply]
                 result = self.client.post(BASE, json=self.message)
                 self.assertEqual(409, result.status_code)
                 self.assertEqual({"error": "PRIVATE_LOCAL_ROUTE_UNAVAILABLE"}, result.json())
@@ -65,10 +90,17 @@ class PrivateInferenceTest(unittest.TestCase):
         local = {"name": "test", "digest": "a" * 64, "size": 100, "details": {"format": "gguf"}}
         catalog = {"models": [local, dict(local, name="hidden-relay", remote_host="https://cloud.example")]}
         with patch("v14.private_inference.backend_json", new_callable=AsyncMock) as upstream:
-            upstream.side_effect = [catalog, catalog, {"remote_model": "cloud", "details": {"format": "gguf"}}]
+            upstream.side_effect = [catalog, catalog, catalog, {"remote_model": "cloud", "details": {"format": "gguf"}}]
             self.assertEqual(self.client.get(BASE).json()["models"], ["test"])
             self.assertEqual(self.client.post(BASE, json=self.message).status_code, 409)
             self.assertTrue(all(call.args[2].endswith(("/api/tags", "/api/show")) for call in upstream.await_args_list))
+
+    def test_model_replaced_during_private_queue_cannot_receive_the_prompt(self):
+        with patch('v14.private_inference.backend_json', new_callable=AsyncMock) as upstream:
+            upstream.side_effect = self.responses() + self.responses(model='replaced')
+            self.assertEqual(409, self.client.post(BASE, json=self.message).status_code)
+            self.assertEqual(4, upstream.await_count)
+            self.assertTrue(all(call.args[1] == 'GET' for call in upstream.await_args_list))
 
     def test_plugins_and_nontext_content_rejected(self):
         for key in ("tools", "provider", "models", "store", "plugins", "gateway", "stream"):

@@ -1486,6 +1486,27 @@ class ProviderAdaptersTest {
         assertTrue(api.chatRequests.single().tools.isNullOrEmpty())
     }
 
+    @Test fun `retrieval helper roles reach gateway isolation without leaking gateway headers to cloud routes`() = runBlocking {
+        for (kind in listOf(ClientType.LLAMA, ClientType.CUSTOM)) {
+            for (role in listOf("retrieval-extract", "retrieval-review")) {
+                val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(kotlinx.coroutines.flow.emptyFlow())))
+                OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                    .openSession(turns(), platform(kind), RequestConstraints(maxOutputTokens = 512, allowTools = false, allowGatewayLocalTools = false, requestRole = role))
+                    .streamRound(emptyList(), emptyList()).toList()
+                val headers = api.configs.single().extraHeaders
+                if (kind == ClientType.LLAMA) {
+                    assertEquals(role, headers["X-Gateway-Request-Role"])
+                    assertEquals("true", headers["X-Gateway-Delegated-Worker"])
+                    assertEquals("false", headers["X-Gateway-Allow-Local-Tools"])
+                } else {
+                    assertFalse(headers.keys.any { it.startsWith("X-Gateway-", ignoreCase = true) || it == "X-Melo-Workload" })
+                }
+                assertTrue(api.chatRequests.single().tools.isNullOrEmpty())
+                assertEquals(512, api.chatRequests.single().maxTokens)
+            }
+        }
+    }
+
     @Test
     fun `Ollama recovery deadline terminates a continuously active stream`() = kotlinx.coroutines.test.runTest {
         val api = FakeOpenAIAPI(

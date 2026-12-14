@@ -25,7 +25,19 @@ data class CrawlScope(val profileUid: String, val chatId: Int, val turnId: Strin
 data class CrawlTarget(val url: String, val depth: Int = 0)
 
 @Serializable
-data class CrawlPage(val url: String, val finalUrl: String = url, val title: String = "", val content: String, val links: List<String> = emptyList(), val engine: String, val truncated: Boolean = false, val retrievedAt: Long = System.currentTimeMillis(), val metadata: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()), val sourceId: String = crawlHash("$url\n$content"))
+data class CrawlPage(
+    val url: String,
+    val finalUrl: String = url,
+    val title: String = "",
+    val content: String,
+    val links: List<String> = emptyList(),
+    val engine: String,
+    val truncated: Boolean = false,
+    val retrievedAt: Long = System.currentTimeMillis(),
+    val metadata: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
+    val sourceId: String = crawlHash("$url\n$finalUrl\n$engine\n$retrievedAt\n${crawlHash(content)}"),
+    val contentHash: String = crawlHash(content)
+)
 
 @Serializable
 data class CrawlFailure(val url: String, val engine: String, val reason: String)
@@ -46,7 +58,12 @@ data class CrawlJob(
     val failures: List<CrawlFailure> = emptyList(),
     val state: String = "PAUSED",
     val updatedAt: Long = System.currentTimeMillis(),
-    val notice: String = ""
+    val notice: String = "",
+    val acquisitionWorkers: Int = 2,
+    val caching: Boolean = true,
+    val readerAttempts: Int = 0,
+    val cacheHits: Int = 0,
+    val retainedBytes: Long = 0
 )
 
 /** Per-object commits on IO. A committed page is durable before its job receipt references it. */
@@ -87,6 +104,7 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
     }
     private suspend fun capture(scope: CrawlScope, page: CrawlPage) = withContext(Dispatchers.IO) {
         require(page.content.toByteArray().size <= 256_000) { "Crawler page exceeds the evidence limit" }
+        require(page.contentHash == crawlHash(page.content)) { "Crawler content identity does not match its capture" }
         val key = crawlHash("${scope.evidenceScope}:${page.sourceId}")
         lock(key).withLock {
             if (!scope.persistent) {
@@ -110,9 +128,22 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
             }
         }
     }
-    suspend fun cached(scope: CrawlScope, url: String): CrawlPage? = withContext(Dispatchers.IO) {
-        val candidates = list(scope).filter { it.scope.evidenceScope == scope.evidenceScope }.flatMap { it.pageIds }.distinct().takeLast(500)
-        candidates.asReversed().firstNotNullOfOrNull { id -> page(scope, id)?.takeIf { it.url == url && System.currentTimeMillis() - it.retrievedAt < 300_000 } }
+    suspend fun cached(scope: CrawlScope, url: String, now: Long = System.currentTimeMillis(), maxAgeMillis: Long = 300_000, engineIds: Set<String>? = null): CrawlPage? = withContext(Dispatchers.IO) {
+        if (maxAgeMillis <= 0) return@withContext null
+        val candidates = list(scope).flatMap { it.pageIds }.distinct().take(500)
+        var newest: CrawlPage? = null
+        for (id in candidates) {
+            val saved = page(scope, id)?.takeIf {
+                it.url == url &&
+                    !it.truncated &&
+                    (engineIds == null || it.engine in engineIds) &&
+                    now >= it.retrievedAt &&
+                    now - it.retrievedAt < maxAgeMillis &&
+                    it.contentHash == crawlHash(it.content)
+            }
+            if (saved != null && (newest == null || saved.retrievedAt > newest.retrievedAt)) newest = saved
+        }
+        newest
     }
     suspend fun list(scope: CrawlScope? = null): List<CrawlJob> = withContext(Dispatchers.IO) {
         val disk = File(root, "jobs").listFiles().orEmpty().filter { it.extension == "json" }.mapNotNull { file -> runCatching { json.decodeFromString<CrawlJob>(file.readText()) }.getOrNull() }

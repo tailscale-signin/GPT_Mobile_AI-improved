@@ -155,6 +155,9 @@ class ReadUrlTool(
         if (policy?.reservePage() == false) {
             return AgentToolResult(callId, ToolResultContent.Text("Selected intelligence page allowance reached."), true, errorCode = "PAGE_EFFORT_EXHAUSTED", dispatched = false)
         }
+        if (!dev.chungjungsoo.gptmobile.data.retrieval.RetrievalPageAdmission.reserve()) {
+            return AgentToolResult(callId, ToolResultContent.Text("Shared retrieval page allowance reached."), true, errorCode = "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", dispatched = false)
+        }
         var responseReceived = false
         val result = try {
             kotlinx.coroutines.withTimeoutOrNull(25_000) {

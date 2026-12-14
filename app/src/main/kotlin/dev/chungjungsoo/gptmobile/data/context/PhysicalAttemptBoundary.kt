@@ -26,15 +26,28 @@ internal class PhysicalAttemptBoundary(private val authorize: suspend (String) -
             context[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]?.validate()
             val attemptId = UUID.randomUUID().toString()
             val combined = context[dev.chungjungsoo.gptmobile.data.accounting.CombinedInvocationAccounting]
+            val retrieval = context[dev.chungjungsoo.gptmobile.data.retrieval.RetrievalDispatchScope]
             combined?.reserve(attemptId, receipt)
             try {
+                retrieval?.reserve(attemptId, receipt)
                 context[Key]?.authorize?.invoke(attemptId)
                 context[dev.chungjungsoo.gptmobile.data.research.ResearchDispatchLifecycle]?.dispatch(attemptId, receipt)
                 context[PreparationReplayFence]?.dispatched()
                 context.ensureActive()
                 context[PhysicalAttemptObserver]?.onDispatch?.invoke(attemptId)
             } catch (error: Throwable) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { combined?.notDispatched(attemptId) }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    try {
+                        combined?.notDispatched(attemptId)
+                    } catch (cleanup: Throwable) {
+                        error.addSuppressed(cleanup)
+                    }
+                    try {
+                        retrieval?.notDispatched(attemptId)
+                    } catch (cleanup: Throwable) {
+                        error.addSuppressed(cleanup)
+                    }
+                }
                 throw error
             }
             return attemptId

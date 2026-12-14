@@ -86,7 +86,7 @@ def source_area(path):
         'mcp': 'mcp_plugins', 'marketplace': 'marketplace_plugins', 'universalmarketplace': 'marketplace_plugins',
         'github': 'github', 'workspace': 'github',
         'audit': 'benchmark', 'benchmark': 'benchmark',
-        'research': 'research', 'crawl': 'research',
+        'research': 'research', 'retrieval': 'research', 'crawl': 'research',
         'memory': 'memory_and_rag', 'rag': 'memory_and_rag', 'knowledge': 'memory_and_rag',
         'database': 'persistence', 'datastore': 'persistence', 'backup': 'persistence', 'repository': 'persistence',
         'diagnostics': 'diagnostics_and_export', 'telemetry': 'diagnostics_and_export', 'sharing': 'diagnostics_and_export',

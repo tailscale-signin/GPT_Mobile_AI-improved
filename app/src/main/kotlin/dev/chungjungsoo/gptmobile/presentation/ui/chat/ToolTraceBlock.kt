@@ -345,7 +345,7 @@ internal fun groupConsecutiveToolEvents(events: List<ToolEvent>): List<ToolTrace
 }
 
 @Composable
-fun ToolTraceBlock(events: List<ToolEvent>, modifier: Modifier = Modifier, contentIdentity: Any = events) {
+fun ToolTraceBlock(events: List<ToolEvent>, modifier: Modifier = Modifier, contentIdentity: Any = events, showRetrievalProgress: Boolean = true) {
     if (events.isEmpty()) return
     val labels = toolTraceLabels()
     var isExpanded by remember(contentIdentity) { mutableStateOf(false) }
@@ -430,8 +430,8 @@ fun ToolTraceBlock(events: List<ToolEvent>, modifier: Modifier = Modifier, conte
                         val displayItems = groupConsecutiveToolEvents(filteredEvents)
                         displayItems.forEach { item ->
                             when (item) {
-                                is ToolTraceDisplayItem.Single -> ToolTraceEventCard(item.event, labels)
-                                is ToolTraceDisplayItem.RepeatedGroup -> ToolTraceRepeatedGroupCard(item, labels)
+                                is ToolTraceDisplayItem.Single -> ToolTraceEventCard(item.event, labels, showRetrievalProgress)
+                                is ToolTraceDisplayItem.RepeatedGroup -> ToolTraceRepeatedGroupCard(item, labels, showRetrievalProgress)
                             }
                         }
                     }
@@ -442,7 +442,7 @@ fun ToolTraceBlock(events: List<ToolEvent>, modifier: Modifier = Modifier, conte
 }
 
 @Composable
-private fun ToolTraceRepeatedGroupCard(group: ToolTraceDisplayItem.RepeatedGroup, labels: ToolTraceLabels) {
+private fun ToolTraceRepeatedGroupCard(group: ToolTraceDisplayItem.RepeatedGroup, labels: ToolTraceLabels, showRetrievalProgress: Boolean) {
     var isGroupExpanded by remember { mutableStateOf(false) }
     val rotationAngle by animateFloatAsState(if (isGroupExpanded) 180f else 0f, label = "group rotation")
     val groupStatus = remember(group.events) {
@@ -485,7 +485,7 @@ private fun ToolTraceRepeatedGroupCard(group: ToolTraceDisplayItem.RepeatedGroup
             AnimatedVisibility(isGroupExpanded, enter = expandVertically(), exit = shrinkVertically()) {
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     group.events.forEach { event ->
-                        ToolTraceEventCard(event, labels)
+                        ToolTraceEventCard(event, labels, showRetrievalProgress)
                     }
                 }
             }
@@ -521,10 +521,14 @@ private fun toolTraceLabels() = ToolTraceLabels(
 )
 
 @Composable
-private fun ToolTraceEventCard(event: ToolEvent, labels: ToolTraceLabels) {
+private fun ToolTraceEventCard(event: ToolEvent, labels: ToolTraceLabels, showRetrievalProgress: Boolean) {
     val waiting = event.toToolCallState() == ToolCallState.WaitingForUser
     val callDescription = stringResource(R.string.tool_trace_call_content_description, event.callId, if (waiting) labels.waitingForChoice else event.status.lowercase(Locale.ROOT))
     val serviceInfo = resolveToolServiceInfo(event.toolName, event.modelToolName, event.connectionNameSnapshot, event.connectionUidSnapshot)
+    val displayResult = remember(event.result, event.resultType) { event.displayResult() }
+    val retrievalProgress = remember(event.toolName, event.modelToolName, event.result, event.resultType, showRetrievalProgress) {
+        if (showRetrievalProgress) event.retrievalProgressPresentation(displayResult) else null
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp).semantics { contentDescription = callDescription }
@@ -556,11 +560,12 @@ private fun ToolTraceEventCard(event: ToolEvent, labels: ToolTraceLabels) {
             }
             toolTimingLabel(event, labels)?.let { ToolTraceLine(labels.timing, it) }
             event.error?.takeIf { !waiting && it.isNotBlank() }?.let { ToolTraceLine(labels.error, toolEventErrorText(it)) }
+            if (showRetrievalProgress) retrievalProgress?.let { RetrievalProgressCard(it, Modifier.padding(top = 8.dp)) }
             ToolTraceBlockText(labels.arguments, event.arguments)
             if (event.resultType == ToolEventResultType.EMPTY) {
                 ToolTraceLine(labels.result, "✓ Completed — No results")
             } else {
-                event.displayResult()?.takeIf { it.isNotBlank() }?.let { ToolTraceBlockText(labels.result, it) }
+                displayResult?.takeIf { it.isNotBlank() }?.let { ToolTraceBlockText(labels.result, it) }
             }
         }
     }

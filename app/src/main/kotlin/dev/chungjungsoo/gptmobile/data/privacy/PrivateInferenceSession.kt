@@ -160,6 +160,12 @@ internal class PrivateInferenceSession private constructor(
                         }
                         header("Cache-Control", "no-store")
                         if (route.kind == ClientType.OPENROUTER) header("X-OpenRouter-Cache", "false")
+                        if (route.kind in setOf(ClientType.LLAMA, ClientType.OLLAMA) && java.net.URI(route.url).path == VerifiedPrivateRoute.GATEWAY_PATH) {
+                            when {
+                                constraints.requestRole == "retrieval-review" -> header("X-Melo-Workload", "verification")
+                                constraints.requestRole?.startsWith("retrieval-") == true -> header("X-Melo-Workload", "retrieval")
+                            }
+                        }
                     }.post(wire.toRequestBody("application/json".toMediaType())).build()
                     // Recheck on the network thread just before the body can be written.
                     val attempted = java.util.concurrent.atomic.AtomicBoolean(false)

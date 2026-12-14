@@ -394,6 +394,7 @@ def capabilities(model=""):
                                     loopbackBrowserCsrf=config.mode == "loopback", boundedAdmission=True,
                                     versionedJournal=True, mcpCircuitBreakers=True, supervisedShutdown=True,
                                     selectedModelLimits=True, model_preparation_v1=True, mutation_identity_preconditions_v1=True,
+                                    retrieval_local_only=True,
                                     copilot_cloud_tasks_v1=gateway_id is not None,
                                     ordinary_conversation_retention_v1=True, durable_benchmarks_v1=gateway_id is not None, **{key: gateway_id is not None for key in FEATURES})})
     result['accepted_request_headers'].extend(['X-Gateway-Profile-ID', 'X-Gateway-Profile-Name-Base64', 'X-Gateway-Conversation-Retention', *MUTATION_IDENTITY_HEADERS])

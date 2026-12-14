@@ -9,13 +9,13 @@ data class ProfileBehaviorSettings(
     val delegationCloudPermission: dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission = dev.chungjungsoo.gptmobile.data.delegation.ScopedPermission.INHERIT,
     val crawlersEnabled: Boolean = false,
     val crawlerToolIds: Set<String> = emptySet(),
-    val maxCrawlPages: Int = 5,
+    val maxCrawlPages: Int = 100,
     val toolPluginStates: Map<String, Boolean> = emptyMap(),
     val researchDepthOverride: Int? = null,
     val researchEnabledOverride: Boolean? = null,
     val academicSourcesAllowed: Boolean? = null
 ) {
-    fun normalized() = copy(maxCrawlPages = maxCrawlPages.coerceIn(1, 20))
+    fun normalized() = copy(maxCrawlPages = maxCrawlPages.coerceIn(1, 100))
 }
 
 fun AppFeatureSettings.delegationFor(profileUid: String): ModelDelegationSettings =

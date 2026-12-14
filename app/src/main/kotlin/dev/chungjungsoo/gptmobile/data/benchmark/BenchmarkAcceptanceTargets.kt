@@ -11,6 +11,37 @@ internal fun benchmarkAcceptanceTerminalDispatch(sample: BenchmarkSample): Boole
         sample.terminalReceived == true &&
         !sample.dispositionOnly
 
+private fun benchmarkAcceptanceWorkflowAssessment(sample: BenchmarkSample): BenchmarkToolAssessment? {
+    if (!benchmarkAcceptanceTerminalDispatch(sample) || sample.outcome !in setOf(BenchmarkOutcome.PASSED, BenchmarkOutcome.FAILED)) return null
+    val assessment = sample.toolAssessment ?: return null
+    val completed = assessment.workflowCompleted ?: return null
+    if (assessment.attemptedCalls < 0 || assessment.successfulCalls !in 0..assessment.attemptedCalls ||
+        (completed && assessment.attemptedCalls == 0) ||
+        (assessment.firstPassWorkflowCompleted == true && !completed) ||
+        (assessment.recoveredWorkflowCompleted == true && (!completed || assessment.firstPassWorkflowCompleted == true))
+    ) {
+        return null
+    }
+    return assessment
+}
+
+/** Target evidence is stricter than the historical diagnostic outcome projection. */
+internal fun benchmarkAcceptanceFirstPass(sample: BenchmarkSample): Boolean? =
+    benchmarkAcceptanceWorkflowAssessment(sample)?.firstPassWorkflowCompleted
+
+internal fun benchmarkAcceptanceEngineeringDelivery(sample: BenchmarkSample): Boolean? {
+    if (sample.evidenceScope != "OFFLINE_ENGINEERING_SIMULATION") return null
+    val assessment = benchmarkAcceptanceWorkflowAssessment(sample) ?: return null
+    if (assessment.workflowCompleted == false) return false
+    val validation = sample.validation ?: return null
+    val checks = listOf(validation.factualCorrect, validation.formatCompliant, validation.protocolCompliant)
+    return when {
+        checks.any { it == false } -> false
+        checks.all { it == true } -> true
+        else -> null
+    }
+}
+
 internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean {
     val units = sample.referenceDecodeTokens ?: return false
     return sample.outcome == BenchmarkOutcome.PASSED &&
@@ -138,12 +169,17 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
         }
         if (engineering.isNotEmpty()) {
             put("engineeringStrict", ratio(workflow?.strictPassed?.toLong(), engineering.size.toLong(), 100, workflow?.terminalCases == engineering.size))
-            put("engineeringDelivered", ratio(workflow?.workflowAnswerDelivered?.toLong(), engineering.size.toLong(), 100, workflow?.workflowAnswerObserved == engineering.size))
+            val delivered = engineering.map { fixture -> samples[fixture.id]?.let(::benchmarkAcceptanceEngineeringDelivery) }
+            put("engineeringDelivered", ratio(delivered.count { it == true }.toLong(), engineering.size.toLong(), 100, delivered.all { it != null }))
             val efficiency = workflow?.verifiedEfficiency
-            put("relevantSuccessfulCalls", ratio(efficiency?.relevantSuccessfulCalls, efficiency?.observedSuccessfulCalls ?: 0, 95, efficiency?.casesWithCompleteCallEvidence == engineering.size))
+            val completeCalls = delivered.all { it == true } && efficiency?.casesWithCompleteCallEvidence == engineering.size
+            put("relevantSuccessfulCalls", ratio(efficiency?.relevantSuccessfulCalls, efficiency?.observedSuccessfulCalls ?: 0, 95, completeCalls))
         }
-        val tools = planned.count { it.category == "tools" }
-        if (tools > 0) put("firstPassTools", ratio(outcomes.firstPassWorkflowCompleted.toLong(), tools.toLong(), 95, outcomes.firstPassWorkflowObserved == tools))
+        val tools = planned.filter { it.category == "tools" }
+        if (tools.isNotEmpty()) {
+            val firstPass = tools.map { fixture -> samples[fixture.id]?.let(::benchmarkAcceptanceFirstPass) }
+            put("firstPassTools", ratio(firstPass.count { it == true }.toLong(), tools.size.toLong(), 95, firstPass.all { it != null }))
+        }
         val speed = planned.filter { it.category == "speed" }
         if (speed.isNotEmpty()) {
             put("qualifiedSpeed", ratio(speed.count { samples[it.id]?.let(::benchmarkAcceptanceSpeedMeasured) == true }.toLong(), speed.size.toLong(), 100))

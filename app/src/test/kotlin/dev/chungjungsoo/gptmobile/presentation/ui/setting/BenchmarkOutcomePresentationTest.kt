@@ -9,6 +9,8 @@ import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkRun
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSample
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkToolAssessment
 import dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkValidationResult
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkAcceptanceEngineeringDelivery
+import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkAcceptanceFirstPass
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkIndependentOutcomeEvidence
 import dev.chungjungsoo.gptmobile.data.benchmark.benchmarkOutcomeSummary
 import org.junit.Assert.assertEquals
@@ -62,6 +64,50 @@ class BenchmarkOutcomePresentationTest {
         val ambiguous = benchmarkIndependentOutcomeEvidence(listOf(sample, sample))
         assertEquals(0, ambiguous.terminalCases)
         assertEquals(1, ambiguous.duplicateCaseIdentities)
+    }
+
+    @Test fun acceptanceWorkflowEvidenceRejectsContradictoryRecoveryWithoutRegrading() {
+        val assessment = BenchmarkToolAssessment(
+            true, true, true, true, true, true, null, false, 2, 2, 0,
+            workflowCompleted = true,
+            firstPassWorkflowCompleted = true,
+            recoveredWorkflowCompleted = false
+        )
+        val sample = BenchmarkSample(
+            "case", "Case", "tools", BenchmarkOutcome.FAILED, 100,
+            evidenceScope = "OFFLINE_ENGINEERING_SIMULATION",
+            requestDispatched = true,
+            terminalReceived = true,
+            validation = BenchmarkValidationResult("benchmark-validator-v8", false, factualCorrect = true, formatCompliant = true, protocolCompliant = true),
+            toolAssessment = assessment
+        )
+        assertEquals(true, benchmarkAcceptanceFirstPass(sample))
+        assertEquals(true, benchmarkAcceptanceEngineeringDelivery(sample))
+        val recovered = sample.copy(toolAssessment = assessment.copy(firstPassWorkflowCompleted = false, recoveredWorkflowCompleted = true))
+        assertEquals(false, benchmarkAcceptanceFirstPass(recovered))
+        assertEquals(true, benchmarkAcceptanceEngineeringDelivery(recovered))
+        val incomplete = sample.copy(toolAssessment = assessment.copy(workflowCompleted = false, firstPassWorkflowCompleted = false))
+        assertEquals(false, benchmarkAcceptanceFirstPass(incomplete))
+        assertEquals(false, benchmarkAcceptanceEngineeringDelivery(incomplete))
+        val contradictory = listOf(
+            sample.copy(toolAssessment = assessment.copy(recoveredWorkflowCompleted = true)),
+            recovered.copy(toolAssessment = recovered.toolAssessment?.copy(workflowCompleted = false)),
+            sample.copy(toolAssessment = assessment.copy(workflowCompleted = false)),
+            sample.copy(toolAssessment = assessment.copy(attemptedCalls = 0, successfulCalls = 0)),
+            sample.copy(toolAssessment = assessment.copy(successfulCalls = 3)),
+            sample.copy(toolAssessment = assessment.copy(attemptedCalls = -1)),
+            sample.copy(terminalReceived = false),
+            sample.copy(requestDispatched = false),
+            sample.copy(requestAdmitted = false)
+        )
+        for (invalid in contradictory) {
+            assertNull(benchmarkAcceptanceFirstPass(invalid))
+            assertNull(benchmarkAcceptanceEngineeringDelivery(invalid))
+            assertEquals(BenchmarkOutcome.FAILED, invalid.outcome)
+        }
+        assertNull(benchmarkAcceptanceEngineeringDelivery(sample.copy(evidenceScope = "LEGACY_UNCLASSIFIED")))
+        assertEquals(false, benchmarkAcceptanceEngineeringDelivery(sample.copy(validation = sample.validation?.copy(formatCompliant = false))))
+        assertNull(benchmarkAcceptanceEngineeringDelivery(sample.copy(validation = null)))
     }
 
     @Test fun originalWorkflowMatchIsNotAnAssistedDelivery() {

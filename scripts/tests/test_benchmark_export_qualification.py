@@ -1387,6 +1387,29 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             readiness["checks"][0]["sample"].update(answerTruncated=value, validation={"gradePassed": True})
             self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_scored_success_cannot_contradict_final_http_status(self):
+        for status in (None, 200, 201, 204, 299, 100, 199, 300, 401, 429, 503, 600,
+                       0, -1, True, False, "200", 200.0, [], {}):
+            with self.subTest(status=status):
+                valid = status is None or type(status) is int and 200 <= status <= 299
+                reports = copy.deepcopy(self.three)
+                native = reports[1]["runs"][0]
+                speed = native["samples"][-1]
+                engineering = next(s for s in native["samples"] if s.get("workload") == "github_engineering_fixture_v1")
+                speed["providerHttpStatus"] = status
+                engineering["providerHttpStatus"] = status
+                before = copy.deepcopy(reports)
+                self.assertEqual(valid, qualification.strict_grade_consistent(speed))
+                self.assertEqual(valid, qualification.qualified_speed_evidence(speed))
+                self.assertEqual(True if valid else None, qualification.terminal_workflow_delivery(engineering))
+                self.assertEqual(True if valid else None, qualification.first_pass_workflow_evidence(engineering))
+                result = self.qualify(reports)
+                self.assertEqual(valid, result["benchmarkTargetStatus"] == "MET")
+                self.assertEqual(before, reports)
+                # An actual failed generation retains its historical strict grade.
+                speed["outcome"] = "FAILED"
+                self.assertTrue(qualification.strict_grade_consistent(speed))
+
     def test_passing_readiness_requires_consistent_final_http_status(self):
         for index in range(4):
             for status in (0, 199, 300, 401, 429, 503, True, False, "200", 200.0, {}, []):

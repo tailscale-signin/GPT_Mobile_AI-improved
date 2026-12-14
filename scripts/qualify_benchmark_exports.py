@@ -228,8 +228,16 @@ def sample_policy_consistent(sample, policy):
                                 and assisted.get("policy") != "benchmark-assisted-public-scalar-v2")
 
 
+def successful_transport_status_consistent(sample):
+    """A positive generation claim cannot contradict an observed final HTTP status."""
+    status = sample.get("providerHttpStatus")
+    return status is None or type(status) is int and 200 <= status <= 299
+
+
 def strict_grade_consistent(sample):
     """Keep original strict grades separate from derived delivery observations."""
+    if sample.get("outcome") == "PASSED" and not successful_transport_status_consistent(sample):
+        return False
     if sample.get("outcome") not in ("PASSED", "FAILED", "PARTIAL", "ERROR"):
         return False
     validation = sample.get("validation")
@@ -249,10 +257,8 @@ def strict_grade_consistent(sample):
 
 def readiness_probe_pass_consistent(sample):
     """A passing canary cannot conceal a retained cutoff or rejected final HTTP status."""
-    status = sample.get("providerHttpStatus")
     return (sample.get("outcome") == "PASSED" and strict_grade_consistent(sample)
-            and output_cutoff_observation(sample) is False
-            and (status is None or type(status) is int and 200 <= status <= 299))
+            and output_cutoff_observation(sample) is False)
 
 
 def readiness_sample_matches(check_sample, probe_sample):
@@ -822,6 +828,8 @@ def terminal_workflow_delivery(sample):
         return None
     if completed is False:
         return False
+    if not successful_transport_status_consistent(sample):
+        return None
     if not isinstance(validation, dict):
         return None
     checks = [validation.get(key) for key in ("factualCorrect", "formatCompliant", "protocolCompliant")]
@@ -843,6 +851,8 @@ def first_pass_workflow_evidence(sample):
         return None
     if (not workflow_call_counters_bound(assessment, completed)
             or not workflow_recovery_consistent(assessment, completed)):
+        return None
+    if first_pass and not successful_transport_status_consistent(sample):
         return None
     return first_pass
 

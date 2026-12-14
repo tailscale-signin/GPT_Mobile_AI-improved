@@ -7,12 +7,15 @@ import java.util.UUID
 /** Dedicated audits and accepted engineering experiments keep their own explicit replay path. */
 internal fun BenchmarkBatch.supportsCurrentSuiteRetry(): Boolean = targetedRetestOfRunId == null &&
     engineeringPlan == null &&
+    effortComparisonPlan == null &&
+    items.none { it.effortTrial != null } &&
     audit == null &&
     items.none { it.auditModelBinding != null } &&
     mode in setOf(BenchmarkMode.STANDARD, BenchmarkMode.QUICK, BenchmarkMode.FULL, BenchmarkMode.DIAGNOSTIC, BenchmarkMode.PERFORMANCE)
 
 /** A profile-level action cannot widen into retries for every failed profile in a batch. */
 internal fun BenchmarkBatch.retryCandidates(now: Long, onlyRunId: String? = null): List<BenchmarkQueueItem> {
+    if (effortComparisonPlan != null || items.any { it.effortTrial != null }) return emptyList()
     if (onlyRunId != null && items.count { it.runId == onlyRunId } != 1) return emptyList()
     return items.filter { item ->
         (onlyRunId == null || item.runId == onlyRunId) &&
@@ -40,6 +43,7 @@ internal fun benchmarkRetryBatch(
     currentSuite: Boolean = false,
     newId: () -> String = { UUID.randomUUID().toString() }
 ): BenchmarkBatch {
+    require(previous.effortComparisonPlan == null && previous.items.none { it.effortTrial != null }) { "Use Compare Instant–PRO to accept a fresh paired effort experiment. A subset retry cannot replace one side of the saved comparison." }
     require(previous.engineeringPlan == null) { "Engineering comparisons must start a new accepted experiment." }
     require(eligibleItems.isNotEmpty()) { "No eligible profiles were selected for the retest." }
     require(!currentSuite || previous.supportsCurrentSuiteRetry()) { "This audit requires its dedicated start action." }
@@ -87,6 +91,7 @@ internal fun benchmarkRetryBatch(
  * The operator starts a separate, fully qualified diagnostic experiment.
  */
 internal fun benchmarkBlockedWorkloadCases(source: BenchmarkRun): List<BenchmarkCase> {
+    if (source.effortTrial != null) return emptyList()
     if (source.mode != BenchmarkMode.STANDARD ||
         source.suiteVersion != BenchmarkSuiteRegistry.VERSION ||
         source.targetedRetestOfRunId != null ||

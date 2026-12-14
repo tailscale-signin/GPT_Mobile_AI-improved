@@ -99,7 +99,8 @@ data class BenchmarkTaskEfficiency(
     val assistedRepairOutputTokens: Long? = null,
     val assistedRepairElapsedMs: Long? = null,
     val observations: BenchmarkEfficiencyObservations? = null,
-    val evidenceScopes: BenchmarkEvidenceScopes? = null
+    val evidenceScopes: BenchmarkEvidenceScopes? = null,
+    val providerReportedCharges: BenchmarkProviderCharges? = null
 )
 
 fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
@@ -124,6 +125,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
     val allIn = benchmarkDistinctEffortSamples(setup + run.samples)
     val ambiguousAllIn = benchmarkAmbiguousEffortIdentity(allIn)
     val allInCosts = allIn.map { benchmarkSampleApiCost(run, it) }
+    val allInCost = allIn.takeIf { it.isNotEmpty() && !ambiguousAllIn }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) }
     val allInElapsed = if (run.finished) benchmarkElapsedBetween(run.startedAt, run.endedAt) else null
     val readinessDuration = run.readiness?.let { benchmarkElapsedBetween(it.startedAt, it.finishedAt) }
     // Older resumed receipts described only the latest setup; the compatibility total retained both.
@@ -162,7 +164,7 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         allInPhysicalRequests = allIn.flatMap { it.physicalRequestIds }.distinct().size,
         allInInputTokens = benchmarkMeasuredTokenTotal(allIn, input = true),
         allInOutputTokens = benchmarkMeasuredTokenTotal(allIn, input = false),
-        allInApiCostEstimateMicros = allIn.takeIf { it.isNotEmpty() && !ambiguousAllIn }?.let { exactNonnegativeSum(allInCosts.map { value -> value.first }) },
+        allInApiCostEstimateMicros = allInCost,
         allInCostExclusions = allInCosts.mapNotNull { it.second }.groupingBy { it }.eachCount() +
             (if (ambiguousAllIn) mapOf("conflicting_effort_identity" to 1) else emptyMap()),
         excludedPreparation = preparationSamples.size,
@@ -171,7 +173,14 @@ fun benchmarkTaskEfficiency(run: BenchmarkRun): BenchmarkTaskEfficiency {
         assistedRepairOutputTokens = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.outputTokens?.toLong()?.takeIf { _ -> it.outputTokenConfidence == "final_reported" } }) },
         assistedRepairElapsedMs = allIn.takeUnless { ambiguousAllIn }?.mapNotNull { it.assistedOutcome?.repair }?.takeIf { it.isNotEmpty() }?.let { repairs -> exactNonnegativeSum(repairs.map { it.durationMs }) },
         observations = samples.takeUnless { ambiguousTasks }?.let(::benchmarkEfficiencyObservations),
-        evidenceScopes = benchmarkEvidenceScopes(run)
+        evidenceScopes = benchmarkEvidenceScopes(run),
+        providerReportedCharges = benchmarkProviderCharges(
+            allIn,
+            allInCost,
+            run.pricingSnapshot?.currency,
+            completed = run.finished && !run.canceled && run.stoppedReason == null,
+            ambiguousIdentity = ambiguousAllIn
+        )
     )
 }
 

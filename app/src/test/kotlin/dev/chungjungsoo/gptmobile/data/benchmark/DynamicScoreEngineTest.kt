@@ -1,11 +1,35 @@
 package dev.chungjungsoo.gptmobile.data.benchmark
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
+import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
+import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DynamicScoreEngineTest {
+    @Test fun effortTrialsWithTheSameLegacyConfigNeverPoolDifferentExperimentalFactors() {
+        val base = run("profile", 150)
+        val preference = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.LEGACY_PROFILE)
+        val trials = IntelligenceEffort.entries.map { effort ->
+            base.copy(id = "run-${effort.name}", effortTrial = BenchmarkEffortTrial("comparison", effort, preference, "profile", "fixture"))
+        }
+        val snapshot = DynamicScoreEngine.snapshot(trials, 1, 2000)
+        assertEquals("benchmark-score-v7", snapshot.policy)
+        assertEquals(5, snapshot.rows.size)
+        assertTrue(snapshot.rows.all { it.sourceRunIds.size == 1 })
+        assertEquals(5, snapshot.rows.map { it.resultId }.distinct().size)
+        val repeated = trials.first().copy(id = "repeat", effortTrial = trials.first().effortTrial!!.copy(comparisonId = "second-campaign"))
+        val repeatedRows = DynamicScoreEngine.snapshot(trials + repeated, 2, 2000).rows
+        assertEquals(5, repeatedRows.size)
+        assertEquals(setOf(trials.first().id, repeated.id), repeatedRows.single { repeated.id in it.sourceRunIds }.sourceRunIds.toSet())
+        val operational = benchmarkMetricResults(trials, operationalContexts = true).filter { it.id == "planned_task_success" }
+        assertEquals(5, operational.size)
+        assertTrue(operational.all { it.sourceRunIds.size == 1 })
+    }
+
     @Test fun currentSuiteSeparatesActualStructuredWireFormatsAndPreservesHistoricalCohorts() {
         val original = run("profile", 150)
         val native = original.copy(

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -20,9 +22,11 @@ internal class AnswerValidationSession(
     private val bufferInitialDraft: Boolean = false,
     private val activeControlOwner: Boolean = true,
     private val validationPrefix: String = "",
+    private val observeStructured: suspend (JsonObject) -> Unit = {},
     private val rewrite: suspend (String, List<String>, List<AgentToolExchange>) -> AgentProviderSession
 ) : AgentProviderSession by initial {
     private var visibleDraft = ""
+    private val structuredMapping = StructuredTaskVerification.hasAcceptedMapping(request, finalOutputContract.schema)
     override val handlesToolsInternally: Boolean get() = initial.handlesToolsInternally
     override val supportsIntelligenceRunControl: Boolean get() = replaceDraft != null && initial.supportsIntelligenceRunControl && unrestrictedIntelligenceProse(request, finalOutputContract)
     override val supportsAnswerOnlySynthesis: Boolean get() = initial.supportsAnswerOnlySynthesis && unrestrictedIntelligenceProse(request, finalOutputContract)
@@ -51,20 +55,23 @@ internal class AnswerValidationSession(
                 },
                 finalOutputContract = finalOutputContract,
                 activeControlOwner = false,
-                validationPrefix = prefix
+                validationPrefix = prefix,
+                observeStructured = observeStructured
             ) { _, _, _ -> error("An active review cannot open a replacement writer.") }
             emitAll(bounded.streamRound(emptyList(), exchanges))
             return@flow
         }
         // Initial buffering and ownership of later fenced revisions are independent.
-        val streamInitialDraft = replaceDraft != null && !bufferInitialDraft
+        // A structured local correction is published with application lineage;
+        // buffering avoids assigning a provider's lineage to a fenced replacement.
+        val streamInitialDraft = replaceDraft != null && !bufferInitialDraft && !structuredMapping
         var publishedDraft = if (replaceDraft == null) "" else visibleDraft
         suspend fun publish(text: String, lineage: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage) {
             if (text.isBlank()) return
             if (publishedDraft.isEmpty()) {
                 emit(ProviderEvent.TextDelta(text, lineage))
             } else if (publishedDraft != text) {
-                check(replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text) == true) { "ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved." }
+                if (replaceDraft?.invoke(dev.chungjungsoo.gptmobile.data.research.researchHash(publishedDraft), text) != true) throw AnswerRevisionOwnerChanged()
             }
             publishedDraft = text
             if (replaceDraft != null) visibleDraft = text
@@ -118,7 +125,7 @@ internal class AnswerValidationSession(
                 throw cancelled
             }
             if (toolRound && attempt == 0) {
-                if (!streamInitialDraft && text.isNotEmpty()) {
+                if (!streamInitialDraft && !structuredMapping && text.isNotEmpty()) {
                     emit(ProviderEvent.TextDelta(text.toString(), candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()))
                     if (replaceDraft != null) {
                         publishedDraft += text.toString()
@@ -129,9 +136,43 @@ internal class AnswerValidationSession(
                 if (completed && failure == null) emit(ProviderEvent.Completed)
                 return@flow
             }
-            val candidate = text.toString()
-            val lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
-            val defects = AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract)
+            var candidate = text.toString()
+            var lineage = candidateLineage?.takeUnless { mixedLineage } ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage()
+            var correctionNotice: ProviderEvent.Notice? = null
+            val structured = if (validationPrefix.isEmpty()) StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema) else null
+            if (failure == null && structuredMapping && finish?.lowercase() in setOf("content_filter", "refusal", "safety", "blocked")) {
+                failure = validationFailure("STRUCTURED_PROVIDER_LIMITED", "The provider limited this structured answer. The original draft is retained without local correction or a completed-answer claim.", invocationId = lineage.invocationId)
+            }
+            var nativeCorrection = structured?.correctedAnswer?.takeIf {
+                failure == null &&
+                    completed &&
+                    control == null &&
+                    finish?.lowercase() !in setOf("length", "max_tokens", "output_limit", "content_filter", "refusal", "safety", "blocked") &&
+                    it.length <= (maximumCharacters.takeIf { limit -> limit > 0 } ?: 1_048_576)
+            }
+            if (structured != null && structured.mappingStatus != StructuredTaskVerification.MappingStatus.NOT_APPLICABLE) {
+                try {
+                    observeStructured(JsonObject(structured.receipt() + mapOf("correctionPrepared" to JsonPrimitive(nativeCorrection != null), "providerCompleted" to JsonPrimitive(completed && failure == null))))
+                } catch (cancelled: CancellationException) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(candidate, false) }
+                    throw cancelled
+                } catch (_: Exception) {
+                    nativeCorrection = null
+                    failure = failure ?: validationFailure("STRUCTURED_VERIFICATION_RECEIPT_UNAVAILABLE", "The local verification evidence could not be retained. The original answer remains unverified.", invocationId = lineage.invocationId)
+                    emit(ProviderEvent.Notice("Local verification evidence could not be retained. The original answer is preserved as unverified.", true))
+                }
+            }
+            if (nativeCorrection != null) {
+                val verification = requireNotNull(structured)
+                candidate = nativeCorrection
+                lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT)
+                val coverage = if (verification.allFieldsChecked) "All ${verification.fields.size} fields were checked against the accepted premises." else "${verification.checkedFields} of ${verification.fields.size} fields were checked; the remaining fields are unverified."
+                correctionNotice = ProviderEvent.Notice("Corrected ${verification.changedFields} answer fields using bounded local verification. $coverage", !verification.allFieldsChecked)
+            } else if (failure == null && structured?.mappingStatus == StructuredTaskVerification.MappingStatus.ACCEPTED && !structured.allFieldsChecked) {
+                emit(ProviderEvent.Notice("Local verification checked ${structured.checkedFields} of ${structured.fields.size} answer fields; the remaining fields are unverified.", true))
+            }
+            val structuredFailures = if (nativeCorrection == null) structured?.failures.orEmpty() else StructuredTaskVerification.assess(request, candidate, finalOutputContract.schema).failures
+            val defects = (AnswerCompletionChecks.failures(request, validationPrefix + candidate, finish, finalOutputContract) + structuredFailures).distinct()
             // A replacement remains private until both its terminal receipt and
             // answer checks succeed. Any rejected rewrite preserves the original.
             if (candidate.isNotBlank() && (attempt == 0 || failure == null && completed && defects.isEmpty())) {
@@ -139,8 +180,19 @@ internal class AnswerValidationSession(
                 retainedLineage = lineage
             }
             if (failure == null && completed && defects.isEmpty()) {
+                try {
+                    if (attempt > 0 || !streamInitialDraft || nativeCorrection != null) publish(candidate, lineage)
+                } catch (cancelled: CancellationException) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(publishedDraft.ifBlank { retained }, false) }
+                    throw cancelled
+                } catch (_: AnswerRevisionOwnerChanged) {
+                    save(publishedDraft, false)
+                    emit(ProviderEvent.Notice("The answer revision owner changed. The existing draft is preserved; the prepared correction was not published.", true))
+                    emit(validationFailure("ANSWER_REVISION_OWNER_CHANGED", "The existing draft was preserved because its revision owner changed.", invocationId = lineage.invocationId))
+                    return@flow
+                }
                 save(candidate, true)
-                if (attempt > 0 || !streamInitialDraft) publish(candidate, lineage)
+                correctionNotice?.let { emit(it) }
                 emit(ProviderEvent.Completed)
                 return@flow
             }
@@ -170,6 +222,8 @@ internal class AnswerValidationSession(
             }
         }
     }
+
+    private class AnswerRevisionOwnerChanged : IllegalStateException("ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved.")
 
     private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null) = ProviderEvent.Failed(
         message,

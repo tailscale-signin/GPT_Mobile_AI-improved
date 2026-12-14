@@ -7210,6 +7210,334 @@
       "blob_sha": "68221a499f9fd189ee624a04391997de1c0e3b19",
       "bytes": 144033,
       "sha256": "71d5b61bc25974164304f1d4d325004ea8cee36701291284e58c2e7d61bb7391"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_jvm_provenance.py",
+      "blob_sha": "c4622ad4c593485ff9cc28473a44e7435c6c10eb",
+      "bytes": 8865,
+      "sha256": "a527dd2f46a611b43fd028cce05749900352e679ec3a172c8e5d953ac8598233"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_jvm_origin.py",
+      "blob_sha": "2540201ac6a04a62a36ec4f7dc6a2502cb78754d",
+      "bytes": 12757,
+      "sha256": "81a578196f1c71efed14503a75b7b595b2c0eeac0c00c4b564ba840cd43c0764"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "scripts/tests/test_jvm_provenance.py",
+      "blob_sha": "a0bafb9aa0471b2dffb9097f5291989f472eed8e",
+      "bytes": 12061,
+      "sha256": "00335c9c3f35961874996eee1b9b0c0d4ca0b4315e55190f869a4b5e602f2c3a"
+    },
+    {
+      "feature": "github-context",
+      "field": "tests",
+      "path": "scripts/tests/test_jvm_index_wire.py",
+      "blob_sha": "e465683a595fb496de4446587382647dbcf80203",
+      "bytes": 19008,
+      "sha256": "470a077a2c631ff8953cee4863940eea94c37c68a7b9f910672e528c0e8b0548"
+    },
+    {
+      "feature": "voice-captions",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/PocketCaptionAvailabilityTest.kt",
+      "blob_sha": "4f474358a9352f4196193b0ee9d62e07ec298f03",
+      "bytes": 9459,
+      "sha256": "35ea312f8703610d7ff1c4ad434090386d7df4078ae9e13076793ee6cce1cd1f"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_workspace_git.py",
+      "blob_sha": "6d24fd04b0ba198b2c5052bb7c8930b86eb8bb41",
+      "bytes": 56377,
+      "sha256": "df3e1125021f1fedbacfbe4b01aea967305016a8a79d8ada36c3d46ca59800a1"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_test_updates.py",
+      "blob_sha": "b658c5a032c73bd851eaf2ea8c7694e06b4e89a1",
+      "bytes": 7537,
+      "sha256": "72ae51d5a570a19900f83e77d9b6c213b8662bd39d9de936e57e413c9a072665"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_dependency_updates.py",
+      "blob_sha": "38aa1855ef154da2c2bb30a75de83719b621c42d",
+      "bytes": 15938,
+      "sha256": "6c8171917fe75a884c030b38ff3a3766c3145903f38d489b50390e572cb5b239"
+    },
+    {
+      "feature": "gateway-workspace",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayArtifactReadCacheTest.kt",
+      "blob_sha": "78ddcd7f5238020010f8a04f9345a1236009f433",
+      "bytes": 6547,
+      "sha256": "89f7f73cfabcc3fc38ccdd5cb8c8581f8e5b37dbdef6ecee040e5c50139f5a17"
+    },
+    {
+      "feature": "chat-rendering",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjectionTest.kt",
+      "blob_sha": "4da9c96a2bf931a1720a5b44e71e0438c891e636",
+      "bytes": 2589,
+      "sha256": "738ddb5248c9f0fa422924c684b986c8dfb8713d299572f39faad27937b5c922"
+    },
+    {
+      "feature": "chat-rendering",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerVisualRenderTest.kt",
+      "blob_sha": "7a6923e5fb9acd3361bf806b15ec6253b5e177c0",
+      "bytes": 3673,
+      "sha256": "560eb7b5f03cc50db69095a1b23801cce4daa7f41fb73cedc73a089f74be1eb7"
+    },
+    {
+      "feature": "diagnostic-reports",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/DiagnosticContinuationReaderTest.kt",
+      "blob_sha": "7efe0ccc13ea30e27f655b8b375e94b3c6d89806",
+      "bytes": 3399,
+      "sha256": "35fd6a8e27e7956b50cae044d598db1ed94a62498a565defe877434fef8c62ef"
+    },
+    {
+      "feature": "diagnostic-reports",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticIncidentEnvelopeTest.kt",
+      "blob_sha": "7a15d996d255a7891dcdac4d3872a84580b31d19",
+      "bytes": 2043,
+      "sha256": "04d7785d3f6315afb7e035df71696ff6e7d0546c50b544589bc65feda401df51"
+    },
+    {
+      "feature": "diagnostic-reports",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticMemoryWaitTest.kt",
+      "blob_sha": "f01af74e5a91c48b13f75aaff29683fa47e8594e",
+      "bytes": 8341,
+      "sha256": "ca12725b86fda58d865984b2e3835c1e70b688c353da9edec98a5c7f666aa23d"
+    },
+    {
+      "feature": "diagnostic-reports",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticStoredValueTest.kt",
+      "blob_sha": "418c2def34742929fc8a771fc1ee1d64f7e17f7b",
+      "bytes": 12726,
+      "sha256": "fc5e1720e7e33e28ce5a3af2970df4b2a6be8bc32d84c79847625a8a6989d2f6"
+    },
+    {
+      "feature": "speech-benchmark-evidence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceWorkloadRecommendationTest.kt",
+      "blob_sha": "601f55f75f2156c435eef589f611b6bc6a5c3c4f",
+      "bytes": 12372,
+      "sha256": "ab59bdb5e69af083d6b87531db70645b701cc09f72e944b449ddf8f318f525e2"
+    },
+    {
+      "feature": "voice-performance-observations",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/localruntime/PhoneWorkloadRecommendationTest.kt",
+      "blob_sha": "ef174175d2066ae9c285f53bb62ca45b95e82d94",
+      "bytes": 5864,
+      "sha256": "46d265a50c06223a9426781fc9c47a6b0c8a8561a3d741dde347799906de4886"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubEngineeringMemoryPreparationTest.kt",
+      "blob_sha": "d5b98e6717eee18146f5d8739fcf683456f1aebd",
+      "bytes": 6197,
+      "sha256": "68775b9ab92ff6f5cd13039e79a0060f91660c2429e77e6c25a9fba5112ba50d"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistAdmissionTest.kt",
+      "blob_sha": "2523293b019bde6c6e1ae85d4b3118aa760630fe",
+      "bytes": 10626,
+      "sha256": "59a2e74817f446e515af9cd65f3f86038f31bdc6aa1e0f8213ddd1aae527180b"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistEvidenceTest.kt",
+      "blob_sha": "c65404246695f6b819afc222304a990776816bfa",
+      "bytes": 5733,
+      "sha256": "409d86d90a4ac261690cb6c2bbff7afee709e3594b996d2208520efac91b5ecc"
+    },
+    {
+      "feature": "github-engineering-intelligence",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSpecialistWorkTest.kt",
+      "blob_sha": "f807e6bb0bb0ab76114727293c6fb69f9cabfd31",
+      "bytes": 20027,
+      "sha256": "5652823ec65e3634de42e0a9ac08cab190cee68389648b05f8c37c115d9b17f0"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedSynthesisPromptTest.kt",
+      "blob_sha": "d20fd5c0dd884b136bd4daa24155eda5c4cd6e4f",
+      "bytes": 9640,
+      "sha256": "1e10d4dd67c576fb943af8564e985ce6926ad92cf76bc204e8d52f4d3f4a699c"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchTaskIndexTest.kt",
+      "blob_sha": "82d4ce42d04cff6e3661e3197cae7c351cc32923",
+      "bytes": 12977,
+      "sha256": "0d530da62426e7c81d48d266fcfb797b2b8b10d5ea74db1cd319d93a617dec6d"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeResearchRecoveryTest.kt",
+      "blob_sha": "c71d986b9abbc04e7d7bc3afbbb43b1b2bb7e2ba",
+      "bytes": 4582,
+      "sha256": "030c82fbb4d6edb0c2437299a8ef1fadae7db4813e6e3dd978d838efcdf65ede"
+    },
+    {
+      "feature": "web-academic-research",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchStorageRecoveryCardTest.kt",
+      "blob_sha": "aec54a7e6e075d6a421bf67c05037db8dc59d24f",
+      "bytes": 2452,
+      "sha256": "6512587a7645900a77a346adfe0cf1e03a655116fb87899d1df8ca1218226335"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AuthorizedToolNamesTest.kt",
+      "blob_sha": "6ec1476c0eb607979f30ce69235727852086783d",
+      "bytes": 2831,
+      "sha256": "03b55aa559a610b859b071115401d4885e9f638563ee82cbe186dddf0253ab51"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubDecisionResolutionTest.kt",
+      "blob_sha": "56f4d0a711e9409ba076dd67409d6b80f992d6b6",
+      "bytes": 6128,
+      "sha256": "81dc1596e94a1cd0035651f37860c24ed4e94c9ff977558e48c546be19635998"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkTest.kt",
+      "blob_sha": "9fe3e34f521bd05470a2778ff2936fd2142ac59f",
+      "bytes": 13885,
+      "sha256": "8222742bdf72aff05225ff27e81c864df1dd9295f121dce3433c9436f7b5444f"
+    },
+    {
+      "feature": "github-chat-workflow",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRemainingWorkPersistenceTest.kt",
+      "blob_sha": "b5da48cc1c61eb144bf4a4edfeeea596942a65d6",
+      "bytes": 6277,
+      "sha256": "27190e94ac33ee8750cea547c69d339fe19e90d34daba518ada4ce86382e4048"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibrationTest.kt",
+      "blob_sha": "8c86efbe396acf2cfd4a619d956e5d569f4cdd41",
+      "bytes": 9739,
+      "sha256": "554be751d810cb5472768e1b48c28c66ca30e47590c9e7900074e183395d704c"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/CalibratedModelOutputPreparationTest.kt",
+      "blob_sha": "a09d681e28c2eafeab25ec2452d46b07209c0819",
+      "bytes": 4238,
+      "sha256": "3cfd638aaab3ea0a54496fa19007da0efae5006bffb51eca6faef2d55c473c73"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationPreparationTest.kt",
+      "blob_sha": "09a35c7509e946e9dbf73b24590f3060b7c03b3f",
+      "bytes": 9141,
+      "sha256": "35973ed3072d3ea7b7348474f14313707e194706f0e5e98eece8502eeb173e6f"
+    },
+    {
+      "feature": "github-request-capacity",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ToolResultReservationDispatchTest.kt",
+      "blob_sha": "74b0c171fc530e7ff70fdfd79e77439dfc2b9917",
+      "bytes": 7329,
+      "sha256": "4f66323aa51117e87a4bcfeedf082faa17422ec9fa983462e4d3b7e795ce1e88"
+    },
+    {
+      "feature": "github-durable-recovery",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GatewayRecoveryPresentationTest.kt",
+      "blob_sha": "e00792c00755bb21bd55e760bdd51ddfdb31b57a",
+      "bytes": 10381,
+      "sha256": "631893c34cd858fe56e8b8785003726f5f5b184b42573e8d0cb45ee5301f34c6"
+    },
+    {
+      "feature": "github-receipt-completion",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReportRecoveryTest.kt",
+      "blob_sha": "f55c0ea020f01b11f5a4f87148e4ec632100145e",
+      "bytes": 2343,
+      "sha256": "a3936573ab861001e9198dc3534992ac13dfd38798d0055ba8a698613a7ee4ea"
+    },
+    {
+      "feature": "github-receipt-completion",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt",
+      "blob_sha": "7c9fe5c96cc3444223488a5f04efae43aa6ef132",
+      "bytes": 33517,
+      "sha256": "6dbe7855eac0efc06e5b761fa8ced728c7788dbabbbc72e8a29e6eeeece4aad1"
+    },
+    {
+      "feature": "github-receipt-completion",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusCorrectnessTest.kt",
+      "blob_sha": "a051c92ba13a070dff709afcd65b1957eb5caf27",
+      "bytes": 65781,
+      "sha256": "dbe69a97863eed9cebb6bc0a231deffe78ff1e5191d174f52d55115eaed69e5d"
+    },
+    {
+      "feature": "github-receipt-completion",
+      "field": "tests",
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkMeasurementTest.kt",
+      "blob_sha": "6473b6149691fda3dff0715c71c6adfb159c7128",
+      "bytes": 3570,
+      "sha256": "f1ba841d68dc5352ba6969ac5ee1cba5326bd2d497aa7685f8f510c74d88c130"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_artifact_resume.py",
+      "blob_sha": "b7d563f3a1c4162b9bad28af0cfc3a3454759e2b",
+      "bytes": 14680,
+      "sha256": "4aecc6a0911c8ffaee2c09da1253940d5d8b184bab498894b6a12bf6859e73f6"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_worker_contracts.py",
+      "blob_sha": "ac54c043f53e1be261403c424a5bd09355042ae0",
+      "bytes": 17310,
+      "sha256": "f592eb60c2fbd6a24dab510d901d2d81fda29e1a55528a360c027d9ba9bf9dae"
+    },
+    {
+      "feature": "gateway-intelligence-stability",
+      "field": "tests",
+      "path": "gateway/tests/test_gateway_device_memory_observer.py",
+      "blob_sha": "f91c9be30a5a0b7930c390f2ff4a21283a346f15",
+      "bytes": 9969,
+      "sha256": "43dfe011a4470ade989cc09c6df2a690ae37a81cf4a4f2e7ebec30ecb92ec6a9"
     }
   ],
   "extensions": [
@@ -7655,7 +7983,7 @@
     {
       "task": "gateway20-compiler-native-candidates-2026-12-12",
       "reviewed_at_head": "ccd41f9f22138f1f9c8754cea320ce8827d41622",
-      "rule": "Move unchanged December1\u20139 and November repair narratives from active runtime feature navigation into this exact-identity archive. Keep all features, execution owners, tests, routing entry points, positive/negative fixtures, commands and invariants active. Current repair narratives remain active. Referencing features retain this archive as a navigation document.",
+      "rule": "Move unchanged December1–9 and November repair narratives from active runtime feature navigation into this exact-identity archive. Keep all features, execution owners, tests, routing entry points, positive/negative fixtures, commands and invariants active. Current repair narratives remain active. Referencing features retain this archive as a navigation document.",
       "reference_count": 41
     },
     {
@@ -7679,6 +8007,14 @@
       "rule": "Only unchanged supplementary paths/tests beyond the first12 are archived; preserve all route entries, routing fixtures, new code, features, commands, invariants and the512 KiB reader bound.",
       "reference_start_index": 732,
       "reference_count": 12
+    },
+    {
+      "task": "benchmark-intelligence-full-implementation-2026-12-13",
+      "unchanged_from_commit": "c13d16f5cb91705e84b3abe6164f3a1515ac2042",
+      "reviewed_at_head": "f09d0afc34451e5ff5aff02de24249160d9c7e41",
+      "rule": "Move only uniquely referenced auxiliary tests beyond each feature first twelve entries, unchanged since the initial audited PR head. Preserve every production path, feature identity, routing fixture, command and invariant, and every source/test file and validation gate. Exclude the benchmark/adaptive features under implementation. Exact archived identities remain bound here. The 524288-byte runtime cap is unchanged.",
+      "references_selected": 41,
+      "references_added": 41
     }
   ],
   "document_archive_updates": [

@@ -58,6 +58,8 @@ whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkSc
 whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ClientType.kt')
 whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderServingRouteEvidence.kt')
 whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderRequestIdentity.kt')
+whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt')
+whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt')
 exact = {
     'Case.kt': selected(base + 'BenchmarkRunner.kt', '@kotlinx.serialization.Serializable\ndata class BenchmarkCase(', '\nfun benchmarkSuite('),
     'EngineeringSuite.kt': selected(base + 'GitHubProfileAuditSuite.kt', 'internal object GitHubEngineeringBenchmarkSuite {', '\n/** A small deterministic state machine'),
@@ -68,6 +70,7 @@ exact = {
     'RequestIdentity.kt': selected(base + 'BenchmarkReasoningControlEvidence.kt', 'internal fun benchmarkRequestIdentityHash(', 'internal fun benchmarkReasoningControlEvidence('),
     'Policy.kt': selected(base + 'BenchmarkExecutionPolicy.kt', '@Serializable\nenum class BenchmarkExecutionPolicy', '\n/** Keep assistance') + selected(base + 'BenchmarkExecutionPolicy.kt', '@Serializable\nenum class BenchmarkStructuredOutputMode', '\n/** Request-scoped') + selected(base + 'BenchmarkExecutionPolicy.kt', 'internal fun benchmarkReadinessExclusion(', '\n/** Bounded public generation'),
     'Cohort.kt': 'internal object DynamicScoreEngine {\n' + selected(base + 'DynamicScoreEngine.kt', '    fun cohort(', '\n    fun snapshot(') + '\n}\n',
+    'EffortFactor.kt': 'import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\nimport dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference\n' + selected(base + 'BenchmarkEffortComparison.kt', '@Serializable\nenum class BenchmarkEffortReasoningSelection', '\ninternal const val BENCHMARK_EFFORT_MAX_REPEATS') + selected(base + 'BenchmarkEffortComparison.kt', '@Serializable\ndata class BenchmarkEffortTrial(', '\n/** A persisted choice'),
     'Hash.kt': 'import java.security.MessageDigest\n' + selected(base + 'BenchmarkBatchModels.kt', 'internal fun benchmarkHash(', '\n'),
 }
 for name, body in exact.items():
@@ -127,9 +130,12 @@ data class BenchmarkRun(val id: String, val profileUid: String, val profileName:
     val resumedFromCheckpoint: Boolean = false, val engineeringPlan: EngineeringPlan? = null,
     val readiness: Readiness? = null, val targetedRetestOfRunId: String? = null,
     val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION, val appCommit: String = "",
-    val outputBudgetPolicy: String? = null, val installedApkSetSha256: String? = null, val endedAt: Long? = null)
+    val outputBudgetPolicy: String? = null, val installedApkSetSha256: String? = null, val endedAt: Long? = null,
+    val effortTrial: BenchmarkEffortTrial? = null)
 ''',
     'UnusedContext.kt': '''package dev.chungjungsoo.gptmobile.data.context
+import kotlinx.serialization.Serializable
+@Serializable enum class ReasoningMode { AUTO, ON, OFF }
 internal object RequestAdmission { fun maximumEstimatedPrompt(tokens: Long): Long = error("Local context qualification is outside this scope") }
 ''',
     'AttachmentType.kt': '''package dev.chungjungsoo.gptmobile.data.model

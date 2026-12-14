@@ -5,7 +5,7 @@ import java.math.BigDecimal
 /** Check explicit, standalone answer-format instructions. Ambiguous prose has no numeric contract. */
 internal object RequestedNumericAnswer {
     private val instruction = Regex(
-        """(?i)(?:^|[?.!\n]\s*)(?:(?:answer|reply|respond|return)(?: with)? (?:only (?:the |a )?(number|integer|reduced fraction)|(?:the |a )?(number|integer|reduced fraction) only)|(?:responda|responde) (?:apenas|solo) (?:com |con )?(?:o |el )?número|réponds (?:uniquement|seulement) (?:avec |par )?(?:le |un )?nombre)[.!]?\s*$"""
+        """(?i)(?:^|[?.!\n]\s*)(?:(?:answer|reply|respond|return)(?: with)? (?:only (?:with )?(?:the |a )?(number|integer|reduced fraction)|(?:the |a )?(number|integer|reduced fraction) only)|(?:responda|responde) (?:apenas|solo) (?:com |con )?(?:o |el )?número|réponds (?:uniquement|seulement) (?:avec |par )?(?:le |un )?nombre)[.!]?\s*$"""
     )
     private val wholeNumber = Regex("""(?i)(?:^|[?.!\n]\s*)(?:return|give|answer with|reply with) (?:a |the )?whole number in digits(?:,? without (?:a |any )?units? or other text)?[.!]?\s*$""")
     private val decimal = Regex("""[+-]?[0-9]{1,64}(?:[.,][0-9]{1,32})?""")

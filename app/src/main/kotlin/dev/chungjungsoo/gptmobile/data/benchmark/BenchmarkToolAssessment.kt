@@ -169,10 +169,12 @@ internal fun benchmarkPrimaryToolFailure(receipts: List<BenchmarkFixtureCallRece
         val code = receipt.contractFailureCode ?: receipt.errorCode
         val cause = when {
             code == "SIMULATED_AUTHORITY_REJECTED" -> "MODEL_TOOL_AUTHORIZATION_BLOCKED"
+            // An action can be schema-invalid because the active stage advertises
+            // a narrower contract. Preserve an observed order violation as its cause.
+            code == "SIMULATED_ORDER_INVALID" -> "MODEL_TOOL_ORDER_INVALID"
             receipt.schemaValid == false || code in setOf("FIXTURE_SCHEMA_INVALID", "SIMULATED_ACTION_FIELDS_INVALID") -> "MODEL_TOOL_SCHEMA_INVALID"
             code in setOf("MODEL_TOOL_SELECTION_UNHELPFUL", "FIXTURE_TOOL_SELECTION_INVALID", "FIXTURE_TOOL_UNKNOWN") -> "MODEL_TOOL_SELECTION"
             code in setOf("FIXTURE_ARGUMENT_VALUE_MISMATCH", "FIXTURE_ARGUMENTS_REJECTED") -> "MODEL_TOOL_ARGUMENT_VALUE_MISMATCH"
-            code == "SIMULATED_ORDER_INVALID" -> "MODEL_TOOL_ORDER_INVALID"
             code == "SIMULATED_RECEIPT_MISMATCH" -> "MODEL_TOOL_RECEIPT_MISMATCH"
             code == "SIMULATED_BEHAVIOR_UNMET" -> "MODEL_TOOL_BEHAVIOR_UNMET"
             code in setOf("SIMULATED_DUPLICATE_CALL", "SIMULATED_WORKFLOW_ALREADY_COMPLETE") -> "MODEL_TOOL_STRICT_CONTRACT"

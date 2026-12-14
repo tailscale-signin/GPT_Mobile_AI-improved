@@ -3,6 +3,7 @@ package dev.chungjungsoo.gptmobile.data.benchmark
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.ProviderUsageCounter
 import dev.chungjungsoo.gptmobile.data.agent.measuredUsageSource
+import dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge
 import kotlinx.serialization.Serializable
 
 /** Independent request usage; private work is never mistaken for public answer tokens. */
@@ -17,7 +18,9 @@ data class BenchmarkInvocationUsage(
     val inputSource: String,
     val outputSource: String,
     val inputConfidence: String,
-    val outputConfidence: String
+    val outputConfidence: String,
+    val reportedCharge: ProviderReportedCharge? = null,
+    val reportedChargeConflict: Boolean = false
 )
 
 internal class BenchmarkInvocationUsageCollector {
@@ -25,6 +28,8 @@ internal class BenchmarkInvocationUsageCollector {
         val input = ProviderUsageCounter()
         val output = ProviderUsageCounter()
         val reasoning = ProviderUsageCounter()
+        var charge: ProviderReportedCharge? = null
+        var chargeConflict = false
     }
     private val owners = linkedMapOf<String, Counters>()
     private val currentPhysicalByInvocation = mutableMapOf<String, String>()
@@ -40,12 +45,17 @@ internal class BenchmarkInvocationUsageCollector {
             truncated = true
             return
         }
-        val observedPhysical = serializedPhysical ?: responsePhysical
+        val chargePhysical = event.reportedCharge?.physicalAttemptIdHash?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        if (chargePhysical != null && listOfNotNull(serializedPhysical, responsePhysical).any { it != chargePhysical }) {
+            truncated = true
+            return
+        }
+        val observedPhysical = serializedPhysical ?: responsePhysical ?: chargePhysical
         val role = event.advisoryRole?.let { if (it in setOf("intelligence-plan", "intelligence-review", "intelligence-repair")) it else "unknown-advisory" }
         val hasTokens = listOf(event.inputTokens, event.outputTokens, event.reasoningTokens).any { it != null && it >= 0 }
         // Transport metadata binds later usage-only frames to the current physical request.
         // A finish/timing-only frame without ownership must not create a second empty bill.
-        if (!hasTokens && observedPhysical == null) return
+        if (!hasTokens && observedPhysical == null && event.reportedCharge == null) return
         val previousPhysical = invocation?.let(currentPhysicalByInvocation::get)
         val physical = observedPhysical ?: previousPhysical
         val key = physical ?: invocation ?: "unattributed:${role.orEmpty()}"
@@ -73,6 +83,13 @@ internal class BenchmarkInvocationUsageCollector {
         owner.input.accept(event.inputTokens, event.cumulative, event.inputSource, event.phase)
         owner.output.accept(event.outputTokens, event.cumulative, event.outputSource, event.phase)
         owner.reasoning.accept(event.reasoningTokens, event.cumulative, event.outputSource, event.phase)
+        event.reportedCharge?.let { reported ->
+            val charge = if (reported.finalObservation && event.phase != dev.chungjungsoo.gptmobile.data.agent.ProviderUsagePhase.FINAL) reported.copy(issue = "charge_phase_conflict") else reported
+            val previous = owner.charge
+            // A final receipt is immutable. Replays are harmless; later contradictions stay visible.
+            if (previous?.finalObservation == true && previous != charge) owner.chargeConflict = true
+            if (previous?.finalObservation != true || charge.finalObservation) owner.charge = charge
+        }
     }
 
     fun snapshot(): List<BenchmarkInvocationUsage> = owners.values.map { owner ->
@@ -85,7 +102,8 @@ internal class BenchmarkInvocationUsageCollector {
         BenchmarkInvocationUsage(
             owner.invocation, owner.physical, owner.role,
             owner.input.value?.toInt(), owner.output.value?.toInt(), owner.reasoning.value?.toInt(),
-            owner.input.source, owner.output.source, confidence(owner.input), confidence(owner.output)
+            owner.input.source, owner.output.source, confidence(owner.input), confidence(owner.output),
+            owner.charge, owner.chargeConflict
         )
     }
 }

@@ -3,8 +3,13 @@
 
 The production experiment owner, persisted batch declarations, profile and task declarations
 are compiled, together with the complete invocation usage collector and token reconciler.
-Unrelated Android/runtime and provider event DTOs are ports. Tests execute no model request and
-do not qualify Android rendering, task orchestration or actual model quality/latency.
+The exact provider-charge observer and all-in charge reducer also execute, including
+decimal precision, physical/generation ownership, incomplete coverage and replay guards.
+Unrelated Android/runtime and provider event DTOs are ports. The actual paired-plan admission,
+per-item frozen-manifest selection, retry rejection and descriptive aggregation execute here.
+Quality graders are an explicit failing port: projection tests supply separate observed axes.
+Tests execute no model request and do not qualify Android rendering, task orchestration,
+existing quality graders or actual model quality/latency.
 """
 import argparse
 import hashlib
@@ -52,10 +57,12 @@ def main():
         receipt['declarations'].append(dict(path=base+path,source_sha256=sha(raw),start=start,end=end,compiled_sha256=sha(selected.encode())))
         return selected
 
-    for owner in ['benchmark/BenchmarkEffortComparison','benchmark/BenchmarkInvocationUsage','agent/ProviderUsageAccounting','context/ProfileReasoningPreference','agent/IntelligenceEffort','database/entity/PlatformV2','model/ClientType']:
+    for owner in ['benchmark/BenchmarkEffortComparison','benchmark/BenchmarkInvocationUsage','benchmark/BenchmarkProviderCharges','network/ProviderReportedCharge','network/ProviderServingRouteEvidence','network/ProviderRequestIdentity','agent/ProviderUsageAccounting','context/ProfileReasoningPreference','agent/IntelligenceEffort','database/entity/PlatformV2','model/ClientType']:
         whole(base+owner+'.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt')
     whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkInvocationUsageTest.kt')
+    whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkProviderChargesTest.kt')
+    whole('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReportedChargeTest.kt')
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.'+package+'\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     pieces={
@@ -64,8 +71,11 @@ def main():
         'RequestContext.kt': header('benchmark')+'import kotlin.coroutines.AbstractCoroutineContextElement\nimport kotlin.coroutines.CoroutineContext\nimport dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort\n'+declaration('benchmark/BenchmarkExecutionPolicy.kt','class BenchmarkRequestContext(', '@Serializable\ndata class BenchmarkProfileSettings('),
         'BenchmarkCase.kt': header('benchmark')+declaration('benchmark/BenchmarkRunner.kt','@kotlinx.serialization.Serializable\ndata class BenchmarkCase(', '\nfun benchmarkSuite('),
         'Metrics.kt': header('benchmark')+declaration('benchmark/BenchmarkTaskEfficiency.kt','@Serializable\ndata class BenchmarkTaskEfficiency(', '\nfun benchmarkTaskEfficiency('),
+        'ProviderTiming.kt': header('benchmark')+declaration('benchmark/BenchmarkModels.kt','/** Transport observations', '\n/** Adapter reports'),
         'Execution.kt': header('benchmark')+declaration('benchmark/BenchmarkCoverage.kt','internal fun BenchmarkSample.knownExecuted()', '/** A retained plan')+declaration('benchmark/BenchmarkCoverage.kt','internal fun BenchmarkSample.isRunPreparationSample()', '\nfun benchmarkCoverage(')+declaration('benchmark/BenchmarkComparisonBinding.kt','internal fun benchmarkUniqueRuns('),
         'RepairReceipts.kt': header('benchmark')+declaration('benchmark/BenchmarkFinalRepair.kt','@Serializable\ndata class BenchmarkFinalRepairReceipt(', '\ninternal fun benchmarkFinalRepairKind(')+declaration('benchmark/BenchmarkToolAssessment.kt','@Serializable\ndata class BenchmarkAssistedOutcome(', '\ninternal data class BenchmarkPublicScalar'),
+        'Cohort.kt': header('benchmark')+'internal object DynamicScoreEngine {\n'+declaration('benchmark/DynamicScoreEngine.kt','    fun cohort(', '\n    fun snapshot(')+'\n}\n',
+        'Retry.kt': header('benchmark')+'import java.util.UUID\n'+declaration('benchmark/BenchmarkRetry.kt','/** Dedicated audits', '\n/**\n * Select positively'),
     }
     for name,text in pieces.items():
         (source/name).write_text(text)
@@ -79,39 +89,46 @@ def main():
         'Agent.kt':header('agent')+'''
 enum class ProviderUsagePhase { INITIAL, INTERIM, FINAL }
 sealed interface ProviderEvent {
- data class Usage(val inputTokens:Int?=null,val outputTokens:Int?=null,val reasoningTokens:Int?=null,val cumulative:Boolean=true,val inputSource:String="provider_reported",val outputSource:String="provider_reported",val phase:ProviderUsagePhase=ProviderUsagePhase.FINAL,val finishReason:String?=null,val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null):ProviderEvent
+ data class Usage(val inputTokens:Int?=null,val outputTokens:Int?=null,val reasoningTokens:Int?=null,val cumulative:Boolean=true,val inputSource:String="provider_reported",val outputSource:String="provider_reported",val phase:ProviderUsagePhase=ProviderUsagePhase.FINAL,val finishReason:String?=null,val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null,val reportedCharge:dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge?=null):ProviderEvent
 }
 ''',
         'Network.kt':header('network')+'data class ReasoningControlReceipt(val physicalAttemptId:String?=null)\ndata class ProviderResponseTiming(val physicalAttemptIdHash:String?=null)\n',
         'BenchmarkPorts.kt':header('benchmark')+'''
 import dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference
 import dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt
-@Serializable enum class BenchmarkMode { STANDARD, APP_AUDIT }
+@Serializable enum class BenchmarkMode { STANDARD, APP_AUDIT, QUICK, FULL, DIAGNOSTIC, PERFORMANCE, CPU_EXPERIMENT, DELEGATION }
 @Serializable enum class BenchmarkExecutionPolicy { DETERMINISTIC_CAPABILITY_V1, INTELLIGENT_EXECUTION_V1, PROFILE_SETTINGS_V1 }
 @Serializable enum class BenchmarkStructuredOutputMode { NATIVE_JSON_SAFE_V1 }
 @Serializable enum class BenchmarkSetupMode { FULL_QUALIFICATION }
 @Serializable class BenchmarkOutputBudgetDecision
 const val BENCHMARK_OUTPUT_FIXED_POLICY="fixed"
-@Serializable class BenchmarkEngineeringPlan
+@Serializable class BenchmarkEngineeringPlan(val cohortId:String="unused")
 @Serializable enum class BenchmarkEngineeringLane { TEXT }
 @Serializable data class BenchmarkEngineeringBudget(val outputTokensPerGeneration:Int=1024)
 @Serializable data class BenchmarkPerformanceTrial(val dimension:Dimension=Dimension.TEXT) { enum class Dimension { TEXT } }
 @Serializable class BenchmarkIntelligenceQuestion
 object IntelligenceBenchmark { const val CATEGORY="intelligence" }
-object BenchmarkSuiteRegistry { const val VERSION=19 }
+object BenchmarkSuiteRegistry { const val VERSION=19; fun cases(mode:BenchmarkMode, seed:Long):List<BenchmarkCase> = error("Current-suite retry is outside this scope") }
+fun benchmarkSuiteForVersion(version:Int, mode:BenchmarkMode, seed:Long):List<BenchmarkCase> = error("Suite generation is independently qualified")
+fun benchmarkManifestIssue(cases:List<BenchmarkCase>):String? = error("Manifest schema validation is independently qualified")
 @Serializable class BenchmarkEfficiencyObservations
 @Serializable class BenchmarkEvidenceScopes
 enum class BenchmarkOutcome { PASSED, FAILED, ERROR, SKIPPED, UNSUPPORTED }
 data class Phase(val nativeStage:String="",val nativeOperationId:Long?=null)
-data class Controls(val requestedIntelligenceEffort:String?=null,val transmittedControl:String?=null)
+data class Controls(val requestedIntelligenceEffort:String?=null,val transmittedControl:String?=null,val acknowledgedEffort:String?=null)
 @Serializable class BenchmarkValidationResult
 @Serializable class BenchmarkReasoningControlEvidence
-data class BenchmarkRoundMetrics(val round:Int,val inputTokens:Int,val outputTokens:Int,val estimatedOutput:Boolean,val finishReason:String?,val terminalReceived:Boolean,val reasoningControls:List<Controls> = emptyList(),val reasoningControlsTruncated:Boolean=false,val invocationUsage:List<BenchmarkInvocationUsage> = emptyList(),val invocationUsageTruncated:Boolean=false)
-data class BenchmarkSample(val testId:String,val label:String,val category:String,val outcome:BenchmarkOutcome,val requestDispatched:Boolean?=null,val terminalReceived:Boolean?=null,val physicalRequestIds:List<String> = emptyList(),val dispositionOnly:Boolean=false,val warmup:Boolean=false,val requestAdmitted:Boolean?=null,val runtimeExecutions:List<RuntimeExecutionReceipt> = emptyList(),val phaseIntervals:List<Phase> = emptyList(),val outputCharacters:Int=0,val chunks:Int=0,val rounds:List<BenchmarkRoundMetrics> = emptyList(),val providerHttpStatus:Int?=null,val runtimeStage:String?=null,val failure:BenchmarkFailure?=null,val inputTokens:Int=0,val outputTokens:Int=0,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val invocationUsageTracked:Boolean=false,val assistedOutcome:BenchmarkAssistedOutcome?=null)
-data class BenchmarkRun(val id:String,val profileUid:String,val profileName:String,val provider:String,val model:String,val configKey:String,val local:Boolean,val mode:BenchmarkMode,val startedAt:Long,val caseManifest:List<BenchmarkCase>?=null,val effortTrial:BenchmarkEffortTrial?=null,val samples:List<BenchmarkSample> = emptyList(),val finished:Boolean=true,val canceled:Boolean=false,val stoppedReason:String?=null,val appCommit:String="",val installedApkSetSha256:String?=null,val executionPolicy:BenchmarkExecutionPolicy?=null,val endedAt:Long?=null)
-data class ComparisonBinding(val samplesWithoutObservedRoute:Int=1,val observedRoutes:List<String> = emptyList(),val samplesWithoutObservedModel:Int=1,val observedModels:List<String> = emptyList(),val observedCacheRegime:String="unknown")
+data class BenchmarkRoundMetrics(val round:Int,val inputTokens:Int,val outputTokens:Int,val estimatedOutput:Boolean,val finishReason:String?,val terminalReceived:Boolean,val reasoningControls:List<Controls> = emptyList(),val reasoningControlsTruncated:Boolean=false,val invocationUsage:List<BenchmarkInvocationUsage> = emptyList(),val invocationUsageTruncated:Boolean=false,val providerTimingObservations:List<BenchmarkProviderTimingReceipt> = emptyList(),val reportedModelIds:List<String> = emptyList())
+data class BenchmarkSample(val testId:String,val label:String,val category:String,val outcome:BenchmarkOutcome,val requestDispatched:Boolean?=null,val terminalReceived:Boolean?=null,val physicalRequestIds:List<String> = emptyList(),val dispositionOnly:Boolean=false,val warmup:Boolean=false,val requestAdmitted:Boolean?=null,val runtimeExecutions:List<RuntimeExecutionReceipt> = emptyList(),val phaseIntervals:List<Phase> = emptyList(),val outputCharacters:Int=0,val chunks:Int=0,val rounds:List<BenchmarkRoundMetrics> = emptyList(),val providerHttpStatus:Int?=null,val runtimeStage:String?=null,val failure:BenchmarkFailure?=null,val inputTokens:Int=0,val outputTokens:Int=0,val inputTokenConfidence:String="unknown",val outputTokenConfidence:String="unknown",val invocationUsageTracked:Boolean=false,val assistedOutcome:BenchmarkAssistedOutcome?=null,val firstTextMs:Long?=null)
+data class BenchmarkRun(val id:String,val profileUid:String,val profileName:String,val provider:String,val model:String,val configKey:String,val local:Boolean,val mode:BenchmarkMode,val startedAt:Long,val caseManifest:List<BenchmarkCase>?=null,val effortTrial:BenchmarkEffortTrial?=null,val samples:List<BenchmarkSample> = emptyList(),val finished:Boolean=true,val canceled:Boolean=false,val stoppedReason:String?=null,val appCommit:String="",val installedApkSetSha256:String?=null,val executionPolicy:BenchmarkExecutionPolicy?=null,val endedAt:Long?=null,
+ val suiteVersion:Int=19,val measurementVersion:Int=4,val scoringVersion:Int=4,val device:String="",val powerPolicy:String="",val networkPolicy:String="",val loadRegime:String="unknown",val cacheRegime:String="unknown",val capabilityManifest:Set<String> = emptySet(),val fixtureContextTokens:Int?=null,val backend:String?=null,val accelerator:String?=null,val runtimeVersion:String="",val fixtureManifestHash:String?=null,val deadlinePolicy:String?=null,val structuredOutputMode:BenchmarkStructuredOutputMode?=null,val structuredSchemaModes:Map<String,BenchmarkStructuredOutputMode> = emptyMap(),val fixtureExecutionPolicy:String?=null,val resumedFromCheckpoint:Boolean=false,val engineeringPlan:BenchmarkEngineeringPlan?=null,val fixtureRotationSeed:Long?=null)
+object ReferenceTextTokenizer { const val VERSION="reference-lexical4-v1" }
+fun benchmarkStructuredFormatCohort(run:BenchmarkRun):String=""
+fun benchmarkTimingRuntimeContexts(run:BenchmarkRun):List<String> = emptyList()
+data class ComparisonBinding(val samplesWithoutObservedRoute:Int=1,val observedRoutes:List<String> = emptyList(),val samplesWithoutObservedModel:Int=1,val observedModels:List<String> = emptyList(),val observedCacheRegime:String="unknown",val identity:String="",val workloadIdentity:String="")
 fun benchmarkComparisonBinding(run:BenchmarkRun)=ComparisonBinding()
 fun benchmarkTaskEfficiency(run:BenchmarkRun):BenchmarkTaskEfficiency=error("Metrics aggregation is independently qualified; these tests provide explicit observations.")
+fun benchmarkEffortQuality(run:BenchmarkRun):BenchmarkEffortQuality=error("Original grading is independently qualified; these tests provide explicit observed quality axes.")
 fun benchmarkHash(value:String)=java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 '''
     }
@@ -128,7 +145,7 @@ fun benchmarkHash(value:String)=java.security.MessageDigest.getInstance("SHA-256
         (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(compiled.stdout+compiled.stderr)
         return compiled.returncode
-    command=['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortComparisonTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInvocationUsageTest']
+    command=['java','-ea','-Xmx256m','-cp',os.pathsep.join([str(out/'tests.jar'),cp]),'org.junit.runner.JUnitCore','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortComparisonTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkInvocationUsageTest','dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkProviderChargesTest','dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeTest']
     receipt['commands'].append(command)
     tested=subprocess.run(command,capture_output=True,text=True)
     logs=tested.stdout+tested.stderr

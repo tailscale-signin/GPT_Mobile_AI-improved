@@ -5,6 +5,8 @@ import java.math.BigInteger
 
 /** Compare a requested linear expression to the unique solution, without rounding or reading fixture answers. */
 internal object LinearAnswerVerification {
+    data class ExactProjection(val numerator: BigInteger, val denominator: BigInteger)
+
     private val problem = Regex(
         """(?i:solve)\s+([^=.;]+)=([^=.;]+?)(?:\s+(?i:and)\s+|\s*;\s*)([^=.;]+)=([^=.;]+)[.;]\s*(?i:give|find|compute|calculate|evaluate)\s+([^=.;]+)"""
     )
@@ -33,6 +35,12 @@ internal object LinearAnswerVerification {
     }
 
     fun matches(request: String, answer: BigDecimal): Boolean? {
+        val projection = project(request) ?: return null
+        return (answer * projection.denominator.toBigDecimal()).compareTo(projection.numerator.toBigDecimal()) == 0
+    }
+
+    /** Expose the same exact derivation for a premise-bound caller; no rounded division. */
+    fun project(request: String): ExactProjection? {
         if (request.length > 512) return null
         val parts = problem.matchEntire(request.trim())?.groupValues ?: return null
         val (left, right, otherLeft, otherRight, goal) = parts.drop(1).map { form(it) ?: return null }
@@ -48,6 +56,6 @@ internal object LinearAnswerVerification {
         val determinant = a * e - b * d
         if (determinant.signum() == 0) return null
         val projected = goal.coefficient(x) * (c * e - b * f) + goal.coefficient(y) * (a * f - c * d) + goal.offset * determinant
-        return (answer * determinant.toBigDecimal()).compareTo(projected.toBigDecimal()) == 0
+        return ExactProjection(projected, determinant)
     }
 }

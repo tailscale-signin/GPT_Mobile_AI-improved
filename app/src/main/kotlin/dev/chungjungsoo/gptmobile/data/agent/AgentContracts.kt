@@ -59,7 +59,9 @@ sealed interface ProviderEvent {
         val gatewayRecovery: JsonObject? = null,
         val cachedPromptTokens: Int? = null,
         /** A private advisory invocation is metered independently of the public reply. */
-        val advisoryRole: String? = null
+        val advisoryRole: String? = null,
+        /** Exact money from a supported observed response; never a token-price estimate or invoice. */
+        val reportedCharge: dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge? = null
     ) : ProviderEvent
 
     /** Effective provider request settings after profile preferences and hard request constraints are resolved. */

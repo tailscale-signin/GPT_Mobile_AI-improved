@@ -117,7 +117,9 @@ data class BenchmarkBatch(
     val engineeringPauseReason: String? = null,
     val setupMode: BenchmarkSetupMode = BenchmarkSetupMode.FULL_QUALIFICATION,
     /** An independent, unranked retest of positively unstarted workloads. */
-    val targetedRetestOfRunId: String? = null
+    val targetedRetestOfRunId: String? = null,
+    /** Explicit consent and one frozen corpus per paired effort repeat. */
+    val effortComparisonPlan: BenchmarkEffortComparisonPlan? = null
 ) {
     val pending: List<BenchmarkQueueItem> get() = items.filter { it.state == BenchmarkQueueState.QUEUED }
     val handled: Int get() = items.count { it.terminal }

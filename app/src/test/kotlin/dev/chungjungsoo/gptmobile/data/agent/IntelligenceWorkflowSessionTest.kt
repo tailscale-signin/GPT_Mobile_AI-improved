@@ -277,6 +277,140 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun privateCorrectionCannotReplaceSatisfiedScalarNumericOrJsonOutputWithProse() = runBlocking {
+        for ((task, candidate) in listOf(
+            "In this offline repository, repair the guard. Return only the confirmation code from verified evidence." to "CHECK-42",
+            "Inspect the receipt. Return only the value of field confirmation_code." to "CHECK-42",
+            "Calculate 11 + 8. Return only the integer." to "19",
+            "Inspect the supplied record. Return only JSON." to "{\"answer\":19}"
+        )) {
+            val fixture = Fixture(IntelligenceEffort.DEEP, task)
+            fixture.primary = { answer(candidate, "primary-call") }
+            fixture.response = { role, instruction ->
+                answer(
+                    when (role) {
+                        IntelligenceWorkflowSession.PLAN_ROLE -> PLAN
+                        IntelligenceWorkflowSession.REPAIR_ROLE -> "No verified confirmation: tests and Kotlin compilation were not run."
+                        else -> verdict(instruction, "REVISE")
+                    }
+                )
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(task, candidate, events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals("primary-call", events.filterIsInstance<ProviderEvent.TextDelta>().single().lineage.invocationId)
+            assertEquals("CORRECTION_REJECTED", session.receipt().reviewStatus)
+            assertEquals(0, session.receipt().correctionsApplied)
+            assertTrue("ANSWER_CORRECTION_REQUESTED" in session.receipt().unresolvedReasons)
+            assertTrue("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)
+            assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
+            assertEquals(JsonPrimitive(false), session.receipt().json()["independentVerification"])
+        }
+    }
+
+    @Test
+    fun insufficientEvidencePermitsAnHonestLimitationInsteadOfProtectingAnUnsupportedCode() = runBlocking {
+        for (task in listOf(
+            "Inspect the result. Return only the confirmation code from verified evidence.",
+            "If there is a verified receipt, return only the confirmation code from verified evidence. Otherwise explain what evidence is missing.",
+            "Inspect the result. Return only the value of field confirmation_code."
+        )) {
+            val fixture = Fixture(IntelligenceEffort.DEEP, task)
+            fixture.primary = { answer("FABRICATED-42", "primary-call") }
+            fixture.response = { role, instruction ->
+                answer(
+                    when (role) {
+                        IntelligenceWorkflowSession.PLAN_ROLE -> PLAN
+                        IntelligenceWorkflowSession.REPAIR_ROLE -> "No verified receipt is available."
+                        else -> verdict(instruction, "INSUFFICIENT_EVIDENCE")
+                    }
+                )
+            }
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals("No verified receipt is available.", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+            assertEquals(1, session.receipt().correctionsApplied)
+            assertTrue("EVIDENCE_GAPS_REMAIN" in session.receipt().unresolvedReasons)
+            assertFalse("CORRECTION_OUTPUT_CONTRACT_FAILED" in session.receipt().unresolvedReasons)
+            assertEquals(JsonPrimitive(false), session.receipt().json()["independentVerification"])
+        }
+    }
+
+    @Test
+    fun aCorrectionThatRestoresTheRequestedJsonContractIsAcceptedWithoutClaimingVerification() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.DEEP, "Inspect the supplied record. Return only JSON.")
+        fixture.primary = { answer("The answer is 19.", "primary-call") }
+        fixture.response = { role, instruction ->
+            answer(
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> PLAN
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> "{\"answer\":19}"
+                    else -> verdict(instruction, "REVISE")
+                }
+            )
+        }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("{\"answer\":19}", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals(1, session.receipt().correctionsApplied)
+        assertEquals("CORRECTED_NOT_RECHECKED", session.receipt().reviewStatus)
+        assertEquals(JsonPrimitive(false), session.receipt().json()["independentVerification"])
+    }
+
+    @Test
+    fun reviewRetainsCallArgumentsTypedReceiptAndActualSimulationScope() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.BALANCED)
+        val arguments = buildJsonObject {
+            put("action", "test")
+            put("head", "revision-b")
+        }
+        val execution = buildJsonObject {
+            put("scope", "OFFLINE_SIMULATION")
+            put("verdict", "PASS")
+        }
+        val call = ProviderEvent.ToolCall("test-call", "simulate_work", arguments)
+        val result = AgentToolResult("test-call", ToolResultContent.Text("Bounded expression assertions passed; Kotlin compilation not executed"), false, executionReceipt = execution)
+        val definition = AgentToolDefinition("simulate_work", "Offline simulation only; never a production build.", JsonObject(emptyMap()))
+        var row: JsonObject? = null
+        fixture.response = { _, instruction ->
+            val evidence = reviewPacket(instruction).text("evidence")
+            row = evidence.lines().first { it.startsWith("{\"callId\"") }.let { Json.parseToJsonElement(it).jsonObject }
+            answer(verdict(instruction))
+        }
+        fixture.session().streamRound(listOf(definition), listOf(AgentToolExchange(listOf(call), listOf(result)))).toList()
+        val observation = requireNotNull(row)
+        assertEquals(arguments, Json.parseToJsonElement(observation.text("arguments")))
+        assertEquals(execution, Json.parseToJsonElement(observation.text("executionReceipt")))
+        assertEquals(definition.description, observation.text("toolDescription"))
+        assertEquals(JsonPrimitive(false), observation["isError"])
+        assertTrue(observation.text("content").contains("assertions passed"))
+    }
+
+    @Test
+    fun escapedOversizedToolObservationsStayBoundedCompleteJsonAndDiscloseOmission() = runBlocking {
+        val fixture = Fixture(IntelligenceEffort.BALANCED)
+        fixture.gaps = List(12) { "\"\\\n\u0001".repeat(100) }
+        val exchanges = (0 until 20).map { index ->
+            val id = "call-$index"
+            val call = ProviderEvent.ToolCall(id, "read", JsonObject(emptyMap()))
+            AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text("\"\\\n".repeat(20_000)), false)))
+        }
+        var evidence = ""
+        fixture.response = { _, instruction ->
+            evidence = reviewPacket(instruction).text("evidence")
+            answer(verdict(instruction))
+        }
+        fixture.session().streamRound(emptyList(), exchanges).toList()
+        assertTrue(evidence.length <= fixture.policy.evidenceCharacterLimit)
+        val rows = evidence.lines().filter { it.startsWith("{\"callId\"") }.map { Json.parseToJsonElement(it).jsonObject }
+        assertTrue(rows.isNotEmpty())
+        assertTrue(rows.size < 20)
+        assertTrue(rows.all { it["contentTruncated"] == JsonPrimitive(true) })
+        assertTrue("${rows.size} of 20 included" in evidence)
+        assertTrue("not negative evidence" in evidence)
+    }
+
+    @Test
     fun invalidOrMismatchedReviewerOutputNeverCompletesCheck() = runBlocking {
         for (output in listOf("looks good", "{}", "{\"verdict\":\"CONSISTENT\"}")) {
             val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
@@ -448,8 +582,7 @@ class IntelligenceWorkflowSessionTest {
         }
     }
 
-    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO) {
-        val task = "Implement bounded retry handling"
+    private class Fixture(effort: IntelligenceEffort = IntelligenceEffort.PRO, val task: String = "Implement bounded retry handling") {
         val policy = IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned-profile", 32, 1_024, 4, 1_000L)
         var now = 1_000L
         var saved: JsonObject? = null

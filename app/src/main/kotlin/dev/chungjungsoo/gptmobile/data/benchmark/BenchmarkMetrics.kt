@@ -44,7 +44,14 @@ data class BenchmarkMetricResult(
 internal fun benchmarkMetricResults(runs: List<BenchmarkRun>, operationalContexts: Boolean = false): List<BenchmarkMetricResult> {
     val unique = benchmarkUniqueRuns(runs)
     if (unique.size != runs.size) return benchmarkMetricResults(unique, operationalContexts)
-    val domains = runs.groupBy { run -> if (operationalContexts && run.suiteVersion < 16) listOf(run.profileUid, run.configKey, run.mode, run.suiteVersion, run.measurementVersion, run.scoringVersion, run.executionPolicy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), run.fixtureExecutionPolicy, run.resumedFromCheckpoint).joinToString("|") else DynamicScoreEngine.cohort(run) }
+    val domains = runs.groupBy { run ->
+        if (operationalContexts && run.suiteVersion < 16) {
+            val fields = listOf(run.profileUid, run.configKey, run.mode, run.suiteVersion, run.measurementVersion, run.scoringVersion, run.executionPolicy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), run.fixtureExecutionPolicy, run.resumedFromCheckpoint)
+            (run.effortTrial?.let { fields + "effort-factor:${benchmarkEffortFactorIdentity(it)}" } ?: fields).joinToString("|")
+        } else {
+            DynamicScoreEngine.cohort(run)
+        }
+    }
     if (domains.size > 1) return domains.values.flatMap { benchmarkMetricResults(it, operationalContexts) }
     val runIds = runs.map { it.id }
     val cohorts = runs.map(DynamicScoreEngine::cohort).distinct()

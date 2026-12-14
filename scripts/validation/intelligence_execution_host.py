@@ -55,16 +55,20 @@ def main() -> int:
         if not jar.is_file() or sha(jar) not in pins.get(jar.name, set()):
             raise ValueError('Dependency differs from repository pins: ' + jar.name)
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
-    tests = ['IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest']
+    tests = ['IntelligenceEffortTest', 'IntelligenceExecutionPolicyTest', 'IntelligenceWorkflowSessionTest', 'IntelligenceTurnExecutionTest', 'IntelligencePublicationTest', 'IntelligenceCheckpointJournalTest', 'AnswerValidationFailureTest',
+             'BoundedTaskReasoningTest', 'RequestedNumericAnswerTest', 'StructuredTaskVerificationTest', 'AnswerValidationStructuredTest']
+    network_tests = ['ProviderReportedChargeTest']
     owners = ['agent/IntelligenceEffort.kt', 'agent/IntelligenceExecutionPolicy.kt', 'agent/IntelligenceWorkflowSession.kt', 'agent/IntelligenceCheckpointJournal.kt',
               'agent/IntelligenceTurnExecution.kt', 'agent/AgentContracts.kt',
               'context/ProfileReasoningPreference.kt', 'agent/AnswerValidationSession.kt',
               'agent/AnswerOnlySynthesisScope.kt', 'agent/IntelligenceRunControl.kt', 'network/WorkerRequestBudget.kt', 'context/RequestDeadlineReceipt.kt',
+              'network/ProviderReportedCharge.kt', 'network/ProviderServingRouteEvidence.kt', 'network/ProviderRequestIdentity.kt',
               'agent/OutputLimitRecoverySession.kt', 'agent/ContinuationTextProgress.kt', 'agent/LongResponsePolicy.kt',
               'agent/ProviderUsageAccounting.kt', 'diagnostics/OutputPublication.kt',
               'agent/RequestedFinalOutput.kt', 'agent/RequestedNumericAnswer.kt', 'agent/LinearAnswerVerification.kt',
+              'agent/BoundedTaskReasoning.kt', 'agent/StructuredTaskVerification.kt',
               'agent/RequestedFiniteAnswer.kt', 'agent/tool/FiniteReasoning.kt', 'github/GitHubRequestMaterial.kt']
-    paths = [base + path for path in owners] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/' + name + '.kt' for name in tests]
+    paths = [base + path for path in owners] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/' + name + '.kt' for name in tests] + ['app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/' + name + '.kt' for name in network_tests]
     hashes = {}
     for name in paths:
         path = root / name
@@ -142,7 +146,7 @@ fun isRecoverableStreamFailure(message: String) = false
         'ports': {name: {'sha256': hashlib.sha256(value.encode()).hexdigest(), 'purpose': 'Unused DTOs, logging, unrelated Combined/schema checks, output transport markup/failure classification and no-tools protocol boundaries. Numeric/final-output contracts, publication, workflow, policy, active controls and request budgets are compiled whole; no fixture replaces their behavior.'} for name, value in ports.items()},
         'runner_sha256': sha(Path(__file__)), 'verification_manifest_sha256': sha(root / 'gradle/verification-metadata.xml'),
         'dependency_sha256': {jar.name: sha(jar) for jar in jars + [plugin]},
-        'test_cases': {name: re.findall(r'@Test\s+fun (\w+)\(', (source / (name + '.kt')).read_text()) for name in tests},
+        'test_cases': {name: re.findall(r'@Test\s+fun (\w+)\(', (source / (name + '.kt')).read_text()) for name in tests + network_tests},
         'commands': [],
         'not_run': ['Live provider quality or latency comparison', 'Real shared task ledger admission and accounting', 'Repository and dispatcher integration', 'Combined semantic coverage and JSON schema validation', 'Gateway recovery, transport markup, tool admission and continuation error classification', 'Android storage, lifecycle, rendering and full build', 'InvocationLedgerTest (requires full application test dependencies)']
     }
@@ -159,7 +163,7 @@ fun isRecoverableStreamFailure(message: String) = false
     classes = out / 'tests.jar'
     compiled = run('compile', ['java', '-Xmx512m', '-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect', '-jvm-target', '21', '-classpath', cp,
                                '-Xplugin=' + str(plugin), '-d', str(classes), *map(str, sorted(source.glob('*.kt')))])
-    passed = compiled and run('junit', ['java', '-ea', '-Xmx256m', '-cp', str(classes) + os.pathsep + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.' + name for name in tests]])
+    passed = compiled and run('junit', ['java', '-ea', '-Xmx256m', '-cp', str(classes) + os.pathsep + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.agent.' + name for name in tests], *['dev.chungjungsoo.gptmobile.data.network.' + name for name in network_tests]])
     unchanged = all(sha(root / name) == digest for name, digest in hashes.items()) and sha(Path(__file__)) == receipt['runner_sha256'] and all(sha(root / name) == entry['source_sha256'] for name, entry in receipt['declaration_slices'].items())
     receipt['inputs_unchanged'] = unchanged
     receipt['status'] = 'PASSED' if passed and unchanged else 'FAILED'

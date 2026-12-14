@@ -169,6 +169,8 @@ data class BenchmarkSample(
     val intelligenceParseable: Boolean? = null,
     val intelligenceFixtureVersion: Int? = null,
     val intelligenceCorrection: String? = null,
+    /** Deterministic local coverage/projection, separate from the original answer and grade. */
+    val structuredVerification: BenchmarkStructuredVerificationReceipt? = null,
     val timingEligible: Boolean? = null,
     val localSegments: List<dev.chungjungsoo.gptmobile.data.localruntime.LocalInferenceMetrics> = emptyList(),
     val rounds: List<BenchmarkRoundMetrics> = emptyList(),

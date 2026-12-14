@@ -1103,6 +1103,9 @@ class OpenAICompatibleAdapter @Inject constructor(
                         var boundControl: String? = null
                         var reportedControlReceipt: dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt? = null
                         var reportedResponseTiming: dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming? = null
+                        val chargeObserver = dev.chungjungsoo.gptmobile.data.network.ProviderReportedChargeObserver()
+                        var chargePhysicalIdentity: String? = null
+                        var publishedCharge: dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge? = null
                         suspend fun publishAssembly(event: ProviderEvent) {
                             if (event is ProviderEvent.Failed) {
                                 roundFailed = true
@@ -1157,6 +1160,21 @@ class OpenAICompatibleAdapter @Inject constructor(
                             }
                             .collect { chunk ->
                                 assembler.observeModel(chunk.reportedModelId)
+                                if (chunk.reasoningControlReceipt != null || chunk.providerResponseTiming != null) {
+                                    val serializedPhysical = dev.chungjungsoo.gptmobile.data.network.safeProviderRequestIdentity(chunk.reasoningControlReceipt?.physicalAttemptId)
+                                        ?.let { dev.chungjungsoo.gptmobile.data.network.providerObservationHash(it) }
+                                    val responsePhysical = chunk.providerResponseTiming?.physicalAttemptIdHash
+                                    chargePhysicalIdentity = if (serializedPhysical != null && responsePhysical != null && serializedPhysical != responsePhysical) null else responsePhysical ?: serializedPhysical
+                                }
+                                val charge = chargeObserver.observe(
+                                    physicalAttemptIdHash = chargePhysicalIdentity,
+                                    route = chunk.providerResponseTiming?.servingRoute,
+                                    responseId = chunk.id,
+                                    model = chunk.model,
+                                    finalMarker = chunk.streamFinished || chunk.observedFinishReason != null || chunk.choices.orEmpty().any { it.finishReason != null },
+                                    cost = chunk.usage?.cost,
+                                    upstreamInferenceCost = chunk.usage?.costDetails?.get("upstream_inference_cost")
+                                )
                                 chunk.serializedOutputTokens?.let { cap ->
                                     effectiveOutputTokens = cap
                                     emit(ProviderEvent.RequestConfigured(effectiveMaxTokens, constraints.maxOutputTokens, cap, providerOutputCeiling = ProviderRouteCapacity.ceiling(platform), serializedOutputTokens = cap))
@@ -1205,6 +1223,12 @@ class OpenAICompatibleAdapter @Inject constructor(
                                 chunk.providerResponseTiming?.takeIf { it != reportedResponseTiming }?.let {
                                     emit(ProviderEvent.Usage(providerResponseTiming = it, phase = ProviderUsagePhase.INTERIM))
                                     reportedResponseTiming = it
+                                }
+                                // Ownership metadata precedes charge-only usage. The
+                                // observer, not a prior attempt's finish, supplies finality.
+                                if (charge != null && charge != publishedCharge) {
+                                    emit(ProviderEvent.Usage(reportedCharge = charge, phase = if (charge.finalObservation) ProviderUsagePhase.FINAL else ProviderUsagePhase.INTERIM))
+                                    publishedCharge = charge
                                 }
                                 if (chunk.streamFinished) {
                                     terminalReceived = true

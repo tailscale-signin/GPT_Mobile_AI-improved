@@ -25,7 +25,8 @@ internal class BenchmarkCaseExecution(
     private val test: BenchmarkCase,
     private val assisted: Boolean = false,
     private val allowAssistedFinalRepair: Boolean = false,
-    private val trackInvocationUsage: Boolean = false
+    private val trackInvocationUsage: Boolean = false,
+    private val onProgress: (String) -> Unit = {}
 ) {
     private val started = now()
     private val phases = BenchmarkPhaseTimeline(started, now)
@@ -859,6 +860,7 @@ internal class BenchmarkCaseExecution(
                 roundCompleted = true
                 terminalReceived = true
             }
+            is ProviderEvent.Notice -> onProgress(event.message)
             else -> Unit
         }
     }
@@ -903,6 +905,24 @@ internal class BenchmarkCaseExecution(
             }
         }.distinct()
         validation = details.copy(gradePassed = passed, timingExclusions = exclusions)
+        val structuredVerification = if (intelligenceGrade != null) {
+            benchmarkStructuredVerification(
+                test.prompt,
+                answer,
+                test.responseSchemaJson,
+                terminalReceived && providerFailure == null && finishReason?.lowercase() !in setOf("length", "max_tokens", "output_limit", "content_filter", "refusal", "safety", "blocked"),
+                now
+            )?.let { receipt ->
+                val projected = receipt.projectedAnswer?.let { IntelligenceBenchmark.evaluateBatch(test, it, test.fixtureSetVersion ?: IntelligenceBenchmark.VERSION) }
+                receipt.copy(
+                    projectedAnswers = projected?.answers.orEmpty(),
+                    projectedFormatCompliant = projected?.formatCompliant,
+                    projectedPassed = projected?.let { it.parseable && it.formatCompliant && it.answers.values.all { matches -> matches } }
+                )
+            }
+        } else {
+            null
+        }
         val assistedDelivery = if (assisted && !toolRoundLimitReached && finishReason?.lowercase() !in setOf("length", "max_tokens", "output_limit")) {
             benchmarkEvidenceAssistedOutcome(
                 publicFinalField,
@@ -932,6 +952,7 @@ internal class BenchmarkCaseExecution(
             intelligenceParseable = intelligenceGrade?.parseable,
             intelligenceFixtureVersion = intelligenceGrade?.fixtureVersion,
             intelligenceCorrection = intelligenceGrade?.correction,
+            structuredVerification = structuredVerification,
             timingEligible = if (test.category == "speed") !insufficientTiming && passed && chunks > 1 && first != null && (lastChunk?.minus(started) ?: 0) > first!! else null,
             throughputExclusion = when {
                 test.category != "speed" -> null

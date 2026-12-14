@@ -7758,6 +7758,26 @@ class ChatRepositoryImpl(
                     finalOutputContract = checkpoint?.acceptedFinalOutput() ?: dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(latestUser?.content.orEmpty()),
                     bufferInitialDraft = bufferIntelligenceAnswer,
                     save = { draft, satisfied -> checkpoint?.save(draft, 0, resolvedOutputCap, if (satisfied) "COMPLETED" else "PARTIAL") },
+                    observeStructured = { receipt ->
+                        dispatchAuthority.validate()
+                        check(validateSavedEvidence())
+                        val requestDigest = (receipt["requestDigest"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        val originalDigest = (receipt["originalAnswerDigest"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        check(requestDigest == dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.digest(latestUser?.content.orEmpty())) { "Structured verification request changed." }
+                        check(originalDigest?.matches(Regex("[a-f0-9]{64}")) == true) { "Structured verification answer identity is unavailable." }
+                        val key = "structured-verification:$runId:$requestDigest:$originalDigest"
+                        if (privateIntelligence || workspace == null) {
+                            check(transientIntelligence.putIfAbsent(key, receipt)?.let { it == receipt } != false)
+                        } else {
+                            val retained = workspace.protectedSynthesisCheckpoint(key)
+                            if (retained == null) {
+                                val fence = checkNotNull(agentPersistenceDao.recoveryRun(runId)).ownershipFence
+                                workspace.saveProtectedSynthesisCheckpoint(key, requireNotNull(latestUser).chatId, runId, receipt, appendOnly = true, expectedRunFence = fence)
+                            }
+                            check(workspace.protectedSynthesisCheckpoint(key) == receipt) { "Structured verification receipt changed." }
+                        }
+                        AppLogRecorder.recordEvent("Intelligence", "STRUCTURED_ANSWER_VERIFICATION", mapOf("runId" to runId, "receipt" to receipt.toString()))
+                    },
                     // GitHub verification owns publication and buffers this session's draft.
                     // A private rewrite must never replace the unrelated database message.
                     replaceDraft = if (chatToolConfig?.github != null) {

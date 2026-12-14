@@ -336,6 +336,11 @@ class BenchmarkStore @Inject constructor(@param:ApplicationContext context: Cont
                 } else {
                     batch
                 }
+                benchmarkEffortComparisonIssue(accepted)?.let { error(it) }
+                if (saved != null && (saved.effortComparisonPlan != null || accepted.effortComparisonPlan != null)) {
+                    require(saved.effortComparisonPlan == accepted.effortComparisonPlan && saved.caseManifest == accepted.caseManifest && saved.fixtureRotationSeed == accepted.fixtureRotationSeed && saved.executionPolicy == accepted.executionPolicy) { "The accepted effort comparison permission and repeat corpora cannot change." }
+                    require(saved.items.map { listOf(it.ordinal, it.profile, it.runId, it.configKey, it.effortTrial) } == accepted.items.map { listOf(it.ordinal, it.profile, it.runId, it.configKey, it.effortTrial) }) { "The accepted effort comparison membership cannot change." }
+                }
                 if (saved != null && (saved.targetedRetestOfRunId != null || accepted.targetedRetestOfRunId != null)) {
                     require(
                         saved.targetedRetestOfRunId == accepted.targetedRetestOfRunId &&

@@ -86,8 +86,11 @@ class BenchmarkRunner(
     private val allowReconnect: Boolean = false,
     private val onInterrupted: (BenchmarkSample) -> Unit = {},
     private val observeRuntime: () -> dev.chungjungsoo.gptmobile.data.localruntime.RuntimeExecutionReceipt? = { null },
-    private val allowAssistedFinalRepair: Boolean = false
+    private val allowAssistedFinalRepair: Boolean = false,
+    onProgress: (String) -> Unit = {}
 ) {
+    private val progressNotices = BenchmarkProgressNotices(now, onProgress)
+
     suspend fun run(test: BenchmarkCase, supportsTools: Boolean): BenchmarkSample {
         val first = runOnce(test, supportsTools, timeoutMs)
         if (!allowReconnect) return first
@@ -153,7 +156,7 @@ class BenchmarkRunner(
         }
         val request = kotlinx.coroutines.currentCoroutineContext()[BenchmarkRequestContext]
         val assisted = request?.executionPolicy == BenchmarkExecutionPolicy.INTELLIGENT_EXECUTION_V1
-        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted, allowAssistedFinalRepair, trackInvocationUsage = request?.intelligenceEffort != null).run(limitMs)
+        return BenchmarkCaseExecution(openSession, now, onInterrupted, observeRuntime, test, assisted, allowAssistedFinalRepair, trackInvocationUsage = request?.intelligenceEffort != null, onProgress = progressNotices::accept).run(limitMs)
     }
 }
 

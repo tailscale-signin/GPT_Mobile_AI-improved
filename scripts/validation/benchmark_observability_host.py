@@ -67,7 +67,8 @@ def main():
         "network/ReasoningDecisionEvidence", "openrouter/OpenRouterCatalogLimits",
         "openrouter/OpenRouterModel", "agent/IntelligenceEffort", "benchmark/BenchmarkControlledReasoning",
         "database/entity/PlatformV2", "model/ClientType", "context/ProfileReasoningPreference",
-        "benchmark/BenchmarkInvocationUsage", "agent/ProviderUsageAccounting"
+        "benchmark/BenchmarkInvocationUsage", "agent/ProviderUsageAccounting", "benchmark/BenchmarkProgressNotices",
+        "network/ProviderReportedCharge", "benchmark/BenchmarkProviderCharges"
     ]
     for owner in owners:
         whole(base + owner + ".kt")
@@ -75,7 +76,7 @@ def main():
         "benchmark/BenchmarkElapsedAccountingTest", "benchmark/BenchmarkMatchedModesTest",
         "benchmark/BenchmarkEfficiencyObservationsTest", "network/ReasoningDecisionEvidenceTest",
         "openrouter/OpenRouterCatalogLimitsTest", "benchmark/BenchmarkControlledReasoningTest",
-        "network/ProviderServingRouteEvidenceTest", "benchmark/BenchmarkServingRoutesTest"
+        "network/ProviderServingRouteEvidenceTest", "benchmark/BenchmarkServingRoutesTest", "benchmark/BenchmarkProgressNoticesTest"
     ]
     for test in tests:
         path = "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/" + test + ".kt"
@@ -109,7 +110,7 @@ def main():
         "AgentUsage.kt": """package dev.chungjungsoo.gptmobile.data.agent
 enum class ProviderUsagePhase { INITIAL, INTERIM, FINAL }
 sealed interface ProviderEvent {
- data class Usage(val inputTokens:Int?=null,val outputTokens:Int?=null,val reasoningTokens:Int?=null,val cumulative:Boolean=true,val inputSource:String="provider_reported",val outputSource:String="provider_reported",val phase:ProviderUsagePhase=ProviderUsagePhase.FINAL,val finishReason:String?=null,val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null):ProviderEvent
+ data class Usage(val inputTokens:Int?=null,val outputTokens:Int?=null,val reasoningTokens:Int?=null,val cumulative:Boolean=true,val inputSource:String="provider_reported",val outputSource:String="provider_reported",val phase:ProviderUsagePhase=ProviderUsagePhase.FINAL,val finishReason:String?=null,val invocationId:String?=null,val advisoryRole:String?=null,val reasoningControlReceipt:dev.chungjungsoo.gptmobile.data.network.ReasoningControlReceipt?=null,val providerResponseTiming:dev.chungjungsoo.gptmobile.data.network.ProviderResponseTiming?=null,val reportedCharge:dev.chungjungsoo.gptmobile.data.network.ProviderReportedCharge?=null):ProviderEvent
 }
 """,
         "Parcelable.kt": "package android.os\ninterface Parcelable\nobject SystemClock { fun elapsedRealtime():Long = error(\"Method elapsedRealtime not mocked\") }\n",

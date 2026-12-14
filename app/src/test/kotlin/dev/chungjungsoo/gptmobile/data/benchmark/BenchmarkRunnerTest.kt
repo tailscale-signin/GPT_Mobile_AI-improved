@@ -30,6 +30,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BenchmarkRunnerTest {
+    @Test fun planningNoticesRemainVisibleWithoutBecomingAnAnswerOrTimingSuccess() = runTest {
+        val notices = mutableListOf<String>()
+        val runner = BenchmarkRunner(
+            openSession = { _, _ -> session(flowOf(ProviderEvent.Notice("Preparing a brief plan"), ProviderEvent.Completed)) },
+            now = { testScheduler.currentTime },
+            onProgress = notices::add
+        )
+        val sample = runner.run(BenchmarkCase("instruction", "Instruction", "task", "Reply with exactly READY and nothing else.", "READY"), false)
+        assertEquals(listOf("Preparing a brief plan"), notices)
+        assertEquals(BenchmarkOutcome.ERROR, sample.outcome)
+        assertNull(sample.firstTextMs)
+        assertEquals(0, sample.outputCharacters)
+        assertFalse(sample.completed)
+    }
+
     @Test fun remoteCutoffRetiresTheCurrentRoundOnlyWhenTheProviderConfirmsTermination() = runTest {
         for (transportComplete in listOf(true, false)) {
             val runner = BenchmarkRunner({ _, _ ->

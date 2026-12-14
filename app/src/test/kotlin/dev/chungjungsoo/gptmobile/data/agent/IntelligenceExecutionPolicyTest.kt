@@ -35,6 +35,42 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun wholeLiteralCopiesDoNotSpendOptionalPlanningOrReviewCalls() {
+        val tasks = listOf(
+            "Reply with exactly READY_42 and nothing else.",
+            "Return only this JSON object, without markdown: {\"status\":\"ready\",\"count\":3}",
+            "Return exactly this JSON value, without Markdown or explanation: [true,3,null]"
+        )
+        for (effort in IntelligenceEffort.entries) {
+            for (task in tasks) {
+                val policy = accept(effort, task = task)
+                assertFalse(task, policy.active)
+                assertFalse(policy.planningEnabled)
+                assertEquals(0, policy.reviewPasses)
+                assertTrue("DIRECT_TASK_SUFFICIENT" in policy.limitReasons)
+                assertEquals("OFF", policy.reasoningPreference)
+                assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+            }
+        }
+    }
+
+    @Test
+    fun additionalWorkAndMalformedLiteralDataKeepSelectedReasoningPolicy() {
+        for (task in listOf(
+            "First investigate the logs. Reply with exactly READY_42 and nothing else.",
+            "Reply with exactly READY_42 and nothing else. Explain why.",
+            "Return only this JSON object: {not valid JSON}",
+            "Return only this JSON object: {\"ok\":true} Then inspect the source.",
+            "Solve the scheduling problem. Return only JSON.",
+            "Review this prompt: Reply with exactly READY_42 and nothing else."
+        )) {
+            val policy = accept(IntelligenceEffort.PRO, task = task)
+            assertTrue(task, policy.active)
+            assertTrue(task, policy.reviewPasses > 0)
+        }
+    }
+
+    @Test
     fun shortGeneralRequestsReceiveSelectedWorkWithoutNativeReasoning() {
         for (task in listOf("Improve this", "Examine all issues")) {
             assertShortTaskStages(task, IntelligenceTaskKind.GENERAL)

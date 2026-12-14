@@ -332,7 +332,7 @@ class BenchmarkBatchRunner @Inject constructor(
         val policy = batch.executionPolicy ?: BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1
         val engineering = batch.engineeringPlan
         val externalEngineering = engineering?.lane in setOf(BenchmarkEngineeringLane.EXECUTABLE_CODING, BenchmarkEngineeringLane.LIVE_GITHUB)
-        val plan = batch.caseManifest ?: when (batch.mode) {
+        val plan = benchmarkEffortCaseManifest(batch, item) ?: when (batch.mode) {
             BenchmarkMode.CPU_EXPERIMENT -> BenchmarkCpuExperiment.cases(item.runId)
             BenchmarkMode.DELEGATION -> delegationBenchmarkSuite(batch.delegationPlan ?: BenchmarkMode.QUICK, batch.paired)
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
@@ -741,7 +741,8 @@ class BenchmarkBatchRunner @Inject constructor(
                                     now = android.os.SystemClock::elapsedRealtime,
                                     onInterrupted = { interruptedSample = it },
                                     allowAssistedFinalRepair = !usesLocal,
-                                    observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null }
+                                    observeRuntime = { if (usesLocal) runtime.latestExecutionReceipt else null },
+                                    onProgress = { notice -> progress(BenchmarkProgress(item.profile.name, "${test.label} · $notice", item.ordinal * suiteSize + index, batch.items.size * suiteSize)) }
                                 )
                                 val prepared = prepareTest(test)
                                 enclosingTimeline.transition("fixture_orchestration")
@@ -1037,7 +1038,7 @@ class BenchmarkBatchRunner @Inject constructor(
     private suspend fun failedProfile(batch: BenchmarkBatch, item: BenchmarkQueueItem, error: Exception, skip: Boolean): BenchmarkRun {
         // A preflight exception can occur before the first run checkpoint; retain
         // the batch's immutable selection rather than defaulting to a full suite.
-        val acceptedPlan = batch.caseManifest ?: when (batch.mode) {
+        val acceptedPlan = benchmarkEffortCaseManifest(batch, item) ?: when (batch.mode) {
             BenchmarkMode.CPU_EXPERIMENT -> BenchmarkCpuExperiment.cases(item.runId)
             BenchmarkMode.DELEGATION -> delegationBenchmarkSuite(batch.delegationPlan ?: BenchmarkMode.QUICK, batch.paired)
             else -> benchmarkSuiteForVersion(batch.suiteVersion, batch.mode, batch.fixtureRotationSeed ?: 0)
@@ -1146,7 +1147,7 @@ class BenchmarkBatchRunner @Inject constructor(
             reviewerProvider = batch.delegationReviewer?.compatibleType?.name, reviewerModel = batch.delegationReviewer?.model,
             diagnosticMode = batch.diagnosticMode || batch.mode in setOf(BenchmarkMode.CPU_EXPERIMENT, BenchmarkMode.PERFORMANCE),
             deadlinePolicy = if (batch.suiteVersion >= 10) "benchmark-workload-deadlines-v2" else "benchmark-request-deadline-v1",
-            executionPolicy = batch.executionPolicy, fixtureRotationSeed = batch.fixtureRotationSeed, setupMode = batch.setupMode,
+            executionPolicy = batch.executionPolicy, fixtureRotationSeed = item.effortTrial?.fixtureRotationSeed ?: batch.fixtureRotationSeed, setupMode = batch.setupMode,
             targetedRetestOfRunId = batch.targetedRetestOfRunId,
             fixtureSetVersion = when (batch.suiteVersion) {
                 in 10..16 -> BenchmarkIntelligenceFixtures.VERSION
@@ -1155,7 +1156,7 @@ class BenchmarkBatchRunner @Inject constructor(
                 else -> null
             },
             deviceBuild = Build.FINGERPRINT.takeIf { it.isNotBlank() },
-            measurementPolicy = "benchmark-measurement-v${batch.measurementVersion}", aggregatePolicy = if (batch.suiteVersion >= 10) "benchmark-score-v6" else "benchmark-score-v5",
+            measurementPolicy = "benchmark-measurement-v${batch.measurementVersion}", aggregatePolicy = if (batch.suiteVersion >= 10) DynamicScoreEngine.POLICY else "benchmark-score-v5",
             pricingSnapshot = priceSnapshot,
             engineeringPlan = batch.engineeringPlan, engineeringRepeatIndex = item.engineeringRepeatIndex, engineeringContextVariant = item.engineeringContextVariant
         )

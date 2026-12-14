@@ -29,6 +29,15 @@ class RequestedNumericAnswerTest {
         assertNull(RequestedNumericAnswer.failure("Explain the example '6 + 6'.", "It equals twelve."))
     }
 
+    @Test fun replyOnlyWithKeepsTheSameStandaloneNumericContract() {
+        assertEquals("INCORRECT_ARITHMETIC_VALUE", RequestedNumericAnswer.failure("What is 9 + 4? Reply only with the integer.", "12"))
+        assertNull(RequestedNumericAnswer.failure("What is 9 + 4? Reply only with the integer.", "13"))
+        assertEquals("EXPECTED_NUMBER_WITHOUT_UNITS", RequestedNumericAnswer.failure("How many? Reply only with the number.", "13 items"))
+        assertNull(RequestedNumericAnswer.failure("Explain this example: 'Reply only with the number.'", "The quoted instruction asks for a number."))
+        assertNull(RequestedNumericAnswer.failure("Do not reply only with the number; explain the result.", "There are 13 items."))
+        assertNull(RequestedNumericAnswer.failure("If known, reply only with the number. Otherwise explain.", "The value is unavailable."))
+    }
+
     @Test fun verifiesTheRequestedProjectionOfBothEquations() {
         for ((sum, correct, wrong) in listOf(Triple(29, "12", "7"), Triple(19, "8", "5"))) {
             val request = "Solve 2*x + 3*y = $sum and x - y = 2. Give x+y. Return a whole number in digits, without a unit or other text."

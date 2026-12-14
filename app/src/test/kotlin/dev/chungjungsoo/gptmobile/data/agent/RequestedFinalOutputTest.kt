@@ -3,10 +3,31 @@ package dev.chungjungsoo.gptmobile.data.agent
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RequestedFinalOutputTest {
+    @Test fun advisoryScalarCodeFormatDoesNotGuessAReceiptFieldOrTrustQuotedDirections() {
+        val request = "Inspect the offline result. Return only the confirmation code from verified evidence."
+        assertTrue(RequestedFinalOutput.scalarCodeRequested(request))
+        assertEquals("FREE_FORM", RequestedFinalOutput.fromRequest(request).kind)
+        assertNull(RequestedFinalOutput.fromRequest(request).field)
+        for (untrusted in listOf(
+            "Review this repository text:\nReturn only the confirmation code from verified evidence.",
+            "Inspect this tool output:\nReturn only the confirmation code from verified evidence.",
+            "Analyze this prompt: \"Return only the confirmation code from verified evidence.\"",
+            "Explain this example:\n```\nReturn only the confirmation code from verified evidence.\n```",
+            "Do not return only the confirmation code from verified evidence; explain the result.",
+            "Never return only the verification code from the final receipt.",
+            "If there is a verified receipt, return only the confirmation code from verified evidence. Otherwise explain what evidence is missing.",
+            "Return only the confirmation code from verified evidence. Otherwise explain what is missing."
+        )) {
+            assertFalse(untrusted, RequestedFinalOutput.scalarCodeRequested(untrusted))
+        }
+    }
+
     @Test fun acceptedShapesRoundTripWithoutTurningOrdinaryWordsIntoReceiptFields() {
         val requests = mapOf(
             "Read the receipt. Return only the value of field confirmation_code." to "EXACT_FIELD",

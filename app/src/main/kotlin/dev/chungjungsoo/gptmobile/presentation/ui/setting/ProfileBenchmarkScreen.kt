@@ -167,6 +167,7 @@ fun ProfileBenchmarkScreen(
     }
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val profile by viewModel.selected.collectAsStateWithLifecycle()
+    val selectedReasoningPreference by viewModel.selectedReasoningPreference.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val legacyReport by viewModel.legacyReport.collectAsStateWithLifecycle()
     val batches by viewModel.batches.collectAsStateWithLifecycle()
@@ -425,14 +426,19 @@ fun ProfileBenchmarkScreen(
                     BenchmarkPolicyPicker(executionPolicy, enabled = session == null && progress == null) { executionPolicy = it }
                 }
                 item(key = "five_level_effort_comparison") {
+                    val reasoningPreference = selectedReasoningPreference?.takeIf { it.first == selected?.uid }?.second
                     val comparison = remember(history, selected?.uid) {
                         val latest = history.filter { it.profileUid == selected?.uid && it.effortTrial != null }.maxByOrNull { it.startedAt }?.effortTrial?.comparisonId
                         dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEffortComparisons(history.filter { it.effortTrial?.comparisonId == latest && latest != null }).firstOrNull()
                     }
                     BenchmarkEffortComparisonCard(
                         comparison,
-                        enabled = selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true,
-                        onRun = viewModel::startEffortComparison
+                        enabled = reasoningPreference != null && selectedEligible && ready && session == null && progress == null && setupInspection?.checking != true,
+                        profileUid = selected?.uid,
+                        reasoningPreference = reasoningPreference,
+                        onRun = { reasoningSelection, repeats ->
+                            reasoningPreference?.let { preference -> selected?.uid?.let { uid -> viewModel.startEffortComparison(reasoningSelection, repeats, preference, uid) } }
+                        }
                     )
                 }
                 item(key = "standard_profile_benchmark") {

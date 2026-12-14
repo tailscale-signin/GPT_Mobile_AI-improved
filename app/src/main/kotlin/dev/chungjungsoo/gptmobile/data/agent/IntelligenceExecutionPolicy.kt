@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import java.security.MessageDigest
 import java.util.Collections
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -103,6 +104,8 @@ internal class IntelligenceExecutionPolicy private constructor(
         const val VERSION = 1
         private val HASH = Regex("[a-f0-9]{64}")
         private val greeting = Regex("(?i)^(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening)|ok|okay)[!.\\s]*$")
+        private val literalReply = Regex("""(?i)(?:reply|respond)\s+with\s+exactly\s+[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,255}\s+and\s+nothing\s+else[.!]?""")
+        private val literalJson = Regex("""(?is)Return\s+(?:only|exactly)\s+this\s+JSON\s+(?:object|value)(?:,\s+without\s+(?:markdown|Markdown or explanation))?:\s*(.+)""")
         private val code = Regex("(?i)\\b(?:debug|implement|refactor|compile|compiler|unit tests?|bug|stack trace|source code|pull request)\\b|```(?:kotlin|python|java|javascript|typescript|cpp|rust)")
         private val document = Regex("(?i)\\b(?:attached|attachment|documents?|pdf|spreadsheet|contract clauses?|transcript)\\b")
         private val research = Regex("(?i)\\b(?:research|investigate|sources|papers|studies|literature|cross.check|fact.check)\\b")
@@ -113,7 +116,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         fun classify(task: String): IntelligenceTaskKind {
             val text = task.trim()
             return when {
-                text.isEmpty() || greeting.matches(text) -> IntelligenceTaskKind.CONVERSATION
+                text.isEmpty() || greeting.matches(text) || literalRequest(text) -> IntelligenceTaskKind.CONVERSATION
                 code.containsMatchIn(text) -> IntelligenceTaskKind.CODE
                 document.containsMatchIn(text) -> IntelligenceTaskKind.DOCUMENT
                 research.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
@@ -122,6 +125,14 @@ internal class IntelligenceExecutionPolicy private constructor(
                 text.length <= 200 && fact.containsMatchIn(text) -> IntelligenceTaskKind.FACT_LOOKUP
                 else -> IntelligenceTaskKind.GENERAL
             }
+        }
+
+        /** A whole literal-copy request needs no inferred plan; extra premises keep the normal policy. */
+        private fun literalRequest(task: String): Boolean {
+            if (task.length > 4_096) return false
+            if (literalReply.matches(task)) return true
+            val json = literalJson.matchEntire(task)?.groupValues?.get(1) ?: return false
+            return runCatching { Json.parseToJsonElement(json) }.isSuccess
         }
 
         private fun complex(task: String, taskKind: IntelligenceTaskKind): Boolean = when (taskKind) {

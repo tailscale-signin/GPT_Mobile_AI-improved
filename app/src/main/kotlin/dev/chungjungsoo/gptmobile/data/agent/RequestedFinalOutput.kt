@@ -64,23 +64,15 @@ internal data class RequestedFinalOutput(
             """(?i)(?:(?:return|output|reply with|finish by returning)\s+only|reply\s+only\s+with)\s+(?:the\s+)?(?:value\s+of\s+(?:field\s+)?)?`?([A-Z_][A-Z0-9_]{0,63})`?(?:\s+from\s+(?:the\s+)?(?:final\s+)?(?:verified\s+)?(?:receipt|evidence|tool result))?(?=[,.!;\n]|\s+no other|$)"""
         )
         private val jsonInstruction = Regex("(?i)\\b(?:return|output|reply with)\\s+(?:only\\s+)?(?:(?:a|one)\\s+)?(?:(?:valid|raw)\\s+)?JSON(?:\\s+object)?\\s*(?:only\\b|[,.!]|matching this schema:|$)")
+        private val scalarInstruction = Regex("""(?i)(?:^|[.!?\n]\s*)(?:return|output|reply with)\s+only\s+(?:the\s+)?(?:confirmation|verification)\s+code\s+from\s+(?:the\s+)?(?:final\s+)?(?:verified\s+)?(?:receipt|evidence|tool result)[.!]?\s*$""")
         private val tableInstruction = Regex("(?i)\\b(?:return|output|reply with)\\s+only\\s+(?:a\\s+)?(?:Markdown\\s+)?table\\b")
         private val wordRange = Regex("(?i)\\b(?:write|return|output|answer in|in)\\s+(?:a\\s+)?(?:prose\\s+(?:answer\\s+)?)?([0-9]{1,4})\\s*(?:[-–]|to)\\s*([0-9]{1,4})\\s*words\\b")
         private val scalar = Regex("[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,255}")
 
         fun fromRequest(request: String): RequestedFinalOutput {
             if (request.length > 65_536) return RequestedFinalOutput("UNRESOLVED")
-            val material = dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial.project(request)
-            var acceptedText = material.lines.joinToString("\n")
-            val materialHeader = Regex("(?im)^\\s*(?:analy[sz]e|review|explain|summari[sz]e|inspect|evaluate)\\b[^\\n]{0,256}\\b(?:prompt|example|repository text|tool output|source text)\\b[^\\n]*:").find(acceptedText)
-            if (materialHeader != null) {
-                // Unformatted supplied text has no reliable closing boundary. Decline its
-                // possible directives; an explicit format before the source header survives.
-                acceptedText = acceptedText.take(materialHeader.range.first)
-            }
-            acceptedText = acceptedText.replace(Regex("(?i)((?:value\\s+of(?:\\s+field)?|field)\\s+)`([A-Za-z_][A-Za-z0-9_]{0,63})`")) { it.groupValues[1] + it.groupValues[2] }
-            val instructions = dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial.prose(acceptedText)
-            fun affirmative(match: MatchResult): Boolean = !Regex("(?i)(?:do not|don't|don’t|never|must not|should not|avoid|not)\\s+$").containsMatchIn(instructions.take(match.range.first))
+            val (acceptedText, instructions) = acceptedInstructions(request)
+            fun affirmative(match: MatchResult): Boolean = affirmative(instructions, match)
             val fields = fieldInstruction.findAll(instructions).filter(::affirmative).filter {
                 Regex("(?i)value\\s+of|from\\s+(?:the\\s+)?(?:final\\s+)?(?:verified\\s+)?(?:receipt|evidence|tool result)").containsMatchIn(it.value)
             }.map { it.groupValues[1] }.distinct().toList()
@@ -99,6 +91,29 @@ internal data class RequestedFinalOutput(
             if (table) return RequestedFinalOutput("MARKDOWN_TABLE")
             if (range != null) return if (range[0] in 1..range[1] && range[1] <= 10_000) RequestedFinalOutput("CONSTRAINED_PROSE", minimumWords = range[0], maximumWords = range[1]) else RequestedFinalOutput("UNRESOLVED")
             return RequestedFinalOutput("FREE_FORM")
+        }
+
+        /** Advisory format protection only; it names no receipt field and cannot establish factual support. */
+        fun scalarCodeRequested(request: String): Boolean {
+            if (request.length > 65_536) return false
+            val instructions = acceptedInstructions(request).second
+            return scalarInstruction.findAll(instructions).any { affirmative(instructions, it) }
+        }
+
+        private fun affirmative(instructions: String, match: MatchResult): Boolean =
+            !Regex("(?i)(?:do not|don't|don’t|never|must not|should not|avoid|not)\\s+$").containsMatchIn(instructions.take(match.range.first))
+
+        private fun acceptedInstructions(request: String): Pair<String, String> {
+            val material = dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial.project(request)
+            var acceptedText = material.lines.joinToString("\n")
+            val materialHeader = Regex("(?im)^\\s*(?:analy[sz]e|review|explain|summari[sz]e|inspect|evaluate)\\b[^\\n]{0,256}\\b(?:prompt|example|repository text|tool output|source text)\\b[^\\n]*:").find(acceptedText)
+            if (materialHeader != null) {
+                // Unformatted supplied text has no reliable closing boundary. Decline its
+                // possible directives; an explicit format before the source header survives.
+                acceptedText = acceptedText.take(materialHeader.range.first)
+            }
+            acceptedText = acceptedText.replace(Regex("(?i)((?:value\\s+of(?:\\s+field)?|field)\\s+)`([A-Za-z_][A-Za-z0-9_]{0,63})`")) { it.groupValues[1] + it.groupValues[2] }
+            return acceptedText to dev.chungjungsoo.gptmobile.data.github.GitHubRequestMaterial.prose(acceptedText)
         }
 
         fun fromJson(value: JsonObject?): RequestedFinalOutput? {

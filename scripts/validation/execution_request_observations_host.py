@@ -3,6 +3,8 @@
 
 Does not qualify InvocationLedger/AgentRunner/Compose/Room/native execution.
 Optional nested receipt types are opaque ports and never instantiated by tests.
+The exact task-lineage value/receipt owner is compiled with an unused tool-result
+shape port; task exclusion policy and tool-result attachment are not exercised.
 """
 import argparse
 import hashlib
@@ -67,6 +69,13 @@ write(main + "context/RequestRejectionReceipt.kt", lambda value: header("context
 write(main + "context/RequestCapacityException.kt", lambda value: header("context") + "internal object RequestCapacityException {\n" + line(value, "val CODES =") + "\n}\n", "Exact capacity rejection vocabulary")
 write(main + "agent/AgentContracts.kt", lambda value: header("agent") + line(value, "enum class ProviderUsagePhase") + "\nsealed interface ProviderEvent {\n" + line(value, "data class TextDelta(") + "\n" + line(value, "data class Notice(") + "\n" + between(value, "    data class Usage(", "    // GatewayProgressUpdate") + line(value, "data object Completed") + "\n}\n", "Exact TextDelta/Notice/Usage/RequestConfigured/Completed declarations; unrelated event variants excluded")
 write(main + "diagnostics/OutputFingerprint.kt", lambda value: value[:value.index("private val modelIdentifier")], "Exact output lineage DTO/enums only")
+write(main + "network/ProviderReportedCharge.kt")
+write(main + "network/ProviderServingRouteEvidence.kt")
+write(main + "network/ProviderRequestIdentity.kt")
+write(main + "agent/TaskObjectiveLineage.kt", lambda value: header("agent") + "import java.security.MessageDigest\n" + between(value, "data class TaskObjectiveLineage(", "/** Inherits only explicit accepted exclusions;"), "Exact lineage value, acceptance and receipt owner; task exclusion/dispatch scope omitted")
+unused_tool_result = header("agent") + "data class AgentToolResult(val executionReceipt: JsonObject? = null)\n"
+(sources / "UnusedToolResult.kt").write_text(unused_tool_result)
+receipt["ports"].append({"file": "UnusedToolResult.kt", "code": unused_tool_result, "scope": "Unused tool-result shape for lineage attachment; no tool attachment executed"})
 port("context", ["ReasoningDecision", "RequestDeadlineReceipt", "PreparedTurnReceipt", "ServingTokenMeasurement", "ProviderTokenCalibrationEvidence"])
 port("research.delivery", ["ResearchDeliveryReceipt"])
 port("network", ["ReasoningControlReceipt", "ProviderResponseTiming"])

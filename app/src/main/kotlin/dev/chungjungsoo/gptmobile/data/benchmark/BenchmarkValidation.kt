@@ -92,6 +92,11 @@ internal fun benchmarkValidation(
     }
     val concepts = benchmarkRainGradeConcepts(test, answer)
     val contradictions = benchmarkRainContradictions(test, answer)
+    val intelligenceBatch = if (test.category == IntelligenceBenchmark.CATEGORY && test.id.startsWith("intelligence-batch-") && test.expected != null) {
+        IntelligenceBenchmark.evaluateBatch(test, answer, test.fixtureSetVersion ?: IntelligenceBenchmark.VERSION)
+    } else {
+        null
+    }
     val mass = expected?.takeIf { test.workload == "extraction" }?.let { Regex("^([+-]?[0-9]+(?:\\.[0-9]+)?) kg$").matchEntire(it) }
     val number = if (mass != null) Regex("(?<![\\p{L}\\p{N}])[+-]?[0-9]+(?:\\.[0-9]+)?(?![\\p{L}\\p{N}])").find(answer)?.value else null
     val factual = when {
@@ -116,6 +121,15 @@ internal fun benchmarkValidation(
         wordCount.takeIf { test.category == "speed" }, range?.first, range?.last, length, concepts,
         expectedValue = expected, observedValue = number ?: answer.take(512),
         reasons = buildList {
+            // These observations explain the existing grade. They never regrade a
+            // historical fixture or add batched domains to scalar score populations.
+            intelligenceBatch?.let { grade ->
+                if (!grade.parseable) add("INTELLIGENCE_JSON_UNPARSEABLE")
+                if (!grade.formatCompliant) add("INTELLIGENCE_JSON_FORMAT_MISMATCH")
+                if (grade.parseable) {
+                    grade.answers.filterValues { !it }.keys.forEach { add("INTELLIGENCE_ANSWER_MISMATCH:$it") }
+                }
+            }
             if (length == false) add("WORD_RANGE_UNMET:$wordCount/${range!!.first}-${range.last}")
             concepts.filterValues { !it }.keys.forEach { add("MISSING_CONCEPT:$it") }
             contradictions.forEach { add("RAIN_CONTRADICTION:$it") }

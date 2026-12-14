@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
+import dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -152,5 +153,57 @@ class BenchmarkDecemberDesignTest {
         assertEquals("NO_PROGRESS_UNCHANGED_ANSWER", repair?.failureCode)
         assertEquals(false, repair?.answerChanged)
         assertEquals(BenchmarkOutcome.FAILED, original.outcome)
+    }
+
+    @Test fun inclusiveWordRangeBoundariesRepairOnlyOutsideTheRangeAndRetainTheRawGrade() = runBlocking {
+        val prefix = "Evaporation moves water upward. Vapor condenses. Clouds develop. Precipitation returns water."
+        assertEquals(11, benchmarkWordCount(prefix))
+        fun answer(words: Int): String = prefix + "\n" + List(words - 11) { index -> listOf("water-vapor", "cloud's", "droplets")[index % 3] }.joinToString(" \t\n")
+        val test = BenchmarkCase("boundary-length", "Boundary length", "speed", "Write 180 to 220 words about rain. No heading.", validatorVersion = BENCHMARK_RAIN_ASSERTION_VALIDATOR)
+        val contract = RequestedFinalOutput.fromRequest(test.prompt)
+        assertEquals(180, contract.minimumWords)
+        assertEquals(220, contract.maximumWords)
+        for ((words, shouldPass) in listOf(179 to false, 180 to true, 220 to true, 221 to false)) {
+            val source = answer(words)
+            assertEquals(words, benchmarkWordCount(source))
+            val passed = validBenchmarkSpeedAnswer(test, source)
+            assertEquals("$words words", shouldPass, passed)
+            assertEquals(if (shouldPass) null else "FINAL_OUTPUT_WORD_RANGE", contract.failure(source))
+            val validation = benchmarkValidation(test, source, source, null, passed, null)
+            assertEquals(words, validation.observedWordCount)
+            assertEquals(shouldPass, validation.lengthCompliant)
+            assertEquals(shouldPass, validation.gradePassed)
+            assertEquals(!shouldPass, validation.reasons.any { it.startsWith("WORD_RANGE_UNMET:") })
+            val original = BenchmarkSample(test.id, test.label, test.category, if (passed) BenchmarkOutcome.PASSED else BenchmarkOutcome.FAILED, terminalReceived = true, finishReason = "stop", canonicalAnswer = source, validation = validation)
+            var requests = 0
+            var clock = 0L
+            val repairedWords = if (words < 180) 180 else 220
+            val repair = benchmarkRepairFinalAnswer(test, original, "", false, 10_000, { turns, tools ->
+                requests++
+                assertTrue(tools.isEmpty())
+                val instruction = turns.last().userMessage.content
+                assertTrue(instruction.contains("$words words"))
+                assertTrue(instruction.contains(if (words < 180) "at least 1 useful words" else "removing at least 1 words"))
+                object : AgentProviderSession {
+                    override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                        emit(ProviderEvent.TextDelta(answer(repairedWords)))
+                        emit(ProviderEvent.Completed)
+                    }
+                }
+            }, { clock++ })
+            assertEquals(if (shouldPass) 0 else 1, requests)
+            if (shouldPass) {
+                assertNull(repair)
+            } else {
+                assertEquals("LENGTH", repair?.kind)
+                assertEquals("PASSED", repair?.outcome)
+                assertEquals(true, repair?.validation?.lengthCompliant)
+                assertEquals(repairedWords, repair?.validation?.observedWordCount)
+                assertEquals(benchmarkHash(source), repair?.sourceAnswerHash)
+            }
+            assertEquals(if (shouldPass) BenchmarkOutcome.PASSED else BenchmarkOutcome.FAILED, original.outcome)
+            assertEquals(shouldPass, original.validation?.gradePassed)
+            assertEquals(source, original.canonicalAnswer)
+        }
     }
 }

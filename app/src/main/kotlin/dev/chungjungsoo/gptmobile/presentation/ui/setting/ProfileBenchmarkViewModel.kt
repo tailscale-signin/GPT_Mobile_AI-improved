@@ -229,6 +229,15 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     private val selectedUid = MutableStateFlow(savedState.get<String>("profileUid").orEmpty())
     val selected = combine(profiles, selectedUid) { list, uid -> list.firstOrNull { it.uid == uid } ?: list.firstOrNull() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val selectedReasoningPreference = combine(selected, settings.observeFeatureSettings()) { profile, features ->
+        profile?.let { selectedProfile ->
+            selectedProfile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                selectedProfile.reasoning,
+                features.profileReasoningPreferences[selectedProfile.uid],
+                features.llamaReasoningModes[selectedProfile.uid].takeIf { selectedProfile.compatibleType == ClientType.LLAMA }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     internal val scoreSnapshot = store.snapshot
     val history = store.history
     val batches = store.batches
@@ -870,10 +879,16 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
 
     fun startStandardBatch(mode: BenchmarkMode, executionPolicy: BenchmarkExecutionPolicy = BenchmarkExecutionPolicy.DETERMINISTIC_CAPABILITY_V1) = startSelected(selectedBenchmarks.value, mode, executionPolicy = executionPolicy)
 
-    /** Five real runs reuse one immutable task corpus and one accepted profile permission. */
-    fun startEffortComparison() {
+    /** Every pair of effort arms shares one accepted corpus; repeats rotate forms and starting order. */
+    fun startEffortComparison(
+        selection: dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortReasoningSelection,
+        repeats: Int,
+        expectedPreference: dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference,
+        expectedProfileUid: String
+    ) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true || preparedAuditModelBinding != null) return
         val profile = selected.value ?: return
+        if (profile.uid != expectedProfileUid || repeats !in 1..dev.chungjungsoo.gptmobile.data.benchmark.BENCHMARK_EFFORT_MAX_REPEATS) return
         benchmarkProfileConfigurationIssue(profile)?.let {
             mutableError.value = it
             return
@@ -886,7 +901,23 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 features.profileReasoningPreferences[profile.uid],
                 features.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == ClientType.LLAMA }
             )
-            val cases = benchmarkSuite(BenchmarkMode.STANDARD)
+            if (preference != expectedPreference) {
+                mutableError.value = "The saved reasoning setting changed. Review the comparison selection and start again to accept it."
+                return@launch
+            }
+            val comparisonId = UUID.randomUUID().toString()
+            val seeds = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEffortRepeatSeeds(comparisonId, repeats, dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkIntelligenceFixtures.ROTATIONS)
+            val corpora = seeds.map { seed ->
+                dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkEffortCorpus(
+                    seed,
+                    dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkWorkloadPlanner.adapt(
+                        dev.chungjungsoo.gptmobile.data.benchmark.benchmarkSuiteForVersion(dev.chungjungsoo.gptmobile.data.benchmark.BenchmarkSuiteRegistry.VERSION, BenchmarkMode.STANDARD, seed),
+                        contextTokens = null,
+                        reserveTokens = 1280
+                    )
+                )
+            }
+            val cases = corpora.first().cases
             val previous = store.batches.value.count { it.items.any { item -> item.effortTrial != null && item.profile.uid == profile.uid } }
             val batch = dev.chungjungsoo.gptmobile.data.benchmark.benchmarkEffortComparisonBatch(
                 profile,
@@ -894,10 +925,13 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
                 localEnvironment.value,
                 cases,
                 System.currentTimeMillis(),
-                startAt = previous % dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.size
+                id = comparisonId,
+                startAt = previous % dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.size,
+                reasoningSelection = selection,
+                repeatCorpora = corpora
             )
             mutableError.value = null
-            mutableProgress.value = BenchmarkProgress(profile.name, "Saving five-level effort comparison", 0, cases.size * batch.items.size)
+            mutableProgress.value = BenchmarkProgress(profile.name, "Saving $repeats paired repeats (${batch.items.size} runs)", 0, cases.size * batch.items.size)
             if (execution.startBatch(batch) == null) {
                 mutableProgress.value = null
                 mutableError.value = "Another benchmark owns execution. The effort comparison was not queued."
@@ -983,6 +1017,10 @@ class ProfileBenchmarkViewModel @Inject internal constructor(
     private fun retryFailedSelection(batchId: String, requestedPolicy: BenchmarkExecutionPolicy? = null, currentSuite: Boolean = false, onlyRunId: String? = null) {
         if (execution.isRunning || !mutableReady.value || setupInspectionJob?.isActive == true) return
         val previous = batches.value.firstOrNull { it.id == batchId } ?: return
+        if (previous.effortComparisonPlan != null || previous.items.any { it.effortTrial != null }) {
+            mutableError.value = "Use Compare Instant–PRO to accept a fresh paired effort experiment. Resume an unfinished comparison from its saved queue."
+            return
+        }
         if (currentSuite && !previous.supportsCurrentSuiteRetry()) {
             mutableError.value = "Start this audit from its own controls to accept a new plan. The saved experiment remains available."
             return

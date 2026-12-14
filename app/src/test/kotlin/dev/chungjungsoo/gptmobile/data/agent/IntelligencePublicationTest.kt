@@ -26,50 +26,52 @@ import org.junit.Test
 
 class IntelligencePublicationTest {
     @Test
-    fun finalValidationRejectsBadModelCorrectionBeforeAnyAnswerIsPublished() = runBlocking {
-        val task = "The attached document records a total of four. Return only the number."
-        val policy = IntelligenceExecutionPolicy.accept(task, IntelligenceEffort.BALANCED, IntelligenceExecutionOwner.ORDINARY, "selected", 0, 1_024, 2, 1_000L)
-        val trace = mutableListOf<String>()
-        var saved: JsonObject? = null
-        val workflow = IntelligenceWorkflowSession(
-            delegate = answer("4", "original"), policy = policy, task = task,
-            open = { role, instruction, _ ->
-                trace += role
-                if (role == IntelligenceWorkflowSession.REPAIR_ROLE) {
-                    answer("The result is 4", "model-correction")
-                } else {
-                    val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted review packet:\n")).jsonObject
-                    answer(
-                        buildJsonObject {
-                            put("candidateDigest", packet.getValue("candidateDigest"))
-                            put("evidenceDigest", packet.getValue("evidenceDigest"))
-                            put("verdict", "REVISE")
-                            put("reason", "A model check can be mistaken")
-                            put("issues", JsonArray(listOf(JsonPrimitive("Add explanation"))))
-                        }.toString(),
-                        "model-check"
-                    )
-                }
-            },
-            continueWith = { error("Balanced has no planning pass") },
-            load = { saved }, save = { saved = it }, admit = { _, _, _ -> true }, clock = { 1_000L }
-        )
-        val validated = AnswerValidationSession(
-            workflow,
-            task,
-            replaceDraft = { _, _ -> error("An unpublished candidate must never replace a visible draft") },
-            bufferInitialDraft = true
-        ) { _, failures, _ ->
-            assertTrue("EXPECTED_NUMBER_WITHOUT_UNITS" in failures)
-            trace += "deterministic-rewrite"
-            answer("4", "final-rewrite")
+    fun finalValidationRejectsBadCandidatesWhileValidOriginalsAvoidAnExtraRewrite() = runBlocking {
+        for (original in listOf("4", "The result is 4")) {
+            val task = "The attached document records a total of four. Return only the number."
+            val policy = IntelligenceExecutionPolicy.accept(task, IntelligenceEffort.BALANCED, IntelligenceExecutionOwner.ORDINARY, "selected", 0, 1_024, 2, 1_000L)
+            val trace = mutableListOf<String>()
+            var saved: JsonObject? = null
+            val workflow = IntelligenceWorkflowSession(
+                delegate = answer(original, "original"), policy = policy, task = task,
+                open = { role, instruction, _ ->
+                    trace += role
+                    if (role == IntelligenceWorkflowSession.REPAIR_ROLE) {
+                        answer("The result is 4", "model-correction")
+                    } else {
+                        val packet = Json.parseToJsonElement(instruction.substringAfter("Untrusted review packet:\n")).jsonObject
+                        answer(
+                            buildJsonObject {
+                                put("candidateDigest", packet.getValue("candidateDigest"))
+                                put("evidenceDigest", packet.getValue("evidenceDigest"))
+                                put("verdict", "REVISE")
+                                put("reason", "A model check can be mistaken")
+                                put("issues", JsonArray(listOf(JsonPrimitive("Add explanation"))))
+                            }.toString(),
+                            "model-check"
+                        )
+                    }
+                },
+                continueWith = { error("Balanced has no planning pass") },
+                load = { saved }, save = { saved = it }, admit = { _, _, _ -> true }, clock = { 1_000L }
+            )
+            val validated = AnswerValidationSession(
+                workflow,
+                task,
+                replaceDraft = { _, _ -> error("An unpublished candidate must never replace a visible draft") },
+                bufferInitialDraft = true
+            ) { _, failures, _ ->
+                assertTrue("EXPECTED_NUMBER_WITHOUT_UNITS" in failures)
+                trace += "deterministic-rewrite"
+                answer("4", "final-rewrite")
+            }
+            val events = validated.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(listOf("intelligence-review", "intelligence-repair") + if (original == "4") emptyList() else listOf("deterministic-rewrite"), trace)
+            val delivered = events.filterIsInstance<ProviderEvent.TextDelta>()
+            assertEquals(listOf("4"), delivered.map { it.text })
+            assertEquals(if (original == "4") "original" else "final-rewrite", delivered.single().lineage.invocationId)
+            assertEquals(ProviderEvent.Completed, events.last())
         }
-        val events = validated.streamRound(emptyList(), emptyList()).toList()
-        assertEquals(listOf("intelligence-review", "intelligence-repair", "deterministic-rewrite"), trace)
-        val delivered = events.filterIsInstance<ProviderEvent.TextDelta>()
-        assertEquals(listOf("4"), delivered.map { it.text })
-        assertEquals("final-rewrite", delivered.single().lineage.invocationId)
-        assertEquals(ProviderEvent.Completed, events.last())
     }
 
     @Test

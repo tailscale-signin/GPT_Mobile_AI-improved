@@ -16,13 +16,14 @@ internal class LocalServiceUnavailableException(
     val endpointAddress: String,
     val retryAfterMillis: Long,
     val probeAttempts: Int = 0,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val cooldown: LocalServiceCooldownObservation? = null
 ) : IOException(
     "LOCAL_SERVICE_UNREACHABLE: $health; endpoint=$endpointAddress; retryAfterMs=$retryAfterMillis; " +
         "probeAttempts=$probeAttempts; TCP connectivity unavailable; HTTP/model health unverified; configured endpoint preserved",
     cause
 ) {
-    fun afterAttempts(attempts: Int) = LocalServiceUnavailableException(health, endpointAddress, retryAfterMillis, attempts, this)
+    fun afterAttempts(attempts: Int) = LocalServiceUnavailableException(health, endpointAddress, retryAfterMillis, attempts, this, cooldown)
 
     fun failureDetails() = buildJsonObject {
         put("failed_stage", "connection_preflight")
@@ -31,6 +32,7 @@ internal class LocalServiceUnavailableException(
         put("retry_after_ms", retryAfterMillis)
         put("inference_dispatched", false)
         put("model_ready", JsonNull)
+        cooldown?.let { put("local_service_cooldown", it.json()) }
     }
 }
 

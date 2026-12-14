@@ -148,7 +148,10 @@ object ContextBudgetService {
         fun inputSafety() = if (reserveEstimatedSafety) maxOf(RequestAdmission.estimateSafety(requiredInput + resultReserve), safetyReserveTokens?.toLong() ?: 0L) else safety.toLong()
         val minimumOutput = minOf(requestedOutput, 512)
         if (allowOutputReduction && config.contextTokens.toLong() - requiredInput - resultReserve - inputSafety() < minimumOutput) {
-            val minimumResults = minOf(resultReserve, 512)
+            // A useful next result does not require the entire default 512-token
+            // reservation on a 4K route. Keep at least 256 tokens for evidence
+            // while preserving the adaptive output floor and exact required input.
+            val minimumResults = minOf(resultReserve, 256)
             val inputAllowance = if (reserveEstimatedSafety) {
                 minOf(RequestAdmission.maximumEstimatedPrompt(config.contextTokens.toLong() - minimumOutput), config.contextTokens.toLong() - minimumOutput - (safetyReserveTokens ?: 0))
             } else {

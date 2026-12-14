@@ -17,6 +17,18 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     companion object Key : CoroutineContext.Key<RequestDispatchContext> {
         const val MAX_RETAINED_REQUEST_SETTINGS = 64
     }
+
+    @Volatile var preparedRoute: JsonObject? = null
+        private set
+
+    fun observePreparedRoute(config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig) {
+        preparedRoute = dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity.capture(config)
+    }
+
+    fun observeOnDeviceProfile(profileUid: String, model: String, purpose: String) {
+        preparedRoute = dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity.onDevice(profileUid, model, purpose)
+    }
+
     val queueScope: String? get() = runId ?: invocationId
     val queueInvocationId: String? get() = invocationId
     val diagnosticRunId: String? get() = runId
@@ -236,6 +248,7 @@ internal class RequestDispatchContext(private val candidates: Set<JsonObject>, p
     }
 
     fun serialized(payload: String, receipt: RequestAdmissionReceipt, config: dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig? = null, inspectGitHubSource: Boolean = false) {
+        config?.let(::observePreparedRoute)
         val parsed by lazy(LazyThreadSafetyMode.NONE) { runCatching { Json.parseToJsonElement(payload) }.getOrNull() }
         if (inspectGitHubSource && sourceTrace != null && receipt.physicalAttemptId != null) {
             sourceTrace.record(receipt.physicalAttemptId, parsed as? JsonObject)

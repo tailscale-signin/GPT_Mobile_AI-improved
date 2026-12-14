@@ -51,6 +51,22 @@ class AnswerDeliveryReceiptTest {
         assertEquals(message, message.withPersistedAnswerDelivery("run", "COMPLETED"))
     }
 
+    @Test fun committedOwnerManifestMustMatchTheEntirePersistedTextAndStayBounded() {
+        val body = AssistantTimelineItem(AssistantTimelineItemType.TEXT, content = "answer", outputLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT, "selected"))
+        val initial = MessageV2(id = 2, content = "answer", platformType = "p", currentRunId = "run", ownershipFence = 7, timeline = listOf(body))
+        val receipt = requireNotNull(initial.withPersistedAnswerDelivery("run", "COMPLETED").timeline.last().answerDelivery)
+        assertTrue(receipt.outputOwnersComplete)
+        assertEquals("selected", receipt.outputOwners.single().invocationId)
+        assertEquals(dev.chungjungsoo.gptmobile.data.research.researchHash("answer"), receipt.outputOwners.single().partDigest)
+        val mismatch = requireNotNull(initial.copy(content = "other").withPersistedAnswerDelivery("run", "COMPLETED").timeline.last().answerDelivery)
+        assertFalse(mismatch.outputOwnersComplete)
+        val many = (1..70).map { body.copy(content = "part-$it") }
+        val bounded = requireNotNull(initial.copy(content = many.joinToString("") { it.content }, timeline = many).withPersistedAnswerDelivery("run", "COMPLETED").timeline.last().answerDelivery)
+        assertEquals(64, bounded.outputOwners.size)
+        assertEquals(6, bounded.outputOwnersOmitted)
+        assertFalse(bounded.outputOwnersComplete)
+    }
+
     @Test fun emptyStatusAndNewerReceiptRemainDistinctFromSuccessfulAnswerDelivery() {
         val pending = MessageV2(id = 2, content = "", platformType = "p", currentRunId = "run", ownershipFence = 7)
         val saved = pending.withPersistedAnswerDelivery("run", "FAILED")

@@ -18,6 +18,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoonshineVoiceRecognizerTest {
+    @Test fun systemMutedInputHasItsOwnCodeAndNeverSchedulesCaptureRecreation() {
+        val failure = LocalVoiceCaptureException("Input paused", "MICROPHONE_CAPTURE_SILENCED", "capture_read", retryable = true, systemMicrophoneMuted = true)
+        val capture = FakeCapture(readFailure = failure)
+        val fixture = Fixture(FakeDecoder(reusable = true), capture = capture)
+        try {
+            fixture.audio.listen(fixture.listener)
+            assertTrue(capture.released.await(3, TimeUnit.SECONDS))
+            fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
+            fixture.drain()
+            assertEquals(listOf("VOICE_MICROPHONE_SYSTEM_MUTED"), fixture.codes)
+            assertTrue(fixture.retryDelays.isEmpty())
+            assertEquals(VoiceCaptureFailureCause.SYSTEM_MUTED, observedVoiceCaptureCause(fixture.codes.single(), fixture.causes.single()))
+            assertEquals(VoiceCaptureRecovery.WAIT_FOR_INPUT_CHANGE, observedVoiceCaptureCause(fixture.codes.single(), null)?.recovery())
+            assertEquals(1, capture.closeCount.get())
+        } finally {
+            fixture.close()
+        }
+    }
+
     @Test fun recorderStartupDoesNotAnnounceListeningBeforeCapturedPcm() {
         val emptyRead = CountDownLatch(1)
         val accepted = CountDownLatch(1)
@@ -49,7 +68,7 @@ class MoonshineVoiceRecognizerTest {
             assertTrue(capture.released.await(3, TimeUnit.SECONDS))
             fixture.worker.submit {}.get(3, TimeUnit.SECONDS)
             fixture.drain()
-            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_POLICY_SILENCED"), fixture.codes)
             assertEquals(0, fixture.readyEvents.get())
             assertEquals(1, decoder.streamReleases.get())
             assertEquals(0, decoder.closeCount.get())
@@ -380,7 +399,7 @@ class MoonshineVoiceRecognizerTest {
             fixture.drain()
             assertEquals(1, calls.get())
             assertEquals(1L, replacement.started.count)
-            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_POLICY_SILENCED"), fixture.codes)
             assertTrue(fixture.retryableErrors.isEmpty())
             fixture.audio.listen(fixture.listener)
             assertTrue(replacement.started.await(3, TimeUnit.SECONDS))
@@ -431,7 +450,7 @@ class MoonshineVoiceRecognizerTest {
             assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
             fixture.drain()
             assertEquals(listOf("captured words"), fixture.partials)
-            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_POLICY_SILENCED"), fixture.codes)
             assertTrue(fixture.finals.isEmpty())
             assertTrue(fixture.retryableErrors.isEmpty())
         } finally {
@@ -461,7 +480,7 @@ class MoonshineVoiceRecognizerTest {
             assertTrue(fixture.worker.awaitTermination(3, TimeUnit.SECONDS))
             fixture.drain()
             assertEquals(1, calls.get())
-            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_POLICY_SILENCED"), fixture.codes)
             assertTrue(fixture.retryDelays.isEmpty())
             assertTrue(fixture.retryableErrors.isEmpty())
             assertTrue(fixture.finals.isEmpty())
@@ -489,7 +508,7 @@ class MoonshineVoiceRecognizerTest {
             fixture.audio.finishListening()
             fixture.drain()
             assertEquals(1, calls.get())
-            assertEquals(listOf("VOICE_MICROPHONE_BUSY"), fixture.codes)
+            assertEquals(listOf("VOICE_MICROPHONE_POLICY_SILENCED"), fixture.codes)
             assertEquals(listOf(failure), fixture.causes)
             assertTrue(fixture.finals.isEmpty())
             assertTrue(fixture.partials.isEmpty())

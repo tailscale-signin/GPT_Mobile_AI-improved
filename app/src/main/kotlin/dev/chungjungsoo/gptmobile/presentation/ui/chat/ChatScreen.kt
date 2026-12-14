@@ -1528,7 +1528,20 @@ private fun ChatScreenContent(
                         null
                     }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
+                    val integrationBudget = chatToolConfig.github?.let { github ->
+                        val profile = appAllPlatforms.singleOrNull { it.uid == github.mainProfileUid }
+                        val preference = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.settings(featureSettings, github.mainProfileUid, github)
+                        dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationBudgetView.resolve(
+                            profile = if (profile?.disableAllTools == true || chatToolConfig.allToolsDisabled) 0 else profile?.maxToolCalls,
+                            chat = chatToolConfig.maxToolCalls,
+                            workflow = preference?.let { dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.callLimit(it.engineeringMode) },
+                            requested = dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected("test_integration").toolCalls
+                        )
+                    }
                     ChatInputBox(
+                        integrationBudgetSummary = integrationBudget?.summary,
+                        integrationEffectiveCalls = integrationBudget?.effective,
+                        integrationProfileType = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid }?.compatibleType },
                         onPickScanPage = pickScanPage,
                         modifier = Modifier.fillMaxWidth(),
                         inputState = chatViewModel.question,
@@ -3282,6 +3295,9 @@ fun ChatInputBox(
     placeholder: String? = null,
     attachmentsEnabled: Boolean = true,
     workflows: List<dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow> = emptyList(),
+    integrationBudgetSummary: String? = null,
+    integrationEffectiveCalls: Int? = null,
+    integrationProfileType: dev.chungjungsoo.gptmobile.data.model.ClientType? = null,
     isPreparingSend: Boolean = false,
     diagnostics: ComposerInputDiagnostics? = null,
     onPickScanPage: (() -> Unit)? = null,
@@ -3530,7 +3546,7 @@ fun ChatInputBox(
                         }
                     }
                     if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
-                        GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend) { workflow ->
+                        GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
                             inputState.edit { replace(0, length, workflow.prompt) }
                             sendAction()
                         }

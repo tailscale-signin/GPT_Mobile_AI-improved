@@ -31,6 +31,9 @@ class ToolExecutionBudget(
 ) {
     private val invalidatedAuthority = AtomicReference<AgentToolResult?>(null)
     private val terminalToolFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private data class AuthorizationCause(val callId: String, val revisionHash: String?)
+    private val authorizationCauses = java.util.concurrent.ConcurrentHashMap<String, AuthorizationCause>()
+    private val sourceToolsBound = java.util.concurrent.atomic.AtomicBoolean()
     private val unknownOutcomes = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
     private val calls = AtomicInteger(initialCalls.coerceAtLeast(0))
     private val attempts = AtomicInteger()
@@ -57,10 +60,19 @@ class ToolExecutionBudget(
 
     internal fun restoreArgumentRepairs(receipts: Iterable<JsonObject>) = argumentRepairs.restore(receipts)
 
-    // GitHub delivers bounded saved-view pages; a cumulative excerpt allowance
-    // must not stop traversal after three 8 KiB pages. The call ceiling,
-    // per-result bound and provider replay/context admission still apply.
-    private val separateResultAllowance = limits.researchAcquisition || combinedMode || limits.githubTask && limits.maxToolOutputBytes > 0
+    // Retained acquisition and model replay have different lifetimes. A finite
+    // per-request excerpt allowance must not be consumed for the entire run by
+    // its first few searches/pages. Call ceilings, bounded observations and the
+    // provider's replay/context admission remain independent limits. Ordinary
+    // tools retain cumulative accounting; bound source tools get their own projection.
+    private val separateResultAllowance: Boolean
+        get() = limits.researchAcquisition ||
+            combinedMode ||
+            limits.githubTask &&
+            outputByteLimit.get() > 0
+
+    private val independentResultCapacity: Boolean
+        get() = separateResultAllowance || sourceToolsBound.get() && outputByteLimit.get() > 0
 
     /** Only adjusts the stage allocation; every call still spends the same durable total allowance. */
     fun updateVerificationBudget(pendingCriteria: Int, cleanupReserve: Int) {
@@ -78,8 +90,8 @@ class ToolExecutionBudget(
 
     fun remainingCalls(): Int? = if (limits.researchAcquisition && !combinedMode || executionLimit == Int.MAX_VALUE) null else (executionLimit - calls.get()).coerceAtLeast(0)
 
-    fun canExecute(): Boolean = (separateResultAllowance || remainingBytes.get() > 0) && !callBudgetIsExhausted()
-    fun remainingOutputBytes(): Int = if (separateResultAllowance) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.get().coerceAtLeast(0)
+    fun canExecute(): Boolean = (independentResultCapacity || remainingBytes.get() > 0) && !callBudgetIsExhausted()
+    fun remainingOutputBytes(): Int = if (independentResultCapacity) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.get().coerceAtLeast(0)
 
     /** One read-only observation for admission and its receipt; never reserves or renews work. */
     data class Snapshot(
@@ -106,16 +118,18 @@ class ToolExecutionBudget(
         )
     }
 
-    fun snapshot(): Snapshot = synchronized(outputAdmissionLock) {
+    fun snapshot(): Snapshot = snapshot(independentResultCapacity)
+
+    private fun snapshot(independentResults: Boolean): Snapshot = synchronized(outputAdmissionLock) {
         val usedCalls = calls.get()
         val outputLimit = outputByteLimit.get()
         val remaining = remainingBytes.get()
         val configuredCalls = limits.maxToolCalls.takeUnless { limits.researchAcquisition && !combinedMode || it == Int.MAX_VALUE }
         val callLimit = executionLimit.takeUnless { limits.researchAcquisition && !combinedMode || it == Int.MAX_VALUE }
-        val resultByteLimit = outputLimit.takeUnless { separateResultAllowance || it == Int.MAX_VALUE }
+        val resultByteLimit = outputLimit.takeUnless { independentResults || it == Int.MAX_VALUE }
         Snapshot(
-            canExecute = (separateResultAllowance || remaining > 0) && (callLimit == null || usedCalls < callLimit),
-            remainingOutputBytes = (if (separateResultAllowance) outputLimit else remaining).coerceAtLeast(0),
+            canExecute = (independentResults || remaining > 0) && (callLimit == null || usedCalls < callLimit),
+            remainingOutputBytes = (if (independentResults) outputLimit else remaining).coerceAtLeast(0),
             callsUsed = usedCalls,
             callsLimit = callLimit,
             callsConfigured = configuredCalls,
@@ -170,13 +184,35 @@ class ToolExecutionBudget(
         ApprovedReadOnlyAgentTool,
         TrustedToolOperation,
         ProgressiveCatalogCarrier {
+        private val sourceProjection = tool.definition.capabilities.any { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }
+        private val independentResults: Boolean
+            get() = this@ToolExecutionBudget.separateResultAllowance || sourceProjection && outputByteLimit.get() > 0
+
         init {
             dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, tool)
+            if (sourceProjection) sourceToolsBound.set(true)
         }
+
+        private fun toolOutputBytes(): Int = (if (independentResults) outputByteLimit.get() else remainingBytes.get()).coerceAtLeast(0)
+        private fun withBudgetState(result: AgentToolResult): AgentToolResult = snapshot(independentResults).attach(result)
+        private fun bounded(
+            result: AgentToolResult,
+            preserveSuccessfulHandoff: Boolean = false,
+            shareSourceBudget: Boolean = false,
+            observationLimitBytes: Int = 64 * 1024,
+            compactCheckPage: Boolean = false,
+            compactCiPage: Boolean = false
+        ): AgentToolResult = this@ToolExecutionBudget.bounded(result, preserveSuccessfulHandoff, shareSourceBudget, observationLimitBytes, compactCheckPage, compactCiPage, independentResults)
 
         override val definition = definitionOverride ?: tool.definition
         override val progressiveCatalog get() = tool.argumentCatalog()
         override val searchValidationOwner get() = tool.searchValidationOwner
+        override val hasIndependentSourceAllowance: Boolean
+            get() = sourceProjection &&
+                independentResults &&
+                outputByteLimit.get() >= MINIMUM_SOURCE_RESULT_BYTES &&
+                !callBudgetIsExhausted() &&
+                !terminalToolFailures.containsKey(definition.name)
         override val approvedReadOnly = (tool as? ApprovedReadOnlyAgentTool)?.approvedReadOnly == true
         override val operationEffect = ToolOperationEffects.of(tool)
         override val managesExecutionBudget = true
@@ -219,6 +255,9 @@ class ToolExecutionBudget(
             val (validatedDefinition, invalid) = ToolArgumentValidator.admission(arguments, definition, tool.definition)
             val contractRound = currentCoroutineContext()[ToolContractRound]
             val contractWire = currentCoroutineContext()[ToolContractInvocation]?.evidence(callId, definition.name)
+            val permissionRevision = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard]?.let {
+                it.authority?.permissionRevision ?: it.revision
+            }
             val contractIdentity = ToolContractIdentity(
                 callId,
                 tool.definition,
@@ -232,15 +271,19 @@ class ToolExecutionBudget(
             )
             fun permissionRejected(code: String, message: String) = withBudgetState(
                 contractIdentity.attach(
-                    ToolResultEnvelope.error(callId, code, message).copy(
-                        executionReceipt = buildJsonObject {
-                            put("failed_stage", "tool_precheck")
-                            put("failure_origin", "APPLICATION")
-                            put("recovery_action", "REVIEW_AUTHORIZATION")
-                            put("dispatched", false)
-                            put("retryable", false)
-                            put("requires_reconciliation", false)
-                        }
+                    authorizationEvidence(
+                        ToolResultEnvelope.error(callId, code, message).copy(
+                            executionReceipt = buildJsonObject {
+                                put("failed_stage", "tool_precheck")
+                                put("failure_origin", "APPLICATION")
+                                put("recovery_action", "REVIEW_AUTHORIZATION")
+                                put("dispatched", false)
+                                put("retryable", false)
+                                put("requires_reconciliation", false)
+                            }
+                        ),
+                        tool.definition.name,
+                        permissionRevision
                     )
                 )
             )
@@ -249,7 +292,7 @@ class ToolExecutionBudget(
             }
             fun sourceOutputPreflight(): AgentToolResult? {
                 if (tool.definition.capabilities.none { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }) return null
-                val available = remainingOutputBytes()
+                val available = toolOutputBytes()
                 if (available >= MINIMUM_SOURCE_RESULT_BYTES) return null
                 val message = "Source read paused: $available tool-result bytes remain; at least $MINIMUM_SOURCE_RESULT_BYTES are needed for useful evidence. " +
                     "Use the retained sources for the answer. More tool calls alone cannot increase the result-byte allowance."
@@ -299,7 +342,7 @@ class ToolExecutionBudget(
                 return { withBudgetState(previous.copy(callId = callId, sharedResult = true, searchValidationEvidence = null)) }
             }
             sourceOutputPreflight()?.let { rejected -> return { rejected } }
-            if (!separateResultAllowance && remainingBytes.get() <= 0) {
+            if (!independentResults && remainingBytes.get() <= 0) {
                 val message = outputBudgetMessage()
                 AppLogRecorder.record(
                     "ToolBudget",
@@ -310,7 +353,8 @@ class ToolExecutionBudget(
                     withBudgetState(
                         failure(message).copy(
                             traceContent = ToolResultContent.Text(message),
-                            outputBudgetExhausted = true
+                            outputBudgetExhausted = true,
+                            outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS
                         )
                     )
                 }
@@ -345,7 +389,7 @@ class ToolExecutionBudget(
             } catch (rejected: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) {
                 authorityPrecheck(callId, definition.name, rejected)?.let { return { bounded(contractIdentity.attach(it)) } }
                 if (ToolResultEnvelope.isAuthorizationRejection(rejected.code)) terminalToolFailures[tool.definition.name] = rejected.code
-                return { bounded(contractIdentity.attach(authorizationRefusal(callId, rejected))) }
+                return { bounded(contractIdentity.attach(authorizationEvidence(authorizationRefusal(callId, rejected), tool.definition.name, permissionRevision))) }
             } catch (error: Exception) {
                 authorityPrecheck(callId, definition.name, error)?.let { return { bounded(contractIdentity.attach(it)) } }
                 // An unexpected admission exception is not a failed tool
@@ -416,7 +460,7 @@ class ToolExecutionBudget(
             val prepared = PreparedCall(
                 callId, submittedArguments, arguments, signature, replayableRead,
                 contractIdentity, validatedDefinition, executionContext, alreadyBudgeted,
-                physicalIdentity, ::sourceOutputPreflight
+                physicalIdentity, permissionRevision, ::sourceOutputPreflight
             )
             return prepared::execute
         }
@@ -433,6 +477,7 @@ class ToolExecutionBudget(
             private val executionContext: CombinedExecutionContext?,
             private val alreadyBudgeted: Boolean,
             private val physicalIdentity: String,
+            private val permissionRevision: String?,
             private val sourceOutputPreflight: () -> AgentToolResult?
         ) {
             private val dispatched = java.util.concurrent.atomic.AtomicBoolean()
@@ -565,11 +610,11 @@ class ToolExecutionBudget(
             } else {
                 permits.withPermit {
                     sourceOutputPreflight()?.let { return@withPermit it }
-                    if (!separateResultAllowance && remainingBytes.get() <= 0) {
+                    if (!independentResults && remainingBytes.get() <= 0) {
                         val message = outputBudgetMessage()
-                        return@withPermit failure(message).copy(outputBudgetExhausted = true, traceContent = ToolResultContent.Text(message))
+                        return@withPermit failure(message).copy(outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS, traceContent = ToolResultContent.Text(message))
                     }
-                    val remainingToolBytes = remainingOutputBytes()
+                    val remainingToolBytes = toolOutputBytes()
                     withContext(ToolOutputAllowance(sourceExcerptAllowance(remainingToolBytes), remainingToolBytes)) {
                         withTimeoutOrNull(if (limits.researchAcquisition) dev.chungjungsoo.gptmobile.data.research.ResearchTimeouts.operationMillis(tool.definition.name, limits.toolTimeoutMillis) else limits.toolTimeoutMillis) { invokeObserved() }
                     }
@@ -600,26 +645,31 @@ class ToolExecutionBudget(
                 val boundedResult = bounded(
                     result,
                     compactCheckPage = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.definition.name) == "github_context" && submittedArguments["action"] == JsonPrimitive("checks"),
+                    compactCiPage = dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.operationName(tool.definition.name) == "github_ci" && submittedArguments["action"] in setOf(JsonPrimitive("runs"), JsonPrimitive("jobs"), JsonPrimitive("workflows"), JsonPrimitive("artifacts")),
                     preserveSuccessfulHandoff = tool.definition.name == DELEGATION_TOOL_NAME,
-                    shareSourceBudget = !separateResultAllowance &&
+                    shareSourceBudget = !independentResults &&
                         remainingCalls()?.let { it > 0 } == true &&
                         (tool.definition.name in setOf("read_url", "web_search") || tool.definition.capabilities.any { it == AgentToolCapability.WEB_SEARCH || it == AgentToolCapability.PAGE_READER }),
                     observationLimitBytes = if (tool.definition.name in ACADEMIC_ACQUISITION_TOOLS) 256 * 1024 else 64 * 1024
                 ).copy(admissionValidator = ValidatorObservation(callId, definition.name, ToolContractFingerprint.schema(validatedDefinition.inputSchema), dev.chungjungsoo.gptmobile.data.audit.AppAuditSourceInventory.VALIDATOR_SOURCE_DIGEST))
-                val normalizedResult = if (
-                    tool.definition.name == DELEGATION_TOOL_NAME &&
-                    boundedResult.isError &&
-                    boundedResult.hasSuccessfulDelegationMarker()
-                ) {
-                    AppLogRecorder.record(
-                        "Delegation",
-                        "Corrected contradictory execution-budget error after successful delegated handoff · call=$callId",
-                        "W"
-                    )
-                    boundedResult.copy(isError = false)
-                } else {
-                    boundedResult
-                }
+                val normalizedResult = authorizationEvidence(
+                    if (
+                        tool.definition.name == DELEGATION_TOOL_NAME &&
+                        boundedResult.isError &&
+                        boundedResult.hasSuccessfulDelegationMarker()
+                    ) {
+                        AppLogRecorder.record(
+                            "Delegation",
+                            "Corrected contradictory execution-budget error after successful delegated handoff · call=$callId",
+                            "W"
+                        )
+                        boundedResult.copy(isError = false)
+                    } else {
+                        boundedResult
+                    },
+                    tool.definition.name,
+                    permissionRevision
+                )
                 if (normalizedResult.isError) {
                     val code = normalizedResult.errorCode
                     if (ToolResultEnvelope.isAuthorizationRejection(code)) {
@@ -677,7 +727,7 @@ class ToolExecutionBudget(
                     statistics?.rejectedBeforeDispatch(statisticsId)
                     statisticsId = null
                     if (ToolResultEnvelope.isAuthorizationRejection(error.code)) terminalToolFailures[tool.definition.name] = error.code
-                    val result = bounded(contractIdentity.attach(authorizationRefusal(callId, error)))
+                    val result = bounded(contractIdentity.attach(authorizationEvidence(authorizationRefusal(callId, error), tool.definition.name, permissionRevision)))
                     combinedResult = result
                     return result
                 }
@@ -840,6 +890,24 @@ class ToolExecutionBudget(
         }
     }
 
+    /** Multiple blocked projections describe the same original gate, never new permission. */
+    private fun authorizationEvidence(result: AgentToolResult, tool: String, permissionRevision: String?): AgentToolResult {
+        if (!result.isError || !ToolResultEnvelope.isAuthorizationRejection(result.errorCode)) return result
+        val cause = authorizationCauses.computeIfAbsent(tool) {
+            AuthorizationCause(result.callId, permissionRevision?.let(dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore::digest))
+        }
+        return result.copy(
+            executionReceipt = JsonObject(
+                result.executionReceipt.orEmpty() + buildJsonObject {
+                    put("causal_id", cause.callId)
+                    put("causal_provenance", "TOOL_CALL")
+                    put("causal_failure_code", requireNotNull(result.errorCode))
+                    cause.revisionHash?.let { put("tool_permission_revision_hash", it) }
+                }
+            )
+        )
+    }
+
     private fun authorizationRefusal(callId: String, failure: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected): AgentToolResult {
         val result = ToolResultEnvelope.error(callId, failure.code, failure.message.orEmpty())
         if (failure !is dev.chungjungsoo.gptmobile.data.permissions.DuplicateToolAction) return result
@@ -882,7 +950,9 @@ class ToolExecutionBudget(
         preserveSuccessfulHandoff: Boolean = false,
         shareSourceBudget: Boolean = false,
         observationLimitBytes: Int = 64 * 1024,
-        compactCheckPage: Boolean = false
+        compactCheckPage: Boolean = false,
+        compactCiPage: Boolean = false,
+        independentResults: Boolean = separateResultAllowance
     ): AgentToolResult {
         // Academic acquisition must see the bounded typed page before model compaction.
         // The ordinary 64-KiB envelope replaces large pages with an excerpt wrapper,
@@ -890,8 +960,8 @@ class ToolExecutionBudget(
         // these read-only tools; model excerpts, redacted traces and run caps stay bounded.
         // The durable observer has received the original. Only the bounded handoff uses the page projection.
         val original = ((rawResult.retainedContent ?: rawResult.content) as? ToolResultContent.Json)?.value as? JsonObject
-        val replayResult = if (compactCheckPage && !rawResult.isError && original != null) {
-            val page = dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCheckPage(original, observationLimitBytes)
+        val replayResult = if ((compactCheckPage || compactCiPage) && !rawResult.isError && original != null) {
+            val page = if (compactCiPage) dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCiPage(original, observationLimitBytes) else dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceProjection.retainedCheckPage(original, observationLimitBytes)
             if (page === original) rawResult else rawResult.copy(retainedContent = ToolResultContent.Json(page))
         } else {
             rawResult
@@ -922,8 +992,8 @@ class ToolExecutionBudget(
             minOf(16 * 1024, outputByteLimit.get())
         }
         val chargedBytes = minOf(size, resultAllowance)
-        val sharedAvailable = if (separateResultAllowance) remainingOutputBytes() else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
-        val reservedBytes = if (separateResultAllowance) 0 else minOf(sharedAvailable, chargedBytes)
+        val sharedAvailable = if (independentResults) outputByteLimit.get().coerceAtLeast(0) else remainingBytes.getAndUpdate { (it.toLong() - chargedBytes).coerceAtLeast(0).toInt() }.coerceAtLeast(0)
+        val reservedBytes = if (independentResults) 0 else minOf(sharedAvailable, chargedBytes)
         val handoffReserve = if (
             preserveSuccessfulHandoff &&
             !result.isError &&
@@ -968,13 +1038,14 @@ class ToolExecutionBudget(
             } else {
                 null
             }
-            return withBudgetState(
+            return snapshot(independentResults).attach(
                 result.copy(
                     content = summary?.let { ToolResultContent.Json(it) } ?: ToolResultContent.Text(message),
                     retainedContent = result.retainedContent ?: result.content,
                     traceContent = ToolResultContent.Text(message),
                     isError = !observedRead,
                     outputBudgetExhausted = true,
+                    outputBudgetScope = if (!result.outputBudgetExhausted && !independentResults) ToolOutputBudgetScope.ORDINARY_RESULTS else result.outputBudgetScope,
                     toolCallBudgetExhausted = result.toolCallBudgetExhausted || callBudgetIsExhausted()
                 )
             )
@@ -1030,18 +1101,17 @@ class ToolExecutionBudget(
         }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val unusedReservation = (reservedBytes - admittedBytes).coerceAtLeast(0)
         if (unusedReservation > 0) remainingBytes.addAndGet(unusedReservation)
-        return withBudgetState(
+        return snapshot(independentResults).attach(
             result.copy(
                 content = admittedContent,
                 retainedContent = result.retainedContent ?: result.content.takeIf { changed },
                 traceContent = trace,
-                outputBudgetExhausted = result.outputBudgetExhausted || !separateResultAllowance && remainingBytes.get() <= 0,
+                outputBudgetExhausted = result.outputBudgetExhausted || !independentResults && remainingBytes.get() <= 0,
+                outputBudgetScope = if (!result.outputBudgetExhausted && !independentResults) ToolOutputBudgetScope.ORDINARY_RESULTS else result.outputBudgetScope,
                 toolCallBudgetExhausted = result.toolCallBudgetExhausted || callBudgetIsExhausted()
             )
         )
     }
-
-    private fun withBudgetState(result: AgentToolResult): AgentToolResult = snapshot().attach(result)
 
     private fun AgentToolResult.hasSuccessfulDelegationMarker(): Boolean =
         (content as? ToolResultContent.Text)?.text?.trimStart()?.let { text ->

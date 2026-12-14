@@ -7,6 +7,9 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import kotlinx.serialization.Serializable
 
+@Serializable
+data class AnswerOutputOwner(val origin: OutputOrigin, val invocationId: String? = null, val partDigest: String)
+
 /** Scoped delivery observations. No field certifies execution success or a rendered UI frame. */
 @Serializable
 data class AnswerDeliveryReceipt(
@@ -30,7 +33,10 @@ data class AnswerDeliveryReceipt(
     val persistedRevisionDigest: String? = null,
     val persistedOutcome: String? = null,
     val renderAcknowledged: Boolean? = null,
-    val observedOutcome: kotlinx.serialization.json.JsonObject? = null
+    val observedOutcome: kotlinx.serialization.json.JsonObject? = null,
+    val outputOwners: List<AnswerOutputOwner> = emptyList(),
+    val outputOwnersOmitted: Int = 0,
+    val outputOwnersComplete: Boolean = false
 ) {
     internal fun matchesPersisted(message: MessageV2, expectedRunId: String, status: String): Boolean =
         version == 1 &&
@@ -134,10 +140,25 @@ internal fun MessageV2.withPersistedAnswerDelivery(runId: String, status: String
     } else {
         observed.toJson()
     }
+    val owners = linkedSetOf<AnswerOutputOwner>()
+    var omittedOwners = 0
+    val ownedBytes = dev.chungjungsoo.gptmobile.data.diagnostics.OutputFingerprintAccumulator()
+    timeline.asSequence().filter { it.type == AssistantTimelineItemType.TEXT && it.content.isNotEmpty() }.forEach { part ->
+        ownedBytes.append(part.content)
+        val lineage = part.outputLineage
+        val owner = AnswerOutputOwner(lineage?.origin ?: OutputOrigin.UNKNOWN, lineage?.invocationId, researchHash(part.content))
+        if (owner !in owners) {
+            if (owners.size < 64) owners += owner else omittedOwners++
+        }
+    }
+    val revision = researchHash(content)
     val receipt = (previous ?: AnswerDeliveryReceipt(runId = runId)).copy(
+        outputOwners = owners.toList(),
+        outputOwnersOmitted = omittedOwners,
+        outputOwnersComplete = omittedOwners == 0 && ownedBytes.snapshot()?.sha256 == revision,
         messageId = id,
         ownershipFence = ownershipFence,
-        persistedRevisionDigest = researchHash(content),
+        persistedRevisionDigest = revision,
         persistedOutcome = status,
         renderAcknowledged = null,
         observedOutcome = projection

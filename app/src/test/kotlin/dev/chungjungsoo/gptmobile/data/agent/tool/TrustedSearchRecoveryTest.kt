@@ -10,8 +10,10 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolBatchCheckpoint
 import dev.chungjungsoo.gptmobile.data.agent.ToolCallBudgetCheckpoint
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
+import dev.chungjungsoo.gptmobile.data.agent.ToolOutputBudgetScope
 import dev.chungjungsoo.gptmobile.data.agent.ToolReplaySafety
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
+import dev.chungjungsoo.gptmobile.data.agent.exhaustsRunOutputBudget
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +55,24 @@ class TrustedSearchRecoveryTest {
     private fun success(id: String, suffix: String) = AgentToolResult(id, ToolResultContent.Text("Title: Reliable source $suffix\nURL: https://example.org/$suffix\nDescription: Source evidence for consistency."), false)
     private fun unavailable(id: String) = AgentToolResult(id, ToolResultContent.Text("temporary resolver failure"), true, errorCode = "DNS_FAILED")
     private fun payload(result: AgentToolResult) = (result.content as ToolResultContent.Json).value as JsonObject
+
+    @Test fun aggregatedOutputScopePreservesOrdinaryLimitsAndRunStopsDominate() = runBlocking {
+        for (runStop in listOf(false, true)) {
+            val ordinary = engine("ordinary-$runStop") {
+                success(it, "ordinary-$runStop").copy(outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS)
+            }
+            val sibling = engine("sibling-$runStop") {
+                success(it, "sibling-$runStop").copy(outputBudgetExhausted = runStop)
+            }
+            val result = MultiEngineSearchTool(listOf(ordinary, sibling)).execute("scope-$runStop", arguments)
+            assertTrue(result.outputBudgetExhausted)
+            assertEquals(if (runStop) ToolOutputBudgetScope.RUN else ToolOutputBudgetScope.ORDINARY_RESULTS, result.outputBudgetScope)
+            assertEquals(runStop, result.exhaustsRunOutputBudget(independentSourceAvailable = true))
+            assertTrue(result.exhaustsRunOutputBudget(independentSourceAvailable = false))
+            assertTrue(payload(result).toString().contains("ordinary-$runStop"))
+            assertTrue(payload(result).toString().contains("sibling-$runStop"))
+        }
+    }
 
     @Test fun trustedReadClassificationSurvivesSharingDisabledAndChildBudgetBinding() = runBlocking {
         val child = engine("local") { throw IOException("request unavailable", UnknownHostException("secret.invalid")) }
@@ -128,6 +148,17 @@ class TrustedSearchRecoveryTest {
             Triple("request-replay-refused", buildJsonObject { put("request_replay_allowed", false) }, false),
             Triple("reconciliation", buildJsonObject { put("requires_reconciliation", true) }, true),
             Triple("domain-unknown", buildJsonObject { put("phase", "UNKNOWN_OUTCOME") }, true),
+            Triple(
+                "http2-body-complete-without-response",
+                buildJsonObject {
+                    put("phase", "UNKNOWN_OUTCOME")
+                    put("request_body_completed", true)
+                    put("response_started", false)
+                    put("requires_reconciliation", true)
+                    put("physical_attempt_id", "original-read-attempt")
+                },
+                true
+            ),
             Triple("original-unknown", buildJsonObject { put("reconciliation_original_code", "DISPATCH_OUTCOME_UNKNOWN") }, true),
             Triple("domain-mutation", buildJsonObject { put("mutation", true) }, true),
             Triple("mutation-request-only", buildJsonObject { put("mutation_requests", 1) }, true),

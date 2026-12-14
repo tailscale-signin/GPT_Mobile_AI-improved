@@ -34,6 +34,121 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun retainedAcquisitionDoesNotSpendTheNextRequestsProjectionAllowance() = runBlocking {
+        for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
+            var dispatches = 0
+            val limits = AgentRunLimits(maxToolCalls = 6, maxToolOutputBytes = 24_576)
+            val budget = ToolExecutionBudget(limits)
+            val source = budget.bind(object : AgentTool {
+                override val definition = AgentToolDefinition(if (capability == AgentToolCapability.WEB_SEARCH) "web_search" else "read_url", "Read bounded evidence", buildJsonObject {}, capabilities = setOf(capability))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    dispatches++
+                    return AgentToolResult(callId, ToolResultContent.Text("Useful retained evidence. ".repeat(3000)), false)
+                }
+            })
+            repeat(6) { index ->
+                val result = source.execute("page-$index", buildJsonObject {})
+                assertFalse(result.isError)
+                assertFalse(result.outputBudgetExhausted)
+                assertTrue((result.content as ToolResultContent.Text).text.toByteArray().size <= 16 * 1024)
+                assertTrue((result.retainedContent as ToolResultContent.Text).text.toByteArray().size <= 64 * 1024)
+                assertEquals(24_576, budget.remainingOutputBytes())
+                assertEquals(null, result.toolResultBudgetLimitBytes)
+            }
+            val exhausted = source.execute("over-call-limit", buildJsonObject {})
+            assertTrue(exhausted.toolCallBudgetExhausted)
+            assertFalse(exhausted.dispatched)
+            assertEquals(6, dispatches)
+            assertEquals(6, budget.usedCalls())
+            assertFalse(budget.canExecute())
+        }
+    }
+
+    @Test fun evidenceProjectionModeCannotInventInitialCapacityOrRenewSpentCalls() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 2, maxToolOutputBytes = 0), initialCalls = 1)
+        var dispatches = 0
+        val source = budget.bind(searchTool { dispatches++ })
+        assertFalse(budget.canExecute())
+        assertTrue(budget.admitPlannedOutputAllowance(1024))
+        assertFalse(budget.admitPlannedOutputAllowance(8192))
+        assertFalse(source.execute("funded", buildJsonObject {}).isError)
+        assertEquals(2, budget.usedCalls())
+        assertEquals(1024, budget.remainingOutputBytes())
+        assertFalse(source.execute("no-calls-left", buildJsonObject {}).dispatched)
+        assertEquals(1, dispatches)
+
+        val unfunded = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 0))
+        val blocked = unfunded.bind(searchTool { error("No source capacity was admitted") }).execute("unfunded", buildJsonObject {})
+        assertTrue(blocked.outputBudgetExhausted)
+        assertFalse(blocked.dispatched)
+        assertEquals(0, unfunded.usedCalls())
+        assertFalse(unfunded.admitPlannedOutputAllowance(1024))
+    }
+
+    @Test fun laterDiscoveredSourceGetsBoundedProjectionsWithoutRecreatingTheBudget() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 8, maxToolOutputBytes = 24_576))
+        val directory = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("local_assist_plan", "Bounded local directory", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("d".repeat(1024)), false)
+        })
+        val initial = directory.execute("discover", buildJsonObject {})
+        assertEquals(1024, initial.toolResultBudgetUsedBytes)
+        assertEquals(24_576 - 1024, budget.remainingOutputBytes())
+        var sourceDispatches = 0
+        val discovered = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("read_url", "Discovered source", buildJsonObject {}, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                sourceDispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("retained evidence ".repeat(2000)), false)
+            }
+        })
+        repeat(6) { index ->
+            val result = discovered.execute("discovered-$index", buildJsonObject {})
+            assertFalse(result.isError)
+            assertFalse(result.outputBudgetExhausted)
+            assertEquals(null, result.toolResultBudgetLimitBytes)
+        }
+        val last = directory.execute("same-directory", buildJsonObject {})
+        assertFalse(last.isError)
+        assertEquals(2048, last.toolResultBudgetUsedBytes)
+        assertEquals(24_576, last.toolResultBudgetLimitBytes)
+        assertEquals(6, sourceDispatches)
+        assertEquals(8, budget.usedCalls())
+        assertFalse(budget.canExecute())
+    }
+
+    @Test fun sourcePresenceDoesNotRemoveOrdinaryToolsCumulativeByteLimit() = runBlocking {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolCalls = 3, maxToolOutputBytes = 512))
+        var sourceDispatches = 0
+        val source = budget.bind(searchTool { sourceDispatches++ })
+        var ordinaryDispatches = 0
+        val ordinary = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("local_assist_plan", "Ordinary bounded result", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                ordinaryDispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("x".repeat(512)), false)
+            }
+        })
+        val consumed = ordinary.execute("ordinary", buildJsonObject {})
+        assertTrue(consumed.outputBudgetExhausted)
+        assertEquals(512, consumed.toolResultBudgetUsedBytes)
+        assertEquals(512, consumed.toolResultBudgetLimitBytes)
+        assertTrue(budget.canExecute()) // A bound source still has its admitted per-request projection.
+        val blocked = ordinary.execute("ordinary-again", buildJsonObject {})
+        assertFalse(blocked.dispatched)
+        assertTrue(blocked.outputBudgetExhausted)
+        repeat(2) { index ->
+            val result = source.execute("source-$index", buildJsonObject {})
+            assertFalse(result.isError)
+            assertFalse(result.outputBudgetExhausted)
+            assertEquals(null, result.toolResultBudgetLimitBytes)
+        }
+        assertEquals(1, ordinaryDispatches)
+        assertEquals(2, sourceDispatches)
+        assertEquals(3, budget.usedCalls())
+        assertFalse(budget.canExecute())
+    }
+
     @Test fun deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance() = runBlocking {
         var authorizationChecks = 0
         var dispatches = 0
@@ -49,7 +164,9 @@ class AppAssistedSearchBudgetTest {
             authorizationChecks++
             false
         })
-        val result = bound.execute("denied-search", buildJsonObject {})
+        val result = withContext(dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard("permission-revision-one") {}) {
+            bound.execute("denied-search", buildJsonObject {})
+        }
         assertEquals("AUTH_REQUIRED", result.errorCode)
         assertFalse(result.dispatched)
         assertEquals(0, budget.usedCalls())
@@ -57,6 +174,10 @@ class AppAssistedSearchBudgetTest {
         assertEquals(JsonPrimitive("tool_precheck"), result.executionReceipt?.get("failed_stage"))
         assertEquals(JsonPrimitive("REVIEW_AUTHORIZATION"), result.executionReceipt?.get("recovery_action"))
         assertEquals(JsonPrimitive(false), result.executionReceipt?.get("requires_reconciliation"))
+        assertEquals(JsonPrimitive("denied-search"), result.executionReceipt?.get("causal_id"))
+        assertEquals(JsonPrimitive("TOOL_CALL"), result.executionReceipt?.get("causal_provenance"))
+        val revisionHash = requireNotNull(result.executionReceipt?.get("tool_permission_revision_hash"))
+        assertEquals(JsonPrimitive(dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryStateStore.digest("permission-revision-one")), revisionHash)
         val contract = (result.executionReceipt?.get("tool_contract_chain") as kotlinx.serialization.json.JsonArray).single() as JsonObject
         assertEquals(JsonPrimitive(false), contract["dispatched"])
         assertEquals(JsonPrimitive("FAILED"), contract["outcome"])
@@ -65,10 +186,19 @@ class AppAssistedSearchBudgetTest {
         assertFalse(repeated.dispatched)
         assertEquals(JsonPrimitive("tool_precheck"), repeated.executionReceipt?.get("failed_stage"))
         assertEquals(JsonPrimitive("REVIEW_AUTHORIZATION"), repeated.executionReceipt?.get("recovery_action"))
+        assertEquals(result.executionReceipt?.get("causal_id"), repeated.executionReceipt?.get("causal_id"))
+        assertEquals(revisionHash, repeated.executionReceipt?.get("tool_permission_revision_hash"))
         val repeatedContract = (repeated.executionReceipt?.get("tool_contract_chain") as kotlinx.serialization.json.JsonArray).single() as JsonObject
         assertEquals(JsonPrimitive(false), repeatedContract["dispatched"])
         assertEquals(JsonPrimitive("FAILED"), repeatedContract["outcome"])
         assertEquals(1, authorizationChecks)
+        assertEquals(0, budget.usedCalls())
+        val changedQuery = bound.execute("changed-query", buildJsonObject { put("query", JsonPrimitive("A different request cannot grant permission")) })
+        assertEquals("AUTH_REQUIRED", changedQuery.errorCode)
+        assertFalse(changedQuery.dispatched)
+        assertEquals(result.executionReceipt?.get("causal_id"), changedQuery.executionReceipt?.get("causal_id"))
+        assertEquals(1, authorizationChecks)
+        assertEquals(0, dispatches)
         assertEquals(0, budget.usedCalls())
     }
 
@@ -174,7 +304,8 @@ class AppAssistedSearchBudgetTest {
             assertEquals(listOf("admission", "engine"), order)
             assertTrue(requireNotNull(evidence).contains("Retained search snippet."))
             assertEquals(2, budget.usedCalls())
-            assertEquals(AppSearchResultReservation.bytes(plan, settings), budget.snapshot().resultBytesLimit)
+            assertEquals(AppSearchResultReservation.bytes(plan, settings), budget.remainingOutputBytes())
+            assertEquals(null, budget.snapshot().resultBytesLimit)
             assertFalse(budget.admitPlannedOutputAllowance(8192))
             assertFalse(events.any { it is ApiState.Error })
         }

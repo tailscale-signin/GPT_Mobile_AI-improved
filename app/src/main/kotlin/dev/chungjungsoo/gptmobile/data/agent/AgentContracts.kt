@@ -188,8 +188,26 @@ data class AgentToolResult(
     val inventoryPaginationEvidence: ToolInventoryPaginationEvidence? = null,
     val searchValidationEvidence: GitHubSearchValidationEvidence? = null,
     val savedPageReading: JsonObject? = null,
-    val admissionValidator: ValidatorObservation? = null
+    val admissionValidator: ValidatorObservation? = null,
+    /** Native accounting only; legacy or untyped refusals conservatively stop the run. */
+    val outputBudgetScope: ToolOutputBudgetScope = ToolOutputBudgetScope.RUN
 )
+
+enum class ToolOutputBudgetScope { RUN, ORDINARY_RESULTS }
+
+internal fun AgentToolResult.exhaustsRunOutputBudget(independentSourceAvailable: Boolean): Boolean =
+    outputBudgetExhausted && (outputBudgetScope != ToolOutputBudgetScope.ORDINARY_RESULTS || !independentSourceAvailable)
+
+/** Aggregation must preserve every exhausted child's stop; successful siblings grant no scope. */
+internal fun Iterable<AgentToolResult>.combinedOutputBudgetScope(): ToolOutputBudgetScope {
+    var ordinaryExhausted = false
+    for (result in this) {
+        if (!result.outputBudgetExhausted) continue
+        if (result.outputBudgetScope != ToolOutputBudgetScope.ORDINARY_RESULTS) return ToolOutputBudgetScope.RUN
+        ordinaryExhausted = true
+    }
+    return if (ordinaryExhausted) ToolOutputBudgetScope.ORDINARY_RESULTS else ToolOutputBudgetScope.RUN
+}
 
 /** Schema evaluation completed inside the local tool budget. */
 data class ValidatorObservation(val callId: String, val toolName: String, val schemaHash: String, val sourceHash: String)
@@ -224,6 +242,9 @@ interface AgentTool {
 
     /** Local diagnostic ownership only; this never grants execution or changes the tool contract. */
     val searchValidationOwner: GitHubSearchValidationEvidence.Owner? get() = null
+
+    /** Current native result capacity only; execution still validates permissions and all other limits. */
+    val hasIndependentSourceAllowance: Boolean get() = false
 
     /** The shared budget times execution only; waiting for a user decision must not time out. */
     val managesExecutionBudget: Boolean get() = false

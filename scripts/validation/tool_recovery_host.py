@@ -34,16 +34,19 @@ def port(name,s):
     (src/name).write_text(s); ports[name]=hashlib.sha256(s.encode()).hexdigest()
 def imports(s):
     return '\n'.join(l for l in s.splitlines() if l.startswith('package ') or l.startswith('import '))+'\n'
-for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint']:
+for n in ['ToolExecutionBudget','ToolBudgetPolicy','ToolBudgetScope','ToolCallBudgetCheckpoint','ToolContractIdentity','ToolContractFingerprint','AgentContractValidation','CompiledToolContract','ToolArgumentNormalization','ToolReconciliationEvidence','ToolReplaySafety','ToolResultEnvelope','ToolResultProjection','ToolObservationRetention','ToolFailureMetadata','ToolExceptionEvidence','ToolProgressTracker','GitHubInvocationReceipt','CombinedToolWork','ProviderToolReplay','ObservedExecutionOutcome','ToolOperationEffect','PolicyShadowObservation','ToolPayloadMetrics','ReplayUtf8','ReplayJsonBytes','IntelligenceEffort','ModelCredentialProjection','ToolBatchCheckpoint','DurableTransitionJournal','ToolResultDeliveryProof','ToolResultCheckpoint','SavedPageReadingIntegrity']:
     add(base+'agent/'+n+'.kt')
 add(base+'permissions/ScopedToolGrant.kt')
-for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest']:
+for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest']:
     add(test+'agent/'+n+'.kt')
 
-for n in ['MeasuredAgentTool','MultiEngineSearchTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
+for n in ['MeasuredAgentTool','MultiEngineSearchTool','AmazonCombinedTool','WebSearchEngineAdapter','WebSearchResults','SearchResultMerger','SearchMergePolicy','SearchCandidate','SearchUrlIdentity','SearchEvidenceOutcome','SearchFailureReceipt','SearchServiceHealth','SnippetFingerprint','BraveSearchParameters','WebToolClassification','AdaptiveWebSearch','SearchEvidenceContract']:
     add(base+'agent/tool/'+n+'.kt')
-for n in ['TrustedSearchRecoveryTest','MeasuredAgentToolTest']:
+for n in ['TrustedSearchRecoveryTest','MeasuredAgentToolTest','AmazonCombinedToolTest']:
     add(test+'agent/tool/'+n+'.kt')
+add(base+'amazon/AmazonProducts.kt')
+add(base+'agent/tool/AmazonSearchTool.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.agent.tool\nclass AmazonSearchTool {\n'+s[s.index('    companion object {'):s.index('        private val SORTS')]+ '    }\n}\n')
+add(base+'agent/ResearchAcquisitionContext.kt',lambda s:s[:s.index('/** Only physical adapters')])
 add(base+'context/ProfileReasoningPreference.kt')
 add(base+'context/ReasoningPolicy.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.context\nimport kotlinx.serialization.Serializable\n'+s[s.index('@Serializable\nenum class ReasoningMode'):s.index('\n\n',s.index('@Serializable\nenum class ReasoningMode'))])
 add(base+'diagnostics/SearchEffortReceipt.kt')
@@ -55,7 +58,17 @@ add(base+'agent/AgentRunner.kt',lambda s:'package dev.chungjungsoo.gptmobile.dat
 add(base+'agent/ToolArgumentValidator.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ninternal object ToolArgumentValidator {\n'+s[s.index('    fun admission('):s.index('    /** Give the model')]+s[s.index('    private fun validate('):])
 add(base+'agent/ToolRoundAdmission.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n'+s[s.index('internal fun boundedJsonBytes('):s.index('/** A provider protocol violation')])
 add(base+'context/RequestAuthorizationGuard.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.context\nimport kotlin.coroutines.*\n'+s[s.index('internal class RequestAuthorizationGuard('):s.index('internal fun AgentProviderSession')])
+add(base+'github/RepositoryGraphOperationCatalog.kt')
 add(base+'permissions/GitHubAuthorizationBoundary.kt',lambda s:'package dev.chungjungsoo.gptmobile.data.permissions\nimport kotlinx.serialization.json.*\ninternal object GitHubAuthorizationBoundary {\n'+s[s.index('    fun isReplayableRead('):s.index('    /** Selecting a mutable branch')]+ '\n}\n')
+# Execute the native envelope parser and its null short-circuit for generic results.
+# Actual GitHub compaction remains outside this harness and fails fast.
+def generic_replay_slice(code):
+    envelope = code[code.index('    fun envelope('):code.index('    fun compact(')]
+    short_circuit = code[code.index('    fun compact('):code.index('        val controls =', code.index('    fun compact('))]
+    return 'package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\ninternal object GitHubReplayRecovery {\n' + \
+        ' fun checkpointPage(call: ProviderEvent.ToolCall, result: AgentToolResult): ToolResultContent? { check(!call.name.startsWith("github")); return null }\n' + \
+        envelope + short_circuit + '        error("Native GitHub compaction outside this non-GitHub projection fixture")\n    }\n}\n'
+add(base+'agent/GitHubReplayRecovery.kt', generic_replay_slice)
 # Inert ports are limited to unrelated Android/reporting/storage/backend systems.
 # Unexercised dispatch, compaction and Combined ledger entry points fail fast.
 port('AgentPorts.kt','''package dev.chungjungsoo.gptmobile.data.agent
@@ -67,6 +80,7 @@ class ToolRepeatAdmissionEvidence { companion object { val REPORT_FIELD_NAMES = 
 class ToolInventoryPaginationEvidence { companion object { val REPORT_FIELD_NAMES = emptySet<String>() } }
 class GitHubSearchValidationEvidence { class Owner; companion object { val REPORT_FIELD_NAMES = emptySet<String>() } }
 class RequiredToolReadinessFailure(val errorCode: String) : Exception()
+class ResearchBudget private constructor()
 interface ProgressiveCatalogCarrier { val progressiveCatalog: ProgressiveToolCatalog? }
 class ProgressiveToolCatalog : AgentTool {
  override val definition: AgentToolDefinition get() = error("Progressive catalog outside fixture")
@@ -83,11 +97,6 @@ class ToolArgumentRepairBudget {
 class ToolArgumentRepairScope(val budget: ToolArgumentRepairBudget) : AbstractCoroutineContextElement(Key) { companion object Key : CoroutineContext.Key<ToolArgumentRepairScope> }
 object GitHubRecoveryCalls { fun repairSourceRead(call: ProviderEvent.ToolCall, tool: AgentTool): ProviderEvent.ToolCall { check(!call.name.startsWith("github")); return call } }
 object GitHubSavedReadProgress { fun cursor(arguments: JsonObject): String? { check("view_cursor" !in arguments); return null } }
-object GitHubReplayRecovery {
- fun checkpointPage(call: ProviderEvent.ToolCall, result: AgentToolResult): ToolResultContent? { check(!call.name.startsWith("github")); return null }
- fun envelope(content: ToolResultContent): JsonObject? = error("GitHub replay checkpoint outside fixture")
- fun compact(content: ToolResultContent, maxTokens: Int): ToolResultContent? = error("GitHub replay compaction outside fixture")
-}
 object LocalToolTransport {
  fun inherit(target: AgentTool, source: AgentTool) {}
  fun requireExecution(tool: AgentTool) {}
@@ -142,7 +151,7 @@ class GitHubTaskIntentScope(intent: JsonObject, parent: GitHubTaskIntentScope?):
 object GitHubIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean): String? = error("GitHub intent admission outside fixture") }
 object GitHubChecklistBudget { fun ordinaryVerificationReserve(limit: Int, pending: Int): Int = error("GitHub checklist outside fixture") }
 object GitHubRepositoryStateStore { fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) } }
-object GitHubEvidenceProjection { fun retainedCheckPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub page outside fixture") }
+object GitHubEvidenceProjection { fun retainedCheckPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub page outside fixture"); fun retainedCiPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub CI page outside fixture") }
 class GitHubRetryAllowanceExhausted(message: String = "") : Exception(message)
 class GitHubRetryAllowance {
  companion object { fun delete(file: java.io.File): Unit = error("GitHub retry deletion outside fixture") }
@@ -162,6 +171,8 @@ object ResearchTimeouts {
  fun isAcademicRead(name: String): Boolean { check(!name.startsWith("deep_research")); return false }
 }
 object ReaderCapabilityRegistry { fun inspectsEvidence(definition: AgentToolDefinition): Boolean = error("Research inspection outside fixture") }
+class ResearchRootRuntime { val policy: ResearchPolicyPort get() = error("Research root policy outside fixture") }
+class ResearchPolicyPort { val caching: Boolean get() = error("Research root caching policy outside fixture") }
 ''')
 port('PermissionPorts.kt','''package dev.chungjungsoo.gptmobile.data.permissions
 @kotlinx.serialization.Serializable data class PersonalDataProvenance(val label: String = "")
@@ -169,7 +180,7 @@ open class ToolAuthorizationRejected(val code: String, message: String) : Except
 class DuplicateToolAction(val previousState: String): ToolAuthorizationRejected("DUPLICATE_ACTION", "Duplicate approval")
 ''')
 port('ContextPorts.kt','''package dev.chungjungsoo.gptmobile.data.context
-class CapturedProviderAuthority
+class CapturedProviderAuthority(val permissionRevision: String = "")
 class PreparationReplayFence: kotlin.coroutines.AbstractCoroutineContextElement(Key) {
  fun dispatched() {}
  companion object Key: kotlin.coroutines.CoroutineContext.Key<PreparationReplayFence>
@@ -226,9 +237,6 @@ class DelegationCancellationContext(val rootWorkId: String, val generationId: St
  companion object Key : CoroutineContext.Key<DelegationCancellationContext>
 }
 ''')
-port('SearchPorts.kt','''package dev.chungjungsoo.gptmobile.data.agent.tool
-fun aggregateAmazonTools(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> = tools
-''')
 port('CatalogPort.kt','''package dev.chungjungsoo.gptmobile.data.catalog
 object McpPresetCatalog { class Preset(val webSearchToolNames: List<String>); val presets = emptyList<Preset>() }
 ''')
@@ -275,8 +283,9 @@ internal object GitHubProviderReplayEvidence {
  fun reconciledJournalDigest(checkpoint: JsonObject, receipts: List<ToolHandoffReceipt>): String? = error("Provider wait outside fixture")
  fun settledHandoffDigest(checkpoint: JsonObject, receipts: List<ToolHandoffReceipt>): String? = error("Provider wait outside fixture")
 }
-object SavedPageReading {
+internal object SavedPageReading {
  fun validate(value: JsonObject, identities: Map<String, String>, delivered: Map<String, String>): Unit = error("Saved page outside fixture")
+ fun recoverAuthorizedSources(value: JsonObject, identities: Map<String, String>, delivered: Map<String, String>): SavedPageReadingRecovery = error("Saved page quarantine outside fixture")
  fun requireAppend(previous: JsonObject?, next: JsonObject, ids: Set<String>): Unit = error("Saved page outside fixture")
  fun fingerprints(value: JsonObject?): Set<String> { check(value == null); return emptySet() }
 }
@@ -318,7 +327,7 @@ port('AgentRunEntityPort.kt','''package dev.chungjungsoo.gptmobile.data.database
 class AgentRun
 ''')
 
-jars=[args.tools/n for n in ['kotlin-compiler-embeddable-2.4.20.jar','kotlin-stdlib-2.4.20.jar','kotlin-reflect-1.6.10.jar','kotlin-script-runtime-2.4.20.jar','kotlinx-coroutines-core-jvm-1.11.0.jar','kotlinx-serialization-core-jvm-1.11.0.jar','kotlinx-serialization-json-jvm-1.11.0.jar','annotations-23.0.0.jar','junit-4.13.2.jar','hamcrest-core-1.3.jar','kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar']]+args.extra_jar
+jars=[args.tools/n for n in ['kotlin-compiler-embeddable-2.4.20.jar','kotlin-stdlib-2.4.20.jar','kotlin-reflect-1.6.10.jar','kotlin-script-runtime-2.4.20.jar','kotlinx-coroutines-core-jvm-1.11.0.jar','kotlinx-coroutines-test-jvm-1.11.0.jar','kotlinx-serialization-core-jvm-1.11.0.jar','kotlinx-serialization-json-jvm-1.11.0.jar','annotations-23.0.0.jar','junit-4.13.2.jar','hamcrest-core-1.3.jar','kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar']]+args.extra_jar
 checksums=ET.parse(root/'gradle/verification-metadata.xml').getroot()
 allowed={}
 for artifact in (n for n in checksums.iter() if n.tag.split('}')[-1]=='artifact'):
@@ -335,7 +344,7 @@ if r.returncode: print(r.stdout+r.stderr); raise SystemExit(r.returncode)
 for path, expected in hashes.items():
     if not args.baseline and hashlib.sha256((root/path).read_bytes()).hexdigest() != expected:
         raise SystemExit('Source changed during verification: '+path)
-classes=['dev.chungjungsoo.gptmobile.data.agent.'+n for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','tool.TrustedSearchRecoveryTest','tool.MeasuredAgentToolTest']]
+classes=['dev.chungjungsoo.gptmobile.data.agent.'+n for n in ['ToolPreparedExecutionLifecycleTest','ToolExecutionContractIdentityTest','ObservedExecutionOutcomeTest','ToolRecoveryOwnershipTest','ToolResultCheckpointMigrationTest','ToolReconciliationEvidenceTest','ToolProgressAndBudgetTest','ToolResultPreflightTest','ToolOutputBudgetRecoveryTest','tool.TrustedSearchRecoveryTest','tool.MeasuredAgentToolTest','tool.AmazonCombinedToolTest']]
 t=subprocess.run(['java','-Xmx256m','-cp',str(out/'tests.jar')+':'+cp,'org.junit.runner.JUnitCore']+classes,text=True,capture_output=True); (out/'junit.log').write_text(t.stdout+t.stderr)
-(out/'receipt.json').write_text(json.dumps({'source_revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'source_state':'Working tree hashes bind the executed source bytes.','runner_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'baseline_revision':args.baseline,'dependency_sha256':jar_hashes,'source_sha256':hashes,'slices_sha256':slices,'ports_sha256':ports,'compile_exit':r.returncode,'test_exit':t.returncode,'test_classes':classes,'scope':'Complete ToolBatchCheckpoint and DurableTransitionJournal with explicit host AtomicFile/compaction/backend ports; no Android power-loss qualification. Complete ToolExecutionBudget, MultiEngineSearchTool, MeasuredAgentTool, trusted effect, observation and passive shadow with production contract, normalization, schema compiler, receipts, failure metadata, output bounding and replay guard. Complete lifecycle and identity test classes. Combined ledger, GitHub operations/catalog, native transport and telemetry persistence are outside this fixture; physical Android/DEX unqualified.'},indent=2)+'\n')
+(out/'receipt.json').write_text(json.dumps({'source_revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'source_state':'Working tree hashes bind the executed source bytes.','runner_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'baseline_revision':args.baseline,'dependency_sha256':jar_hashes,'source_sha256':hashes,'slices_sha256':slices,'ports_sha256':ports,'compile_exit':r.returncode,'test_exit':t.returncode,'test_classes':classes,'scope':'Complete ToolBatchCheckpoint and DurableTransitionJournal with explicit host AtomicFile/compaction/backend ports; no Android power-loss qualification. Complete ToolExecutionBudget, MultiEngineSearchTool, AmazonCombinedTool, AmazonProducts, MeasuredAgentTool, trusted effect, observation and passive shadow with production contract, normalization, schema compiler, receipts, failure metadata, output bounding and replay guard. Complete lifecycle, identity, progress, UTF-8 projection, source-preflight and output-scope persistence/aggregation test classes. Native envelope parsing and the non-GitHub compaction short-circuit execute exact source; real GitHub compaction fails fast. Incoming SavedPageReadingIntegrity types and native research cache-gate declaration compile, but saved-page quarantine and Research root policy use fail-fast ports and are not exercised. Combined ledger, GitHub operations/catalog, native transport and telemetry persistence are outside this fixture; physical Android/DEX unqualified.'},indent=2)+'\n')
 print(t.stdout+t.stderr); raise SystemExit(t.returncode)

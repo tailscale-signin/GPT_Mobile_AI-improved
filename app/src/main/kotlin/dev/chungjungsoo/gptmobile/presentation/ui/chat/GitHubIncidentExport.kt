@@ -43,7 +43,7 @@ internal fun githubIncidentExport(records: JsonObject, captureId: String, captur
                 runs.map { run ->
                     val saved = verificationRows[run.runId]
                     val payload = saved?.text("payload")?.let { runCatching { decoder.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-                    val verification = payload?.takeUnless { "protectedChunks" in it }
+                    val verification = payload?.takeUnless { "protectedChunks" in it || "protectedBodyChunks" in it }
                     val snapshot = GitHubWorkflowPresentation.snapshot(run, eventGroups[run.runId].orEmpty(), events.size == rawEvents.size, verification, saved != null && verification == null)
                     buildJsonObject {
                         put("runId", run.runId)

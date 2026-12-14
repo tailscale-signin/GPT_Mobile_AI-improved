@@ -63,6 +63,30 @@ class GatewayCapabilityResumeNegotiationTest {
         assertTrue(values.all { it.extraHeaders["X-Gateway-Allow-Local-Tools"] == "false" })
     }
 
+    @Test fun cachedFailureRetainsOriginalProbeButRebindsEachRequestingProfile() = runBlocking {
+        val selected = config("cached-profile-attribution")
+        val background = selected.copy(profileUid = "background", requestRole = "health-details")
+        val origin = dev.chungjungsoo.gptmobile.data.network.LocalServiceProbeIdentity(researchHash("background-route"), researchHash("background"), "probe-background", "health-details")
+        val cooldown = dev.chungjungsoo.gptmobile.data.network.LocalServiceCooldownObservation(origin, "TCP_ORIGIN", LocalServiceHealth.networkEpoch, 50, 400)
+        val cached = GatewayCapabilityDiscoveryException("unavailable", dev.chungjungsoo.gptmobile.data.network.LocalServiceUnavailableException(dev.chungjungsoo.gptmobile.data.network.ConnectionHealth.CONNECT_TIMEOUT, "private", 400, cooldown = cooldown), requestedIdentity = dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity.capture(background))
+        val api = mockk<GatewayAPI>()
+        var probes = 0
+        coEvery { api.getCapabilities(any(), any()) } answers {
+            probes++
+            throw cached
+        }
+        val owner = GatewayControlNegotiation(api, diagnostic = {})
+        for (request in listOf(selected, selected.copy(profileUid = "second", requestRole = "github-final-explanation"))) {
+            val failed = runCatching { owner.prepare(request) }.exceptionOrNull() as GatewayCapabilityDiscoveryException
+            val details = GatewayCapabilityFailureEvidence.failureDetails(failed, false)
+            val proof = details[GatewayCapabilityFailureEvidence.COOLDOWN] as kotlinx.serialization.json.JsonObject
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(researchHash("background")), proof["source_profile_digest"])
+            assertEquals(kotlinx.serialization.json.JsonPrimitive(researchHash(request.profileUid.orEmpty())), proof["requested_profile_digest"])
+            assertTrue(GatewayCapabilityFailureEvidence.retained(failed.code, details).isNotEmpty())
+        }
+        assertEquals(1, probes)
+    }
+
     @Test fun waitingGatewayCannotBecomeADirectRouteWhenFreshCapabilitiesAreAbsent() = runBlocking {
         val selected = config("resumed-unsupported")
         val api = mockk<GatewayAPI>()

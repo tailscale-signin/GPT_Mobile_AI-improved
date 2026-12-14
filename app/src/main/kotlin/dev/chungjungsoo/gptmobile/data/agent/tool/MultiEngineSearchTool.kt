@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation
+import dev.chungjungsoo.gptmobile.data.agent.combinedOutputBudgetScope
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ class MultiEngineSearchTool(
     private val blockedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
     override val managesExecutionBudget = true
     override val coordinatesChildWork = true
+    override val hasIndependentSourceAllowance get() = selected.any { it.tool.hasIndependentSourceAllowance }
     override val definition = AgentToolDefinition(
         "web_search",
         "Search all selected compatible engines concurrently with shared permissions/budgets. Sources are interleaved in selected-engine order and retain attribution. maxResults is the per-engine contribution cap (1–10). totalResults is the final source count (1–50); request 20 for a new search. If omitted, the legacy per-engine ceiling applies. Slow or failed engines do not discard sibling evidence.",
@@ -730,6 +732,7 @@ class MultiEngineSearchTool(
             },
             retainedContent = retained.takeUnless { it == content },
             outputBudgetExhausted = allAttempts.any { it.result.outputBudgetExhausted },
+            outputBudgetScope = allAttempts.map { it.result }.combinedOutputBudgetScope(),
             toolCallBudgetExhausted = allAttempts.any { it.result.toolCallBudgetExhausted },
             combinedWorkBudgetExhausted = allAttempts.any { it.result.combinedWorkBudgetExhausted },
             toolCallBudgetUsed = allAttempts.mapNotNull { it.result.toolCallBudgetUsed }.maxOrNull(),

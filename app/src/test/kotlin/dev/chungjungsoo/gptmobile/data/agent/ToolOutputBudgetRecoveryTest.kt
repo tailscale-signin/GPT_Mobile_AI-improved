@@ -1,0 +1,146 @@
+package dev.chungjungsoo.gptmobile.data.agent
+
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class ToolOutputBudgetRecoveryTest {
+    private val arguments = JsonObject(emptyMap())
+    private fun call(id: String) = ProviderEvent.ToolCall(id, "read_source", arguments)
+
+    @Test fun pendingBatchRetainsOrdinaryScopeWithoutGrantingCallsOrSourceFunding() = runBlocking {
+        val directory = Files.createTempDirectory("ordinary-output-recovery").toFile()
+        try {
+            val file = directory.resolve("tool.json")
+            val owner = ToolBatchCheckpoint(file, "accepted-run")
+            val ordinary = call("ordinary")
+            val source = call("source")
+            val limits = AgentRunLimits(maxToolCalls = 3, maxToolOutputBytes = 512)
+            val initialBudget = ToolExecutionBudget(limits)
+            val ordinaryTool = initialBudget.bind(object : AgentTool {
+                override val definition = AgentToolDefinition("read_source", "Ordinary result", arguments)
+                override suspend fun execute(callId: String, arguments: JsonObject) = AgentToolResult(callId, ToolResultContent.Text("e".repeat(512)), false)
+            })
+            owner.enqueue(listOf(ordinary, source))
+            val observed = owner.execute(ordinary) { ordinaryTool.execute(ordinary.callId, arguments) }
+            assertTrue(observed.outputBudgetExhausted)
+            assertEquals(ToolOutputBudgetScope.ORDINARY_RESULTS, observed.outputBudgetScope)
+            assertEquals(1, initialBudget.usedCalls())
+            assertEquals(0, initialBudget.remainingOutputBytes())
+            owner.compact()
+
+            val restoredOwner = ToolBatchCheckpoint(file, "accepted-run")
+            val snapshot = restoredOwner.recoverySnapshot()
+            assertEquals(listOf(ordinary, source), snapshot.pending)
+            assertEquals(setOf(ordinary.callId), snapshot.pendingRetainedIds)
+            assertEquals(1, snapshot.dispatchedCount)
+            val restored = requireNotNull(snapshot.pendingCompletedExchange).results.single()
+            assertTrue(restored.outputBudgetExhausted)
+            assertEquals(ToolOutputBudgetScope.ORDINARY_RESULTS, restored.outputBudgetScope)
+            assertTrue(restored.exhaustsRunOutputBudget(independentSourceAvailable = false))
+            assertEquals(observed.content, restored.content)
+            assertEquals(restored.outputBudgetScope, restoredOwner.execute(ordinary) { error("Completed ordinary result was dispatched again") }.outputBudgetScope)
+
+            val restoredBudget = ToolExecutionBudget(limits, initialCalls = snapshot.dispatchedCount)
+            var sourceDispatches = 0
+            val reader = restoredBudget.bind(object : AgentTool {
+                override val definition = AgentToolDefinition("read_source", "Source read", arguments, capabilities = setOf(AgentToolCapability.PAGE_READER))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    sourceDispatches++
+                    return AgentToolResult(callId, ToolResultContent.Text("New bounded source evidence"), false)
+                }
+            })
+            assertTrue(reader.hasIndependentSourceAllowance)
+            assertFalse(restored.exhaustsRunOutputBudget(reader.hasIndependentSourceAllowance))
+            assertEquals(1, restoredBudget.usedCalls())
+            assertEquals(512, restoredBudget.remainingOutputBytes())
+            val result = restoredOwner.execute(source) { reader.execute(source.callId, arguments) }
+            assertFalse(result.outputBudgetExhausted)
+            assertEquals(1, sourceDispatches)
+            assertEquals(2, restoredBudget.usedCalls())
+            assertEquals(2, restoredOwner.recoverySnapshot().dispatchedCount)
+            assertEquals(512, restoredBudget.remainingOutputBytes())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun legacyOutputRefusalsRemainRunScopedWithAndWithoutIndependentFunding() = runBlocking {
+        val directory = Files.createTempDirectory("legacy-output-recovery").toFile()
+        try {
+            for (version in 1..2) {
+                val file = directory.resolve("legacy-$version.json")
+                file.writeText("""{"binding":"accepted-run","schemaVersion":$version,"pending":["ordinary","source"],"entries":{"ordinary":{"call":{"id":"ordinary","name":"read_source","arguments":{}},"started":true,"result":{"body":"Retained result","json":false,"error":false,"dispatched":true,"code":null,"callLimit":false,"outputLimit":true}},"source":{"call":{"id":"source","name":"read_source","arguments":{}}}}}""")
+                val snapshot = ToolBatchCheckpoint(file, "accepted-run").recoverySnapshot()
+                val result = requireNotNull(snapshot.pendingCompletedExchange).results.single()
+                assertTrue(result.outputBudgetExhausted)
+                assertEquals(ToolOutputBudgetScope.RUN, result.outputBudgetScope)
+                assertTrue(result.exhaustsRunOutputBudget(independentSourceAvailable = true))
+                assertTrue(result.exhaustsRunOutputBudget(independentSourceAvailable = false))
+                assertEquals(1, snapshot.dispatchedCount)
+                assertEquals(1, snapshot.queuedCount)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun scopeChangesTheImmutableWitnessWithoutChangingLegacyRunDigestBytes() = runBlocking {
+        val legacy = """{"schema":"github.stored-tool-result-semantics.v1","json":false,"error":false,"call_limit":false,"output_limit":true,"execution":null}"""
+        assertEquals(combinedDigest(legacy), ToolHandoffReceipt.semanticsDigest(false, false, false, true, null))
+        assertEquals(combinedDigest(legacy), ToolHandoffReceipt.semanticsDigest(false, false, false, true, null, ToolOutputBudgetScope.RUN))
+        assertNotEquals(combinedDigest(legacy), ToolHandoffReceipt.semanticsDigest(false, false, false, true, null, ToolOutputBudgetScope.ORDINARY_RESULTS))
+        val directory = Files.createTempDirectory("output-scope-witness").toFile()
+        try {
+            val file = directory.resolve("tool.json")
+            val owner = ToolBatchCheckpoint(file, "accepted-run")
+            val call = call("ordinary")
+            owner.enqueue(listOf(call))
+            val result = owner.execute(call) {
+                AgentToolResult(call.callId, ToolResultContent.Text("Retained result"), false, outputBudgetExhausted = true, outputBudgetScope = ToolOutputBudgetScope.ORDINARY_RESULTS)
+            }
+            val fingerprints = setOf(ToolHandoffReceipt.fingerprint(call))
+            val before = owner.handoffReceipts(fingerprints).single()
+            owner.compact()
+            val original = file.readText()
+            val altered = original.replace("\"outputBudgetScope\":\"ORDINARY_RESULTS\"", "\"outputBudgetScope\":\"RUN\"")
+            assertNotEquals(original, altered)
+            file.writeText(altered)
+            val after = ToolBatchCheckpoint(file, "accepted-run").handoffReceipts(fingerprints).single()
+            assertEquals(before.invocationFingerprint, after.invocationFingerprint)
+            assertEquals(before.sourceResultSha256, after.sourceResultSha256)
+            assertEquals(before.projectionSha256, after.projectionSha256)
+            assertNotEquals(before.resultSemanticsSha256, after.resultSemanticsSha256)
+            assertNotEquals(ToolHandoffReceipt.from(call, result).resultSemanticsSha256, ToolHandoffReceipt.from(call, result.copy(outputBudgetScope = ToolOutputBudgetScope.RUN)).resultSemanticsSha256)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun unsupportedPersistedScopeCannotAdmitARead() = runBlocking {
+        val directory = Files.createTempDirectory("unknown-output-scope").toFile()
+        try {
+            val file = directory.resolve("tool.json")
+            file.writeText("""{"binding":"accepted-run","schemaVersion":2,"pending":["ordinary"],"entries":{"ordinary":{"call":{"id":"ordinary","name":"read_source","arguments":{}},"started":true,"result":{"body":"Retained result","json":false,"error":false,"dispatched":true,"code":null,"callLimit":false,"outputLimit":true,"outputBudgetScope":"FUTURE_SCOPE"}}}}""")
+            var dispatches = 0
+            val restored = runCatching {
+                ToolBatchCheckpoint(file, "accepted-run").execute(call("ordinary")) {
+                    dispatches++
+                    AgentToolResult("ordinary", ToolResultContent.Text("Must not dispatch"), false)
+                }
+            }
+            assertTrue(restored.isFailure)
+            assertEquals(0, dispatches)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+}

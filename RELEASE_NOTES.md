@@ -1071,3 +1071,15 @@ The December 12 release-qualification repairs have source-bound host, compiled K
 - Remove read-only Git object files only inside the original retired native workspace using verified Windows handles and atomic read-only deletion. Preserve attributes, captured root and full file identities, lock and journal ownership, physical-absence confirmation and original failed-cleanup retries; unsupported native capabilities remain failed without a permission-changing fallback.
 
 - Preserve the concurrent GitHub resumed-execution policy extraction and include its helper, generated continuation and access bridge in the existing DEX method-size guard. Retain the exclusive 16,383-unit bound and source-bound metadata, ordering, cancellation and execution-admission regressions.
+
+## December 14 diagnostic and selected-profile routing repairs
+
+- Implement the December 14 diagnostic/profile-routing backlog: distinguish application and AI-assisted GitHub checks, require selected-profile inference evidence, preserve route/cooldown identity and join generation, durable answer and draw ownership.
+- Correct scoped discovery and operation reservations, operative call ceilings, schema reuse, CI pagination/fairness, representative acceptance, canonical graph effects, typed fixture intent and retained-proof recovery without expanding authority or deadlines.
+- Keep independent bounded source projections through dynamic/MCP discovery and runner finalization while preserving ordinary cumulative bytes, finite call limits, mandatory context, unknown-outcome fences and first-cause authorization diagnostics.
+- Normalize protected evidence bodies with scoped content addressing and reference-aware cleanup; add authenticated semantic export, exact-input checklist reuse, phase measurements and safe crash/capture diagnostics.
+- Repair actual analysis reserve/finish persistence, saved-report recovery and receiver compatibility; negotiate the closed C1 causal-identity contract within the unchanged 4096-byte readiness limit and expose opaque LiteRT required-analysis unavailability.
+
+The December 14 diagnostic and selected-profile routing changes have source-bound host and receiver regression evidence. Full resulting-head Android CI, Room/keystore/process-death behavior, actual Compose drawing, physical microphone transitions and candidate phone-to-selected-server inference remain independently required. LiteRT required AI-assisted analysis is unavailable until its native no-tools contract is qualified; Application checks remain available. New silence causes and permission hashes require a receiver advertising C1.
+
+Implementation and exact-source evidence: `docs/repairs/diagnostic-routing-implementation-2026-12-14.md` and `docs/repairs/diagnostic-routing-validation-2026-12-14.json`. These changes retain the existing scoped qualification and required workflows.

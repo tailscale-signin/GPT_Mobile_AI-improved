@@ -24,6 +24,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressiveToolCatalogTest {
+    @Test fun nativeChecklistReusesAnAcquiredActionButNeverARevokedContract() = runTest {
+        val context = GitHubOperationTool.definition("github_context")
+        val catalog = ProgressiveToolCatalog(listOf(context), "Test GitHub integration.\n[github-workflow-preset:test_integration]", githubMode = true)
+        val allowed = listOf(context, catalog.definition)
+        for (action in listOf("branches", "checks")) {
+            assertFalse(
+                catalog.execute(
+                    "schema-$action",
+                    buildJsonObject {
+                        put("names", JsonArray(listOf(JsonPrimitive(context.name))))
+                        put("action", action)
+                    }
+                ).isError
+            )
+            catalog.selected(allowed)
+        }
+        val checkpoint = Json.parseToJsonElement("""{"execution_plan":{"schema":"github.checklist-schedule.v1","candidates":[{"tool":"github_context","arguments":{"action":"branches","page":2,"per_page":10},"admission":"SCHEMA_AND_OPERATION_BUDGET_REQUIRED","discovery_selected":true}]}}""").jsonObject
+        assertTrue(catalog.reuseChecklistAction(checkpoint))
+        val reused = catalog.selected(allowed).single { it.name == context.name }
+        assertTrue(ToolArgumentValidator.errors(Json.parseToJsonElement("""{"action":"branches","page":2,"per_page":10}""").jsonObject, reused.inputSchema).isEmpty())
+        catalog.selected(listOf(catalog.definition))
+        assertFalse(catalog.reuseChecklistAction(checkpoint))
+        assertFalse(catalog.selected(listOf(catalog.definition)).any { it.name == context.name })
+    }
+
     @Test fun discoveredGraphIndexKeepsItsExactOfferUntilItsOwnExecution() = runTest {
         val graph = AgentToolDefinition("repository_graph__selected", "Selected repository map", dev.chungjungsoo.gptmobile.data.agent.tool.RepositoryGraphTool.schema)
         val catalog = ProgressiveToolCatalog(listOf(graph), "Test all GitHub tools", githubMode = true, contextCeilingTokens = 8192)

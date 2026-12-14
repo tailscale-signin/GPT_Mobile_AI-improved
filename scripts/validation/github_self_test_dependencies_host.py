@@ -128,6 +128,7 @@ obj("github", "GitHubRepositoryLifecycle", [lambda s: line(s, "val writes ="), l
 obj("agent.tool", "GitHubSavedEvidenceQuery", [lambda s: line(s, "private const val MAX_POINTER_CHARACTERS ="), lambda s: between(s, "    fun schema()", "    fun execute(")])
 obj("agent.tool", "GitHubResultViews", [lambda s: line(s, "val QUERY_OPERATIONS =")])
 obj("agent.tool", "GitHubOperationTool", [lambda s: line(s, "val names ="), lambda s: line(s, "fun operationName("), lambda s: block(s, "private fun searchAction("), lambda s: block(s, "fun nativeArguments("), lambda s: block(s, "fun definition(")], "import dev.chungjungsoo.gptmobile.data.agent.*\nimport dev.chungjungsoo.gptmobile.data.github.githubOperationFamily\n")
+whole(base + "github/RepositoryGraphOperationCatalog.kt")
 obj("permissions", "GitHubAuthorizationBoundary", [lambda s: between(s, "    fun isReplayableRead(", "    /** A staged draft")])
 path = base + "github/GitHubWorkspaceClient.kt"
 value = read(path)

@@ -35,7 +35,7 @@ internal object GitHubAcceptanceLedger {
                 row["acceptance_role"]?.let { put("acceptance_role", it) }
                 for (key in listOf("issue_group", "issue_number", "issue_revisions", "issue_test_revision_scope", "issue_phases", "repair_verification", "issue_resolution")) row[key]?.let { put(key, it) }
                 put("criterion", row.text(if (kind == "REQUIREMENT") "requirement" else "scope"))
-                if (kind == "REQUIREMENT") put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement")))
+                if (kind == "REQUIREMENT") put("category", GitHubAcceptanceDiagnostics.category(row.text("requirement"), row["criterion_contract"] as? JsonObject))
                 put("required", !excluded)
                 put("state", state(row.text("acceptance_state").ifBlank { row.text("status") }).name)
                 row.text("evaluation_state").takeIf { it in setOf("EVALUATED", "NOT_REEVALUATED", "INVALIDATED") }?.let { put("evaluation_state", it) }

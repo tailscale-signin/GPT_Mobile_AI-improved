@@ -1,0 +1,7 @@
+[0.002s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/6 because it is locked by another process (errno = 11)
+/workspace/scratch/adc94690a791/validation-routing/gateway-delivery-final/sources/GitHubExplanationGeneration.kt:57:17: warning: 'when' is exhaustive so 'else' is redundant here.
+                else -> Unit
+                ^^^^
+/workspace/scratch/adc94690a791/validation-routing/gateway-delivery-final/sources/WaitCheckpoint.kt:75:42: warning: unnecessary safe call on a non-null receiver of type 'Long'.
+        val elapsed = waitStartedAtMillis?.let { start -> runCatching { Math.subtractExact(nowMillis, start) }.getOrNull()?.takeIf { it >= 0 } }
+                                         ^^

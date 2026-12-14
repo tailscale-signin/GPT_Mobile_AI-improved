@@ -105,13 +105,13 @@ internal object IssueReportIncidents {
 
     /** Approved Send waits for this join before delivery; retries retain the same public UUID. */
     suspend fun retainCorrelation(report: IssueReport) {
-        correlationIndex().retain(report)
+        correlationIndex().retain(report, crashCausalEvidence(report))
     }
 
     suspend fun correlationSnapshot(): List<JsonObject> {
         if (isPrivate) return emptyList()
         val index = correlationIndex()
-        pending.value.forEach { index.retain(it) }
+        pending.value.forEach { index.retain(it, crashCausalEvidence(it)) }
         return index.snapshot().takeUnless { isPrivate }.orEmpty()
     }
 
@@ -604,7 +604,10 @@ internal object IssueReportIncidents {
         val evidence = IssueReportContext.fromFields("EXCEPTION", crashEvidence)
         evidence.diagnostics?.let(ReportDiagnosticSnapshots::retain)
         val report = IssueReport.debug(ReportFeature.APP, "JVM_CRASH", recentEvents(), error, evidence)
-        persist(report.copy(reportId = episodeId?.takeIf { it.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) } ?: report.reportId))
+        persist(
+            report.copy(reportId = episodeId?.takeIf { it.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) } ?: report.reportId),
+            JvmCrashCausalEvidence.capture(error, Process.myPid(), diagnosticProcessSessionId, System.currentTimeMillis())
+        )
     }
 
     private fun appDiagnosticFields(code: String): Map<String, Any?> = mapOf(
@@ -637,10 +640,18 @@ internal object IssueReportIncidents {
         val previousStart = current.getLong("debugSince", 0L)
         val since = if (enabled && current.getInt("pid", -1) == Process.myPid() && previousStart > 0) previousStart else System.currentTimeMillis()
         current.edit().putInt("pid", Process.myPid()).putLong("debugSince", if (enabled) since else 0L)
-            .putBoolean("private", mutablePrivate.value).apply()
+            .putBoolean("private", mutablePrivate.value).putString("processSession", diagnosticProcessSessionId).apply()
     }
 
     suspend fun dismiss(reportId: String) {
+        // Retain approved causal evidence before removing its crash spool, including explicit dismissal.
+        pending.value.firstOrNull { it.reportId == reportId }?.let { report ->
+            try {
+                retainCorrelation(report)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { /* Dismissal remains available if diagnostics cannot be retained. */ }
+        }
         synchronized(lock) {
             mutablePending.value = mutablePending.value.filterNot { it.reportId == reportId }
             pendingPrechecks.remove(reportId)
@@ -750,9 +761,15 @@ internal object IssueReportIncidents {
     private fun crashDirectory() = context?.let { File(it.noBackupFilesDir, "pending_issue_crashes") }
     private fun crashFile(id: String) = crashDirectory()?.let { AtomicFile(File(it, "$id.json")) }
 
-    private fun persist(report: IssueReport) {
+    private fun persist(report: IssueReport, causal: JsonObject? = null) {
         val file = crashFile(report.reportId) ?: return
-        val bytes = IssueReport.json.encodeToString(IssueReport.serializer(), report).encodeToByteArray()
+        val base = IssueReport.json.encodeToJsonElement(IssueReport.serializer(), report) as JsonObject
+        val admitted = JvmCrashCausalEvidence.validate(causal)
+        val extended = admitted?.let { JsonObject(base + ("localCrashEvidence" to it)) }
+        // Preserve the existing crash-spool limit. Local enrichment never expands a public report payload.
+        val payload = extended?.takeIf { it.toString().encodeToByteArray().size <= 8192 } ?: base
+        val bytes = payload.toString().encodeToByteArray()
+        check(bytes.size <= 8192) { "Crash report exceeds its bounded spool." }
         val output = file.startWrite()
         try {
             output.write(bytes)
@@ -761,6 +778,20 @@ internal object IssueReportIncidents {
             file.failWrite(output)
             throw error
         }
+    }
+
+    private fun crashCausalEvidence(report: IssueReport): JsonObject? {
+        if (isPrivate || report.errorCode != "JVM_CRASH") return null
+        return runCatching {
+            val file = crashFile(report.reportId) ?: return@runCatching null
+            file.openRead().use { input ->
+                if (input.available() > 8192) return@use null
+                val envelope = IssueReport.json.parseToJsonElement(input.bufferedReader().readText()) as? JsonObject ?: return@use null
+                val stored = IssueReport.json.decodeFromJsonElement(IssueReport.serializer(), envelope)
+                if (stored != report) return@use null
+                JvmCrashCausalEvidence.validate(envelope["localCrashEvidence"] as? JsonObject)
+            }
+        }.getOrNull()
     }
 
     private fun restoreFiles(): List<IssueReport> {
@@ -784,6 +815,14 @@ internal object IssueReportIncidents {
         val exit = manager.getHistoricalProcessExitReasons(owner.packageName, oldPid, 4).firstOrNull {
             it.pid == oldPid && it.timestamp >= since && it.processName == owner.packageName
         } ?: return
+        if (exit.reason == ApplicationExitInfo.REASON_CRASH) {
+            // A PID alone can be reused. Join only the saved process session and a bounded crash window.
+            val session = saved.getString("processSession", null)
+            restoreFiles().filter { it.errorCode == "JVM_CRASH" }.forEach { report ->
+                JvmCrashCausalEvidence.joinExit(crashCausalEvidence(report), oldPid, session, exit.timestamp)?.let { joined -> persist(report, joined) }
+            }
+            return
+        }
         val code = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
             ApplicationExitInfo.REASON_ANR -> "APP_NOT_RESPONDING"

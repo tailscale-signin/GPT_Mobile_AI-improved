@@ -30,6 +30,7 @@ internal object GitHubAcceptanceDiagnostics {
         "BUILD_REVISION_BINDING" to "Running build and repository revision",
         "AUTHORIZED_CATALOG" to "Authorized tool catalog",
         "FIXTURE_LIFECYCLE" to "Disposable fixture lifecycle",
+        "EXISTING_FIXTURE_INSPECTION" to "Existing fixture inspection",
         "TOOL_ACTION_COVERAGE" to "GitHub tool action coverage",
         "EVIDENCE_SEPARATION" to "Evidence provenance separation",
         "DEVICE_EXECUTION" to "Current device execution",
@@ -41,14 +42,16 @@ internal object GitHubAcceptanceDiagnostics {
         "REQUIREMENT" to "Requested acceptance criterion"
     )
 
-    fun category(text: String): String {
+    fun category(text: String, contract: JsonObject? = null): String {
         val value = text.lowercase()
+        val kind = GitHubAcceptanceKind.fromContract(text, contract)
         return when {
             GitHubRepositoryLifecycle.intent(text) != null -> "REPOSITORY_LIFECYCLE"
             listOf("separate", "separation", "distinguish").any { it in value } && "device" in value && ("mock" in value || "live" in value) -> "EVIDENCE_SEPARATION"
             ("bind" in value || "binding" in value) && ("build" in value || "revision" in value) -> "BUILD_REVISION_BINDING"
             ("catalog" in value || "catalogue" in value) && ("discover" in value || "exhaust" in value || "authorized" in value) -> "AUTHORIZED_CATALOG"
-            ("fixture" in value || "disposable" in value) && listOf("mutation", "write", "cleanup", "delet").any { it in value } -> "FIXTURE_LIFECYCLE"
+            kind == GitHubAcceptanceKind.EXISTING_FIXTURE_INSPECTION -> "EXISTING_FIXTURE_INSPECTION"
+            kind == GitHubAcceptanceKind.FIXTURE_LIFECYCLE -> "FIXTURE_LIFECYCLE"
             "graph" in value -> "REPOSITORY_GRAPH"
             Regex("\\b(device|android|instrumentation)\\b").containsMatchIn(value) -> "DEVICE_EXECUTION"
             Regex("\\b(ci|workflows?)\\b").containsMatchIn(value) -> if (ciExecutionRequested(value)) "CI_VERIFICATION" else "CI_OBSERVATION"
@@ -276,6 +279,7 @@ internal object GitHubAcceptanceDiagnostics {
         val tool = id.substringBefore(':').githubOperationFamily()
         val action = id.substringAfter(':', "default").ifBlank { "default" }
         if (tool in setOf("github", "github_repository")) lifecycleActions[action]?.let { return "github_repository:$it" }
+        if (tool == "repository_graph") return "$tool:$action".takeIf { RepositoryGraphOperationCatalog.find(action) != null }
         return "$tool:$action".takeIf { tool in tools && (action in actions || action in nativeActions[tool].orEmpty() || tool == "github_repository" && action in repositoryActions) }
     }
 
@@ -293,6 +297,7 @@ internal object GitHubAcceptanceDiagnostics {
     private fun nextAction(category: String, state: String): String = when {
         state == "PASS" -> "RETAIN_VERIFIED_EVIDENCE"
         category == "FIXTURE_LIFECYCLE" -> "RECONCILE_OWNED_FIXTURE_THEN_VERIFY_ABSENCE"
+        category == "EXISTING_FIXTURE_INSPECTION" -> "INSPECT_EXISTING_FIXTURE_AT_RECORDED_REVISION"
         category == "BUILD_REVISION_BINDING" -> "OBSERVE_EXACT_BUILD_AND_REPOSITORY_REVISION"
         category == "DEVICE_EXECUTION" -> "RUN_CURRENT_BUILD_ON_RECORDED_DEVICE"
         category == "REPOSITORY_GRAPH" -> "QUALIFY_SELECTED_GATEWAY_AND_COMMIT"

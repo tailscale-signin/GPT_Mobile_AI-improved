@@ -27,22 +27,29 @@ internal class IssueReportCorrelationIndex(private val file: File) {
         val retainedAtMillis: Long,
         val feature: String? = null,
         val errorCode: String? = null,
-        val context: IssueReportContext? = null
+        val context: IssueReportContext? = null,
+        val errorType: String? = null,
+        val frames: List<String> = emptyList(),
+        val crashEvidence: JsonObject? = null
     )
 
     private val mutex = locks.computeIfAbsent(file.absolutePath) { Mutex() }
     private val serializer = ListSerializer(Entry.serializer())
 
-    suspend fun retain(report: IssueReport) = withContext(Dispatchers.IO) {
+    suspend fun retain(report: IssueReport, crashEvidence: JsonObject? = null) = withContext(Dispatchers.IO) {
         require(report.reportId.matches(REPORT_ID)) { "Report identity is invalid." }
         report.approvedPayload()
         mutex.withLock {
             val previous = read()
             val existing = previous.firstOrNull { it.reportId == report.reportId }
-            val entry = Entry(report.reportId, report.source, report.version, report.build, report.commit, existing?.retainedAtMillis ?: System.currentTimeMillis(), report.feature, report.errorCode, report.context)
-            check(existing == null || existing == entry) { "A saved report identity cannot change its incident evidence." }
-            if (existing != null) return@withLock
-            write((previous + entry).takeLast(MAX_ENTRIES))
+            val causal = JvmCrashCausalEvidence.validate(crashEvidence) ?: existing?.crashEvidence
+            val entry = Entry(report.reportId, report.source, report.version, report.build, report.commit, existing?.retainedAtMillis ?: System.currentTimeMillis(), report.feature, report.errorCode, report.context, report.errorType, report.frames, causal)
+            check(existing == null || existing.copy(errorType = null, frames = emptyList(), crashEvidence = null) == entry.copy(errorType = null, frames = emptyList(), crashEvidence = null)) { "A saved report identity cannot change its incident evidence." }
+            check(existing?.errorType == null || existing.errorType == entry.errorType)
+            check(existing?.frames.isNullOrEmpty() || existing?.frames == entry.frames)
+            check(existing?.crashEvidence == null || existing.crashEvidence == causal || existing.crashEvidence == causal?.let { JsonObject(it - "process_exit") }) { "A crash identity cannot change its captured stack." }
+            if (existing == entry) return@withLock
+            write((previous.filterNot { it.reportId == report.reportId } + entry).takeLast(MAX_ENTRIES))
         }
     }
 
@@ -64,6 +71,10 @@ internal class IssueReportCorrelationIndex(private val file: File) {
                     put("retainedAtMillis", entry.retainedAtMillis)
                     entry.feature?.let { put("feature", it) }
                     entry.errorCode?.let { put("errorCode", it) }
+                    entry.errorType?.let { put("errorType", it) }
+                    if (entry.frames.isNotEmpty()) put("frames", kotlinx.serialization.json.JsonArray(entry.frames.map(::JsonPrimitive)))
+                    entry.crashEvidence?.let { put("crashEvidence", it) }
+                    if (entry.errorCode == "JVM_CRASH") put("crashEvidenceStatus", if (entry.crashEvidence == null) "CAUSAL_STACK_NOT_RETAINED" else "CAPTURED_WITHOUT_ROOT_CAUSE_ATTRIBUTION")
                     recurrence(entry)?.let { signature ->
                         put("recurrenceGroupHash", signature)
                         put("retainedOccurrences", groups.getValue(Triple(entry.commit, entry.build, signature)))
@@ -88,7 +99,12 @@ internal class IssueReportCorrelationIndex(private val file: File) {
     }
 
     private fun write(entries: List<Entry>) {
-        val bytes = IssueReport.json.encodeToString(serializer, entries).encodeToByteArray()
+        var retained = entries
+        var bytes = IssueReport.json.encodeToString(serializer, retained).encodeToByteArray()
+        while (bytes.size > MAX_BYTES && retained.size > 1) {
+            retained = retained.drop(1)
+            bytes = IssueReport.json.encodeToString(serializer, retained).encodeToByteArray()
+        }
         check(bytes.size <= MAX_BYTES) { "Report correlation index exceeds its bounded capacity." }
         check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
         val atomic = AtomicFile(file)

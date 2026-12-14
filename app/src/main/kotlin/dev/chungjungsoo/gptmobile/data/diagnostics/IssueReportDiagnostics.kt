@@ -60,6 +60,13 @@ internal data class IssueReportDiagnostics(
         }
 
     internal fun requiredServiceFeatures(): Set<String> = buildSet {
+        if ("tool_permission_revision_hash" in values.keys + omittedFields ||
+            listOf("causal_failure_code", "voice_chat_failure_code", "provider_failure_code").any {
+                (values[it] as? JsonPrimitive)?.contentOrNull in IssueReportCodes.silencedCaptureCodes
+            }
+        ) {
+            add(IssueReportCodes.CAUSAL_IDENTITY_FEATURE)
+        }
         if ((values.keys + omittedFields).any { it in IncidentEpisodeDiagnostics.fields }) add(IncidentEpisodeDiagnostics.FEATURE)
         if ((values["acceptance_evaluator_branch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofBranches ||
             (values["acceptance_mismatch"] as? JsonPrimitive)?.contentOrNull in IssueReportIncidentCapsule.acceptanceProofMismatches
@@ -702,7 +709,7 @@ internal data class IssueReportDiagnostics(
             "gateway_preflight_blocker_codes" to setOf("VALIDATION_POLICY_REQUIRED", "VALIDATION_CHECKS_REQUIRED", "VALIDATION_CHECK_UNSUPPORTED", "VALIDATION_RUNTIME_UNAVAILABLE", "VALIDATION_REVISION_UNAVAILABLE", "SOURCE_REVISION_REQUIRED", "ACCEPTANCE_CONTRACT_REQUIRED", "ACCEPTANCE_PRODUCER_REQUIRED", "TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED"),
             "gateway_preflight_recovery_actions" to setOf("CONFIGURE_VALIDATION_POLICY", "DEFINE_ACCEPTANCE_REQUIREMENTS", "CONFIGURE_CI_CHECK_MAPPING", "CONFIGURE_ACCEPTANCE_MAPPING", "CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "SELECT_EXACT_PULL_REQUEST", "REFRESH_SOURCE_REVISION", "PROVISION_PINNED_MIRROR", "PROVISION_VALIDATION_RUNTIME"),
             "invalid_field_classes" to setOf("MISSING_REQUIRED", "WRONG_TYPE", "EMPTY_STRING", "OUT_OF_RANGE", "INVALID_ENUM", "PATTERN_MISMATCH", "UNKNOWN_FIELD", "COMPOSITE_CONSTRAINT"),
-            "unmet_criterion_categories" to setOf("BUILD_REVISION_BINDING", "AUTHORIZED_CATALOG", "FIXTURE_LIFECYCLE", "TOOL_ACTION_COVERAGE", "EVIDENCE_SEPARATION", "DEVICE_EXECUTION", "REPOSITORY_GRAPH", "CI_VERIFICATION", "CI_OBSERVATION", "API_OPERATION", "REPOSITORY_LIFECYCLE", "REQUIREMENT"),
+            "unmet_criterion_categories" to setOf("BUILD_REVISION_BINDING", "AUTHORIZED_CATALOG", "FIXTURE_LIFECYCLE", "EXISTING_FIXTURE_INSPECTION", "TOOL_ACTION_COVERAGE", "EVIDENCE_SEPARATION", "DEVICE_EXECUTION", "REPOSITORY_GRAPH", "CI_VERIFICATION", "CI_OBSERVATION", "API_OPERATION", "REPOSITORY_LIFECYCLE", "REQUIREMENT"),
             "unmet_criterion_states" to setOf("PASS", "FAIL", "BLOCKED", "NOT_TESTED"),
             "unmet_criterion_blockers" to setOf(
                 "OUT_OF_SCOPE", "REPOSITORY_SCOPE_EXCLUDED", "OPERATION_IDENTITY_REQUIRED", "AUTHORIZATION_REQUIRED", "HISTORICAL_CONTRACT_CHANGED", "APPROVAL_REQUIRED", "FIXTURE_APPROVAL_MODE_REQUIRED", "FIXTURE_APPROVAL_STATE_UNKNOWN",

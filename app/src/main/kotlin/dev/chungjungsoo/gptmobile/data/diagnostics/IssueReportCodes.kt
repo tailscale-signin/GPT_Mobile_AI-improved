@@ -2,6 +2,10 @@ package dev.chungjungsoo.gptmobile.data.diagnostics
 
 /** Public issue reports retain only application-owned codes, never arbitrary provider strings. */
 internal object IssueReportCodes {
+    // Compact closed v1 capability: permission identity plus typed silenced capture causes.
+    // The existing extended readiness inventory has a fixed 4096-byte ceiling.
+    const val CAUSAL_IDENTITY_FEATURE = "C1"
+    val silencedCaptureCodes = setOf("VOICE_MICROPHONE_POLICY_SILENCED", "VOICE_MICROPHONE_SYSTEM_MUTED")
     const val TYPED_ACCEPTANCE_FEATURE = "GATEWAY_TYPED_ACCEPTANCE_V1"
     val typedAcceptanceCodes = setOf("TYPED_ACCEPTANCE_PRODUCER_REQUIRED", "VERIFICATION_PR_REQUIRED")
     val typedAcceptanceRecoveryActions = setOf("CONFIGURE_TYPED_ACCEPTANCE_PRODUCER", "SELECT_EXACT_PULL_REQUEST")
@@ -65,6 +69,8 @@ internal object IssueReportCodes {
         "VOICE_MODEL_REQUIRED",
         "VOICE_RECOGNIZER_LANGUAGE_UNAVAILABLE",
         "VOICE_MICROPHONE_BUSY",
+        "VOICE_MICROPHONE_POLICY_SILENCED",
+        "VOICE_MICROPHONE_SYSTEM_MUTED",
         "VOICE_RECOGNIZER_MEMORY_PRESSURE",
         "LOCAL_PREFILL_TIMEOUT",
         "LOCAL_SERVICE_UNREACHABLE",

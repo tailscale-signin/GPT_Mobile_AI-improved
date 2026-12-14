@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Verify URL-origin isolation, reader fallback and saved-page receipt retention.
 
-Runs whole origin/reader/UTF-8/JSON owners and whole JVM test classes. Saved-page
+Runs whole origin/reader/integrity/UTF-8/JSON owners and whole JVM test classes. Saved-page
 validation, append, retention and capacity declarations are copied unchanged from
 their production owner; provider projection/orchestration is excluded. No Android
 HTTP, provider generation, AgentRunner or persisted checkpoint integration is
 qualified. The manifest binds every input and declaration to its exact bytes.
+Typed saved-page integrity contracts compile unchanged; checkpoint quarantine
+and recovery-notice serialization are not exercised by this retained test scope.
 """
 import argparse
 import hashlib
@@ -72,7 +74,7 @@ def main():
         manifest['declarations'][path] = {'source_sha256': digest(raw), 'compiled_sha256': digest(text.encode())}
         (source / Path(path).name).write_text(text)
 
-    for name in ['agent/tool/ReadUrlOrigin', 'agent/ResearchReaderHealth', 'agent/ToolOutcome', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes']:
+    for name in ['agent/tool/ReadUrlOrigin', 'agent/ResearchReaderHealth', 'agent/ToolOutcome', 'agent/ReplayUtf8', 'agent/ReplayJsonBytes', 'agent/SavedPageReadingIntegrity']:
         whole(base + name + '.kt')
     for name in tests:
         whole(test + name.replace('.', '/') + '.kt')

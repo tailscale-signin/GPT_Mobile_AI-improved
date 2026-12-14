@@ -692,7 +692,12 @@ internal class RepositoryGraphTool(
     companion object {
         val schema = Json.parseToJsonElement(
             """{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"type":"string","enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diff","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider","unreachable"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string","maxLength":2000},"symbol":{"type":"string","maxLength":2000},"options":{"type":"object","properties":{"base_sha":{"type":"string","minLength":40,"maxLength":40,"pattern":"^[a-f0-9]{40}$","description":"Exact observed comparison base commit. Required for diff; both revisions must be indexed by the selected Gateway."},"indexed_only":{"type":"boolean","default":true},"include_dotfiles":{"type":"boolean","default":false},"fields":{"type":"array","minItems":1,"maxItems":15,"items":{"type":"string","enum":["id","path","kind","name","qualified","line","end_line","excerpt","documentation","confidence","blob_sha","indexed","relevance_score","edge_degree","edges"]}},"budget_bytes":{"type":"integer","minimum":0,"maximum":128000},"remaining_tool_bytes":{"type":"integer","minimum":0},"response_detail":{"type":"string","enum":["compact","full"]}}}},"anyOf":[{"properties":{"action":{"enum":["status","index","task_context_bundle","query","node","callers","callees","path","impact","architecture","diagnose","contracts","prs","note","notes","requirements","wiki","metrics","federated","provider"]}}},{"properties":{"action":{"const":"diff"},"options":{"type":"object","required":["base_sha"]}},"required":["options"]},{"properties":{"action":{"const":"unreachable"},"options":{"type":"object","required":["paths"],"properties":{"paths":{"type":"array","minItems":1,"maxItems":1,"uniqueItems":true,"items":{"type":"string","maxLength":400,"pattern":"\\.py$"}}}}},"required":["options"]}]}"""
-        ) as JsonObject
+        ).let { raw ->
+            val schema = raw as JsonObject
+            val properties = schema.getValue("properties") as JsonObject
+            val action = properties.getValue("action") as JsonObject
+            JsonObject(schema + ("properties" to JsonObject(properties + ("action" to JsonObject(action + ("enum" to JsonArray(dev.chungjungsoo.gptmobile.data.github.RepositoryGraphOperationCatalog.actions.map(::JsonPrimitive))))))))
+        }
 
         /** Run before current-ref refresh as well as direct graph dispatch. */
         internal fun invalidArguments(callId: String, arguments: JsonObject): AgentToolResult? {

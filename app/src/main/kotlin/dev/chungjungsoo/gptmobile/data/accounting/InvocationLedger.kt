@@ -275,6 +275,9 @@ class InvocationLedger @Inject constructor(
                 null
             }
             val dispatch = dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext(exchanges.flatMap { it.results }.flatMap { it.assistMetadata }.toSet(), parentRunId, record.id, preparedAssistEvidence, researchTrace, sourceTrace, objective, researchEnvelope = invocationContext[dev.chungjungsoo.gptmobile.data.research.ResearchEnvelopeScope]?.envelope)
+            // On-device inference has no HTTP serializer. Bind its configured identity
+            // without claiming a network request or generation before the provider runs.
+            if (provider == "LITERT_LM" && profileUid != null) dispatch.observeOnDeviceProfile(profileUid, model, kind)
             val combinedAccounting = combined?.let {
                 CombinedInvocationAccounting(it, requireNotNull(combinedBudgets ?: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore.installedOrNull()) { "Combined budget store is unavailable; no dispatch is allowed." }, price, dao, record, totalLimit, spend)
             }

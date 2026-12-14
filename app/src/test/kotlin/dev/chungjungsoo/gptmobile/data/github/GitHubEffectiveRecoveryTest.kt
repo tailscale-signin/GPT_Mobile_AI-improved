@@ -422,6 +422,16 @@ class GitHubEffectiveRecoveryTest {
         assertFalse(GitHubExecutionContinuation.hasAcquisitionBudget(48, 0))
         assertFalse(GitHubExecutionContinuation.hasAcquisitionBudget(48, -1))
         assertFalse(GitHubExecutionContinuation.hasAcquisitionBudget(null, 60000))
+        val expired = kotlinx.serialization.json.buildJsonObject {
+            put(
+                "stage_budget",
+                kotlinx.serialization.json.buildJsonObject {
+                    put("acquisition_allowed", false)
+                    put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED")
+                }
+            )
+        }
+        assertFalse(GitHubExecutionContinuation.hasAcquisitionBudget(48, 60000, expired))
     }
 }
 

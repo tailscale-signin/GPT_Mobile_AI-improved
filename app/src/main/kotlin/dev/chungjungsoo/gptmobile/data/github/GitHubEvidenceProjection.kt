@@ -82,6 +82,10 @@ internal object GitHubEvidenceProjection {
             (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_context" &&
                 (source["arguments"] as? JsonObject)?.get("action") == JsonPrimitive("checks") &&
                 original is JsonObject -> checkProjection(original)
+            (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_ci" && original is JsonObject -> {
+                val page = retainedCiPage(original, 32 * 1024)
+                if (page === original) result(original) else page
+            }
             else -> result(original)
         }
         val pinnedDigest = if (source["immutable"] == JsonPrimitive(true) && (source["tool"] as? JsonPrimitive)?.content?.githubOperationFamily() == "github_read") {
@@ -131,6 +135,43 @@ internal object GitHubEvidenceProjection {
         // Keep the envelope and preserve its paths. Generic budgeting may omit rows
         // or replace them with null even when the bounded page proof fits as a unit.
         return if (nested == null) JsonObject(generic + proof) else JsonObject(generic + ("data" to JsonObject((generic["data"] as? JsonObject).orEmpty() + proof)))
+    }
+
+    /** Exact CI identity/outcome rows survive model budgeting; repeated producer metadata stays in the durable original. */
+    fun retainedCiPage(source: JsonObject, limit: Int = 64 * 1024): JsonObject {
+        if (boundedJsonBytes(source, limit) <= limit) return source
+        val data = source["data"] as? JsonObject
+        val page = data ?: source
+        val arrays = setOf("workflow_runs", "jobs", "workflows", "artifacts")
+        if (arrays.none { page[it] is JsonArray } || page["observationTruncated"] == JsonPrimitive(true) || source["observationTruncated"] == JsonPrimitive(true)) return source
+        val fields = setOf("id", "number", "workflow_id", "run_id", "run_attempt", "head_sha", "head_branch", "name", "path", "event", "state", "status", "conclusion", "html_url", "created_at", "updated_at", "run_started_at", "started_at", "completed_at", "duration_seconds", "duration_ms", "timing", "required", "required_verified", "size_in_bytes", "expired", "expires_at", "digest")
+        val changes = linkedMapOf<String, JsonElement>()
+        for (key in arrays) {
+            val rows = page[key] as? JsonArray ?: continue
+            if (rows.size > 100 || rows.any { it !is JsonObject }) return source
+            changes[key] = JsonArray(
+                rows.map { raw ->
+                    val row = raw as JsonObject
+                    buildJsonObject {
+                        row.filterKeys { it in fields }.forEach { (name, value) -> put(name, value) }
+                        (row["steps"] as? JsonArray)?.let { steps ->
+                            put("steps", JsonArray(steps.map { step -> if (step is JsonObject) JsonObject(step.filterKeys { it in setOf("number", "name", "status", "conclusion", "started_at", "completed_at") }) else step }))
+                        }
+                        (row["workflow_run"] as? JsonObject)?.let { run -> put("workflow_run", JsonObject(run.filterKeys { it in fields })) }
+                    }
+                }
+            )
+        }
+        // Pagination, continuation and source identity fields outside the row arrays remain exact.
+        val compact = JsonObject(page + changes)
+        val projected = JsonObject(
+            (if (data == null) compact else JsonObject(source + ("data" to compact))) + buildJsonObject {
+                put("ci_row_projection", "EXACT_SCHEDULING_AND_OUTCOME_FIELDS")
+                put("source_result_sha256", GitHubEvidenceBook.digest(source.toString()))
+                put("original_source_required_for_omitted_fields", true)
+            }
+        )
+        return if (boundedJsonBytes(projected, limit) <= limit) projected else source
     }
 
     /** Keep a complete page of verifier inputs before the executor applies its generic observation cap. */

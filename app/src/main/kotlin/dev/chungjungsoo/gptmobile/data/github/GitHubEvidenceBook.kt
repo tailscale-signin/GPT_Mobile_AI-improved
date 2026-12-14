@@ -64,6 +64,11 @@ internal class GitHubEvidenceBook(
     private val attempts = mutableMapOf<AttemptKey, AttemptHistory>()
     private val mutex = Mutex()
     private val records = GitHubReceiptLedger()
+    private val evidencePhases = GitHubEvidencePhase { span ->
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", JsonObject(span + ("binding_sha256" to JsonPrimitive(digest(binding)))).toString())
+    }
+    private val checklistCache = GitHubEvidenceEpochCache()
+    private val attemptedRetainedProof = mutableSetOf<String>()
     private val trustObservations = mutableMapOf<String, GitHubAcceptancePublicationEvidence.TrustFailure>()
     private var bytes = 0L
     private var epoch = 0L
@@ -769,9 +774,11 @@ internal class GitHubEvidenceBook(
     }
 
     suspend fun snapshot(): Pair<Map<String, JsonObject>, Long> {
-        val (saved, currentEpoch) = mutex.withLock { records.snapshot() to epoch }
-        val resolutions = saved.values.flatMap { receipt ->
-            if (GitHubPendingApproval.taskId(receipt) == null) emptyList() else approvalResolution(receipt)
+        val (saved, currentEpoch) = evidencePhases.measure(GitHubEvidencePhase.Kind.RECEIPT_SNAPSHOT) { mutex.withLock { records.snapshot() to epoch } }
+        val resolutions = evidencePhases.measure(GitHubEvidencePhase.Kind.APPROVAL_RESOLUTION) {
+            saved.values.flatMap { receipt ->
+                if (GitHubPendingApproval.taskId(receipt) == null) emptyList() else approvalResolution(receipt)
+            }
         }
         if (resolutions.isEmpty()) return saved to currentEpoch
         return saved.withAdditional(resolutions) to currentEpoch
@@ -869,7 +876,7 @@ internal class GitHubEvidenceBook(
         }
     }
 
-    suspend fun diagnostic(): JsonObject? = latestVerdict()?.takeIf { it["binding"] == JsonPrimitive(binding) }?.let { report ->
+    suspend fun diagnostic(): JsonObject? = evidencePhases.measure(GitHubEvidencePhase.Kind.PROTECTED_LOAD) { latestVerdict() }?.takeIf { it["binding"] == JsonPrimitive(binding) }?.let { report ->
         // A restored task may now use another mode or authorized catalog.
         if ("next_action_decision" in report) withNextAction(report) else report
     }
@@ -947,6 +954,7 @@ internal class GitHubEvidenceBook(
             put("final_output_contract", dev.chungjungsoo.gptmobile.data.agent.RequestedFinalOutput.fromRequest(task).json())
             GitHubIntegrationTestMode.newlyAccepted(task)?.let { put("integration_test_mode", it.name) }
             GitHubChecklistScope.newlyAcceptedPagination(task)?.let { put("integration_pagination_mode", it) }
+            GitHubRepresentativeScope.accepted(task, executionCallLimit.coerceIn(0, callLimit.coerceAtLeast(0)))?.let { put("integration_sample_scope", it) }
             val criteria = GitHubRequestCompletion.requirements(task)
             put("acceptance_criteria", JsonArray(criteria.map(::JsonPrimitive)))
             put("acceptance_contract", GitHubAcceptanceContract.json(task, criteria))
@@ -1185,7 +1193,10 @@ internal class GitHubEvidenceBook(
 
     suspend fun acceptedTaskRequest(): String? = ((taskContract ?: taskJournal.read())?.get("requested_actions") as? JsonPrimitive)?.contentOrNull
 
-    suspend fun effectiveIntegrationTask(task: String): String = GitHubIntegrationTestMode.effectiveTask(task, taskContract ?: taskJournal.read())
+    suspend fun effectiveIntegrationTask(task: String): String {
+        val accepted = taskContract ?: taskJournal.read()
+        return GitHubRepresentativeScope.effectiveTask(GitHubIntegrationTestMode.effectiveTask(task, accepted), accepted)
+    }
 
     suspend fun acceptedPromptContract(): JsonObject? = (taskContract ?: taskJournal.read())?.let { contract ->
         val accepted = contract.filterKeys { it in setOf("source_message_id", "repository", "accepted_branch", "accepted_head_sha", "request_digest", "acceptance_criteria", "acceptance_contract", "semantic_criteria", "tool_call_limit", "effective_tool_call_limit", "tool_call_limit_source", "final_output_contract") }
@@ -1249,7 +1260,7 @@ internal class GitHubEvidenceBook(
         val previous = load("final_explanation_current_" + digest(binding).take(24))
         val retry = explicitRetryKey?.takeIf(String::isNotBlank)?.let(::digest)
         if (previous?.get("identity") == JsonPrimitive(identity) && previous["binding"] == JsonPrimitive(binding)) {
-            val failed = previous["status"] in setOf(JsonPrimitive("STARTED"), JsonPrimitive("INVALID_RESPONSE"))
+            val failed = previous["status"] in setOf(JsonPrimitive("STARTED"), JsonPrimitive("INVALID_RESPONSE"), JsonPrimitive("INSUFFICIENT_BUDGET"))
             if (!failed || retry == null || previous["retry_key_sha256"] == JsonPrimitive(retry)) return@withLock false to previous
         }
         val record = buildJsonObject {
@@ -1271,8 +1282,12 @@ internal class GitHubEvidenceBook(
         if (epoch != expectedEpoch || records.keys != expectedReceiptIds) return@withLock false
         val previous = load("final_explanation_current_" + digest(binding).take(24))
         if (previous != reservation || reservation["binding"] != JsonPrimitive(binding) || reservation["status"] != JsonPrimitive("STARTED")) return@withLock false
-        require(result.keys.all { it in setOf("status", "raw", "raw_sha256", "invocation_id", "reported_model_id") })
-        require(result.toString().toByteArray().size <= GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES * 2 + 1024)
+        GitHubFinalExplanationCheckpoint.validate(
+            result,
+            sourceRunId,
+            inferenceProfile?.uid?.let(::digest),
+            inferenceProfile?.model?.let(::digest)
+        )
         saveCurrent("final_explanation", JsonObject(reservation + result))
         true
     }
@@ -1443,12 +1458,64 @@ internal class GitHubEvidenceBook(
         save("policy_" + digest(policy.toString()).take(24), policy)
     }
 
+    /** Fresh preflight/receipt inputs bind reuse; a cached display projection grants no execution authority. */
+    suspend fun checklist(task: String, receipts: Map<String, JsonObject>, tools: List<AgentToolDefinition>, remainingToolCalls: Int?, fixturePreflight: JsonObject?, budget: JsonObject?, acceptedContract: JsonObject? = null, executionPlan: JsonObject? = null): JsonObject {
+        val accepted = acceptedContract ?: taskContract
+        val key = buildJsonObject {
+            put("request_sha256", digest(task))
+            put("receipts_sha256", GitHubReceiptLedger.digest(receipts))
+            put("authorization_sha256", authorizationDigest)
+            put("runtime", runtimeIdentity())
+            put("tools", JsonArray(tools.map { JsonPrimitive(dev.chungjungsoo.gptmobile.data.agent.ToolContractFingerprint.definition(it)) }))
+            put("remaining_tool_calls", remainingToolCalls)
+            put("fixture_preflight", fixturePreflight ?: JsonNull)
+            put("budget", budget ?: JsonNull)
+            put("accepted_contract", accepted ?: JsonNull)
+            put("execution_plan", executionPlan ?: JsonNull)
+        }
+        val cached = checklistCache.get(key)
+        return evidencePhases.measure(GitHubEvidencePhase.Kind.CHECKLIST_EVALUATION, cached != null) {
+            cached ?: GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget, accepted, executionPlan).also { checklistCache.retain(key, it) }
+        }
+    }
+
+    /** Restore only original local proof requested by the bound current report; never dispatch a read. */
+    suspend fun recoverMissingProof(report: JsonObject?): Int = mutex.withLock {
+        if (attemptedRetainedProof.size >= 64) return@withLock 0
+        val head = observedHead ?: return@withLock 0
+        val savedReport = latestVerdict() ?: load("verification_current_" + digest(binding).take(24))
+        val accepted = taskContract ?: taskJournal.read()
+        val bound = GitHubRetainedProofRecovery.boundReport(report, savedReport, accepted, binding, repository, head) ?: return@withLock 0
+        val known = retainedIds().take(retentionLimitRecords).toSet()
+        val ids = GitHubRetainedProofRecovery.ids(bound, binding, repository, head, known)
+        var recovered = 0
+        for (id in ids) {
+            if (attemptedRetainedProof.size >= 64 || !attemptedRetainedProof.add(id)) continue
+            val saved = load(id) ?: continue
+            val original = restoredOriginal(id, saved) ?: continue
+            if (!GitHubRetainedProofRecovery.matches(original, id, binding, repository, head)) continue
+            val current = revalidate(original)
+            if (!GitHubRetainedProofRecovery.matches(current, id, binding, repository, head)) continue
+            if (records[id] == current) continue
+            // This replaces only the in-memory review projection with authenticated exact source.
+            // Immutable receipt storage, permissions and accepted task limits remain authoritative.
+            val restoredBytes = current.toString().encodeToByteArray().size
+            val priorBytes = records[id]?.toString()?.encodeToByteArray()?.size ?: 0
+            if (bytes - priorBytes + restoredBytes > retentionLimitBytes || id !in records && records.size >= retentionLimitRecords) continue
+            records[id] = current
+            bytes += restoredBytes - priorBytes
+            // Receipt ledger revision/digest changes, while the repository mutation epoch stays fixed.
+            recovered++
+        }
+        recovered
+    }
+
     suspend fun retainProgress(task: String, tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>, failureCode: String? = null, failure: ProviderEvent.Failed? = null, remainingToolCalls: Int? = null) {
         val (receipts, progressEpoch) = snapshot()
         val issueWork = issueRemediation(task)
         val fixturePreflight = if (GitHubTestChecklist.integration(task)) fixtureApprovalPreflight() else null
         val budget = stageBudget(receipts, remainingToolCalls, GitHubSelfTestFixtures.minimumCalls(tools))
-        val checkpoint = GitHubTestChecklist.checkpoint(task, receipts, tools, remainingToolCalls, fixturePreflight, budget)
+        val checkpoint = checklist(task, receipts, tools, remainingToolCalls, fixturePreflight, budget)
         val retention = retentionStatus()
         val previous = diagnostic() ?: load("verification_current_" + digest(binding).take(24))
         val planId = "verification_plan_" + digest("$binding|$task").take(24)
@@ -1522,11 +1589,13 @@ internal class GitHubEvidenceBook(
         // the process dies before a final response or a final verifier exists.
         val qualificationContext = criterionContinuityContext(receipts)
         val observedAt = now()
-        val continued = GitHubCriterionContinuity.preserve(previous, progress, receipts, qualificationContext, observedAt, progressEpoch)
-        val evaluated = if (GitHubTestChecklist.integration(task)) continued else GitHubCriterionIncremental.evaluate(task, continued, criterionContracts.values.toList(), receipts, qualificationContext, observedAt, progressEpoch)
+        val evaluated = evidencePhases.measure(GitHubEvidencePhase.Kind.QUALIFICATION) {
+            val continued = GitHubCriterionContinuity.preserve(previous, progress, receipts, qualificationContext, observedAt, progressEpoch)
+            if (GitHubTestChecklist.integration(task)) continued else GitHubCriterionIncremental.evaluate(task, continued, criterionContracts.values.toList(), receipts, qualificationContext, observedAt, progressEpoch)
+        }
         val prepared = GitHubVerificationCheckpoint.prepare(evaluated, taskContract ?: taskJournal.read(), binding, receipts)
         val qualified = GitHubCriterionContinuity.record(prepared, receipts, qualificationContext, observedAt, progressEpoch)
-        val indexed = GitHubAcceptanceLedger.attach(qualified, receipts)
+        val indexed = evidencePhases.measure(GitHubEvidencePhase.Kind.LEDGER_PROJECTION) { GitHubAcceptanceLedger.attach(qualified, receipts) }
         val durable = withNextAction(GitHubExecutionLedger.attach(indexed, receipts))
         val cause = GitHubCausalFailure.capture(durable)
         mutex.withLock {
@@ -1695,7 +1764,7 @@ internal class GitHubEvidenceBook(
     /** Full projections replace only their task-current slot; immutable operation evidence is never rewritten. */
     private suspend fun saveCurrent(kind: String, snapshot: JsonObject) {
         val id = "${kind}_current_" + digest(binding).take(24)
-        val previous = load(id)
+        val previous = evidencePhases.measure(GitHubEvidencePhase.Kind.PROTECTED_LOAD) { load(id) }
         val value = if (kind == "verification") {
             val contract = taskContract ?: taskJournal.read()
             JsonObject(
@@ -1750,7 +1819,7 @@ internal class GitHubEvidenceBook(
             (checklist["authorized_catalog"] as? JsonObject)?.get("inventory_version")?.let { put("inventory_version", it) }
         }
         val event = summary(value)
-        save(id, value)
+        evidencePhases.measure(GitHubEvidencePhase.Kind.CHECKPOINT_PERSISTENCE) { save(id, value) }
         if (kind == "verification") {
             // This exact-epoch checkpoint is already committed. Observation failures
             // cannot roll it back, create acceptance evidence or alter its state.
@@ -1782,7 +1851,7 @@ internal class GitHubEvidenceBook(
         private const val ORIGINAL_RECEIPT_MAX_BYTES = 8 * 1024 * 1024
         private const val ORIGINAL_CHUNK_MAX_CHARACTERS = 192 * 1024
 
-        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|incident|deadline_progress|checklist|answer|answer_useful|claim_extraction|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
+        fun currentSnapshot(id: String): Boolean = id.matches(Regex("(?:verification|incident|deadline_progress|checklist|answer|answer_useful|claim_extraction|final_explanation|fixture_classification|task_refinement)_current_[a-f0-9]{24}"))
 
         /** Preparing a verdict does not prove that its visible delivery completed. */
         fun publishedChecklistDigest(checkpoint: JsonObject?): JsonPrimitive? =

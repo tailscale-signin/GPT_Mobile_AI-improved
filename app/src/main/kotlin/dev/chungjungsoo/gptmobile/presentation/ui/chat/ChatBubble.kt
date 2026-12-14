@@ -589,6 +589,8 @@ fun OpponentChatBubble(
                             telemetryNotice = telemetryNotice,
                             notices = (nonTelemetryNotices + contentTimeline.filter { it.type == AssistantTimelineItemType.NOTICE && isContextDiagnostic(it.content) }.map { it.content }).distinct(),
                             invocations = invocations,
+                            delivery = timeline.asReversed().firstNotNullOfOrNull { it.answerDelivery?.takeIf { receipt -> receipt.runId == agentRun?.runId } },
+                            contentDigest = dev.chungjungsoo.gptmobile.data.research.researchHash(text),
                             assistTasks = contentTimeline.mapNotNull { it.assistDiagnostic },
                             settings = debugSettings,
                             modifier = Modifier
@@ -1057,6 +1059,8 @@ internal fun ChatDebugDiagnosticsCard(
     assistTasks: List<dev.chungjungsoo.gptmobile.data.assist.AssistTaskState> = emptyList(),
     notices: List<String> = emptyList(),
     invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList(),
+    delivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null,
+    contentDigest: String? = null,
     settings: dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings = dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings(),
     modifier: Modifier = Modifier
 ) {
@@ -1083,7 +1087,7 @@ internal fun ChatDebugDiagnosticsCard(
                 Text(if (running) "Live diagnostics" else "Response diagnostics", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { copyScope.launch { dev.chungjungsoo.gptmobile.util.SafeClipboard.copy(copyContext, dev.chungjungsoo.gptmobile.data.security.DiagnosticRedactor.redact(report), "Response diagnostics") } }) { Text("Copy") }
             }
-            ReadinessDiagnosticsCard(agentRun?.runId, running)
+            ReadinessDiagnosticsCard(agentRun?.runId, running, agentRun?.ownershipFence, contentDigest, delivery, invocations)
             LocalAssistDiagnosticsCard(assistTasks, invocations)
             val requests = invocations.distinctBy { it.id }
             if (settings.debugShowTokenComparison && requests.isNotEmpty()) {

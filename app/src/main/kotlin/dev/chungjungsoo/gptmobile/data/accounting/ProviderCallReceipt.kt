@@ -39,7 +39,8 @@ internal data class ProviderCallReceipt(
     val reasonCode: String? = null,
     val remoteAcceptance: String = "UNKNOWN",
     val generationCompleted: Boolean? = null,
-    val requestReplayAllowed: Boolean? = null
+    val requestReplayAllowed: Boolean? = null,
+    val reportedModelId: String? = null
 ) {
     fun json(): JsonObject {
         val serverId = serverRequestId?.takeIf { it.matches(Regex("[A-Za-z0-9_.:-]{1,160}")) }
@@ -89,6 +90,7 @@ internal data class ProviderCallReceipt(
             put("reasoningState", reasoningState?.let(::JsonPrimitive) ?: JsonNull)
             put("settingsConfirmed", settingsConfirmed)
             put("runtime", runtime?.let(::JsonPrimitive) ?: JsonNull)
+            put("reportedModelId", dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(reportedModelId)?.let(::JsonPrimitive) ?: JsonNull)
             put("accelerator", accelerator?.let(::JsonPrimitive) ?: JsonNull)
             put("receiptStatus", if (missing.isEmpty()) "COMPLETE" else "PARTIAL")
             put("unverifiedFields", JsonArray(missing.map(::JsonPrimitive)))

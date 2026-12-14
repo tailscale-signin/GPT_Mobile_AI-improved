@@ -42,6 +42,18 @@ class GatewayCapabilityWaitTest {
         assertNull(gatewayCapabilityWait(config, "model", failure, false, false, now))
     }
 
+    @Test fun blankDefaultAndEveryAuxiliaryPurposeStayOutsideInitialWait() = runBlocking<Unit> {
+        val owner = LocalMemoryWaitScope("run").also { it.taskDeadlineMillis = 90_000L }
+        withContext(owner) {
+            assertNull(gatewayCapabilityWait(config.copy(selectedModel = ""), "", failure, false, false, now))
+            for (role in listOf("github-progress-summary", "github-final-explanation", "github-output-continuation", "github-visible-output-repair", "reviewer")) {
+                assertNull(gatewayCapabilityWait(config.copy(requestRole = role), "model", failure, false, false, now))
+            }
+            owner.taskDeadlineMillis = now + 5_000L
+            assertNull(gatewayCapabilityWait(config, "model", failure, false, false, now))
+        }
+    }
+
     @Test fun tlsAuthenticationDecodeAndIsolationNeverAcquireAWaitOrGenericDnsFallback() = runBlocking<Unit> {
         val owner = LocalMemoryWaitScope("run").also { it.taskDeadlineMillis = 90_000L }
         withContext(owner) {
@@ -69,6 +81,7 @@ class GatewayCapabilityWaitTest {
         withContext(owner + resume) {
             assertEquals(original.taskDeadlineMillis, gatewayCapabilityWait(config, "model", failure, false, false)?.gatewayCapabilityCheckpoint?.taskDeadlineMillis)
             assertNull(gatewayCapabilityWait(config.copy(token = "changed"), "model", failure, false, false))
+            assertNull(gatewayCapabilityWait(config.copy(profileUid = "changed"), "model", failure, false, false))
         }
         assertThrows(IllegalStateException::class.java) { resume.beforeDispatch(config) }
         resume.observedFresh(config, LocalServiceHealth.networkEpoch)

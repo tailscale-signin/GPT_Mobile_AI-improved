@@ -18,6 +18,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
 parser.add_argument("--dependencies", type=Path, required=True)
 parser.add_argument("--out", type=Path, required=True)
+parser.add_argument("--diagnostic-budget-regressions", action="store_true", help="Also execute captured aggregate capacity and owned prompt-floor regressions; no history or network qualification")
 args = parser.parse_args()
 root, output = args.repo.resolve(), args.out.resolve()
 source = output / "sources"
@@ -75,6 +76,10 @@ def write(path, value=None):
 for name in ["ContextBudgetService", "AppSearchResultReservation", "ContextCostBreakdown", "TextTokenEstimate", "PlannedContextCapacity", "ConversationTurn"]:
     write(base + "context/" + name + ".kt")
 write("app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/AppSearchResultReservationTest.kt")
+if args.diagnostic_budget_regressions:
+    for name in ["LocalRequestPrompt", "GitHubPromptFloor"]:
+        write(base + "context/" + name + ".kt")
+    write("app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/DiagnosticContextBudgetTest.kt")
 path = base + "context/RequestAdmission.kt"
 value = read(path)
 write(path, header("context") + "import kotlinx.serialization.Serializable\n" + between(value, "@Serializable\nenum class CapacityProvenance", "@Serializable\nenum class TokenMeasurementKind") + "\nobject RequestAdmission {\n" + block(value, "internal fun maximumEstimatedPrompt(") + "\n" + block(value, "fun estimateSafety(") + "\n}\n")
@@ -128,7 +133,11 @@ if compiled.returncode:
     (output / "receipt.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(compiled.stdout + compiled.stderr)
     raise SystemExit(compiled.returncode)
-tested = subprocess.run(["java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", "dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservationTest"], capture_output=True, text=True, timeout=60)
+classes = ["dev.chungjungsoo.gptmobile.data.context.AppSearchResultReservationTest"]
+if args.diagnostic_budget_regressions:
+    classes.append("dev.chungjungsoo.gptmobile.data.context.DiagnosticContextBudgetTest")
+manifest["test_classes"] = classes
+tested = subprocess.run(["java", "-Xmx256m", "-cp", str(output / "tests.jar") + ":" + classpath, "org.junit.runner.JUnitCore", *classes], capture_output=True, text=True, timeout=60)
 (output / "junit.log").write_text(tested.stdout + tested.stderr)
 manifest["test_exit"] = tested.returncode
 passed = re.search(r"OK \((\d+) tests\)", tested.stdout)

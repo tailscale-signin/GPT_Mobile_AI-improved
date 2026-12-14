@@ -21,6 +21,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolArgumentDiagnosticsTest {
+    @Test fun mixedSavedCursorUsesOneShapeChangingCorrectionWithoutReplacingTheOpaqueHandle() {
+        val definition = GitHubOperationTool.definition("github_ci")
+        val args = Json.parseToJsonElement("""{"action":"jobs","run_id":17,"view_cursor":"Saved_View_AbC:0:4096"}""") as JsonObject
+        val errors = ToolArgumentValidator.errors(args, definition.inputSchema)
+        assertTrue(errors.isNotEmpty())
+        val budget = ToolArgumentRepairBudget()
+        val first = budget.rejection("bad", definition, args, errors)
+        assertFalse(first.dispatched)
+        val content = (first.content as ToolResultContent.Json).value as JsonObject
+        val correction = (content["correction_call"] as JsonObject)["arguments"] as JsonObject
+        assertEquals(JsonObject(mapOf("view_cursor" to args.getValue("view_cursor"))), correction)
+        assertTrue(ToolArgumentValidator.errors(correction, definition.inputSchema).isEmpty())
+        val again = budget.rejection("same-shape", definition, args, errors)
+        assertEquals(JsonPrimitive(true), again.executionReceipt?.get("argument_repair_exhausted"))
+        assertFalse(again.dispatched)
+        assertNull(ToolArgumentValidator.canonicalSavedViewCorrection(definition.name, JsonObject(args + ("view_cursor" to JsonPrimitive(17))), definition.inputSchema))
+    }
+
     @Test fun missingIssueContinuationOffersValidatedFreshInventoryWithoutDiscardingFilters() {
         val schema = GitHubOperationTool.definition("github_issue").inputSchema
         val arguments = Json.parseToJsonElement("""{"action":"list","owner":"selected-owner","repo":"selected-repository","state":"open","sort":"updated","direction":"asc","per_page":50,"page":4}""") as JsonObject

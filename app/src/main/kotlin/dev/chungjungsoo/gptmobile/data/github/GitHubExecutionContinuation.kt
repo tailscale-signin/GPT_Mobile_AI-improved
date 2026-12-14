@@ -533,7 +533,13 @@ internal object GitHubExecutionContinuation {
     /** Continue useful work within its original finite allowance, without an arbitrary round cap. */
     fun hasAcquisitionBudget(remainingCalls: Int?, remainingMillis: Long?, report: JsonObject? = null): Boolean {
         if (remainingCalls == null || remainingCalls <= 0 || remainingMillis != null && remainingMillis <= 0) return false
-        if (!GitHubNextActionPolicy.verificationOnly(report)) return remainingCalls > 1
+        val retainedBudget = report?.get("stage_budget") as? JsonObject
+        // A stale caller-side duration cannot renew the accepted absolute window.
+        // Only the existing explicit time-grant path may publish a new admission.
+        if (retainedBudget?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) return false
+        if (!GitHubNextActionPolicy.verificationOnly(report)) {
+            return retainedBudget?.get("acquisition_allowed") != JsonPrimitive(false) && remainingCalls > 1
+        }
         val budget = report?.get("stage_budget") as? JsonObject ?: return false
         val cleanup = (budget["cleanup_reserve"] as? JsonPrimitive)?.intOrNull ?: return false
         return budget["verification_acquisition_allowed"] == JsonPrimitive(true) && remainingCalls > cleanup

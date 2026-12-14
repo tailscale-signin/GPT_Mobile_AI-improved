@@ -18,17 +18,19 @@ data class GatewayCapabilityWaitCheckpoint(
     val profileDigest: String,
     val modelDigest: String,
     val observedNetworkEpoch: Long,
-    val taskDeadlineMillis: Long
+    val taskDeadlineMillis: Long,
+    val profileUidDigest: String? = null
 ) {
     internal val scope: String get() = "gateway-capability:$routeDigest:$profileDigest:$modelDigest"
 
     internal fun valid(now: Long): Boolean = version == 1 &&
         taskDeadlineMillis > now &&
-        listOf(routeDigest, profileDigest, modelDigest).all { it.matches(Regex("[a-f0-9]{64}")) }
+        listOfNotNull(routeDigest, profileDigest, modelDigest, profileUidDigest).all { it.matches(Regex("[a-f0-9]{64}")) }
 
     internal fun matches(config: ProviderRequestConfig, model: String): Boolean =
         routeDigest == researchHash(GatewayClientDiagnostics.routeIdentity(config)) &&
             profileDigest == researchHash(config.profileRevision.orEmpty()) &&
+            (profileUidDigest == null || profileUidDigest == researchHash(config.profileUid.orEmpty())) &&
             modelDigest == researchHash(model)
 
     internal fun observedWait(previous: kotlinx.serialization.json.JsonObject?): kotlinx.serialization.json.JsonObject {
@@ -80,6 +82,7 @@ internal suspend fun gatewayCapabilityWait(
     now: Long = System.currentTimeMillis()
 ): ProviderLimitDecision? {
     val error = failure as? GatewayCapabilityDiscoveryException ?: return null
+    if (config.requestRole != "primary") return null
     if (requestDispatched || receivedPayload || config.profileUid.isNullOrBlank() || config.profileRevision.isNullOrBlank() || model.isBlank()) return null
     if (config.lockedModel != null && config.lockedModel != model || config.continuationPrefixDigest != null) return null
     if (!GatewayCapabilityFailureEvidence.eligibleForWait(error)) return null
@@ -93,7 +96,8 @@ internal suspend fun gatewayCapabilityWait(
         profileDigest = researchHash(config.profileRevision.orEmpty()),
         modelDigest = researchHash(model),
         observedNetworkEpoch = LocalServiceHealth.networkEpoch,
-        taskDeadlineMillis = retainedDeadline
+        taskDeadlineMillis = retainedDeadline,
+        profileUidDigest = researchHash(config.profileUid.orEmpty())
     )
     if (original != null && !original.matches(config, model)) return null
     return ProviderLimitDecision(

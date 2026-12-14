@@ -38,7 +38,13 @@ internal object GitHubReadOnlyAcceptance {
                     GitHubTestChecklist.capabilitiesComplete(task, receipts, tools, evaluatedCapabilities = capabilities)
                 Assessment(
                     complete,
-                    if (complete) "The required existing-resource reads are verified at the selected revision, their required traversal is complete, and no mutation was dispatched. This does not establish CI execution or current-device health." else "Existing-resource inspection is incomplete: every required read needs qualifying revision-bound receipts and completed required traversal. Missing identifiers remain prerequisites; no new fixture is required by this inspection criterion.",
+                    if (complete && GitHubRepresentativeScope.operations(task) != null) {
+                        "The representative operations declared before execution have qualifying revision-bound receipts and required bounded traversal. The full catalog remains a separate inventory; this does not establish complete conformance, CI execution or device health."
+                    } else if (complete) {
+                        "The required existing-resource reads are verified at the selected revision, their required traversal is complete, and no mutation was dispatched. This does not establish CI execution or current-device health."
+                    } else {
+                        "Existing-resource inspection is incomplete: every required read needs qualifying revision-bound receipts and completed required traversal. Missing identifiers remain prerequisites; no new fixture is required by this inspection criterion."
+                    },
                     reads,
                     if (!complete && pages.isNotEmpty()) GitHubCriterionBlocker.CONTINUATION_REQUIRED else null
                 )

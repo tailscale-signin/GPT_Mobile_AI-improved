@@ -60,6 +60,7 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
             put("source_pointer", "")
             put("source_projection", "DIAGNOSTIC_INDEX_AND_RECOVERY_ROOTS_V1")
             put("resolver", "WORKSPACE_DIAGNOSTIC_CONTINUATION_V1")
+            put("page_format", WorkspaceDiagnosticSemanticPage.FORMAT)
             put("availability", "AUTHENTICATED_SOURCE_CONTINUATION")
             put("scope", "Complete diagnostic index and permitted recovery roots. History, exchanges, drafts and unrelated source fields are excluded. Every page requires the same source digest, current authorization and unchanged credential-redacted representation.")
         }
@@ -133,6 +134,10 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
         fun resolvePage(source: JsonObject, sourceSha256: String, reference: JsonObject, offset: Int = 0, expectedValueSha256: String? = null, redact: (JsonElement) -> JsonElement = { it }): JsonObject? {
             if (offset < 0 || offset > 0 && expectedValueSha256 == null) return null
             val value = resolve(source, sourceSha256, reference)?.let(redact) ?: return null
+            if ((reference["fields"] as? JsonObject)?.get("page_format") == JsonPrimitive(WorkspaceDiagnosticSemanticPage.FORMAT)) {
+                val pointer = ((reference["fields"] as JsonObject)["source_pointer"] as? JsonPrimitive)?.contentOrNull ?: return null
+                return WorkspaceDiagnosticSemanticPage.resolve(value, sourceSha256, pointer, offset, expectedValueSha256)
+            }
             val page = DiagnosticRecordChunks.redactedPage(value, offset, 4096) ?: return null
             if (offset > 0 && expectedValueSha256 != page.digest) return null
             val end = offset + page.content.length
@@ -184,6 +189,7 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
                 put("state", (row["state"] as? JsonPrimitive)?.contentOrNull?.takeIf { it in setOf("PASS", "FAIL", "BLOCKED", "NOT_TESTED") } ?: "NOT_TESTED")
                 put("source_pointer", "/acceptance_ledger/$kind/$index")
                 put("resolver", "WORKSPACE_DIAGNOSTIC_CONTINUATION_V1")
+                put("page_format", WorkspaceDiagnosticSemanticPage.FORMAT)
                 put("receipt_count", receipts?.size ?: -1)
                 put("dependency_count", dependencies?.size ?: -1)
                 put("dependency_observation", if ("pending_dependencies" in row) "RECORDED" else "NOT_RECORDED")
@@ -215,6 +221,7 @@ internal data class WorkspaceDiagnosticReferences(val criteria: List<JsonObject>
             recovery += buildJsonObject {
                 put("source_pointer", "/$name")
                 put("resolver", "WORKSPACE_DIAGNOSTIC_CONTINUATION_V1")
+                put("page_format", WorkspaceDiagnosticSemanticPage.FORMAT)
                 put("availability", "AUTHENTICATED_SOURCE_CONTINUATION")
                 put("scope", "Exact recovery data remains in the authenticated protected source; resolve with current conversation authorization and the same source digest. This reference grants no execution permission.")
             }

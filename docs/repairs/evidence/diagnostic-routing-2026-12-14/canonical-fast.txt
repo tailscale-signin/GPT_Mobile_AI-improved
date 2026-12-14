@@ -1,0 +1,12 @@
+CI policy passed
+Traceback (most recent call last):
+  File "/workspace/scratch/adc94690a791/impl-routing/scripts/check_architecture_owners.py", line 223, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/workspace/scratch/adc94690a791/impl-routing/scripts/check_architecture_owners.py", line 217, in main
+    validate(policy)
+  File "/workspace/scratch/adc94690a791/impl-routing/scripts/check_architecture_owners.py", line 149, in validate
+    repository_file(root, owner['path'])
+  File "/workspace/scratch/adc94690a791/impl-routing/scripts/check_architecture_owners.py", line 136, in repository_file
+    raise ValueError('Missing or escaping architecture path: ' + value)
+ValueError: Missing or escaping architecture path: caption-core/src/commonMain/kotlin/dev/chungjungsoo/gptmobile/caption/CaptionSession.kt

@@ -30,6 +30,53 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun checkSummaryKeepsTheRequestedPageSizeAndImmutableRevisionAcrossBothFeeds() = runTest {
+        val head = "a".repeat(40)
+        val seen = mutableListOf<String>()
+        val http = HttpClient(
+            MockEngine { request ->
+                seen += request.url.toString()
+                when (request.url.encodedPath) {
+                    "/repos/o/r/commits/main", "/repos/o/r/commits/$head" -> respond("""{"sha":"$head"}""")
+                    "/repos/o/r/commits/$head/check-runs" -> {
+                        assertEquals("10", request.url.parameters["per_page"])
+                        respond("""{"total_count":20,"check_runs":[]}""")
+                    }
+                    "/repos/o/r/commits/$head/status" -> {
+                        assertEquals("10", request.url.parameters["per_page"])
+                        respond("""{"total_count":0,"statuses":[]}""")
+                    }
+                    else -> error("Unexpected endpoint")
+                }
+            }
+        )
+        try {
+            val client = GitHubWorkspaceClient("fixture-token", http, conditionalReads = false)
+            val first = client.execute(
+                "get_commit_status_summary",
+                buildJsonObject {
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("ref", "main")
+                    put("per_page", 10)
+                    put("page", 1)
+                }
+            ).jsonObject
+            val continuation = first.getValue("continuation").jsonObject
+            assertEquals(JsonPrimitive(head), continuation["commit_sha"])
+            assertEquals(JsonPrimitive(10), continuation["per_page"])
+            val second = client.execute("get_commit_status_summary", JsonObject(continuation + mapOf("owner" to JsonPrimitive("o"), "repo" to JsonPrimitive("r")))).jsonObject
+            assertEquals(JsonPrimitive(10), second["per_page"])
+            assertEquals(JsonPrimitive(false), second["has_more"])
+            assertFalse("continuation" in second)
+            assertEquals(2, seen.count { "check-runs?" in it })
+            assertEquals(2, seen.count { "/status?" in it })
+            assertTrue(seen.filter { "page=2" in it }.all { head in it && "per_page=10" in it })
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun originalTaskPathRestrictionRunsBeforeNativeCommitPreparationAndAllowsOtherPaths() = runTest {
         var prepared = 0
         var requests = 0

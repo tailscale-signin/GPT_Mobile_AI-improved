@@ -17,11 +17,22 @@ internal class GatewayControlNegotiation(
     private data class CapabilityAttempt(val capabilities: GatewayCapabilities? = null, val failure: GatewayCapabilityDiscoveryException? = null)
     private val cache = RouteCapabilityCache<CapabilityAttempt>(now, negativeTtl = 15_000, valueTtl = { if (it.failure != null) 15_000 else 300_000 })
     suspend fun prepare(config: ProviderRequestConfig): ProviderRequestConfig = try {
+        currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.observePreparedRoute(config)
         prepareVerified(config)
     } catch (failure: GatewayCapabilityDiscoveryException) {
         val reason = if (failure.code == "GATEWAY_ISOLATION_UNAVAILABLE") dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.GATEWAY_ISOLATION_UNAVAILABLE else dev.chungjungsoo.gptmobile.data.context.InferencePreflightReason.GATEWAY_CAPABILITY_UNAVAILABLE
         currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestDispatchContext]?.rejectedBeforeInference(reason)
-        throw failure
+        // A shared capability cache can contain a probe made for another profile.
+        // Rebind only the requester; the originating probe and cooldown remain unchanged.
+        throw GatewayCapabilityDiscoveryException(
+            failure.message.orEmpty(),
+            failure,
+            failure.decodeReason,
+            failure.fieldPath,
+            failure.code,
+            failure.httpStatus,
+            dev.chungjungsoo.gptmobile.data.network.ProviderInvocationIdentity.capture(config)
+        )
     }
 
     private suspend fun prepareVerified(config: ProviderRequestConfig): ProviderRequestConfig {

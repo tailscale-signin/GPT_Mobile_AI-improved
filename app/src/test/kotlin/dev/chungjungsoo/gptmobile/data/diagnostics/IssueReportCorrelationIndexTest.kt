@@ -21,6 +21,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class IssueReportCorrelationIndexTest {
+    @Test fun crashTypeFramesAndExactProcessExitJoinSurviveRestartWithoutPrivateMessages() = runBlocking {
+        val file = File.createTempFile("crash-correlation", ".json").apply { delete() }
+        try {
+            val failure = IllegalStateException("private request text")
+            failure.stackTrace = arrayOf(StackTraceElement("dev.chungjungsoo.gptmobile.Render", "draw", "Private.kt", 31))
+            val report = IssueReport.debug(ReportFeature.APP, "JVM_CRASH", emptyList(), failure)
+            val causal = JvmCrashCausalEvidence.capture(failure, 42, "a42d2143-4db1-41e7-a480-3e2e7a920dfa", 1000)
+            IssueReportCorrelationIndex(file).retain(report, causal)
+            val restarted = IssueReportCorrelationIndex(file)
+            restarted.retain(report, JvmCrashCausalEvidence.joinExit(causal, 42, "a42d2143-4db1-41e7-a480-3e2e7a920dfa", 1200))
+            restarted.retain(report)
+            val row = restarted.snapshot().single()
+            assertEquals(JsonPrimitive(report.errorType), row["errorType"])
+            assertTrue(row["frames"].toString().contains("Render.draw"))
+            assertTrue(row["crashEvidence"].toString().contains("EXACT_PID_SESSION_AND_CRASH_WINDOW"))
+            assertFalse(file.readText().contains("private request text"))
+            assertFalse(file.readText().contains("Private.kt"))
+        } finally {
+            file.delete()
+            File(file.path + ".bak").delete()
+        }
+    }
+
     @Test fun recurringSignatureKeepsEachIncidentAndSeparatesBuildsAcrossRestart() = runBlocking {
         val file = File.createTempFile("issue-recurrence", ".json").apply { delete() }
         try {

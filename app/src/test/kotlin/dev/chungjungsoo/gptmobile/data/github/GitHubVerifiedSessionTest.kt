@@ -1938,6 +1938,45 @@ class GitHubVerifiedSessionTest {
         assertEquals(retained, book.snapshot())
     }
 
+    @Test fun explicitAiModeRequiresTheSelectedAnalysisWhileAppModeNeverInvokesThePrimary() = runBlocking {
+        for (mode in GitHubIntegrationExecutionMode.entries) {
+            val tools = listOf("github_read", "github_commit").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
+            val book = GitHubEvidenceBook("mode-${mode.name}", "o/r", "main", tools.map { it.name }.toSet(), now = { 1000L }, fixtureDecisionMode = GitHubDecisionMode.ASK)
+            val call = ProviderEvent.ToolCall("read", "github_read", Json.parseToJsonElement("""{"commit_sha":"${"a".repeat(40)}","ranges":[{"path":"Test.kt","start_line":1,"end_line":5}]}""").jsonObject)
+            book.observe(call, AgentToolResult("read", ToolResultContent.Text("test source"), false))
+            val provider = object : AgentProviderSession {
+                override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>): kotlinx.coroutines.flow.Flow<ProviderEvent> = error("App integration checks do not invoke the primary model")
+            }
+            var explanations = 0
+            var published: JsonObject? = null
+            val session = GitHubVerifiedSession(
+                provider, book, mode.prompt("Test all GitHub tools."), { 8192 }, { error("No extraction model") }, {}, {},
+                now = { 1000L }, authorizedTools = tools, remainingToolCalls = { 64 }, finalExplanationOutputAllowance = { 512 }, onPublication = { published = it },
+                openFinalExplanation = {
+                    explanations++
+                    object : AgentProviderSession {
+                        override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                            assertTrue(tools.isEmpty() && exchanges.isEmpty())
+                            emit(ProviderEvent.Failed("Selected gateway unavailable", errorCode = "GATEWAY_CAPABILITY_UNAVAILABLE", invocationId = "selected-analysis"))
+                        }
+                    }
+                }
+            )
+            val events = session.streamRound(tools, emptyList()).toList()
+            val report = requireNotNull(published)
+            assertEquals(if (mode == GitHubIntegrationExecutionMode.AI_ASSISTED) 1 else 0, explanations)
+            assertEquals(JsonPrimitive(false), report["primary_ai_invoked"])
+            assertEquals(JsonPrimitive(mode == GitHubIntegrationExecutionMode.AI_ASSISTED), report["ai_participation_required"])
+            assertEquals(JsonPrimitive(false), report["ai_participation_verified"])
+            assertEquals(JsonPrimitive(false), report["completion_verified"])
+            assertTrue(events.none { it is ProviderEvent.Completed })
+            if (mode == GitHubIntegrationExecutionMode.AI_ASSISTED) {
+                assertEquals(JsonPrimitive("selected-analysis"), report["final_explanation"]?.jsonObject?.get("invocation_id"))
+                assertEquals(JsonPrimitive("GATEWAY_CAPABILITY_UNAVAILABLE"), report["final_explanation"]?.jsonObject?.get("failure_code"))
+            }
+        }
+    }
+
     @Test fun integrationPrerequisiteCheckpointKeepsItsBlockedOutcomeAtDelivery() = runBlocking {
         val tools = listOf("github_read", "github_commit").map { dev.chungjungsoo.gptmobile.data.agent.tool.GitHubOperationTool.definition(it) }
         val book = GitHubEvidenceBook("binding", "o/r", "main", tools.map { it.name }.toSet(), now = { 1000L }, fixtureDecisionMode = GitHubDecisionMode.ASK)

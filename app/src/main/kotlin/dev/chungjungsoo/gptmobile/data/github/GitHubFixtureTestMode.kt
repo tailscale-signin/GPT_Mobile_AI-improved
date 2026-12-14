@@ -4,7 +4,7 @@ package dev.chungjungsoo.gptmobile.data.github
 internal enum class GitHubFixtureTestMode(val label: String, val description: String) {
     EXISTING_READ_ONLY(
         "Read-only checks",
-        "Check existing resources and prove one continuation per paginated operation. Remaining inventory stays available to resume."
+        "Check a declared representative sample within the effective budget and prove one continuation for each selected collection. The full catalog and remaining inventory stay available to resume."
     ),
     COMPLETE_READ_ONLY_INVENTORY(
         "Complete read-only inventory",
@@ -23,7 +23,7 @@ internal enum class GitHubFixtureTestMode(val label: String, val description: St
         "Prepare a separate plan for protected resources. Each exact operation requires its own approval and current repository permission."
     );
 
-    fun prompt(original: String): String = when (this) {
+    fun prompt(original: String, effectiveToolCalls: Int? = null): String = when (this) {
         SUPPORTED_FIXTURES -> original + "\n" + GitHubIntegrationTestMode.FIXTURE.marker
         EXACT_MUTATIONS ->
             original + "\n" + GitHubIntegrationTestMode.MUTATION.marker
@@ -40,6 +40,7 @@ internal enum class GitHubFixtureTestMode(val label: String, val description: St
             )
         ).prompt().let { prompt ->
             if (this == COMPLETE_READ_ONLY_INVENTORY) prompt.replace(GitHubChecklistScope.BOUNDED_SCOPE, GitHubChecklistScope.PRESET_SCOPE) else prompt
-        } + "\n" + GitHubIntegrationTestMode.READ_ONLY.marker
+        } + "\n" + GitHubIntegrationTestMode.READ_ONLY.marker +
+            if (this == EXISTING_READ_ONLY) "\n" + GitHubRepresentativeScope.marker(effectiveToolCalls) else ""
     }
 }

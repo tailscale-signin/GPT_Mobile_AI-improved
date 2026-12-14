@@ -60,6 +60,26 @@ class ProtectedSynthesisCheckpointTest {
         database.close()
     }
 
+    @Test fun normalizedBodiesRemainReadableWhenAnotherCurrentWrapperIsReplaced() = runBlocking {
+        val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Bound checkpoint")).toInt()
+        val store = WorkspaceRepository(database, vault)
+        val body = buildJsonObject { put("rows", "protected proof ".repeat(12_000)) }
+        val verdict = buildJsonObject {
+            put("test_checklist", body)
+            put("state", "PARTIAL")
+        }
+        val answer = buildJsonObject {
+            put("verdict", verdict)
+            put("text", "Report")
+        }
+        assertTrue(store.saveProtectedSynthesisCheckpoint("github-evidence:task:verification_current", chat, "run", verdict))
+        val first = secrets.keys.toSet()
+        assertTrue(store.saveProtectedSynthesisCheckpoint("github-evidence:task:answer_current", chat, "run", answer))
+        assertTrue(first.intersect(secrets.keys).isNotEmpty())
+        assertTrue(store.saveProtectedSynthesisCheckpoint("github-evidence:task:verification_current", chat, "run", buildJsonObject { put("state", "BLOCKED") }))
+        assertEquals(answer, WorkspaceRepository(database, vault).protectedSynthesisCheckpoint("github-evidence:task:answer_current"))
+    }
+
     @Test fun unreadableTaskRefinementPointerCannotResetProtectedDecisionTiming() = runBlocking {
         val chat = database.chatRoomDao().addChatRoom(ChatRoomV2(title = "Accepted task")).toInt()
         val store = WorkspaceRepository(database, vault)
@@ -85,7 +105,7 @@ class ProtectedSynthesisCheckpointTest {
         val pointer = prefix + "task_refinement_current_" + GitHubEvidenceBook.digest("task").take(24)
         val pointerRecord = requireNotNull(store.dao.get(pointer))
         val metadata = kotlinx.serialization.json.Json.parseToJsonElement(pointerRecord.payload) as JsonObject
-        (metadata["protectedChunks"] as JsonArray).forEach { reference -> secrets.remove((reference as JsonPrimitive).content) }
+        ((metadata["protectedBodyChunks"] ?: metadata["protectedChunks"]) as JsonArray).forEach { reference -> secrets.remove((reference as JsonPrimitive).content) }
         val remainingChunks = secrets.mapValues { (_, value) -> value.toList() }
         val failure = runCatching { book().remainingTaskMillis() }.exceptionOrNull() as WorkspaceEvidenceConflict
         assertEquals(JsonPrimitive("RETAINED_PAYLOAD_UNAVAILABLE"), failure.event().failureDetails?.get("evidence_conflict_reason"))

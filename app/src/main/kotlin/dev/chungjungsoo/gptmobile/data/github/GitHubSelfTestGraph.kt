@@ -103,6 +103,58 @@ internal object GitHubSelfTestGraph {
         return ProviderEvent.ToolCall(id, tool.name, args)
     }
 
+    /** Bounded source reads do not require completion of a repository-wide graph. */
+    private fun targetedSourceReads(tools: List<AgentToolDefinition>, evidence: Evidence): List<ProviderEvent.ToolCall> {
+        val state = evidence.state ?: return emptyList()
+        if (state["index_required_for_targeted_read"] != JsonPrimitive(false)) return emptyList()
+        val preparation = evidence.preparation ?: return emptyList()
+        val repository = preparation.text("repository").split('/')
+        if (repository.size != 2 || repository.any(String::isBlank)) return emptyList()
+        val paths = (state["qualification_candidate_paths"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
+            .filter { it.isString && it.content.isWorkspacePath() }.distinct().take(RepositorySourcePriority.SAMPLE_FILES)
+        if (paths.isEmpty()) return emptyList()
+        val args = buildJsonObject {
+            put("owner", repository[0])
+            put("repo", repository[1])
+            put("commit_sha", evidence.sha)
+            put("action", "ranges")
+            put(
+                "ranges",
+                JsonArray(
+                    paths.map { path ->
+                        buildJsonObject {
+                            put("path", path)
+                            put("start_line", 1)
+                            put("max_lines", 128)
+                        }
+                    }
+                )
+            )
+        }
+        val connection = preparation.text("tool").substringAfter("__", "")
+        val reader = tools.singleOrNull { tool ->
+            tool.modelVisible &&
+                tool.name.githubOperationFamily() == "github_read" &&
+                tool.name.substringAfter("__", "") == connection &&
+                ToolArgumentValidator.errors(args, tool.inputSchema).isEmpty()
+        } ?: return emptyList()
+        if (evidence.observations.any { it.text("tool") == reader.name && it["arguments"] == args }) return emptyList()
+        return listOf(ProviderEvent.ToolCall("graph-source-sample-" + GitHubEvidenceBook.digest("${preparation.text("binding")}|${evidence.sha}|${reader.name}|$args").take(24), reader.name, args))
+    }
+
+    fun qualification(receipts: List<JsonObject>): JsonObject = buildJsonObject {
+        val observed = evidence(receipts)
+        val state = observed?.state
+        put("schema", "github.graph-qualification.v1")
+        observed?.sha?.let { put("source_sha", it) }
+        put("graph_complete", observed?.indexed == true && state?.get("qualification_scope") != JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE))
+        put("bounded_graph_sample_complete", observed?.indexed == true && state?.get("qualification_scope") == JsonPrimitive(RepositorySourcePriority.BOUNDED_SAMPLE))
+        put("targeted_source_requires_full_index", state?.get("index_required_for_targeted_read") != JsonPrimitive(false))
+        put("compiler_execution_inferred_from_graph", false)
+        put("test_execution_inferred_from_graph", false)
+        put("proof_boundaries", "Tree enumeration, source loading, graph analysis, compiler execution and executed tests require their own observations.")
+    }
+
     fun available(tools: List<AgentToolDefinition>, receipts: List<JsonObject>): List<ProviderEvent.ToolCall> {
         val evidence = evidence(receipts) ?: return emptyList()
         if (sharingBlocked(evidence)) return emptyList()
@@ -120,7 +172,8 @@ internal object GitHubSelfTestGraph {
         if (evidence.preparation?.get("success") != JsonPrimitive(true)) return emptyList()
         // An accepted background job owns its cursor. A status read, not another
         // index mutation, observes progress; stopped jobs require explicit action.
-        if (evidence.job != null && !evidence.indexed) return emptyList()
+        val sources = targetedSourceReads(tools, evidence)
+        if (evidence.job != null && !evidence.indexed) return sources
         val recipes = buildList {
             fun recipe(action: String, vararg fields: Pair<String, JsonElement>) {
                 if (evidence.preparation.mapSource() != "gateway" && action !in phoneActions) return
@@ -258,7 +311,7 @@ internal object GitHubSelfTestGraph {
                     .takeIf { it.isNotBlank() }?.take(24000)
             }?.let { recipe("diagnose", "options" to buildJsonObject { put("log", it) }) }
         }
-        return recipes.mapNotNull { args ->
+        return sources + recipes.mapNotNull { args ->
             val tool = tools.firstOrNull {
                 it.modelVisible && it.name == evidence.preparation.text("tool") && ToolArgumentValidator.errors(args, it.inputSchema).isEmpty()
             } ?: return@mapNotNull null

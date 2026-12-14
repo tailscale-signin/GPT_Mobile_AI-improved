@@ -662,7 +662,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
             "NATIVE_MEMORY_PRESSURE" -> "VOICE_RECOGNIZER_MEMORY_PRESSURE"
             "NO_SPEECH" -> "VOICE_NO_SPEECH"
             "AUDIO_QUEUE_OVERFLOW" -> "VOICE_AUDIO_QUEUE_OVERFLOW"
-            "MICROPHONE_CAPTURE_SILENCED" -> "VOICE_MICROPHONE_BUSY"
+            "MICROPHONE_CAPTURE_SILENCED" -> if (captureFailure?.systemMicrophoneMuted == true) "VOICE_MICROPHONE_SYSTEM_MUTED" else "VOICE_MICROPHONE_POLICY_SILENCED"
             else -> if (failure.cause is LocalVoiceCaptureException) "VOICE_${failure.code}" else "VOICE_RECOGNIZER_FAILED"
         }
         run.listener.failure(

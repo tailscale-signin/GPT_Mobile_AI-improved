@@ -246,7 +246,10 @@ fun DebugDiagnosticsScreen(
 internal fun RequestDiagnostic(request: ModelInvocation, now: Long, settings: AppFeatureSettings = AppFeatureSettings()) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text("${request.kind} · ${request.status.lowercase()}", color = if (request.status in setOf("FAILED", "INTERRUPTED")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-        if (settings.debugShowRuntime) MetricLine("Provider / model", "${request.provider} / ${request.model}")
+        if (settings.debugShowRuntime) MetricLine("Provider", request.provider)
+        if (settings.debugShowRuntime || settings.debugShowNetwork) {
+            dev.chungjungsoo.gptmobile.data.accounting.InvocationExecutionEvidence.presentation(request).forEach { (label, value) -> MetricLine(label, value) }
+        }
         if (settings.debugShowNetwork || settings.debugShowRuntime) MetricLine("Request elapsed", formatLatency(if (request.status == "RUNNING") (now - request.startedAt).coerceAtLeast(0) else request.durationMs))
         if (settings.debugShowTotalTokens) MetricLine(if (request.estimated) "Input / output estimate" else "Reported input / output", "${request.inputTokens} / ${request.outputTokens}")
         if (settings.debugShowTotalTokens) MetricLine("Usage source", "Input: ${request.inputTokenSource}; output: ${request.outputTokenSource}")
@@ -263,7 +266,6 @@ internal fun RequestDiagnostic(request: ModelInvocation, now: Long, settings: Ap
             MetricLine("Reasoning sent", setting("serialized_control") ?: if (settingsReceipt == null) "Unknown" else "No control recorded")
             MetricLine("Reasoning confirmed by provider", setting("effective_reasoning") ?: "Unknown")
         }
-        if (settings.debugShowRuntime) request.actualRuntime?.let { MetricLine("Executed runtime", it) }
         if (settings.debugShowRuntime) request.finishReason?.let { MetricLine("Finish reason", it) }
         if (settings.debugShowTimeToFirstToken) MetricLine("First text token", formatLatency(request.firstTokenMs))
         if (settings.debugShowTokenSpeed) {

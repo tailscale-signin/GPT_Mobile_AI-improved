@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -15,7 +16,7 @@ internal object GitHubIntegrationFinalization {
         ARGUMENT_REPAIR_EXHAUSTED("The bounded argument corrections made no progress."),
         REPEATED_READS("Repeated reads produced no new evidence."),
         DISCOVERY_STALLED("Repeated discovery exposed no additional tools."),
-        MODEL_TOOL_ROUND_LIMIT("The accepted model/tool round limit was reached."),
+        MODEL_TOOL_ROUND_LIMIT("The accepted execution-loop round limit was reached."),
         COMBINED_WORK_BUDGET_EXHAUSTED("The accepted combined work allowance was exhausted."),
         TOOL_AND_OUTPUT_BUDGET_EXHAUSTED("The shared tool-call and result-byte allowances were exhausted."),
         TOOL_CALL_LIMIT("The accepted executable tool-call allowance was exhausted."),
@@ -59,19 +60,50 @@ internal object GitHubIntegrationFinalization {
         toolCallLimit: Int
     ): ProviderEvent.Failed? {
         if (!githubTask || combined || !finalResponseRequested || pendingCalls || !GitHubTestChecklist.integration(task.orEmpty())) return null
-        val stop = reason ?: Reason.FINAL_RESPONSE_REQUESTED
+        // A tool receipt/counter proves exhaustion more directly than the loop
+        // ceiling. Reaching both on the same native checklist iteration must not
+        // become an invented model final-answer failure.
+        val callsExhausted = toolCallLimit < Int.MAX_VALUE && toolCalls >= toolCallLimit
+        val stop = when {
+            reason == Reason.USER_STOP -> reason
+            reason in setOf(Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.COMBINED_WORK_BUDGET_EXHAUSTED) -> requireNotNull(reason)
+            callsExhausted -> Reason.TOOL_CALL_LIMIT
+            else -> reason ?: Reason.FINAL_RESPONSE_REQUESTED
+        }
+        val secondary = listOfNotNull(
+            reason?.takeIf { it != stop },
+            Reason.MODEL_TOOL_ROUND_LIMIT.takeIf { rounds >= roundLimit && roundLimit < Int.MAX_VALUE && stop != it }
+        ).distinct()
         val code = when (stop) {
-            Reason.MODEL_TOOL_ROUND_LIMIT -> "FINAL_RESPONSE_REQUIRED"
+            Reason.MODEL_TOOL_ROUND_LIMIT -> "GITHUB_EXECUTION_ROUND_LIMIT"
             Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED -> "TOOL_BUDGET_EXHAUSTED"
             else -> "GITHUB_TASK_INCOMPLETE"
         }
         return ProviderEvent.Failed(
             stop.description + " Saved operation receipts and unfinished checks are retained; no additional tool was dispatched for finalization.",
             errorCode = code,
-            taskOutcome = "BLOCKED",
+            taskOutcome = if (stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT)) "PARTIAL" else "BLOCKED",
             failureDetails = buildJsonObject {
-                put("failed_stage", "final_synthesis")
+                put("failed_stage", "execution_boundary")
                 put("stop_reason", stop.name)
+                put(
+                    "primary_limiting_resource",
+                    when (stop) {
+                        Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED -> "TOOL_CALLS"
+                        Reason.MODEL_TOOL_ROUND_LIMIT -> "EXECUTION_LOOP_ROUNDS"
+                        Reason.TOOL_OUTPUT_BUDGET_EXHAUSTED -> "TOOL_RESULT_BYTES"
+                        Reason.CONTEXT_LIMIT -> "CONTEXT_TOKENS"
+                        else -> stop.name
+                    }
+                )
+                put("secondary_stop_reasons", JsonArray(secondary.map { JsonPrimitive(it.name) }))
+                put("retained_report_state", "PARTIAL_WITH_RECEIPTS_AND_CONTINUATIONS")
+                put("loop_rounds_used", rounds)
+                put("rounds_scope", "EXECUTION_LOOP_NOT_MODEL_INFERENCE")
+                put("native_workflow_loop_iterations", rounds)
+                put("model_rounds_used", JsonNull)
+                put("model_round_count_source", "SEPARATE_INVOCATION_LEDGER")
+                put("model_generation_failure_observed", false)
                 put("finalization_requested", true)
                 put("tools_withheld_for_finalization", true)
                 put("rounds_used", rounds)

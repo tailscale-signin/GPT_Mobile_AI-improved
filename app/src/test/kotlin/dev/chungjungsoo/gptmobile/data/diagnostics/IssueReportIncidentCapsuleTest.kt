@@ -628,6 +628,17 @@ class IssueReportIncidentCapsuleTest {
         assertFalse(report(context).approvedPayload().contains("private"))
     }
 
+    @Test fun sameAuthorizationGateKeepsOneCausalIdentityAcrossProjectionsAndRunBoundaries() {
+        val permission = "a".repeat(64)
+        val gate = mapOf("run_id" to "run-one", "causal_id" to "blocked-call", "causal_provenance" to "TOOL_CALL", "causal_failure_code" to "PERMISSION_DENIED", "tool_permission_revision_hash" to permission)
+        val tool = capture(ReportFeature.TOOLS, "TOOL_RESULT", "PERMISSION_DENIED", gate + ("phase" to "tool_execution"))
+        val chat = capture(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", gate)
+        assertEquals(JsonPrimitive(permission), requireNotNull(tool.diagnostics).values["tool_permission_revision_hash"])
+        assertEquals(IssueReportIncidentCapsule.identity(tool, "PERMISSION_DENIED"), IssueReportIncidentCapsule.identity(chat, "CHAT_FAILED"))
+        assertNotEquals(IssueReportIncidentCapsule.identity(chat, "CHAT_FAILED"), IssueReportIncidentCapsule.identity(capture(ReportFeature.CHAT, "CHAT_FAILURE", "CHAT_FAILED", gate + ("run_id" to "run-two")), "CHAT_FAILED"))
+        assertNull(capture(ReportFeature.TOOLS, "TOOL_RESULT", "PERMISSION_DENIED", gate + ("tool_permission_revision_hash" to "private permission text")).diagnostics?.values?.get("tool_permission_revision_hash"))
+    }
+
     @Test fun exactPropagatedToolCauseJoinsLayersButDifferentCallsRunsAndMissingIdsDoNot() {
         val fields = mapOf("run_id" to "run-one", "call_id" to "call-one", "phase" to "tool_execution")
         val tool = capture(ReportFeature.TOOLS, "TOOL_RESULT", "GITHUB_VALIDATION_FAILED", fields)

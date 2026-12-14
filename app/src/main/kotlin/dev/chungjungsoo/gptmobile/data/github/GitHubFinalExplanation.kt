@@ -156,13 +156,14 @@ internal object GitHubFinalExplanation {
         return Result(paragraphs, references)
     }
 
-    fun diagnostic(input: Input?, status: String, result: Result? = null, invocationId: String? = null): JsonObject = buildJsonObject {
+    fun diagnostic(input: Input?, status: String, result: Result? = null, invocationId: String? = null, execution: JsonObject? = null): JsonObject = buildJsonObject {
         put("schema", "github.final-explanation.v1")
         put("status", status)
         put("authority", "INTERPRETATION_ONLY")
         input?.let { put("verdict_input_sha256", it.digest) }
         input?.let { put("source_basis", it.sourceBasis) }
         invocationId?.let { put("invocation_id", it) }
+        execution?.let { put("provider_execution", it) }
         result?.let {
             put("text_sha256", GitHubEvidenceBook.digest(it.text))
             put("source_ids", JsonArray(it.sourceIds.flatten().distinct().map(::JsonPrimitive)))

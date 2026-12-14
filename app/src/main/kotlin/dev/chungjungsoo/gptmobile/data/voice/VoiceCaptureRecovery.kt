@@ -25,6 +25,8 @@ internal fun observedVoiceCaptureCause(code: String, cause: Throwable?): VoiceCa
     cause is LocalVoiceCaptureException -> cause.observedCaptureCause()
     code == "VOICE_MICROPHONE_PERMISSION_REQUIRED" -> VoiceCaptureFailureCause.PERMISSION_REVOKED
     code == "VOICE_MICROPHONE_RELEASE_UNCONFIRMED" -> VoiceCaptureFailureCause.RELEASE_UNCONFIRMED
+    code == "VOICE_MICROPHONE_POLICY_SILENCED" -> VoiceCaptureFailureCause.INPUT_POLICY_SILENCED
+    code == "VOICE_MICROPHONE_SYSTEM_MUTED" -> VoiceCaptureFailureCause.SYSTEM_MUTED
     else -> null
 }
 

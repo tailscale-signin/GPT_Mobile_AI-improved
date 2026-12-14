@@ -279,6 +279,7 @@ internal class IssueReportSubmission(
                 if (codes.any { it in REVIEW_CODES }) add("REVIEW_COMPARISON_V1")
                 if (codes.any { it in RECOVERY_CODES }) add("ISSUE_RECOVERY_CODES_V1")
                 if (codes.any { it in IssueReportCodes.typedAcceptanceCodes }) add(IssueReportCodes.TYPED_ACCEPTANCE_FEATURE)
+                if (codes.any { it in IssueReportCodes.silencedCaptureCodes }) add(IssueReportCodes.CAUSAL_IDENTITY_FEATURE)
                 if ("REPLAY_EVIDENCE_REQUIRED" in codes) add("REPLAY_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_TOOL_CONTEXT_BUDGET" in codes) add("GITHUB_SCHEMA_BUDGET_EVIDENCE_V1")
                 if ("GITHUB_PROFILE_LOCKED" in codes) add("PROFILE_SELECTION_EVIDENCE_V1")

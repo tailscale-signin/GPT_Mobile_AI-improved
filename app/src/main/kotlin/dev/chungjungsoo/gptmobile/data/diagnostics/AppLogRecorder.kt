@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val diagnosticProcessSessionId = java.util.UUID.randomUUID().toString()
+internal val diagnosticProcessSessionId = java.util.UUID.randomUUID().toString()
 
 data class AppLogEntry(val time: Long, val level: String, val tag: String, val message: String, val eventId: String = java.util.UUID.randomUUID().toString(), val monotonicNanos: Long = System.nanoTime(), val bootMillis: Long? = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrNull(), val processId: Int = runCatching { Process.myPid() }.getOrDefault(-1), val processName: String? = runCatching { Application.getProcessName() }.getOrNull(), val processSessionId: String = diagnosticProcessSessionId) {
     fun line(): String {
@@ -124,7 +124,9 @@ object AppLogRecorder {
                 val episodeId = java.util.UUID.randomUUID().toString()
                 val epoch = captureEpoch.get()
                 val envelope = if (!privateSessionActive && (LocalDiagnosticsPolicy.enabled || mutableEnabled.value)) {
-                    CausalCrashEnvelope.capture(episodeId, diagnosticProcessSessionId, Process.myPid(), System.currentTimeMillis(), BuildConfig.APP_COMMIT, failure, thread.name, RunDiagnostics.journal?.durableCrashBoundary())
+                    captureIssueReport {
+                        CausalCrashEnvelope.capture(episodeId, diagnosticProcessSessionId, Process.myPid(), System.currentTimeMillis(), BuildConfig.APP_COMMIT, failure, thread.name, RunDiagnostics.journal?.durableCrashBoundary())
+                    }
                 } else {
                     null
                 }

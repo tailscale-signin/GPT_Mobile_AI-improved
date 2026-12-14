@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 /** Response-scoped, opt-in journal data only. Expanding details never starts preparation. */
 @Composable
-internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean) {
+internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean, ownershipFence: Long? = null, contentDigest: String? = null, delivery: dev.chungjungsoo.gptmobile.data.agent.AnswerDeliveryReceipt? = null, invocations: List<dev.chungjungsoo.gptmobile.data.accounting.ModelInvocation> = emptyList()) {
     var events by remember(runId) { mutableStateOf<List<RunDiagnosticEvent>>(emptyList()) }
     LaunchedEffect(runId, running) {
         if (runId == null) return@LaunchedEffect
@@ -37,6 +37,11 @@ internal fun ReadinessDiagnosticsCard(runId: String?, running: Boolean) {
     if (runId == null) return
     Column {
         Text("Preparation & Readiness", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (ownershipFence != null && contentDigest != null) {
+            dev.chungjungsoo.gptmobile.data.diagnostics.AnswerDeliveryDiagnosis.inspect(runId, ownershipFence, contentDigest, delivery, invocations, events).lines.forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         events.firstOrNull { it.kind in setOf(RunDiagnosticKind.PREPARATION_DIRECT, RunDiagnosticKind.PREPARATION_CONTEXTUAL, RunDiagnosticKind.PREPARATION_REQUIRED) }?.let {
             Text("Plan: ${it.kind.name.removePrefix("PREPARATION_")}", style = MaterialTheme.typography.bodySmall)
         }

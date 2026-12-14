@@ -119,7 +119,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         }
     }
 
-    @Serializable private data class Result(val body: String, val json: Boolean, val error: Boolean, val dispatched: Boolean, val code: String?, val callLimit: Boolean, val outputLimit: Boolean, val execution: JsonObject? = null, val sourceResultSha256: String? = null, val projectionSha256: String? = null) {
+    @Serializable private data class Result(val body: String, val json: Boolean, val error: Boolean, val dispatched: Boolean, val code: String?, val callLimit: Boolean, val outputLimit: Boolean, val execution: JsonObject? = null, val sourceResultSha256: String? = null, val projectionSha256: String? = null, val outputBudgetScope: ToolOutputBudgetScope = ToolOutputBudgetScope.RUN) {
         private val measuredBodyDigest by lazy { dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body) }
         fun bodyDigest(): String = measuredBodyDigest
         fun requiresReconciliation(): Boolean = code in ToolResultEnvelope.unknownOutcomeCodes ||
@@ -130,7 +130,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
 
         fun hasValidProjection(): Boolean = projectionSha256 == null || projectionSha256 == bodyDigest()
 
-        fun semanticsDigest(): String = ToolHandoffReceipt.semanticsDigest(json, error, callLimit, outputLimit, execution)
+        fun semanticsDigest(): String = ToolHandoffReceipt.semanticsDigest(json, error, callLimit, outputLimit, execution, outputBudgetScope)
 
         fun restore(id: String): AgentToolResult {
             // The body is an evictable replay projection. Its original identity was
@@ -146,7 +146,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                     "journal_semantics_scope" to JsonPrimitive(ToolHandoffReceipt.PERSISTED_SEMANTICS)
                 )
             )
-            return AgentContractValidation.receipt(id, AgentToolResult(id, if (json) ToolResultContent.Json(Json.parseToJsonElement(body)) else ToolResultContent.Text(body), error, sharedResult = true, dispatched = dispatched, errorCode = code, toolCallBudgetExhausted = callLimit, outputBudgetExhausted = outputLimit, executionReceipt = journalIdentity))
+            return AgentContractValidation.receipt(id, AgentToolResult(id, if (json) ToolResultContent.Json(Json.parseToJsonElement(body)) else ToolResultContent.Text(body), error, sharedResult = true, dispatched = dispatched, errorCode = code, toolCallBudgetExhausted = callLimit, outputBudgetExhausted = outputLimit, executionReceipt = journalIdentity, outputBudgetScope = outputBudgetScope))
         }
     }
 
@@ -1010,7 +1010,8 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 body, content is ToolResultContent.Json, result.isError, result.dispatched, result.errorCode,
                 result.toolCallBudgetExhausted, result.outputBudgetExhausted, result.executionReceipt,
                 ToolHandoffReceipt.sourceHash(result),
-                dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body)
+                dev.chungjungsoo.gptmobile.data.github.GitHubEvidenceBook.digest(body),
+                result.outputBudgetScope
             )
         }
         locked {

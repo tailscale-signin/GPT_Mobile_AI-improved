@@ -309,8 +309,8 @@ open class ToolAuthorizationRejected(val code: String, message: String): Excepti
 class DuplicateToolAction(val previousState: String): ToolAuthorizationRejected("DUPLICATE_ACTION", "duplicate")
 class PersonalDataProvenance
 object GitHubAuthorizationBoundary {
-    fun isLocalGraphIndexing(name: String, args: JsonObject): Boolean { check(name in setOf("web_search", "local_assist_plan")); return false }
-    fun isReplayableRead(name: String, args: JsonObject): Boolean { check(name in setOf("web_search", "local_assist_plan")); return false }
+    fun isLocalGraphIndexing(name: String, args: JsonObject): Boolean { check(name in setOf("web_search", "read_url", "local_assist_plan")); return false }
+    fun isReplayableRead(name: String, args: JsonObject): Boolean { check(name in setOf("web_search", "read_url", "local_assist_plan")); return false }
 }
 """, "No GitHub authorization is exercised; test callback authorization still runs in the whole budget owner.")
 port("PrivacyBoundary.kt", "privacy", """
@@ -327,12 +327,12 @@ abstract class ReadFileSliceTool: AgentTool
 abstract class GitHubTool: AgentTool
 abstract class GitHubOperationTool: AgentTool {
     val supportsRetainedIntentTargets: Boolean get() = error("GitHub transport is outside scope")
-    companion object { fun operationName(name: String): String? { check(name in setOf("web_search", "local_assist_plan")); return null } }
+    companion object { fun operationName(name: String): String? { check(name in setOf("web_search", "read_url", "local_assist_plan")); return null } }
 }
 object GitHubOperationArguments { fun errors(operation: String, args: JsonObject): List<String> = error("GitHub is outside scope") }
-fun ResolvedAgentTool.isWebSearchEngine(): Boolean { check(modelToolName == "web_search"); return true }
+fun ResolvedAgentTool.isWebSearchEngine(): Boolean { check(modelToolName in setOf("web_search", "read_url")); return modelToolName == "web_search" }
 data class SearchTransportFailure(val code: String, val message: String) { companion object { fun from(error: Throwable): SearchTransportFailure = throw AssertionError("Unexpected search exception", error) } }
-""", "Only locally supplied web_search fixture tools exist; no resolver/network/GitHub failure classification is exercised.")
+""", "Only locally supplied web_search/read_url fixture tools exist; no resolver/network/GitHub failure classification is exercised.")
 port("GitHubBoundary.kt", "github", """
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import kotlin.coroutines.*
@@ -345,7 +345,10 @@ object GitHubRepositoryStateStore { fun digest(text: String): String = dev.chung
 data class GitHubRepositoryContext(val fullName: String)
 data class GitHubConversationContext(val connectionUid: String, val mainProfileUid: String, val repository: GitHubRepositoryContext, val ref: String, val commitSha: String)
 class GitHubDispatchAccounting { fun finish(result: AgentToolResult, mutation: Boolean): AgentToolResult = error("Graph is outside scope") }
-object GitHubEvidenceProjection { fun retainedCheckPage(value: JsonObject, limit: Int): JsonObject = error("GitHub is outside scope") }
+object GitHubEvidenceProjection {
+    fun retainedCheckPage(value: JsonObject, limit: Int): JsonObject = error("GitHub is outside scope")
+    fun retainedCiPage(value: JsonObject, limit: Int): JsonObject = error("GitHub is outside scope")
+}
 object GitHubSemanticSummary { fun bounded(value: JsonObject, limit: Int): JsonObject = error("GitHub summary is outside scope") }
 class GitHubRetryAllowanceExhausted: Exception()
 object GitHubRetryAllowance { class OperationScope: AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<OperationScope>; val hasDispatchIntent: Boolean get() = error("GitHub is outside scope"); fun receipt(): JsonObject = error("GitHub is outside scope") } }
@@ -364,7 +367,11 @@ object ErrorClassification { fun classify(error: Throwable): ClassifiedError = t
 """, "No transport failures are classified.")
 port("AuthorityBoundary.kt", "context", """
 import kotlin.coroutines.*
-class RequestAuthorizationGuard(val validate: suspend () -> Unit): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<RequestAuthorizationGuard> }
+class CapturedProviderAuthority(val permissionRevision: String)
+class RequestAuthorizationGuard(val revision: String, val authority: CapturedProviderAuthority?, val validate: suspend () -> Unit): AbstractCoroutineContextElement(Key) {
+    constructor(revision: String, validate: suspend () -> Unit): this(revision, null, validate)
+    companion object Key: CoroutineContext.Key<RequestAuthorizationGuard>
+}
 class DispatchPolicyChangedException(val fields: List<String>, val gatewaySelectionChange: String?): Exception()
 """, "No external runtime authority scope is installed; ToolExecutionBudget's real authorize callback remains intact.")
 port("TelemetryBoundary.kt", "telemetry.tool", """
@@ -388,7 +395,7 @@ class CancellationRecord(val origin: CancellationOrigin)
 class DelegationCancellationContext(val record: CancellationRecord, val rootWorkId: String, val generationId: String): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<DelegationCancellationContext> }
 """, "No delegation cancellation context is installed.")
 
-methods = ["overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence", "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission", "dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets", "deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance"]
+methods = ["overlappingAndRepeatedInstantTurnsReuseOnlyFreshAuthorizedEvidence", "initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission", "dispatchPreparationCannotOverrideCapacityClosedAdmissionOrSpentBudgets", "deniedSearchPermissionRetainsUnsentContractWithoutSpendingAllowance", "retainedAcquisitionDoesNotSpendTheNextRequestsProjectionAllowance", "evidenceProjectionModeCannotInventInitialCapacityOrRenewSpentCalls", "laterDiscoveredSourceGetsBoundedProjectionsWithoutRecreatingTheBudget", "sourcePresenceDoesNotRemoveOrdinaryToolsCumulativeByteLimit"]
 if args.negative_control:
     methods = ["initialDispatchReservesResultsBeforeAnAlreadyBoundSearchClosesAdmission"]
 runner = """import org.junit.runner.JUnitCore

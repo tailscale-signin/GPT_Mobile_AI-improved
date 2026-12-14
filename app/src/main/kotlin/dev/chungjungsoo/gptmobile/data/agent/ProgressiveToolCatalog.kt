@@ -67,6 +67,11 @@ class ProgressiveToolCatalog(
     }
     private val schemaProjections = ToolSchemaProjectionCache()
     private val actionSelections = mutableMapOf<String, Pair<String, String>>()
+
+    // Per-session, per-authorized-contract schema proof. It contains no execution
+    // evidence or permission grant and is invalidated by live admission changes.
+    private val acquiredActions = linkedSetOf<ActionContract>()
+    private var acquiredActionsEpoch: String? = acquisitionState?.invoke()?.revision
     private val requirementActions = mutableMapOf<String, Pair<String, String>>()
     private val explicitSelections = linkedSetOf<String>()
     private data class PendingDiscovery(val name: String, val contract: String, val action: String?)
@@ -484,7 +489,14 @@ class ProgressiveToolCatalog(
         val definitions = allowed.filter { it.modelVisible }.associateBy { it.name }
         // Provider wrappers can receive an already projected subset. Only the
         // runner's live allowed inventory can revoke the preceding admission.
-        if (observeAuthorization) schemaProjections.retainAuthorized(definitions.values)
+        if (observeAuthorization) {
+            schemaProjections.retainAuthorized(definitions.values)
+            acquiredActions.removeAll { saved ->
+                val current = definitions[saved.name]
+                val candidate = candidates[saved.name]
+                current == null || candidate == null || selectionContractChanged(candidate, current) || contractFingerprint(candidate) != saved.contract
+            }
+        }
         if (observeAuthorization &&
             verifiedOutputPending &&
             lastAdmittedContracts.any { (name, previous) ->
@@ -582,11 +594,52 @@ class ProgressiveToolCatalog(
         }
     }
 
+    /** Restore a previously acquired exact action before another native checklist round. */
+    @Synchronized
+    internal fun reuseChecklistAction(checkpoint: JsonObject): Boolean {
+        if (acquiredActionsEpoch != acquisitionState?.invoke()?.revision) {
+            acquiredActions.clear()
+            acquiredActionsEpoch = acquisitionState?.invoke()?.revision
+            return false
+        }
+        val plan = (checkpoint["execution_plan"] ?: (checkpoint["test_checklist"] as? JsonObject)?.get("execution_plan")) as? JsonObject ?: return false
+        if (plan["schema"] != JsonPrimitive("github.checklist-schedule.v1")) return false
+        val rows = (plan["candidates"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val pending = rows.sortedBy { it["discovery_selected"] != JsonPrimitive(true) }.firstOrNull { row ->
+            row["admission"] in setOf(JsonPrimitive("EXACT_SCHEMA_DISCOVERY_REQUIRED"), JsonPrimitive("ACTION_SCHEMA_DISCOVERY_REQUIRED"), JsonPrimitive("SCHEMA_BUDGET_RECOVERY_REQUIRED"), JsonPrimitive("SCHEMA_AND_OPERATION_BUDGET_REQUIRED")) &&
+                (row["tool"] as? JsonPrimitive)?.content?.let { name ->
+                    val action = ((row["arguments"] as? JsonObject)?.get("action") as? JsonPrimitive)?.content ?: return@let false
+                    val tool = candidates[name] ?: return@let false
+                    ActionContract(name, contractFingerprint(tool), action) in acquiredActions
+                } == true
+        } ?: return false
+        val name = (pending["tool"] as JsonPrimitive).content
+        val args = pending["arguments"] as? JsonObject ?: return false
+        val action = (args["action"] as? JsonPrimitive)?.content ?: return false
+        val tool = candidates[name] ?: return false
+        // Current runner authorization is intersected again in selected(). A
+        // cached schema cannot authorize a foreign, changed or revoked executor.
+        if (!dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(name, args) &&
+            !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isLocalGraphIndexing(name, args)
+        ) {
+            return false
+        }
+        val projected = schemaProjections.project(tool, action) ?: return false
+        if (ToolArgumentValidator.errors(args, projected.inputSchema).isNotEmpty()) return false
+        actionSelections[name] = contractFingerprint(tool) to action
+        pendingDiscovery = PendingDiscovery(name, contractFingerprint(tool), action)
+        val selected = window(listOf(tool) + active.mapNotNull(candidates::get))
+        active.clear()
+        active.addAll(selected.map { it.name })
+        return name in active
+    }
+
     /** Project the current proof action from existing authorized contracts; discovery and admission remain independent. */
     @Synchronized
     internal fun focusRequirement(checkpoint: JsonObject?, mode: GitHubNextActionMode = GitHubNextActionMode.ACTIVE): Boolean {
         if (conversational || scopedRead) return false
         if (checkpoint == null) return invalidateRequirementProjection()
+        if (integrationPreset && reuseChecklistAction(checkpoint)) return true
         val previousOffers = requirementOfferNames
         val requirementFocus = GitHubRequirementToolFocus.next(checkpoint)
         val decision = if (mode == GitHubNextActionMode.ACTIVE) nextAction(checkpoint) else null
@@ -1378,6 +1431,16 @@ class ProgressiveToolCatalog(
         }
         val admitted = found.filter { it.name in active }
         discovered.addAll(admitted.map { it.name })
+        val currentEpoch = acquisitionState?.invoke()?.revision
+        if (currentEpoch != acquiredActionsEpoch) acquiredActions.clear()
+        acquiredActionsEpoch = currentEpoch
+        for (tool in admitted) {
+            val selector = (presented(tool).inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
+            val actions = (selector?.get("enum") as? JsonArray).orEmpty() + listOfNotNull(selector?.get("const"))
+            actions.filterIsInstance<JsonPrimitive>().filter { it.isString }.forEach { action ->
+                acquiredActions += ActionContract(tool.name, contractFingerprint(tool), action.content)
+            }
+        }
         val unchanged = previousActive == active && previousSchemas == presentedSchemas()
         val result = buildJsonObject {
             if (repositoryHint != null) {

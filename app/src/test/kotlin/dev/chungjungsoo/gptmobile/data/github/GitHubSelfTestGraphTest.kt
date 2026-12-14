@@ -13,6 +13,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestGraphTest {
+    @Test fun partialPhoneGraphOffersExactBoundedSourceWithoutClaimingCompilerOrTests() {
+        val source = AgentToolDefinition("github_read__selected", "Read", json("""{"type":"object","properties":{"action":{"enum":["ranges"]},"owner":{"type":"string"},"repo":{"type":"string"},"commit_sha":{"type":"string"},"ranges":{"type":"array"}},"additionalProperties":false}"""))
+        val partial = graph("status", """"has_more":true,"bounded_qualification_supported":true,"index_required_for_targeted_read":false,"qualification_candidate_paths":["src/Parser.kt","test/ParserTest.kt"]""").fromSource("phone")
+        val receipts = listOf(status(), partial)
+        val calls = GitHubSelfTestGraph.available(listOf(tool, source), receipts)
+        val read = calls.single { it.name == source.name }
+        assertEquals(JsonPrimitive(sha), read.arguments["commit_sha"])
+        assertEquals(JsonPrimitive("owner"), read.arguments["owner"])
+        assertEquals(2, (read.arguments["ranges"] as JsonArray).size)
+        val summary = GitHubSelfTestGraph.qualification(receipts)
+        assertEquals(JsonPrimitive(false), summary["graph_complete"])
+        assertEquals(JsonPrimitive(false), summary["compiler_execution_inferred_from_graph"])
+        assertEquals(JsonPrimitive(false), summary["test_execution_inferred_from_graph"])
+        assertTrue(GitHubSelfTestGraph.available(listOf(source.copy(name = "github_read__foreign")), receipts).isEmpty())
+        val attempted = json("""{"binding":"task","repository":"owner/repo","trusted":true,"success":true,"tool":"${source.name}","arguments":${read.arguments},"result":{}}""")
+        assertTrue(GitHubSelfTestGraph.available(listOf(source), receipts + attempted).isEmpty())
+    }
+
     private val sha = "a".repeat(40)
     private val tool = AgentToolDefinition("repository_graph__selected", "Graph", json("""{"type":"object","required":["action"],"additionalProperties":false,"properties":{"action":{"enum":["status","index","architecture","query","node","callers","callees","path","impact","contracts","diff","diagnose","notes","requirements","wiki","metrics","prs","note","federated","provider"]},"map_source":{"type":"string","enum":["phone","gateway"]},"query":{"type":"string"},"symbol":{"type":"string"},"options":{"type":"object"}}}"""))
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject

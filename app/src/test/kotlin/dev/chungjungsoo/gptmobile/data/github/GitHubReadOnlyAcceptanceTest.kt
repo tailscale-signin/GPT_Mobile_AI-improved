@@ -16,7 +16,10 @@ import org.junit.Test
 
 class GitHubReadOnlyAcceptanceTest {
     private val sha = "a".repeat(40)
+
+    // Retained contracts from before explicit representative selection retain their full denominator.
     private val task = GitHubFixtureTestMode.EXISTING_READ_ONLY.prompt(GitHubWorkflowPreset.selected("test_integration").prompt())
+        .lineSequence().filterNot { it.startsWith("[github-integration-sample:") }.joinToString("\n")
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
     private fun tool(name: String, vararg actions: String) = AgentToolDefinition(name, name, json("""{"properties":{"action":{"enum":${JsonArray(actions.map(::JsonPrimitive))}}}}"""))
     private fun tools(branches: Boolean = false) = listOf(
@@ -71,6 +74,23 @@ class GitHubReadOnlyAcceptanceTest {
 
     private fun checkpoint(available: List<AgentToolDefinition>, observations: Map<String, JsonObject>) = GitHubTestChecklist.checkpoint(task, observations, available, 100)
     private fun criteria(value: JsonObject) = value.getValue("requirements").jsonArray.map { it.jsonObject }.associateBy { (it.getValue("requirement") as JsonPrimitive).content }
+
+    @Test fun declaredSampleCanPassWhileUnselectedReadsRemainUntestedAndMissingSelectedToolsBlock() {
+        val available = tools(branches = true)
+        val sample = task + "\n" + GitHubRepresentativeScope.marker(4)
+        val observed = GitHubTestChecklist.checkpoint(sample, records(available), available, 4)
+        assertEquals(JsonPrimitive("PASS"), criteria(observed).getValue(GitHubReadOnlyAcceptance.INSPECTION)["acceptance_state"])
+        val rows = observed.getValue("capabilities").jsonArray.map { it.jsonObject }
+        val branches = rows.single { it["id"] == JsonPrimitive("github_context:branches") }
+        assertEquals(JsonPrimitive(false), branches["required"])
+        assertFalse(branches["status"] == JsonPrimitive("PASSED"))
+        assertEquals(JsonPrimitive(false), observed["full_inventory_claim"])
+        val broader = GitHubTestChecklist.checkpoint(task + "\n" + GitHubRepresentativeScope.marker(10), records(available), available, 10)
+        assertFalse(criteria(broader).getValue(GitHubReadOnlyAcceptance.INSPECTION)["acceptance_state"] == JsonPrimitive("PASS"))
+        val missing = broader.getValue("capabilities").jsonArray.map { it.jsonObject }.single { it["id"] == JsonPrimitive("github_context:repository") }
+        assertEquals(JsonPrimitive(true), missing["required"])
+        assertFalse(missing["status"] == JsonPrimitive("PASSED"))
+    }
 
     @Test fun completedReadOnlyPresetCanPassWithoutCreatingAnyFixture() {
         val available = tools()

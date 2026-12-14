@@ -21,6 +21,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceDiagnosticPayloadTest {
+    @Test fun normalizedSharedBodyManifestsUseTheSameAuthorizationDigestAndRedactionBoundary() = runBlocking {
+        val text = """{"result":"retained","token":"secret value"}"""
+        val legacy = metadata(listOf("workspace-memory-7-body"), text)
+        val normalized = JsonObject(legacy - "protectedChunks" + mapOf("protectedBodyChunks" to legacy.getValue("protectedChunks"), "bodyFormat" to JsonPrimitive("CONTENT_ADDRESSED_SCOPED_V1")))
+        suspend fun decode(meta: JsonObject, allowed: Boolean = true) = readWorkspaceDiagnosticPayload(7, meta, 1024, {}, { allowed }, { text.length + 38L }, { text.toByteArray() }, {})
+        assertEquals(decode(legacy), decode(normalized))
+        assertFalse(decode(normalized).payload.toString().contains("secret value"))
+        assertEquals("PROTECTED_SOURCE_UNAVAILABLE", decode(normalized, false).omissionReason)
+        assertEquals("PROTECTED_REFERENCE_INVALID", decode(JsonObject(normalized - "bodyFormat")).omissionReason)
+        assertEquals("PROTECTED_REFERENCE_INVALID", decode(JsonObject(normalized + ("protectedChunks" to legacy.getValue("protectedChunks")))).omissionReason)
+    }
+
     @Test fun hydrationReportsChildPhasesWithoutCachingOrSkippingAuthorization() = runBlocking {
         var now = 0L
         var authorizations = 0

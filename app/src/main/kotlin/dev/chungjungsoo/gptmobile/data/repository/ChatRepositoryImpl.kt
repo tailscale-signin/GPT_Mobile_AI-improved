@@ -3022,12 +3022,13 @@ class ChatRepositoryImpl(
                     val repositoryEvidence = dispatchPreparation.repositoryEvidence
                     val repositoryTask = dispatchPreparation.repositoryTask
                     val compactGitHub = dispatchPreparation.compactGitHub
+                    val minimalGitHub = dispatchPreparation.minimalGitHub
                     val quickRepliesEnabled = dispatchPreparation.quickRepliesEnabled
                     val promptContextTokens = dispatchPreparation.promptContextTokens
                     fun baseSystemPrompt() = assemblePrimaryPrompt(
                         platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
                         latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-                        taskRecovery, reviewedPreparationUnavailable
+                        taskRecovery, reviewedPreparationUnavailable, minimalGitHub
                     )
                     val memorySettings = dispatchPreparation.memory.memorySettings
                     val connectedMemoryTools = dispatchPreparation.memory.connectedMemoryTools
@@ -4403,6 +4404,7 @@ class ChatRepositoryImpl(
         val repositoryEvidence: String,
         val repositoryTask: Boolean,
         val compactGitHub: Boolean,
+        val minimalGitHub: Boolean,
         val quickRepliesEnabled: Boolean,
         val promptContextTokens: Int,
         val memory: PrimaryDispatchMemory,
@@ -4506,12 +4508,13 @@ class ChatRepositoryImpl(
         var repositoryReference = ""
         var repositoryEvidence = ""
         var compactGitHub = repositoryTask && promptContextTokens <= 8192
+        var minimalGitHub = false
         val responseFeatures = settingRepository.getFeatureSettings()
         val quickRepliesEnabled = responseFeatures.smartSuggestions
         fun baseSystemPrompt() = assemblePrimaryPrompt(
             platform, exposedTools, resolvedTools, localResearch, processingOwnership, synthesisRun, chatToolConfig,
             latestUser, promptContextTokens, quickRepliesEnabled, projectInstructions, repositoryEvidence, compactGitHub,
-            taskRecovery, reviewedPreparationUnavailable
+            taskRecovery, reviewedPreparationUnavailable, minimalGitHub
         )
         val memoryPreparation = preparePrimaryDispatchMemory(input, admission, toolPreparation, recallPreparation, taskRoutedTools)
         val researchMemory = memoryPreparation.researchMemory
@@ -4544,20 +4547,45 @@ class ChatRepositoryImpl(
         suspend fun planCurrentPrompt() = measurePreparation(runId, PreparationPhase.CONTEXT_ASSEMBLY) {
             planRunContext(contextTurns, requestPlatform.systemPrompt.orEmpty(), exposedTools, limits)
         }
-        suspend fun preparePrimaryDispatchInitialContext(): dev.chungjungsoo.gptmobile.data.context.ContextPlan = try {
-            planCurrentPrompt()
-        } catch (failure: Exception) {
-            val budgetFailure = failure is dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException ||
-                failure is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
-            if (!budgetFailure || !repositoryTask || input.stage?.writerRequestPlan != null || compactGitHub) throw failure
-            // Neither attempt dispatches. Rebuild from owned sections, preserving the full user request,
-            // project rules, recovery resource, documents and profile. Deferred source remains retrievable.
-            compactGitHub = true
-            repositoryEvidence = ""
-            val compactPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt()
-            if (compactPrompt == requestPlatform.systemPrompt) throw failure
-            requestPlatform = platform.withSystemPrompt(systemPrompt = compactPrompt)
-            planCurrentPrompt()
+        suspend fun preparePrimaryDispatchInitialContext(): dev.chungjungsoo.gptmobile.data.context.ContextPlan {
+            fun capacityFailure(failure: Exception): Boolean =
+                failure is dev.chungjungsoo.gptmobile.data.agent.GitHubToolContextBudgetException ||
+                    failure is dev.chungjungsoo.gptmobile.data.context.RequestCapacityException
+            var lastFailure: Exception
+            try {
+                return planCurrentPrompt()
+            } catch (failure: Exception) {
+                if (!capacityFailure(failure) || !repositoryTask || input.stage?.writerRequestPlan != null) throw failure
+                lastFailure = failure
+            }
+            val canUseFloor = !localResearch &&
+                !reviewedPreparationUnavailable &&
+                !synthesisRun &&
+                chatToolConfig?.combined == null &&
+                chatToolConfig?.research?.researchToggle != true
+            val remainingStages = buildList {
+                if (!compactGitHub) add(false)
+                if (canUseFloor) add(true)
+            }
+            // At most two local replans. Only owned boilerplate changes: the full
+            // request, profile/project rules, recovery resource and memory remain.
+            // Frozen writers and delegated/Combined contracts cannot enter the floor.
+            for (minimum in remainingStages) {
+                compactGitHub = true
+                minimalGitHub = minimum
+                repositoryEvidence = ""
+                val nextPrompt = recalled.prefix() + researchMemory.text + documentContext + baseSystemPrompt()
+                if (nextPrompt == requestPlatform.systemPrompt) continue
+                requestPlatform = platform.withSystemPrompt(systemPrompt = nextPrompt)
+                AppLogRecorder.record("Context", "LOCAL_CONTEXT_REPLAN · run=$runId · stage=${if (minimum) "MANDATORY_INSTRUCTIONS" else "COMPACT_INSTRUCTIONS"} · inferenceDispatched=false")
+                try {
+                    return planCurrentPrompt()
+                } catch (failure: Exception) {
+                    if (!capacityFailure(failure)) throw failure
+                    lastFailure = failure
+                }
+            }
+            throw lastFailure
         }
         var contextPlan = preparePrimaryDispatchInitialContext()
         suspend fun preparePrimaryDispatchRepositoryEvidence() {
@@ -4627,7 +4655,7 @@ class ChatRepositoryImpl(
         }
         preparePrimaryDispatchToolAdmission()
         val budgets = preparePrimaryDispatchBudgets(input, admission, toolPreparation, recallPreparation, initialDelegationSettings, localResearch, contextPlan, emit)
-        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, quickRepliesEnabled, promptContextTokens, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
+        return PrimaryDispatchPreparation(processingOwnership, localResearch, reviewedPreparationUnavailable, exposedTools, projectInstructions, repositoryEvidence, repositoryTask, compactGitHub, minimalGitHub, quickRepliesEnabled, promptContextTokens, memoryPreparation, requestPlatform, contextPlan, budgets, limits)
     }
 
     private suspend fun preparePrimaryDispatchMemory(
@@ -4750,7 +4778,8 @@ class ChatRepositoryImpl(
             "Run limits · configuredCalls=${toolBudgetLimits.maxToolCalls} · " +
                 "executableCalls=${ToolBudgetPolicy.executionLimit(toolBudgetLimits)} · " +
                 "reservedCalls=${toolBudgetLimits.finalResponseToolCallReserve} · " +
-                "resultBytes=${toolBudgetLimits.maxToolOutputBytes} · githubPagedResults=${toolBudgetLimits.githubTask} · localResearch=$localResearch"
+                "resultBytes=${toolBudgetLimits.maxToolOutputBytes} · githubPagedResults=${toolBudgetLimits.githubTask} · " +
+                "sourceProjectionPolicy=BOUND_TOOL_CAPABILITY · localResearch=$localResearch"
         )
         val durableCalls = if (input.githubTask) {
             val user = input.effectiveUserMessages.lastOrNull()?.takeIf { it.chatId > 0 }
@@ -5733,20 +5762,32 @@ class ChatRepositoryImpl(
             }
         ).coerceAtLeast(1)
         val runFeatures = dev.chungjungsoo.gptmobile.data.github.GitHubChatPolicy.features(settingRepository.getFeatureSettings(), platform.uid, chatToolConfig?.github)
-        val effectiveMaxTools = if (input.githubTask) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.toolCalls(
+        val githubCallLimit = if (input.githubTask) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.callLimit(
                 taskRecovery?.originalRequest ?: effectiveUserMessages.lastOrNull()?.content.orEmpty(),
                 minOf(configuredMaxTools, chatToolConfig?.maxToolCalls ?: platform.maxToolCalls, platform.maxToolCalls),
                 dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.selected(runFeatures.githubProfileOverrides[platform.uid]?.workflowPreset ?: dev.chungjungsoo.gptmobile.data.github.GitHubWorkflowPreset.DEFAULT_ID)
             )
         } else {
-            configuredMaxTools
+            null
         }
+        val effectiveMaxTools = githubCallLimit?.effective ?: configuredMaxTools
+        val toolCallCeilings = githubCallLimit?.let { callLimit ->
+            dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationBudgetView.executionCeilings(
+                profile = platform.maxToolCalls,
+                chat = chatToolConfig?.maxToolCalls,
+                configured = callLimit.configured,
+                workflow = callLimit.workflow,
+                scope = callLimit.scope,
+                requested = callLimit.requested
+            )
+        }.orEmpty()
         val customRunner = agentRunnerForPlatform(
             platform = platform,
             runOverride = effectiveMaxTools,
             maxRoundsOverride = effectiveMaxTools,
-            combined = chatToolConfig?.combined
+            combined = chatToolConfig?.combined,
+            toolCallCeilings = toolCallCeilings
         )
         val searchPolicy = dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy(
             reuseIdenticalRequests = runFeatures.reuseSearchRequests,
@@ -6124,7 +6165,8 @@ class ChatRepositoryImpl(
         repositoryEvidence: String,
         compactGitHub: Boolean,
         recovery: dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery?,
-        reviewUnavailable: Boolean
+        reviewUnavailable: Boolean,
+        minimalGitHub: Boolean = false
     ): String {
         val task = recovery?.originalRequest ?: user?.content.orEmpty()
         val workspace = config?.github?.takeIf { dev.chungjungsoo.gptmobile.data.agent.IntelligenceIntent.from(task, selectedRepository = true).repository }
@@ -6134,7 +6176,16 @@ class ChatRepositoryImpl(
             !synthesisRun &&
             config?.combined == null &&
             config?.research?.researchToggle != true
-        val core = if (compact) {
+        val core = if (compact && minimalGitHub) {
+            dev.chungjungsoo.gptmobile.data.context.GitHubPromptFloor.build(
+                platform.systemPrompt,
+                projectInstructions,
+                tools.isNotEmpty(),
+                recovery?.action?.name,
+                dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction(),
+                dev.chungjungsoo.gptmobile.data.model.AnswerDataset.instruction(user?.effectiveContent().orEmpty(), contextTokens)
+            )
+        } else if (compact) {
             dev.chungjungsoo.gptmobile.data.context.LocalRequestPrompt.build(platform.systemPrompt, projectInstructions, tools.isNotEmpty(), recovery?.action?.name) +
                 "\n" + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction() +
                 dev.chungjungsoo.gptmobile.data.model.AnswerDataset.instruction(user?.effectiveContent().orEmpty(), contextTokens) +
@@ -6154,7 +6205,8 @@ class ChatRepositoryImpl(
             }
             if (repositoryEvidence.isNotBlank()) append("\nRepository reference data (revalidate before use):\n").append(repositoryEvidence)
             if (workspace != null) {
-                append(dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(workspace.promptContext(task, if (compact) minOf(contextTokens, 8192) else contextTokens) + dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.instruction(platform, workspace, compact = compact)))
+                val policy = if (minimalGitHub && compact) "" else dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.instruction(platform, workspace, compact = compact)
+                append(dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(workspace.promptContext(task, if (compact) minOf(contextTokens, 8192) else contextTokens) + policy))
             }
             if (workspace == null || !compact) {
                 val routing = dev.chungjungsoo.gptmobile.data.github.GitHubPlanningContext.forRequest(task, resolvedTools.mapNotNull { it.gitHubPlanningContext }.distinct(), compact = compact)
@@ -7332,12 +7384,11 @@ class ChatRepositoryImpl(
             preparedProtocol: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange> = emptyList(),
             preparedPlatform: PlatformV2? = null
         ): AgentProviderSession {
-            chatToolConfig?.github?.let { github ->
-                check(github.mainProfileUid == platform.uid && requestPlatform.uid == platform.uid && requestPlatform.model == platform.model && requestPlatform.compatibleType == platform.compatibleType && requestPlatform.apiUrl == platform.apiUrl) {
-                    "GITHUB_PROFILE_LOCKED: The request no longer matches the selected AI profile. Saved work remains available; no substitute profile was dispatched."
-                }
-            }
             val invocationPlatform = preparedPlatform ?: invocationProfile(kind, textOnly, extraInstruction)
+            chatToolConfig?.github?.let { github ->
+                dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.requireSelected(platform, requestPlatform, github.mainProfileUid)
+                dev.chungjungsoo.gptmobile.data.github.GitHubSelectedProfileIdentity.requireSelected(platform, invocationPlatform, github.mainProfileUid)
+            }
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.CombinedWriterDispatchGuard]?.validatePreparedRequest(invocationPlatform, turns)
             factVault?.validateRecall(recalled, latestUser?.chatId ?: 0, platform.isPrivateDestination())
             require(
@@ -8801,6 +8852,11 @@ class ChatRepositoryImpl(
                                     extraInstruction = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.INSTRUCTION,
                                     responseSchemaJson = dev.chungjungsoo.gptmobile.data.github.GitHubFinalExplanation.responseSchemaJson()
                                 )
+                            },
+                            finalExplanationExecution = { invocationId ->
+                                invocationLedger?.dao?.byId(invocationId)?.let { invocation ->
+                                    dev.chungjungsoo.gptmobile.data.accounting.InvocationExecutionEvidence.participation(invocation, runId, platform.uid, platform.model)
+                                }
                             },
                             sourceDeliveryRecords = { invocationLedger?.sourceDeliveryForRun(turnKey, runId).orEmpty() },
                             continuationBudget = { continuationBudget() },

@@ -68,6 +68,7 @@ internal class GitHubVerifiedSession(
     private val claimOutputAllowance: () -> Int? = { null },
     private val finalAnswerPolicy: FinalGitHubAnswerPolicy = FinalGitHubAnswerPolicy.APPLICATION_REPORT,
     private val openFinalExplanation: (suspend (String) -> AgentProviderSession)? = null,
+    private val finalExplanationExecution: suspend (String) -> JsonObject? = { null },
     private val finalExplanationInputLimit: () -> Int = { inputLimit() },
     private val finalExplanationOutputAllowance: () -> Int? = { null },
     private val deferTransportWait: (suspend (GitHubTransportWait.Plan) -> ProviderEvent.Failed?)? = null,
@@ -1078,7 +1079,7 @@ internal class GitHubVerifiedSession(
                 nowMillis = now()
             )
             JsonObject(
-                GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget) +
+                evidence.checklist(task, receipts, authorizedTools, planningRemaining, fixturePreflight, planningBudget, executionPlan = schedule.snapshot) +
                     ("execution_plan" to schedule.snapshot)
             ) to schedule
         }
@@ -1099,7 +1100,8 @@ internal class GitHubVerifiedSession(
                 if (!advertisedOperations && !authorizedOperations && next == null && catalogNext == null) {
                     progress("GitHub integration checks are blocked by the missing repository tool inventory.")
                 } else {
-                    progress("Starting GitHub integration checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ".$prerequisites")
+                    val mode = GitHubIntegrationExecutionMode.from(task)
+                    progress("${mode.title}: the app runs authorized API checks" + (limit?.let { " with $it tool calls available and $reserve reserved for verification" } ?: "") + ". " + if (mode == GitHubIntegrationExecutionMode.AI_ASSISTED) "A separate selected-AI analysis is required.$prerequisites" else "Primary AI inference is not invoked.$prerequisites")
                 }
             } else {
                 progress(GitHubTestChecklist.progressSummary(checkpoint, next) + prerequisites)
@@ -1241,7 +1243,10 @@ internal class GitHubVerifiedSession(
     }
 
     private suspend fun FlowCollector<ProviderEvent>.runEvidenceRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>, synthesizeReview: Boolean = false) {
-        val checkpoint = evidence.diagnostic()
+        var checkpoint = evidence.diagnostic()
+        // Recover only retained originals before a model can request proof again.
+        // The book authenticates the existing binding; recovery does not renew the deadline.
+        if ((evidence.remainingTaskMillis() ?: Long.MAX_VALUE) > 0 && evidence.recoverMissingProof(checkpoint) > 0) checkpoint = evidence.diagnostic()
         val remainingCriteria = refreshVerificationCriteria(checkpoint)
         val reserve = GitHubChecklistBudget.ordinaryVerificationReserve(executionCallLimit, remainingCriteria)
         val verificationRead = dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.verificationOnly(checkpoint) &&
@@ -1977,7 +1982,7 @@ internal class GitHubVerifiedSession(
             val remaining = remainingToolCalls()
             val checkpoint = withContext(computationDispatcher) {
                 val preflight = evidence.classifyBeforeAcquisition(task, authorizedTools, receipts, evidence.fixtureApprovalPreflight())
-                GitHubTestChecklist.checkpoint(task, receipts, authorizedTools, remaining, preflight)
+                evidence.checklist(task, receipts, authorizedTools, remaining, preflight, null)
             }
             val interruption = dev.chungjungsoo.gptmobile.data.agent.GitHubIntegrationFinalization.failureForCheckpoint(observed, checkpoint)
             // The last allowed read may have finished the accepted work. Normal
@@ -2423,7 +2428,7 @@ internal class GitHubVerifiedSession(
             val unresolved = executionLedger?.get("unresolved_remote_outcomes") as? kotlinx.serialization.json.JsonPrimitive
             val reconciliationRequired = unresolved?.content?.toIntOrNull()?.let { it > 0 } == true
             val effectivePartial = partial || executionLedger?.get("requested_task") != kotlinx.serialization.json.JsonPrimitive("VERIFIED_COMPLETE") || execution["task_outcome"] != kotlinx.serialization.json.JsonPrimitive("COMPLETED")
-            val effectiveReport = JsonObject(
+            val workReport = JsonObject(
                 execution + buildJsonObject {
                     put("response_delivered", false)
                     if (effectivePartial) {
@@ -2435,6 +2440,11 @@ internal class GitHubVerifiedSession(
                     if (reconciliationRequired && "verification_failure" !in execution) put("verification_failure", "RECONCILIATION_REQUIRED")
                 }
             )
+            val effectiveReport = if (GitHubTestChecklist.integration(task)) {
+                GitHubIntegrationParticipation.attach(GitHubIntegrationExecutionMode.from(task), workReport)
+            } else {
+                workReport
+            }
             if (evidence.retainVerdictIfCurrent(effectiveReport, publicationEpoch, publicationReceipts.keys) == null) {
                 if (restartPublication()) return@flow
                 emit(
@@ -2617,7 +2627,9 @@ internal class GitHubVerifiedSession(
         val finalOutput = GitHubFinalOutput.project(evidence.acceptedFinalOutput(), report, retained, publication.epoch, draft, canonicalText)
         val explanation = if (finalOutput.diagnostic == null) finalExplanation(publication, report) else ExplanationPublication()
         val composed = GitHubCompoundAnalysis.compose(canonicalText, report, conversationDiagnostic, explanation.suffix.length)
-        val displayedCanonical = finalOutput.text ?: composed.text
+        val integrationMode = GitHubIntegrationExecutionMode.from(task).takeIf { GitHubTestChecklist.integration(task) }
+        val participationNotice = integrationMode?.let { GitHubIntegrationParticipation.notice(it, explanation.diagnostic) }.orEmpty()
+        val displayedCanonical = if (finalOutput.text != null) finalOutput.text else participationNotice + composed.text
         report = composed.report
         finalOutput.diagnostic?.let { diagnostic ->
             report = JsonObject(
@@ -2634,6 +2646,7 @@ internal class GitHubVerifiedSession(
         }
         val text = displayedCanonical + explanation.suffix
         if (explanation.diagnostic != null) report = JsonObject(report + ("final_explanation" to explanation.diagnostic))
+        if (integrationMode != null) report = GitHubIntegrationParticipation.attach(integrationMode, report, explanation.diagnostic)
         val prepared = try {
             evidence.retainAnswerIfCurrent(text, report, publication.epoch, publication.receiptIds)
         } catch (cancelled: CancellationException) {
@@ -2922,18 +2935,27 @@ internal class GitHubVerifiedSession(
 
     /** Complete the authoritative report first. A presentation failure never erases its facts. */
     private suspend fun FlowCollector<ProviderEvent>.finalExplanation(publication: Publication, report: JsonObject): ExplanationPublication {
-        if (finalAnswerPolicy != FinalGitHubAnswerPolicy.MODEL_SUMMARY || publication.receiptIds.isEmpty()) return ExplanationPublication()
+        val required = GitHubTestChecklist.integration(task) && GitHubIntegrationExecutionMode.from(task) == GitHubIntegrationExecutionMode.AI_ASSISTED
+        if ((!required && finalAnswerPolicy != FinalGitHubAnswerPolicy.MODEL_SUMMARY) || publication.receiptIds.isEmpty()) return ExplanationPublication()
         var input: GitHubFinalExplanation.Input? = null
-        fun unavailable(status: String) = ExplanationPublication(
+        val workerBudget = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget]
+        suspend fun availableBudget() = GitHubExplanationBudget.resolve(required, finalExplanationOutputAllowance(), evidence.remainingTaskMillis(), workerBudget?.remainingMillis())
+        var analysisBudget = availableBudget()
+        fun unavailable(status: String, invocationId: String? = null, failureCode: String? = null) = ExplanationPublication(
             heading = "\n\n",
-            body = GitHubFinalExplanation.unavailable(status),
-            diagnostic = GitHubFinalExplanation.diagnostic(input, status)
+            body = GitHubFinalExplanation.unavailable(status) + failureCode?.let { " Selected-profile stage: $it." }.orEmpty(),
+            diagnostic = JsonObject(
+                GitHubFinalExplanation.diagnostic(input, status, invocationId = invocationId) + buildJsonObject {
+                    failureCode?.let { put("failure_code", it) }
+                    put("stage_budget", analysisBudget.json())
+                }
+            )
         )
         val opener = openFinalExplanation ?: return unavailable("UNAVAILABLE")
-        val remaining = evidence.remainingTaskMillis()
         try {
-            if ((finalExplanationOutputAllowance() ?: 0) < GitHubFinalExplanation.MINIMUM_OUTPUT_TOKENS || remaining != null && remaining < 5_000) return unavailable("INSUFFICIENT_BUDGET")
-            input = withContext(computationDispatcher) { GitHubFinalExplanation.prepare(report, publication.text, finalExplanationInputLimit()) }
+            if (!analysisBudget.admitted) return unavailable("INSUFFICIENT_BUDGET")
+            val work = if (required) GitHubIntegrationParticipation.workForAnalysis(report) else report
+            input = withContext(computationDispatcher) { GitHubFinalExplanation.prepare(work, publication.text, finalExplanationInputLimit()) }
         } catch (_: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
             return unavailable("INSUFFICIENT_BUDGET")
         }
@@ -2952,57 +2974,29 @@ internal class GitHubVerifiedSession(
                     "\n\n### AI explanation\n\nInterpretation of the verified report:\n\n",
                     saved.text,
                     dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT),
-                    GitHubFinalExplanation.diagnostic(prepared, "REUSED", saved, (reservation["invocation_id"] as? JsonPrimitive)?.contentOrNull)
+                    JsonObject(GitHubFinalExplanation.diagnostic(prepared, "REUSED", saved, (reservation["invocation_id"] as? JsonPrimitive)?.contentOrNull, reservation["provider_execution"] as? JsonObject) + ("stage_budget" to (reservation["stage_budget"] ?: analysisBudget.json())))
                 )
             }
             return unavailable(if (status == "STARTED") "INTERRUPTED" else status ?: "INVALID_RESPONSE")
         }
-        val raw = StringBuilder()
-        var completed = false
-        var invalid = false
-        val observations = mutableListOf<ProviderEvent>()
-        var lineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+        analysisBudget = availableBudget()
+        if (!analysisBudget.admitted) {
+            evidence.finishFinalExplanation(
+                reservation,
+                buildJsonObject {
+                    put("status", "INSUFFICIENT_BUDGET")
+                    put("stage_budget", analysisBudget.json())
+                },
+                publication.epoch,
+                publication.receiptIds
+            )
+            return unavailable("INSUFFICIENT_BUDGET")
+        }
         progress("Explaining the verified result with the selected AI profile")
-        val finished = try {
-            withTimeoutOrNull(minOf(20_000L, remaining ?: 20_000L)) {
-                val session = opener(prepared.prompt)
-                // Provider-owned tools would bypass the no-tools boundary, even with an empty schema list.
-                if (session.handlesToolsInternally) return@withTimeoutOrNull false
-                session.streamRound(emptyList(), emptyList()).transformWhile { event ->
-                    when (event) {
-                        is ProviderEvent.TextDelta -> {
-                            raw.append(event.text)
-                            if (event.lineage.invocationId != null) lineage = event.lineage.copy(origin = dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
-                            invalid = raw.length > GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES
-                        }
-                        is ProviderEvent.ToolCall, is ProviderEvent.ToolResult, is ProviderEvent.Failed -> invalid = true
-                        is ProviderEvent.Completed -> completed = true
-                        is ProviderEvent.Usage -> {
-                            if (event.invocationId != null && lineage.invocationId == null) lineage = lineage.copy(invocationId = event.invocationId)
-                            if (event.finishReason in setOf("length", "max_tokens", "tool_calls")) invalid = true
-                            emit(event)
-                        }
-                        is ProviderEvent.RequestConfigured, is ProviderEvent.LocalMetrics -> emit(event)
-                        is ProviderEvent.Notice -> event.executionRequest?.let { emit(ProviderEvent.Notice("", executionRequest = it)) }
-                        // The renderer needs transport proof, but this auxiliary
-                        // invocation must never replace the primary durable job,
-                        // conversation, principal or pending handoff identity.
-                        is ProviderEvent.GatewayMetadataCaptured -> emit(
-                            ProviderEvent.GatewayMetadataCaptured(
-                                dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResponseMetadata(transportVerified = event.metadata.transportVerified)
-                            )
-                        )
-                        else -> Unit
-                    }
-                    !invalid && !completed
-                }.collect { event ->
-                    // This stage buffers interpretation until validated. Keep metering
-                    // observations bounded without emitting through the failure boundary.
-                    if (observations.size >= 128) observations.removeAt(observations.indexOfFirst { it::class == event::class }.coerceAtLeast(0))
-                    observations += event
-                }
-                completed && !invalid
-            } == true
+        val generation = try {
+            withTimeoutOrNull(analysisBudget.timeoutMillis) {
+                GitHubExplanationGeneration.collect(opener(prepared.prompt), GitHubFinalExplanation.MAXIMUM_OUTPUT_BYTES)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -3011,28 +3005,33 @@ internal class GitHubVerifiedSession(
                     it is dev.chungjungsoo.gptmobile.data.context.ProviderWaitAuthorityChanged ||
                     it is dev.chungjungsoo.gptmobile.data.agent.SavedEvidenceAccessDenied
             }?.let { throw it }
-            false
+            null
         }
         // Downstream publication/collector exceptions must propagate unchanged.
-        observations.forEach { emit(it) }
+        generation?.observations?.forEach { emit(it) }
         validatePublication()
-        val result = if (finished) withContext(computationDispatcher) { GitHubFinalExplanation.validate(raw.toString(), prepared) } else null
+        val result = if (generation?.completed == true) withContext(computationDispatcher) { GitHubFinalExplanation.validate(generation.raw, prepared) } else null
+        val lineage = generation?.lineage ?: dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT)
+        val execution = lineage.invocationId?.let { finalExplanationExecution(it) }
         val state = buildJsonObject {
             put("status", if (result != null) "COMPLETE" else "INVALID_RESPONSE")
+            put("stage_budget", analysisBudget.json())
+            execution?.let { put("provider_execution", it) }
+            generation?.failureCode?.let { put("failure_code", it) }
             if (result != null) {
-                put("raw", raw.toString())
-                put("raw_sha256", GitHubEvidenceBook.digest(raw.toString()))
+                put("raw", generation!!.raw)
+                put("raw_sha256", GitHubEvidenceBook.digest(generation.raw))
             }
             lineage.invocationId?.let { put("invocation_id", it) }
             lineage.reportedModelId?.let { put("reported_model_id", it) }
         }
         if (!evidence.finishFinalExplanation(reservation, state, publication.epoch, publication.receiptIds)) return unavailable("EVIDENCE_CHANGED")
-        if (result == null) return unavailable("INVALID_RESPONSE")
+        if (result == null) return unavailable(if (generation == null) "UNAVAILABLE" else "INVALID_RESPONSE", lineage.invocationId, generation?.failureCode)
         return ExplanationPublication(
             "\n\n### AI explanation\n\nInterpretation of the verified report:\n\n",
             result.text,
             lineage,
-            GitHubFinalExplanation.diagnostic(prepared, "COMPLETE", result, lineage.invocationId)
+            JsonObject(GitHubFinalExplanation.diagnostic(prepared, "COMPLETE", result, lineage.invocationId, execution) + ("stage_budget" to analysisBudget.json()))
         )
     }
 

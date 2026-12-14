@@ -70,7 +70,7 @@ internal object GitHubChecklistScope {
         // Saved v2 tasks keep their accepted sample scope. A new complete suite
         // follows issued pages within its original call/deadline/cleanup limits.
         if ("[github-integration-scope:v2 catalog=full pagination=sample]" in scope ||
-            Regex("(?i)\\b(?:sample(?:d)?|smoke|spot[ -]check)\\b").containsMatchIn(scope)
+            Regex("(?i)\\b(?:sample(?:d)?|smoke|spot[ -]check)\\b").containsMatchIn(scope.lineSequence().filterNot { it.trim().startsWith("[github-integration-sample:") }.joinToString("\n"))
         ) {
             return false
         }

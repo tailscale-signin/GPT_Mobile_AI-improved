@@ -161,7 +161,22 @@ internal object GitHubSelfTestWorkflowJobs {
                 prior["commit_sha"] == sha &&
                 ((prior["page"] as? JsonPrimitive)?.longOrNull ?: 1L) > 1
         }
-        return pages < MAX_DEPENDENCY_PAGES
+        val history = observations.filter { receipt ->
+            val prior = receipt["arguments"] as? JsonObject
+            receipt.text("tool") == name && prior?.text("action") == "runs" && prior["commit_sha"] == sha && receipt["success"] == JsonPrimitive(true)
+        }
+        val unproductive = history.takeLast(2).let { recent ->
+            recent.size == 2 &&
+                recent.all { receipt ->
+                    val rows = (GitHubInventoryObservation.planningRoot(receipt)?.get("workflow_runs") as? JsonArray)
+                        .orEmpty().filterIsInstance<JsonObject>()
+                    rows.isNotEmpty() && rows.all { it.text("status") == "completed" && it.text("conclusion") == "skipped" }
+                }
+        }
+        // Two exact-SHA pages of skipped runs establish that this sample has no
+        // observed execution. Retain page three for an explicitly broader task;
+        // do not spend eight more discovery/read pairs on the same low-value lane.
+        return pages < MAX_DEPENDENCY_PAGES && !unproductive
     }
 
     private fun executed(row: JsonObject): Boolean = row.text("conclusion") in setOf("success", "failure", "timed_out", "action_required")

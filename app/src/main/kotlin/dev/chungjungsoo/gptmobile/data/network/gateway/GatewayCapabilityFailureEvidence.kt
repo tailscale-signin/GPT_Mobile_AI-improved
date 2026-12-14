@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Capability-read evidence only. Never copy the endpoint, response, field path or exception message. */
@@ -25,7 +26,13 @@ internal object GatewayCapabilityFailureEvidence {
     const val FEATURE = "GATEWAY_CAPABILITY_EVIDENCE_V1"
     const val KIND = "gateway_capability_failure_kind"
     const val DECODE_REASON = "gateway_capability_decode_reason"
-    val fields = setOf(KIND, DECODE_REASON)
+    const val COOLDOWN = "gateway_capability_cooldown"
+    const val REQUESTED = "gateway_capability_requested_identity"
+    const val WAIT_SCOPE = "gateway_capability_wait_scope"
+    const val WAIT_INELIGIBLE = "gateway_capability_wait_ineligible"
+    const val INITIAL_WAIT = "INITIAL_NEVER_DISPATCHED_WITH_BOUND_MODEL"
+    val waitPrerequisites = setOf("BOUND_MODEL_REQUIRED", "PRIMARY_INVOCATION_REQUIRED")
+    val fields = setOf(KIND, DECODE_REASON, COOLDOWN, REQUESTED, WAIT_SCOPE, WAIT_INELIGIBLE)
     val codes = setOf("GATEWAY_CAPABILITY_UNAVAILABLE", "GATEWAY_ISOLATION_UNAVAILABLE")
     val kinds = setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "TLS", "CONNECTION", "CONNECTION_CLOSED", "HTTP_REJECTED", "DECODE_REJECTED", "ISOLATION_UNVERIFIED", "UNKNOWN")
     val decodeReasons = setOf("MALFORMED_JSON", "SCHEMA_MISMATCH", "NULL_NOT_ALLOWED", "EXPECTED_BOOLEAN", "EXPECTED_INTEGER", "EXPECTED_STRING", "EXPECTED_OBJECT", "MISSING_REQUIRED_FIELD", "EXPECTED_ARRAY")
@@ -41,6 +48,28 @@ internal object GatewayCapabilityFailureEvidence {
         put("logical_continuation_allowed", false)
         put("partial_output_preserved", partialOutput)
         error.httpStatus?.let { put("http_status", it) }
+        val identity = error.requestedIdentity
+        put(WAIT_SCOPE, INITIAL_WAIT)
+        identity?.takeIf(::validIdentity)?.let {
+            put(REQUESTED, it)
+            when {
+                it["model_selection"] == JsonPrimitive("GATEWAY_DEFAULT") -> put(WAIT_INELIGIBLE, "BOUND_MODEL_REQUIRED")
+                it["purpose"] != JsonPrimitive("primary") -> put(WAIT_INELIGIBLE, "PRIMARY_INVOCATION_REQUIRED")
+            }
+        }
+        val cached = generateSequence<Throwable>(error) { it.cause?.takeUnless { next -> next === it } }.take(16)
+            .filterIsInstance<LocalServiceUnavailableException>().firstNotNullOfOrNull { it.cooldown }
+        cached?.let { observation ->
+            val requested = identity?.takeIf(::validIdentity)?.let {
+                dev.chungjungsoo.gptmobile.data.network.LocalServiceProbeIdentity(
+                    text(it["route_digest"]).orEmpty(),
+                    text(it["profile_digest"]),
+                    "admission",
+                    text(it["purpose"]) ?: "unspecified"
+                )
+            }
+            put(COOLDOWN, observation.copy(requested = requested ?: observation.requested).json())
+        }
         val kind = kind(error)
         put(KIND, kind)
         error.decodeReason?.takeIf { kind == "DECODE_REJECTED" && it in decodeReasons }?.let { put(DECODE_REASON, it) }
@@ -82,6 +111,10 @@ internal object GatewayCapabilityFailureEvidence {
         val code = text(values["provider_failure_code"])
         val kind = text(values[KIND])
         if (code !in codes || kind !in kinds || (kind == "ISOLATION_UNVERIFIED") != (code == "GATEWAY_ISOLATION_UNAVAILABLE")) return false
+        if (WAIT_SCOPE in values && values[WAIT_SCOPE] != JsonPrimitive(INITIAL_WAIT)) return false
+        if (WAIT_INELIGIBLE in values && text(values[WAIT_INELIGIBLE]) !in waitPrerequisites) return false
+        if (COOLDOWN in values && (values[COOLDOWN] as? JsonObject)?.let { dev.chungjungsoo.gptmobile.data.network.LocalServiceCooldownObservation.valid(it) } != true) return false
+        if (REQUESTED in values && (values[REQUESTED] as? JsonObject)?.let(::validIdentity) != true) return false
         return DECODE_REASON !in values || kind == "DECODE_REJECTED" && text(values[DECODE_REASON]) in decodeReasons
     }
 
@@ -89,6 +122,15 @@ internal object GatewayCapabilityFailureEvidence {
         val selected = details.orEmpty().filterKeys { it in fields }
         return selected.takeIf { valid(it + ("provider_failure_code" to JsonPrimitive(code))) }.orEmpty()
     }
+
+    private fun validIdentity(value: JsonObject): Boolean =
+        value["schema"] == JsonPrimitive("provider.prepared-route.v1") &&
+            listOf("profile_digest", "route_digest", "requested_model_digest").all { text(value[it])?.matches(Regex("[a-f0-9]{64}")) == true } &&
+            text(value["model_selection"]) in setOf("GATEWAY_DEFAULT", "EXPLICIT") &&
+            text(value["purpose"])?.matches(Regex("[a-zA-Z0-9_-]{1,100}")) == true &&
+            value["evidence_scope"] == JsonPrimitive("PREPARED_NOT_DISPATCHED") &&
+            (value["network_epoch"] as? JsonPrimitive)?.longOrNull?.let { it >= 0 } == true &&
+            value.keys.all { it in setOf("schema", "profile_digest", "route_digest", "requested_model_digest", "model_selection", "purpose", "network_epoch", "evidence_scope") }
 
     private fun text(value: JsonElement?): String? = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 }

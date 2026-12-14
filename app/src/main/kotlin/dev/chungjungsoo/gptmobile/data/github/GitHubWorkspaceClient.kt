@@ -542,11 +542,15 @@ class GitHubWorkspaceClient(
             }
             "get_commit_status_summary" -> {
                 val target = request("$root/commits/${segment(ref.ifBlank { required("ref") })}").jsonObject["sha"]!!.jsonPrimitive.content
+                // The two independent feeds share the caller's validated page size.
+                // Retain that size with the immutable revision in every continuation.
                 val (checks, status) = coroutineScope {
-                    val checkPage = async { request("$root/commits/$target/check-runs?per_page=100&page=$page").jsonObject }
-                    val statusPage = request("$root/commits/$target/status?per_page=100&page=$page").jsonObject
+                    val checkPage = async { request("$root/commits/$target/check-runs?per_page=$perPage&page=$page").jsonObject }
+                    val statusPage = request("$root/commits/$target/status?per_page=$perPage&page=$page").jsonObject
                     checkPage.await() to statusPage
                 }
+                val hasMore = (checks["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage ||
+                    (status["total_count"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) > page.toLong() * perPage
                 buildJsonObject {
                     put("state", gitHubCheckSummary(checks, status))
                     put("checks", checks["total_count"] ?: JsonNull)
@@ -555,10 +559,10 @@ class GitHubWorkspaceClient(
                     put("observed_statuses", (status["statuses"] as? JsonArray)?.size ?: 0)
                     put("commit_sha", target)
                     put("check_details", checks)
-                    put("has_more", (checks["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100 || (status["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100)
+                    put("has_more", hasMore)
                     put("page", page)
-                    put("per_page", 100)
-                    if ((checks["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100 || (status["total_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) > page * 100) {
+                    put("per_page", perPage)
+                    if (hasMore) {
                         put(
                             "continuation",
                             buildJsonObject {
@@ -566,6 +570,7 @@ class GitHubWorkspaceClient(
                                 put("ref", target)
                                 put("commit_sha", target)
                                 put("page", page + 1)
+                                put("per_page", perPage)
                             }
                         )
                     }

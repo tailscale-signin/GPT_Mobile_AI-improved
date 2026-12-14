@@ -32,6 +32,10 @@ internal class InvocationRoundAccounting(
     var inputSource = "estimated"
     var outputSource = "estimated"
     var actualRuntime: String? = null
+    private var gatewayCapabilityFailure: kotlinx.serialization.json.JsonObject? = null
+    private var reportedModelId: String? = null
+    private var reportedModelConflict = false
+    private var providerReceipt: kotlinx.serialization.json.JsonObject? = null
     var actualAccelerator: String? = null
     var serverRequestId: String? = null
     var serializedOutputCap: Int? = null
@@ -112,6 +116,9 @@ internal class InvocationRoundAccounting(
         dispatch.taskObjective?.let { put("task_objective", it.receipt()) }
         dispatch.compiledResearchReceipt?.let { put("compiled_research_envelope", it) }
         put("invocation_id", kotlinx.serialization.json.JsonPrimitive(record.id))
+        dispatch.preparedRoute?.let { put("prepared_route", it) }
+        providerReceipt?.let { put("provider_receipt", it) }
+        gatewayCapabilityFailure?.let { put("gateway_capability_failure", it) }
         put("input_reservation", kotlinx.serialization.json.JsonPrimitive(record.inputTokens))
         put("output_reservation", kotlinx.serialization.json.JsonPrimitive(record.outputTokens))
         put("input", inputCounter.evidence())
@@ -218,10 +225,22 @@ internal class InvocationRoundAccounting(
 
     private val visibleLineage = dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineageAccumulator()
 
+    private fun observeReportedModel(value: String?) {
+        dev.chungjungsoo.gptmobile.data.diagnostics.reportedModelIdentifier(value)?.let { reported ->
+            if (reportedModelId != null && reportedModelId != reported) reportedModelConflict = true
+            reportedModelId = reportedModelId ?: reported
+        }
+    }
+
     fun observe(event: ProviderEvent) {
+        if (event is ProviderEvent.Failed && (event.invocationId == null || event.invocationId == record.id)) {
+            val capability = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilityFailureEvidence.retained(event.errorCode.orEmpty(), event.failureDetails)
+            if (capability.isNotEmpty()) gatewayCapabilityFailure = kotlinx.serialization.json.JsonObject(capability)
+        }
         when (event) {
             is ProviderEvent.TextDelta -> {
                 if (event.lineage.origin in setOf(dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.SYSTEM_ERROR, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.PROGRESS_NOTICE, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.APPLICATION_REPORT, dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.RETAINED_CONTENT)) return
+                if (event.lineage.invocationId == null || event.lineage.invocationId == record.id) observeReportedModel(event.lineage.reportedModelId)
                 if (event.text.isNotEmpty()) visibleLineage.append(event.lineage)
                 if (first == null && event.text.isNotEmpty() && event.lineage.origin == dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin.MODEL_TEXT) {
                     first = (System.nanoTime() - started) / 1_000_000
@@ -238,6 +257,7 @@ internal class InvocationRoundAccounting(
                 hasVisibleAnswer = hasVisibleAnswer || event.text.any { !it.isWhitespace() }
             }
             is ProviderEvent.ToolCall -> {
+                observeReportedModel(event.reportedModelId)
                 toolCallCount++
                 if (!firstToolRecorded) {
                     firstToolRecorded = true
@@ -470,7 +490,7 @@ internal class InvocationRoundAccounting(
         }
         val receiptScope = if (inferenceDispatched != null) "UPSTREAM_INFERENCE" else diagnosticFailure?.dispatchScope ?: "HTTP_REQUEST".takeIf { httpDispatched != null }
         val scopedDispatched = if (receiptScope == "UPSTREAM_INFERENCE") inferenceDispatched else httpDispatched
-        val providerReceipt = ProviderCallReceipt(
+        val completedReceipt = ProviderCallReceipt(
             clientRequestId = record.id,
             serverRequestId = serverRequestId,
             finishReason = finishReason,
@@ -486,6 +506,7 @@ internal class InvocationRoundAccounting(
             reasoningState = reasoningState,
             settingsConfirmed = settingsConfirmed,
             runtime = actualRuntime,
+            reportedModelId = reportedModelId.takeUnless { reportedModelConflict },
             accelerator = actualAccelerator,
             roundOutcome = roundOutcome,
             toolCallCount = toolCallCount,
@@ -512,6 +533,7 @@ internal class InvocationRoundAccounting(
                 recoveryEvidence()?.let { put("gateway_attempt_evidence", it) }
             }
         ).json()
+        providerReceipt = completedReceipt
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Model", "PROVIDER_RECEIPT · runId=$parentRunId · invocationId=${record.id} · receipt=$providerReceipt")
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.recordEvent(
             "Model",

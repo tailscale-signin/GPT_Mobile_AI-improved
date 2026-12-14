@@ -69,7 +69,7 @@ def main():
         whole(base + name + '.kt')
     tests = [
         'context/ProfileReasoningPreferenceTest', 'agent/provider/OpenRouterTurnReasoningTest',
-        'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
+        'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
         'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
         'network/ReasoningDecisionEvidenceTest', 'nvidia/NvidiaRequestPolicyTest'

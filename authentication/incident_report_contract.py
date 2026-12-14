@@ -11,6 +11,10 @@ from . import repository_operation_report_contract as repository_operations
 
 
 ACCEPTANCE_PROOF_FEATURE = 'GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1'
+# Compact closed token: permission revision hashes and typed silenced capture causes, v1.
+# Extended readiness remains within its existing 4096-byte transport ceiling.
+CAUSAL_IDENTITY_FEATURE = 'C1'
+SILENCED_CAPTURE_CODES = {'VOICE_MICROPHONE_POLICY_SILENCED', 'VOICE_MICROPHONE_SYSTEM_MUTED'}
 ACCEPTANCE_PROOF_BRANCHES = {'CRITERION_SPECIFIC_ACCEPTANCE', 'SUBORDINATE_PROOF_ACCEPTANCE'}
 ACCEPTANCE_PROOF_MISMATCHES = {'PINNED_SOURCE_ASSESSMENT_REQUIRED', 'DEPENDENCIES_INCOMPLETE', 'SUBORDINATE_PROOF_REQUIRED'}
 
@@ -266,6 +270,7 @@ COMMON = {
     'exception_type_hashes',
     'causal_failure_code',
     'causal_id_hash',
+    'tool_permission_revision_hash',
     'causal_provenance',
     'incident_evidence_status',
     'incident_origin',
@@ -432,6 +437,7 @@ HASHES = {
     'saved_view_scope_hash',
     'action_schema_generation_hash',
     'causal_id_hash',
+    'tool_permission_revision_hash',
     'command_id_hash',
     'gateway_package_digest_hash',
     'gateway_source_commit_hash',

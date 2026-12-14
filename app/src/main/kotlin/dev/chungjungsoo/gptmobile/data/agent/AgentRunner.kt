@@ -43,6 +43,8 @@ data class AgentRunLimits(
     val runTimeoutMillis: Long = Long.MAX_VALUE,
     val maxRounds: Int = Int.MAX_VALUE,
     val maxToolCalls: Int = 50,
+    /** Observed contributing ceilings; provenance only, never a grant. */
+    val toolCallCeilings: Map<String, Int> = emptyMap(),
     val maxConcurrentTools: Int = 6,
     val toolTimeoutMillis: Long = 45_000L,
     val maxToolOutputBytes: Int = 256 * 1024,
@@ -1343,7 +1345,10 @@ class AgentRunner(
             ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, state.toolCallCount) <= 0 ||
             state.admittedReplayLimit < dev.chungjungsoo.gptmobile.data.context.ReplayAllowance.MINIMUM_TOOL_REPLAY ||
             exchanges.lastOrNull()?.results.orEmpty().any {
-                it.toolCallBudgetExhausted || it.outputBudgetExhausted || it.combinedWorkBudgetExhausted || it.errorCode == "GITHUB_USER_STOP"
+                it.toolCallBudgetExhausted ||
+                    it.exhaustsRunOutputBudget(state.executableToolByName.values.any { tool -> tool.definition.modelVisible && tool.hasIndependentSourceAllowance }) ||
+                    it.combinedWorkBudgetExhausted ||
+                    it.errorCode == "GITHUB_USER_STOP"
             }
         ) {
             return false
@@ -2514,7 +2519,8 @@ class AgentRunner(
             roundLimitReached, toolCallCount, executionToolCallLimit,
             unproductiveDiscoveryRounds, finalResponseRequested, executableCalls.mapTo(hashSetOf()) { it.callId },
             executableToolByName.values.any { it.definition.modelVisible && ProgressiveToolCatalog.isGitHubTool(it.definition) },
-            replayLimit, consumedCallIds, deliveredResultDigests, savedResultRecovery, investigation, advancedPartialReadIds
+            replayLimit, consumedCallIds, deliveredResultDigests, savedResultRecovery, investigation, advancedPartialReadIds,
+            independentSourceAvailable = executableToolByName.values.any { it.definition.modelVisible && it.hasIndependentSourceAllowance }
         )
         finalResponseRequested = completedBatch.finalResponseRequested
         if (finalResponseRequested) {
@@ -2913,7 +2919,8 @@ class AgentRunner(
         deliveredResultDigests: Map<String, String>,
         savedResultRecovery: GitHubReplayRecovery.State?,
         investigation: GitHubInvestigationProgress,
-        advancedPartialReadIds: Set<String>
+        advancedPartialReadIds: Set<String>,
+        independentSourceAvailable: Boolean
     ): BatchCompletion {
         var finalResponseRequested = wasFinalResponseRequested
         val resultByCallId = producedResults.associateBy { it.callId }
@@ -2946,8 +2953,10 @@ class AgentRunner(
         val suppressDiscovery = repeatedDiscoveryStalled && alternateGitHubRead
         val discoveryRequiresFinalization = repeatedDiscoveryStalled && !suppressDiscovery
         val combinedWorkBudgetExhausted = allResults.any { it.combinedWorkBudgetExhausted }
-        val outputBudgetExhausted = allResults.any { it.outputBudgetExhausted }
-        val toolCallBudgetExhausted = allResults.any { it.toolCallBudgetExhausted }
+        val outputBudgetExhausted = allResults.any { it.exhaustsRunOutputBudget(independentSourceAvailable) }
+        val toolCallBudgetExhausted = allResults.any { it.toolCallBudgetExhausted } ||
+            executionToolCallLimit < Int.MAX_VALUE &&
+            toolCallCount >= executionToolCallLimit
         val sharedCallBudgetResult = allResults
             .filter { it.toolCallBudgetExhausted }
             .maxByOrNull { it.toolCallBudgetUsed ?: -1 }
@@ -2987,17 +2996,16 @@ class AgentRunner(
             !((limits.githubMode || limits.githubTask) && hasActionableGitHubTools && canReadOtherSources)
         val finalResponseReason = when {
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } -> GitHubIntegrationFinalization.Reason.USER_STOP
-            unavailableCallsOnly -> GitHubIntegrationFinalization.Reason.UNAVAILABLE_CALLS
-            argumentRepairStalled -> GitHubIntegrationFinalization.Reason.ARGUMENT_REPAIR_EXHAUSTED
-            repeatedReadsRequireFinalization -> GitHubIntegrationFinalization.Reason.REPEATED_READS
-            discoveryRequiresFinalization -> GitHubIntegrationFinalization.Reason.DISCOVERY_STALLED
-            roundLimitReached -> GitHubIntegrationFinalization.Reason.MODEL_TOOL_ROUND_LIMIT
             combinedWorkBudgetExhausted -> GitHubIntegrationFinalization.Reason.COMBINED_WORK_BUDGET_EXHAUSTED
             toolCallBudgetExhausted && outputBudgetExhausted -> GitHubIntegrationFinalization.Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED
             toolCallBudgetExhausted -> GitHubIntegrationFinalization.Reason.TOOL_CALL_LIMIT
             outputBudgetExhausted -> GitHubIntegrationFinalization.Reason.TOOL_OUTPUT_BUDGET_EXHAUSTED
+            unavailableCallsOnly -> GitHubIntegrationFinalization.Reason.UNAVAILABLE_CALLS
+            argumentRepairStalled -> GitHubIntegrationFinalization.Reason.ARGUMENT_REPAIR_EXHAUSTED
+            repeatedReadsRequireFinalization -> GitHubIntegrationFinalization.Reason.REPEATED_READS
+            discoveryRequiresFinalization -> GitHubIntegrationFinalization.Reason.DISCOVERY_STALLED
             contextNearLimit -> GitHubIntegrationFinalization.Reason.CONTEXT_LIMIT
-            executionToolCallLimit < Int.MAX_VALUE && toolCallCount >= executionToolCallLimit -> GitHubIntegrationFinalization.Reason.TOOL_CALL_LIMIT
+            roundLimitReached -> GitHubIntegrationFinalization.Reason.MODEL_TOOL_ROUND_LIMIT
             else -> null
         }
         val mustFinalize = unavailableCallsOnly ||
@@ -3016,16 +3024,6 @@ class AgentRunner(
         val finalizationNotice = when {
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } ->
                 AgentRunEvent.Notice("Stopped at your decision. Retained work is available for review.", persistent = true)
-            unavailableCallsOnly ->
-                AgentRunEvent.Notice(if (repeatLimited) "Repeated calls were stopped. Finishing with the findings already collected." else "Requested tools are unavailable for this response. Finishing with the findings already collected.", persistent = false)
-            argumentRepairStalled ->
-                AgentRunEvent.Notice("Repeated argument corrections made no progress. Finishing with retained evidence and the unresolved validation constraints.", persistent = false)
-            repeatedReadsRequireFinalization ->
-                AgentRunEvent.Notice("Repeated reads produced no new work. Finishing with the results already collected.", persistent = false)
-            discoveryRequiresFinalization ->
-                AgentRunEvent.Notice("Discovery made no progress after bounded attempts. Summarizing retained evidence and the recorded validation or availability blocker.", persistent = false)
-            roundLimitReached ->
-                AgentRunEvent.Notice(ROUND_LIMIT_FINAL_RESPONSE_NOTICE, persistent = false)
             combinedWorkBudgetExhausted -> {
                 val denial = allResults.firstOrNull { it.combinedWorkBudgetExhausted }?.let(::toolResultText).orEmpty()
                 AgentRunEvent.Notice(denial.ifBlank { "Combined work allowance exhausted. Finishing with retained evidence." }, persistent = true)
@@ -3052,7 +3050,7 @@ class AgentRunner(
                 AgentRunEvent.Notice(
                     "Shared tool-call limit reached: $used/$limit executable calls used " +
                         "($configured configured, $reserve reserved). Finishing with completed results. " +
-                        "Increase Maximum Tool Calls on the active AI profile if more research is required.",
+                        "Review the binding allowance before accepting additional work.",
                     persistent = true
                 )
             }
@@ -3065,8 +3063,18 @@ class AgentRunner(
                     persistent = true
                 )
             }
+            unavailableCallsOnly ->
+                AgentRunEvent.Notice(if (repeatLimited) "Repeated calls were stopped. Finishing with the findings already collected." else "Requested tools are unavailable for this response. Finishing with the findings already collected.", persistent = false)
+            argumentRepairStalled ->
+                AgentRunEvent.Notice("Repeated argument corrections made no progress. Finishing with retained evidence and the unresolved validation constraints.", persistent = false)
+            repeatedReadsRequireFinalization ->
+                AgentRunEvent.Notice("Repeated reads produced no new work. Finishing with the results already collected.", persistent = false)
+            discoveryRequiresFinalization ->
+                AgentRunEvent.Notice("Discovery made no progress after bounded attempts. Summarizing retained evidence and the recorded validation or availability blocker.", persistent = false)
             contextNearLimit ->
                 AgentRunEvent.Notice("Context limit approaching. Finishing with the results already available.", persistent = false)
+            roundLimitReached ->
+                AgentRunEvent.Notice(ROUND_LIMIT_FINAL_RESPONSE_NOTICE, persistent = false)
             else -> null
         }
         if (finalizationNotice != null) {
@@ -3090,6 +3098,8 @@ class AgentRunner(
                 outputBudgetExhausted -> appendInstruction(allResults.last(), OUTPUT_BUDGET_FINAL_RESPONSE_INSTRUCTION)
                 else -> appendFinalResponseInstruction(allResults.last())
             }
+        } else if (independentSourceAvailable && allResults.any { it.outputBudgetExhausted }) {
+            allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "The ordinary tool-result allowance is exhausted. Independently bounded, currently admitted search or page reads still have result capacity. Use those sources only if needed; do not repeat the exhausted ordinary tool. All call, context and permission limits still apply.")
         } else if (repeatedReadSuppression && allResults.isNotEmpty()) {
             allResults[allResults.lastIndex] = appendInstruction(allResults.last(), "This exact read produced no new evidence and remains suppressed. Follow its issued remote continuation, or use a different required action or unread range. Other authorized tools remain available within the current task budget. Workflow definitions do not establish executed checks or repository health.")
             emit(AgentRunEvent.Notice("Repeated reads were skipped. Continuing with remaining checks and unread pages.", persistent = false))

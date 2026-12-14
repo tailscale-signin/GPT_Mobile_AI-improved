@@ -87,7 +87,7 @@ internal data class ToolHandoffReceipt(
         const val REPLAY_SEMANTICS = "REPLAY_TOOL_RESULT_SEMANTICS_V1"
 
         /** Every stored field that can change restored control or provider-result semantics. */
-        fun semanticsDigest(json: Boolean, error: Boolean, callLimit: Boolean, outputLimit: Boolean, execution: JsonObject?): String {
+        fun semanticsDigest(json: Boolean, error: Boolean, callLimit: Boolean, outputLimit: Boolean, execution: JsonObject?, outputBudgetScope: ToolOutputBudgetScope = ToolOutputBudgetScope.RUN): String {
             fun canonical(value: JsonElement): JsonElement = when (value) {
                 is JsonObject -> JsonObject(value.toSortedMap().mapValues { canonical(it.value) })
                 is JsonArray -> JsonArray(value.map(::canonical))
@@ -100,6 +100,9 @@ internal data class ToolHandoffReceipt(
                     put("error", error)
                     put("call_limit", callLimit)
                     put("output_limit", outputLimit)
+                    // RUN is the historical default. Keep its original witness bytes
+                    // so existing provider waits remain bound to the same semantics.
+                    if (outputBudgetScope != ToolOutputBudgetScope.RUN) put("output_budget_scope", outputBudgetScope.name)
                     put("execution", canonical(execution ?: JsonNull))
                 }.toString()
             )
@@ -154,7 +157,7 @@ internal data class ToolHandoffReceipt(
                 if (originalAvailable) "OBSERVED_TOOL_RESULT" else "REPLAY_PROJECTION",
                 result.executionReceipt?.takeIf { it["journal_projection_scope"] == JsonPrimitive("PERSISTED_JOURNAL_PROJECTION_UTF8") }
                     ?.get("journal_projection_sha256")?.let { it as? JsonPrimitive }?.takeIf { it.isString && it.content.matches(Regex("[a-f0-9]{64}")) }?.content,
-                journalSemantics ?: semanticsDigest(result.content is ToolResultContent.Json, result.isError, result.toolCallBudgetExhausted, result.outputBudgetExhausted, result.executionReceipt),
+                journalSemantics ?: semanticsDigest(result.content is ToolResultContent.Json, result.isError, result.toolCallBudgetExhausted, result.outputBudgetExhausted, result.executionReceipt, result.outputBudgetScope),
                 if (journalSemantics != null) PERSISTED_SEMANTICS else REPLAY_SEMANTICS
             )
         }

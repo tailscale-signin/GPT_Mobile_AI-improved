@@ -51,7 +51,12 @@ internal fun DiagnosticContinuationReader(chatId: Int?, load: suspend (Int, Json
             TextButton(onClick = { request = Triple(input, 0, null) }, enabled = input.isNotBlank(), modifier = Modifier.testTag("diagnostic_continuation_read")) { Text("Read source") }
             status?.let { Text(it) }
             page?.let { current ->
-                SelectionContainer { Text((current["content"] as? JsonPrimitive)?.contentOrNull.orEmpty(), modifier = Modifier.testTag("diagnostic_continuation_content")) }
+                val content = if (current["schema"] == JsonPrimitive("gptmobile.protected-semantic-page.v1")) {
+                    current["rows"]?.let { kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), it) }.orEmpty()
+                } else {
+                    (current["content"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                }
+                SelectionContainer { Text(content, modifier = Modifier.testTag("diagnostic_continuation_content")) }
                 if (current["complete"] != JsonPrimitive(true)) {
                     TextButton(onClick = { (current["next_offset"] as? JsonPrimitive)?.intOrNull?.let { next -> request = Triple(requireNotNull(request).first, next, (current["value_sha256"] as? JsonPrimitive)?.contentOrNull) } }, modifier = Modifier.testTag("diagnostic_continuation_next")) { Text("Next page") }
                 }

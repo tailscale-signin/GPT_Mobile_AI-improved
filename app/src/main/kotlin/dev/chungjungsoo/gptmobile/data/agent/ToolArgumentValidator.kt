@@ -141,6 +141,7 @@ internal object ToolArgumentValidator {
         val selectJobRead = jobRead != null && errors(jobRead, schema).isNotEmpty()
         val correction = when {
             selectors.isNotEmpty() -> null
+            canonicalSavedViewCorrection(toolName, arguments, schema) != null -> canonicalSavedViewCorrection(toolName, arguments, schema)
             selectJobRead -> buildJsonObject {
                 put("names", JsonArray(listOf(JsonPrimitive(toolName))))
                 put("action", requireNotNull(jobRead).getValue("action"))
@@ -375,6 +376,22 @@ internal object ToolArgumentValidator {
             }
         }
         return JsonObject(corrected).takeIf { it != arguments && errors(it, schema).isEmpty() }
+    }
+
+    /** Remove incompatible remote selectors while preserving the exact opaque saved handle. */
+    internal fun canonicalSavedViewCorrection(toolName: String, arguments: JsonObject, schema: JsonObject): JsonObject? {
+        val cursor = (arguments["view_cursor"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (GitHubSavedReadProgress.cursor(cursor) == null) return null
+        val properties = schema["properties"] as? JsonObject ?: return null
+        if ("view_cursor" !in properties || arguments.keys.all { it in setOf("view_cursor", "view_query") }) return null
+        // No decoding, casing, numeric coercion or newly invented cursor. The
+        // executor must still resolve the retained handle under current authority.
+        val corrected = JsonObject(arguments.filterKeys { it == "view_cursor" || it == "view_query" && "view_query" in properties })
+        return corrected.takeIf {
+            it != arguments &&
+                errors(it, schema).isEmpty() &&
+                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(toolName, it)
+        }
     }
 
     /** Decode only one bounded, flat, distinct list. A JSON-shaped scalar is never a tool name. */

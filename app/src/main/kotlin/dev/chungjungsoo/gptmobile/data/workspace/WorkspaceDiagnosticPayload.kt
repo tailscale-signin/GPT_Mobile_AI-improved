@@ -51,7 +51,9 @@ internal suspend fun readWorkspaceDiagnosticPayload(
     require(maximumBytes in 1024..1_048_576)
     fun <T> measure(phase: DiagnosticCaptureTimings.Phase, work: () -> T): T = if (timings == null) work() else timings.measure(phase, work)
     suspend fun <T> measureSuspending(phase: DiagnosticCaptureTimings.Phase, work: suspend () -> T): T = if (timings == null) work() else timings.measureSuspending(phase, work)
-    val chunks = metadata["protectedChunks"]
+    val normalized = metadata["protectedBodyChunks"]
+    if (normalized != null && (metadata["bodyFormat"] != JsonPrimitive("CONTENT_ADDRESSED_SCOPED_V1") || "protectedChunks" in metadata)) return WorkspaceDiagnosticPayload(true, omissionReason = "PROTECTED_REFERENCE_INVALID")
+    val chunks = normalized ?: metadata["protectedChunks"]
     val single = metadata["protectedReference"]
     if (chunks == null && (single == null || single.toString() == "null")) return WorkspaceDiagnosticPayload(false)
     fun missing(reason: String) = WorkspaceDiagnosticPayload(true, omissionReason = reason)

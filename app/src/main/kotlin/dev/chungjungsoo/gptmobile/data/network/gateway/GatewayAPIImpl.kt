@@ -474,7 +474,7 @@ class GatewayAPIImpl internal constructor(
     }
 }
 
-internal class GatewayCapabilityDiscoveryException(message: String, cause: Throwable? = null, val decodeReason: String? = null, val fieldPath: String? = null, val code: String = "GATEWAY_CAPABILITY_UNAVAILABLE", val httpStatus: Int? = null) : IllegalStateException(message, cause) {
+internal class GatewayCapabilityDiscoveryException(message: String, cause: Throwable? = null, val decodeReason: String? = null, val fieldPath: String? = null, val code: String = "GATEWAY_CAPABILITY_UNAVAILABLE", val httpStatus: Int? = null, val requestedIdentity: JsonObject? = null) : IllegalStateException(message, cause) {
     init {
         require(code in setOf("GATEWAY_CAPABILITY_UNAVAILABLE", "GATEWAY_ISOLATION_UNAVAILABLE"))
         require(httpStatus == null || httpStatus in 100..599)

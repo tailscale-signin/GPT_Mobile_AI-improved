@@ -67,6 +67,7 @@ internal object GitHubIntegrationReport {
             openFixtures.isNotEmpty() -> "FIXTURE_CLEANUP_UNVERIFIED" to "An owned fixture has unverified final state or cleanup. Reconcile its retained mutation receipt before further writes."
             admitted > 0 || discoverySelected -> "ADMISSIBLE_WORK_REMAINING" to "The retained plan has $admitted admitted candidate calls${if (discoverySelected) " and an exact schema-discovery call" else ""} within the current authorization and budget. Continue independent work before treating earlier operation failures as a stopping condition."
             remaining != null && verificationReserve > 0 && remaining <= verificationReserve + cleanupReserve -> "VERIFICATION_RESERVE_REACHED" to "The remaining $remaining calls include $verificationReserve reserved for actionable proof and $cleanupReserve for owned cleanup. Continue those retained obligations within the accepted ceiling."
+            "SCHEMA_AND_OPERATION_BUDGET_REQUIRED" in admissionReasons -> "SCHEMA_OPERATION_BUDGET_REQUIRED" to "The remaining acquisition allowance cannot fund an action schema and its dependent operation together. Their exact recipes remain saved; reserved verification and cleanup calls have not been spent on unusable discovery."
             admissions.isNotEmpty() -> "CANDIDATE_ADMISSION_BLOCKED" to "${admissions.size} planned calls remain unexecuted with explicit admission reasons: ${admissionReasons.entries.joinToString { "${it.key} (${it.value})" }}. Their exact recipes and discovery receipts remain retained."
             catalogRequested && GitHubAuthorizedCatalog.required(tools, receipts) && catalog["complete"] != JsonPrimitive(true) -> "AUTHORIZED_CATALOG_INCOMPLETE" to "Authorized discovery is ${catalog.text("status").lowercase()}; ${catalog.text("blocker").ifBlank { "the retained version-bound continuation must complete before the denominator is final" }}."
             graphSharingBlocked -> "CAPABILITY_PREREQUISITES_MISSING" to "${GatewayGraphSharing.BLOCKER_CODE}: ${GatewayGraphSharing.GUIDANCE}"
@@ -210,6 +211,9 @@ internal object GitHubIntegrationReport {
         if (detailsConsistent) appendStatusSummary(checkpoint) else appendUnqualifiedDetails()
         append("**Task outcome: ${outcomeLabel(taskOutcome(stop))}.** $accepted/${requiredCriteria.size} required task criteria verified. ")
         append("${passedCapabilities.size}/${requiredCapabilities.size} required API capabilities verified; ${capabilities.size - requiredCapabilities.size} capability rows are excluded from that denominator. Task criteria and API capabilities are independent counts.\n\n")
+        if (checkpoint["coverage_scope"] == JsonPrimitive("REPRESENTATIVE_SAMPLE_WITH_FULL_CATALOG_INVENTORY")) {
+            append("**Accepted scope: representative read-only sample.** This result applies to the operations selected before execution. The full authorized catalog remains visible, and unselected capabilities are not claimed as tested or fully conformant.\n\n")
+        }
         if (detailsConsistent) {
             appendConformance(checkpoint)
             appendHealthDimensions(checkpoint)

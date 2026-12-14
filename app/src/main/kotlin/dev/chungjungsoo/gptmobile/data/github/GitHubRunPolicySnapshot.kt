@@ -32,6 +32,9 @@ internal object GitHubRunPolicySnapshot {
             )
         )
         put("max_tool_calls", limits.maxToolCalls)
+        put("tool_call_ceilings", buildJsonObject { limits.toolCallCeilings.forEach { (source, ceiling) -> put(source, ceiling) } })
+        put("binding_tool_call_ceilings", JsonArray(limits.toolCallCeilings.filterValues { it == limits.maxToolCalls }.keys.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        GitHubRepresentativeScope.accepted(task, limits.maxToolCalls)?.let { put("integration_sample_scope", it) }
         put("used_tool_calls", usedCalls?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
         put("remaining_tool_calls", usedCalls?.let { kotlinx.serialization.json.JsonPrimitive((limits.maxToolCalls - it).coerceAtLeast(0)) } ?: kotlinx.serialization.json.JsonNull)
         put("run_timeout_ms", limits.runTimeoutMillis)

@@ -41,6 +41,7 @@ WHOLE = [
     "github/GitHubCriterionAcceptance.kt",
     "github/GitHubOperationAcceptance.kt",
     "github/GitHubAcceptanceContract.kt",
+    "github/GitHubAcceptanceKind.kt",
     "github/GitHubRequestMaterial.kt",
     "github/GitHubTaskIntent.kt",
     "github/GitHubReceiptLedger.kt",

@@ -1197,6 +1197,85 @@ class AgentRunnerTest {
     }
 
     @Test
+    fun exhaustedOrdinaryResultsKeepAnAdmittedSourceAvailableIncludingLateDiscovery() = runBlocking {
+        for (lateDiscovery in listOf(false, true)) {
+            val limits = AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 512)
+            val budget = ToolExecutionBudget(limits)
+            var ordinaryCalls = 0
+            var sourceCalls = 0
+            var source: AgentTool? = null
+            fun sourceTool(): AgentTool = source ?: budget.bind(object : AgentTool {
+                override val definition = AgentToolDefinition("read_url", "Read bounded source", buildJsonObject {}, capabilities = setOf(AgentToolCapability.PAGE_READER))
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    sourceCalls++
+                    return AgentToolResult(callId, ToolResultContent.Text("Verified source " + "evidence ".repeat(100)), false)
+                }
+            }).also { source = it }
+            val ordinary = budget.bind(
+                tool("local_assist_plan") { callId, _ ->
+                    ordinaryCalls++
+                    AgentToolResult(callId, ToolResultContent.Text("d".repeat(512)), false)
+                }
+            )
+            val initial = if (lateDiscovery) listOf(ordinary) else listOf(ordinary, sourceTool())
+            val events = AgentRunner(limits).run(
+                session { tools, exchanges ->
+                    flow {
+                        when (exchanges.size) {
+                            0 -> emit(toolCall("directory", "local_assist_plan"))
+                            1 -> {
+                                assertTrue(exchanges.single().results.single().outputBudgetExhausted)
+                                assertEquals(ToolOutputBudgetScope.ORDINARY_RESULTS, exchanges.single().results.single().outputBudgetScope)
+                                assertTrue(tools.any { it.name == "read_url" })
+                                emit(toolCall("source", "read_url"))
+                            }
+                            else -> {
+                                assertFalse(exchanges.last().results.single().outputBudgetExhausted)
+                                emit(ProviderEvent.TextDelta("Answer from the acquired source"))
+                            }
+                        }
+                        emit(ProviderEvent.Completed)
+                    }
+                },
+                initial,
+                dynamicTools = { if (lateDiscovery && ordinaryCalls > 0) listOf(sourceTool()) else emptyList() }
+            ).toList()
+            assertEquals(1, ordinaryCalls)
+            assertEquals(1, sourceCalls)
+            assertEquals(2, budget.usedCalls())
+            assertFalse(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("Tool-result byte budget reached") })
+            assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
+        }
+    }
+
+    @Test
+    fun untypedOutputExhaustionStillStopsWhenAnIndependentSourceHasCapacity() = runBlocking {
+        val limits = AgentRunLimits(maxToolCalls = 4, maxToolOutputBytes = 512)
+        val budget = ToolExecutionBudget(limits)
+        val source = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("read_url", "Read bounded source", buildJsonObject {}, capabilities = setOf(AgentToolCapability.PAGE_READER))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = error("Unknown output exhaustion cannot authorize source dispatch")
+        })
+        val events = AgentRunner(limits).run(
+            session { tools, exchanges ->
+                flow {
+                    if (exchanges.isEmpty()) {
+                        emit(toolCall("unknown", "legacy_tool"))
+                    } else {
+                        assertTrue(tools.isEmpty())
+                        emit(ProviderEvent.TextDelta("Retained partial answer"))
+                    }
+                    emit(ProviderEvent.Completed)
+                }
+            },
+            listOf(source, tool("legacy_tool") { callId, _ -> AgentToolResult(callId, ToolResultContent.Text("Unknown budget stop"), true, outputBudgetExhausted = true) })
+        ).toList()
+        assertEquals(0, budget.usedCalls())
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("Tool-result byte budget reached") })
+        assertEquals(AgentRunEvent.Provider(ProviderEvent.Completed), events.last())
+    }
+
+    @Test
     fun `shared child call budget notice uses shared counters rather than top level call count`() = runBlocking {
         val budgeted = object : AgentTool {
             override val definition = AgentToolDefinition("delegate_to_model", "", buildJsonObject {})

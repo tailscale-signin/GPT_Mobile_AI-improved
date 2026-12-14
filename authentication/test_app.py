@@ -620,6 +620,7 @@ class IssueReportHttpTest(unittest.TestCase):
         additions.extend(["VISIBLE_OUTPUT_RECOVERY_EVIDENCE_V1", "COMBINED_SINGLE_PASS_EVIDENCE_V1", "REPOSITORY_READ_PROGRESS_V1"])
         additions.append("GITHUB_TASK_SOURCE_BINDING_V1")
         additions.append("GITHUB_ACCEPTANCE_PROOF_EVIDENCE_V1")
+        additions.append("C1")
         additions.extend(["SAVED_PAGE_REPLAY_EVIDENCE_V1", "SAVED_PAGE_CAPACITY_EVIDENCE_V1", "GRAPH_LOCAL_CONTEXT_FAILURE_V1", "PROVIDER_LIMIT_CAUSE_EVIDENCE_V1"])
         additions.append("RECOVERY_REPORT_EVIDENCE_V1")
         additions.append("CATALOG_MISSING_TOOL_IDENTITY_V1")
@@ -809,6 +810,38 @@ class IssueReportHttpTest(unittest.TestCase):
                 self.assertEqual(approved, json.dumps(report, separators=(",", ":")))
                 self.assertIn("| changed_policy_field_count | `" + str(len(names)) + "` |", self.issued[-1]["body"])
         self.assertEqual(6, len(self.issued))
+
+    def test_causal_identity_contract_is_negotiated_and_preserves_approved_bytes(self):
+        from authentication import incident_report_contract as capsule
+        from scripts.check_issue_reporting_configuration import check_readiness
+        feature = capsule.CAUSAL_IDENTITY_FEATURE
+        legacy = self.client.get('/health/ready')
+        ready = self.client.get('/health/ready?capabilities=extended')
+        self.assertNotIn(feature, legacy.json()['reportDiagnosticFeatures'])
+        self.assertEqual(1022, len(legacy.content))
+        self.assertIn(feature, ready.json()['reportDiagnosticFeatures'])
+        self.assertLessEqual(len(ready.content), 4096)
+        older = ready.json()
+        older['reportDiagnosticFeatures'].remove(feature)
+        with self.assertRaisesRegex(ValueError, 'reportDiagnosticFeatures'):
+            check_readiness(self.origin, lambda _: json.dumps(older, separators=(',', ':')).encode())
+        check_readiness(self.origin, lambda _: ready.content)
+        for code in sorted(capsule.SILENCED_CAPTURE_CODES):
+            self.now += 601
+            values = {'causal_failure_code': code, 'tool_permission_revision_hash': 'a' * 64}
+            capture = self.diagnostics('VOICE', values)
+            capture['schemaVersion'] = 3
+            capture['unavailableFields'] = sorted((CORE_FIELDS['VOICE'] | capsule.CORE) - values.keys())
+            report = {**self.manual(), 'context': self.context(schemaVersion=7, source='VOICE_STATE', diagnostics=capture)}
+            report.update(source='debug', feature='voice', errorCode=code)
+            report.pop('title', None)
+            report.pop('description', None)
+            approved = json.dumps(report, separators=(',', ':'))
+            result = self.submit(report)
+            self.assertEqual(200, result.status_code, result.text)
+            self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+            self.assertIn(code, self.issued[-1]['title'])
+            self.assertIn('tool_permission_revision_hash', self.issued[-1]['body'])
 
     def test_crawler_policy_fields_require_extended_support_and_preserve_exact_approved_reports(self):
         from authentication import incident_report_contract as capsule

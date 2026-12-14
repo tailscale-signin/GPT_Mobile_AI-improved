@@ -118,6 +118,10 @@ interface WorkspaceDao {
     @Query("SELECT * FROM workspace_records WHERE runId = :runId AND kind = 'context' ORDER BY updatedAt DESC")
     fun observeRun(runId: String): Flow<List<WorkspaceRecord>>
 
+    /** Exact quoted references in small publication manifests, including rows from interrupted runs. */
+    @Query("SELECT EXISTS(SELECT 1 FROM workspace_records WHERE chatId=:chatId AND instr(payload,:quotedReference)>0)")
+    suspend fun protectedReferenceInUse(chatId: Int, quotedReference: String): Boolean
+
     @Query("SELECT * FROM workspace_records WHERE id = :id")
     suspend fun get(id: String): WorkspaceRecord?
 

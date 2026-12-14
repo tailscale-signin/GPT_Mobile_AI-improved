@@ -144,6 +144,7 @@ internal object GitHubIntegrationAcceptance {
                             return@map buildJsonObject {
                                 put("id", GitHubRequestCompletion.id(requirement))
                                 put("requirement", requirement)
+                                put("criterion_contract", GitHubAcceptanceContract.criteria(task, listOf(requirement)).single().json())
                                 put("required", mutations.isNotEmpty())
                                 put("status", if (mutations.isEmpty()) "OUT_OF_SCOPE" else "FAILED")
                                 put("acceptance_state", if (mutations.isEmpty()) "NOT_TESTED" else "FAIL")
@@ -190,6 +191,7 @@ internal object GitHubIntegrationAcceptance {
                 buildJsonObject {
                     put("id", GitHubRequestCompletion.id(requirement))
                     put("requirement", requirement)
+                    put("criterion_contract", GitHubAcceptanceContract.criteria(task, listOf(requirement)).single().json())
                     put("required", true)
                     put(
                         "status",

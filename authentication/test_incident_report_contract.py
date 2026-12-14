@@ -12,6 +12,40 @@ from authentication.issue_reports import CONTEXT_ENUMS_V6, CONTEXT_ENUMS_V7, CON
 
 
 class IncidentReportContractTest(unittest.TestCase):
+    def test_permission_revision_and_silenced_capture_causes_roundtrip_as_closed_observations(self):
+        native = (Path(__file__).resolve().parents[1] / 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt').read_text()
+        self.assertIn('const val CAUSAL_IDENTITY_FEATURE = "' + capsule.CAUSAL_IDENTITY_FEATURE + '"', native)
+        codes = re.search(r'val silencedCaptureCodes = setOf\(([^)]+)\)', native)
+        self.assertEqual(capsule.SILENCED_CAPTURE_CODES, set(re.findall(r'"([^"\n]+)"', codes.group(1))))
+        self.assertIn('tool_permission_revision_hash', capsule.COMMON)
+        self.assertIn('tool_permission_revision_hash', capsule.HASHES)
+        for area in ('TOOL', 'INCIDENT', 'VOICE'):
+            capture = self.capture(area, {'tool_permission_revision_hash': 'b' * 64})
+            self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
+            report = self.report(capture)
+            approved = json.dumps(report, separators=(',', ':'))
+            _, issue = issue_from_report(report)
+            self.assertIn('| tool_permission_revision_hash | `' + 'b' * 64 + '` |', issue['body'])
+            self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+        for invalid in ('private authority', 'B' * 64, 'a' * 63, True, None, {}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_diagnostics(self.capture('TOOL', {'tool_permission_revision_hash': invalid}))
+        for code in capsule.SILENCED_CAPTURE_CODES:
+            capture = self.capture('VOICE', {'causal_failure_code': code, 'voice_chat_failure_code': code})
+            report = self.report(capture)
+            report.update(feature='voice', errorCode=code, events=[f'-001ms E voice {code}'])
+            approved = json.dumps(report, separators=(',', ':'))
+            _, issue = issue_from_report(report)
+            self.assertIn(code, issue['title'])
+            self.assertEqual(approved, json.dumps(report, separators=(',', ':')))
+            self.assertNotIn('dispatched', report['context'])
+            with self.assertRaises(ValueError):
+                validate_diagnostics(self.capture('VOICE', {'causal_failure_code': code + '_PRIVATE'}))
+        # Existing busy ownership remains a separate accepted diagnosis.
+        report = self.report(self.capture('VOICE', {'causal_failure_code': 'VOICE_MICROPHONE_BUSY'}))
+        report.update(feature='voice', errorCode='VOICE_MICROPHONE_BUSY')
+        issue_from_report(report)
+
     def test_incident_episode_observations_roundtrip_without_synthetic_dispatch(self):
         values = {
             'incident_process_session_hash': '1' * 64,

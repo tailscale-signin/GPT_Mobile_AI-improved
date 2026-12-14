@@ -11,6 +11,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubSelfTestWorkflowJobsTest {
+    @Test fun twoSkippedHistoryPagesRetainTheNextPageInsteadOfConsumingEightMoreReads() {
+        val tool = AgentToolDefinition("github_ci", "CI", json("""{"properties":{"action":{"enum":["runs","jobs","job","logs"]}}}"""))
+        fun skippedPage(page: Int) = receipt("runs", """{"workflow_runs":[${run(page).replace("success", "skipped")}]}""", """, "commit_sha":"$sha", "page":$page""")
+        fun continuation(page: Int) = json("""{"tool":"github_ci","arguments":{"action":"runs","commit_sha":"$sha","page":$page,"per_page":10}}""")
+        val first = skippedPage(1)
+        val observed = listOf(status(), first, jobs(1, job(1, 1, "skipped")))
+        assertTrue(GitHubSelfTestWorkflowJobs.dependencyPage(continuation(2), listOf(tool), observed, first))
+        val second = skippedPage(2)
+        val bounded = observed + second
+        assertFalse(GitHubSelfTestWorkflowJobs.dependencyPage(continuation(3), listOf(tool), bounded, second))
+        assertNull(GitHubSelfTestWorkflowJobs.select(bounded, JsonPrimitive(sha)).job)
+        assertEquals("MISSING_EXECUTED_JOB", GitHubSelfTestWorkflowJobs.dependencyObservation(listOf(tool), bounded))
+    }
+
     private val sha = "a".repeat(40)
     private fun json(value: String) = Json.parseToJsonElement(value) as JsonObject
     private fun receipt(action: String, result: String, args: String = "", scope: String = "owner/repo") = json(

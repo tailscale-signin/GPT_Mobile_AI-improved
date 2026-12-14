@@ -14,6 +14,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IssueReportDiagnosticsTest {
+    @Test fun permissionIdentityAndSilencedCausesNegotiateObservedAndOmittedContracts() {
+        val feature = IssueReportCodes.CAUSAL_IDENTITY_FEATURE
+        val base = requireNotNull(IssueReportDiagnostics.fromFields("TOOL_RESULT", mapOf("diagnostic_area" to "TOOL", "causal_failure_code" to "INVALID_ARGUMENTS"), 1_000L))
+        assertFalse(feature in base.requiredServiceFeatures())
+        for (snapshot in listOf(
+            base.copy(values = base.values + ("tool_permission_revision_hash" to JsonPrimitive("a".repeat(64)))),
+            base.copy(omittedFields = listOf("tool_permission_revision_hash"))
+        )) {
+            assertTrue(snapshot.isValid())
+            assertTrue(feature in snapshot.requiredServiceFeatures())
+            val restored = requireNotNull(IssueReportDiagnostics.fromJson(IssueReport.json.encodeToJsonElement(IssueReportDiagnostics.serializer(), snapshot)))
+            assertTrue(feature in restored.requiredServiceFeatures())
+        }
+        for (code in IssueReportCodes.silencedCaptureCodes) {
+            val captured = requireNotNull(IssueReportDiagnostics.fromFields("VOICE_STATE", mapOf("diagnostic_area" to "VOICE", "causal_failure_code" to code), 1_000L))
+            assertTrue(feature in captured.requiredServiceFeatures())
+        }
+        assertFalse(base.copy(values = base.values + ("tool_permission_revision_hash" to JsonPrimitive("private permission"))).isValid())
+    }
+
     @Test fun acceptanceProofLabelsNegotiateOnlyObservedClosedValuesAcrossRestoration() {
         val feature = IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE
         for ((field, choices) in mapOf(

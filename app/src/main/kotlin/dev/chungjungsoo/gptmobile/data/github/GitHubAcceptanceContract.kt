@@ -36,6 +36,7 @@ internal object GitHubAcceptanceContract {
         fun json(): JsonObject = buildJsonObject {
             put("id", id)
             put("text", text)
+            put("acceptance_kind", GitHubAcceptanceKind.fromCriterion(text).name)
             put("evidence_producer", producer.name)
             put(
                 "proof_route",

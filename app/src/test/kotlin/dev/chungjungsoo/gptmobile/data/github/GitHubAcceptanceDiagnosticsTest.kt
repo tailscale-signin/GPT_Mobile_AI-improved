@@ -13,6 +13,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceDiagnosticsTest {
+    @Test fun everyReviewedGraphActionRetainsItsIdentityAndConcretePrerequisite() {
+        val capabilities = RepositoryGraphOperationCatalog.actions.map { action ->
+            buildJsonObject {
+                put("id", "repository_graph__selected:$action")
+                put("kind", "CAPABILITY")
+                put("state", "BLOCKED")
+                put("blocker_code", "GRAPH_INPUT_REQUIRED")
+            }
+        } + buildJsonObject {
+            put("id", "repository_graph:untrusted-private-operation")
+            put("kind", "CAPABILITY")
+            put("state", "BLOCKED")
+        }
+        val projection = GitHubAcceptanceDiagnostics.snapshot(buildJsonObject { put("capabilities", JsonArray(capabilities)) })
+        assertTrue(GitHubAcceptanceDiagnostics.valid(projection))
+        val rows = (projection["criteria"] as JsonArray).map { it.jsonObject }
+        assertEquals(RepositoryGraphOperationCatalog.actions.map { JsonPrimitive("repository_graph:$it") }, rows.dropLast(1).map { it["operation"] })
+        assertTrue(rows.dropLast(1).all { it["blocker"] == JsonPrimitive("GRAPH_INPUT_REQUIRED") })
+        assertEquals(JsonPrimitive("OPERATION_IDENTITY_REQUIRED"), rows.last()["blocker"])
+        assertFalse(projection.toString().contains("untrusted-private-operation"))
+    }
+
+    @Test fun readOnlyFixtureContractKeepsInspectionGuidanceAfterLedgerAndDiagnosticPaging() {
+        val text = "Inspect existing fixtures at the exact repository revision without performing mutations"
+        val criterion = GitHubAcceptanceContract.criteria(text, listOf(text)).single().json()
+        assertEquals(JsonPrimitive("EXISTING_FIXTURE_INSPECTION"), criterion["acceptance_kind"])
+        val source = JsonObject(requirement("fixtures", text, "NOT_TESTED") + ("criterion_contract" to criterion))
+        val ledger = GitHubAcceptanceLedger.snapshot(requirements = JsonArray(listOf(source)))
+        val projection = GitHubAcceptanceDiagnostics.snapshot(ledger)
+        val row = (projection["criteria"] as JsonArray).single().jsonObject
+        assertTrue(GitHubAcceptanceDiagnostics.valid(projection))
+        assertEquals(JsonPrimitive("Existing fixture inspection"), row["label"])
+        assertEquals(JsonPrimitive("INSPECT_EXISTING_FIXTURE_AT_RECORDED_REVISION"), row["next_action"])
+        assertFalse(projection.toString().contains("RECONCILE_OWNED_FIXTURE"))
+    }
+
     @Test fun explicitPendingDependenciesSurviveValidatedProjectionAndStructuredExportAsHashes() {
         val source = JsonObject(
             requirement("dependent", "Verify the required source", "BLOCKED") +

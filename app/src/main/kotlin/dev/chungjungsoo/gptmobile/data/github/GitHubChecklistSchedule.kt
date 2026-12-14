@@ -25,7 +25,8 @@ internal object GitHubChecklistSchedule {
         planned: ProviderEvent.ToolCall?,
         catalog: ProviderEvent.ToolCall?,
         acquisitionAllowed: Boolean,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        acquisitionCalls: Int? = null
     ): Plan {
         fun authorizedCall(call: ProviderEvent.ToolCall) = authorized.any { tool ->
             tool.modelVisible &&
@@ -169,6 +170,7 @@ internal object GitHubChecklistSchedule {
                 executable(call) && call in cooldowns -> "TRANSPORT_COOLDOWN"
                 executable(call) -> "READY"
                 !acquisitionAllowed -> "SCHEMA_ACQUISITION_RESERVE_ACTIVE"
+                acquisitionCalls != null && acquisitionCalls < 2 -> "SCHEMA_AND_OPERATION_BUDGET_REQUIRED"
                 discovery == null -> "DISCOVERY_TOOL_NOT_ADVERTISED"
                 budgetExcluded(prior, call.name) && !scopedAttempted(call) -> "SCHEMA_BUDGET_RECOVERY_REQUIRED"
                 prior?.get("success") == JsonPrimitive(true) && targetedRecovery && !scopedAttempted(call) -> "ACTION_SCHEMA_DISCOVERY_REQUIRED"
@@ -258,7 +260,20 @@ internal object GitHubChecklistSchedule {
         val pendingReads = ready.filter { candidate ->
             candidate.name to candidate.arguments in issuedPages
         }.sortedBy { expiry(it) ?: Long.MAX_VALUE }
-        val urgentPage = pendingReads.firstOrNull { expiry(it)?.let { deadline -> deadline <= nowMillis || deadline - nowMillis <= 30_000L } == true }
+        val urgentPage = pendingReads.firstOrNull { expiry(it)?.let { deadline -> deadline <= nowMillis || deadline - nowMillis <= 60_000L } == true }
+        // A retained page can be urgent while its action schema is outside the
+        // current window. Admit the two-call schema/read unit before unrelated
+        // history. The exact issued arguments and query expiry stay unchanged.
+        val hiddenPending = unique.filter { candidate ->
+            candidate.name to candidate.arguments in issuedPages &&
+                reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
+        }.sortedBy { expiry(it) ?: Long.MAX_VALUE }
+        val urgentHidden = hiddenPending.firstOrNull { expiry(it)?.let { deadline -> deadline - nowMillis <= 60_000L } == true }
+        val urgentDiscovery = urgentHidden?.takeIf { supportsAction && discovery != null }?.let { candidate ->
+            val args = scopedArguments.getValue(candidate)
+            if (ToolArgumentValidator.errors(args, requireNotNull(discovery).inputSchema).isNotEmpty()) return@let null
+            ProviderEvent.ToolCall("checklist-discovery-" + GitHubEvidenceBook.digest(args.toString() + "|page:" + candidate.arguments).take(20), discovery.name, args)
+        }
         val unconsumedSchema = observations.lastOrNull(::schemaAcquisition)?.takeIf { readsSinceSchema == 0 && it["success"] == JsonPrimitive(true) }
         val acquiredOperation = unconsumedSchema?.let { receipt ->
             val args = receipt["arguments"] as JsonObject
@@ -303,6 +318,23 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
+        val independentSchemaAfterPages = if (remotePageStreak >= 2 && discovery != null) {
+            unique.firstOrNull { candidate ->
+                candidate.name to candidate.arguments !in issuedPages &&
+                    reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
+            }?.let { candidate ->
+                val args = scopedArguments.getValue(candidate)
+                if (ToolArgumentValidator.errors(args, discovery.inputSchema).isNotEmpty()) return@let null
+                ProviderEvent.ToolCall("checklist-discovery-" + GitHubEvidenceBook.digest(args.toString() + "|fair:" + readCalls).take(20), discovery.name, args)
+            }
+        } else {
+            null
+        }
+        val graphQualification = ready.firstOrNull { candidate ->
+            graphPreparation(candidate) &&
+                (candidate.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive("BOUNDED_SOURCE_SAMPLE") &&
+                observations.none { it["tool"] == JsonPrimitive(candidate.name) && it["arguments"] == candidate.arguments }
+        }
         // A pending action retains its targeted schema. Otherwise give hidden families
         // a turn after two reads, and establish the catalog denominator after the first
         // observed read. At most two directory pages may precede another ready read.
@@ -312,9 +344,12 @@ internal object GitHubChecklistSchedule {
             cleanupPrerequisite != null -> cleanupPrerequisite to "FIXTURE_CLEANUP_PREREQUISITE"
             localPage != null -> localPage to "SAVED_LOCAL_PAGE"
             urgentPage != null -> urgentPage to if (requireNotNull(expiry(urgentPage)) <= nowMillis) "EXPIRED_PAGE_RECOVERY" else "EXPIRING_PENDING_PAGE"
+            urgentDiscovery != null -> urgentDiscovery to "EXPIRING_PAGE_SCHEMA_ACQUISITION"
             acquiredOperation != null -> acquiredOperation to if (graphPreparation(acquiredOperation)) "ACQUIRED_SCHEMA_PREPARATION" else "ACQUIRED_SCHEMA_READ"
             jobRead != null -> jobRead to "WORKFLOW_JOB_PREREQUISITE"
             independentAfterPages != null -> independentAfterPages to "INDEPENDENT_READ_AFTER_PAGINATION"
+            independentSchemaAfterPages != null -> independentSchemaAfterPages to "INDEPENDENT_SCHEMA_AFTER_PAGINATION"
+            graphQualification != null -> graphQualification to "BOUNDED_GRAPH_QUALIFICATION"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
             firstCatalog != null && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> firstCatalog to "FIRST_CATALOG_PAGE"
             readBeforeRediscovery != null -> readBeforeRediscovery to "READY_READ_BEFORE_REDISCOVERY"
@@ -342,6 +377,10 @@ internal object GitHubChecklistSchedule {
             put("cooldown_candidate_count", cooling.size)
             cooling.firstOrNull()?.let { put("next_retry_not_before_ms", cooldowns.getValue(it)) }
             put("acquisition_allowed", acquisitionAllowed)
+            acquisitionCalls?.let { put("acquisition_calls_available", it.coerceAtLeast(0)) }
+            put("schema_operation_minimum_calls", 2)
+            put("budget_deferred_candidates", reasons.values.count { it == "SCHEMA_AND_OPERATION_BUDGET_REQUIRED" })
+            put("pending_hidden_count", hiddenPending.size)
             put("observed_discovery_calls", discoveryCalls)
             put("observed_authorized_reads", readCalls)
             put("pending_ready_count", pendingReads.size)
@@ -354,8 +393,8 @@ internal object GitHubChecklistSchedule {
                 }
             )
             put("recent_remote_page_streak", remotePageStreak)
-            put("pending_expired_count", pendingReads.count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
-            pendingReads.firstNotNullOfOrNull(::expiry)?.let { put("next_page_expiry_ms", it) }
+            put("pending_expired_count", (pendingReads + hiddenPending).count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
+            (pendingReads + hiddenPending).mapNotNull(::expiry).minOrNull()?.let { put("next_page_expiry_ms", it) }
             put("pending_queue", pendingQueue)
             put("pending_queue_sha256", GitHubEvidenceBook.digest(pendingQueue.toString()))
             put("catalog_denominator_unchanged", true)
@@ -372,7 +411,14 @@ internal object GitHubChecklistSchedule {
                             put("admission", reason)
                             cooldowns[candidate]?.let { put("retry_not_before_ms", it) }
                             put("selected", next?.let { it.name == candidate.name && it.arguments == candidate.arguments } == true)
-                            put("discovery_selected", discover != null && next == discover && candidate.name in names && (scoped == null || candidate.arguments["action"] == scoped.arguments["action"]))
+                            val selectedNames = (next?.arguments?.get("names") as? JsonArray).orEmpty()
+                            put(
+                                "discovery_selected",
+                                next?.name == discovery?.name &&
+                                    JsonPrimitive(candidate.name) in selectedNames &&
+                                    (next?.arguments?.get("action") == null || candidate.arguments["action"] == next?.arguments?.get("action"))
+                            )
+                            put("minimum_calls", if (executable(candidate)) 1 else 2)
                             attempted(candidate)?.let { receipt ->
                                 receipt["receipt_id"]?.let { put("discovery_receipt_id", it) }
                                 receipt["error_code"]?.let { put("discovery_error_code", it) }

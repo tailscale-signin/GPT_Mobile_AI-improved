@@ -29,7 +29,10 @@ internal object GitHubAuthorizationBoundary {
             return action?.content in setOf("catalog", "status")
         }
         val graphAction = graphAction(tool, arguments)
-        if (graphAction != null) return (graphAction as? JsonPrimitive)?.content in setOf("status", "query", "node", "callers", "callees", "path", "impact", "architecture", "diff", "diagnose", "contracts", "prs", "notes", "requirements", "wiki", "metrics", "unreachable")
+        if (graphAction != null) {
+            return (graphAction as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?.let(dev.chungjungsoo.gptmobile.data.github.RepositoryGraphOperationCatalog::find)?.replayableRead == true
+        }
         val native = if (tool == "github") {
             arguments
         } else {
@@ -49,7 +52,10 @@ internal object GitHubAuthorizationBoundary {
     }
 
     /** Local graph preparation may use a read grant; its saved state never authorizes a replay. */
-    fun isLocalGraphIndexing(tool: String, arguments: JsonObject): Boolean = graphAction(tool, arguments) == JsonPrimitive("index")
+    fun isLocalGraphIndexing(tool: String, arguments: JsonObject): Boolean =
+        (graphAction(tool, arguments) as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.let(dev.chungjungsoo.gptmobile.data.github.RepositoryGraphOperationCatalog::find)?.effect ==
+            dev.chungjungsoo.gptmobile.data.github.RepositoryGraphOperationCatalog.Effect.INDEX_PREPARATION
 
     private fun graphAction(tool: String, arguments: JsonObject): JsonElement? = if (tool.substringBefore("__") == "repository_graph") {
         arguments["action"]

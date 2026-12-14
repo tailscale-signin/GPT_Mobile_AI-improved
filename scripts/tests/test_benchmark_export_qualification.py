@@ -56,7 +56,9 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         samples[-1].update(timingEligible=True, firstTextMs=10, lastTextMs=100, chunks=3,
                            referenceDecodeTokens=140, referenceTokens=150)
         run = dict(id=run_id, mode=mode, executionPolicy=policy, appCommit=self.sha, installedApkSetSha256=self.apk,
-                   profileUid="p", suiteVersion=17, finished=True, local=False, caseManifest=fixtures, samples=samples,
+                   profileUid="p", suiteVersion=17, scoringVersion=6, fixtureSetVersion=5,
+                   measurementVersion=2, fixtureExecutionPolicy="fixture-execution-v3",
+                   finished=True, local=False, caseManifest=fixtures, samples=samples,
                    setupMode="FULL_QUALIFICATION", fixtureManifestHash="c" * 64,
                    matchedProfileKey="d" * 64, fixtureRotationSeed=5)
         run["readiness"] = dict(startedAt=1, finishedAt=2, executionPolicy=policy,
@@ -80,7 +82,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 readiness["checks"].append(dict(id=key, status="PASSED", sample=sample))
                 readiness["probes"].append(dict(id=probe_id, state="TERMINAL", passed=True, sample=sample))
         targets = dict(policy="december-10-benchmark-targets-v1", commit=self.sha, installedApkSetSha256=self.apk,
-                       evidenceBound=True, unexpectedUnits=0, visibleBudgetFailures=0)
+                       evidenceBound=True, suiteVersion=17, scoringVersion=6, fixtureSetVersion=5,
+                       unexpectedUnits=0, visibleBudgetFailures=0)
         for name, limit in qualification.TARGETS.items():
             count = {"firstPassTools": 16, "engineeringStrict": 7, "engineeringDelivered": 7, "relevantSuccessfulCalls": 7}.get(name, 1)
             targets[name] = dict(minimumPercent=limit, count=count, plannedOrObserved=count, met=True)
@@ -94,6 +97,46 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
 
     def qualify(self, exports):
         return qualification.qualify(exports, self.sha, self.apk, "p")
+
+    def test_acceptance_summary_binds_exact_grading_contract(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for key in ("suiteVersion", "scoringVersion", "fixtureSetVersion"):
+            original = self.three[1]["runs"][0][key]
+            for value in (None, True, False, original + 1, float(original), str(original), [], {}):
+                with self.subTest(key=key, value=value):
+                    reports = copy.deepcopy(self.three)
+                    reports[1]["perRunMetrics"][0]["acceptanceTargets"][key] = value
+                    result = self.qualify(reports)
+                    self.assertIsNone(result["runs"]["n"]["checks"]["evidence"])
+                    self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+            reports = copy.deepcopy(self.three)
+            del reports[1]["perRunMetrics"][0]["acceptanceTargets"][key]
+            self.assertNotEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+        for key in ("scoringVersion", "fixtureSetVersion", "measurementVersion", "fixtureExecutionPolicy"):
+            reports = copy.deepcopy(self.three)
+            del reports[1]["runs"][0][key]
+            self.assertNotEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
+    def test_matched_modes_and_repeats_require_same_grading_measurement_contract(self):
+        for key, value in (("scoringVersion", 7), ("fixtureSetVersion", 6),
+                           ("measurementVersion", 3), ("fixtureExecutionPolicy", "other")):
+            with self.subTest(key=key):
+                reports = copy.deepcopy(self.three)
+                reports[2]["runs"][0][key] = value
+                if key in ("scoringVersion", "fixtureSetVersion"):
+                    reports[2]["perRunMetrics"][0]["acceptanceTargets"][key] = value
+                result = self.qualify(reports)
+                self.assertFalse(result["hasMatchedStandardModes"])
+                self.assertNotEqual("MET", result["benchmarkTargetStatus"])
+                repeat = self.report("STANDARD", qualification.NATIVE, "repeat")
+                repeat["runs"][0][key] = value
+                if key in ("scoringVersion", "fixtureSetVersion"):
+                    repeat["perRunMetrics"][0]["acceptanceTargets"][key] = value
+                self.assertEqual([], self.qualify(self.three + [repeat])["matchedRepeatReliability"])
+        duplicate = copy.deepcopy(self.three[1])
+        duplicate["runs"][0]["measurementVersion"] = 3
+        with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+            self.qualify(self.three + [duplicate])
 
     def test_deduplicates_and_qualifies_only_matched_evidence(self):
         result = self.qualify(self.three + self.three)
@@ -512,6 +555,8 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         for report in current:
             run = report['runs'][0]
             run['suiteVersion'] = 19
+            run['fixtureSetVersion'] = 6
+            report['perRunMetrics'][0]['acceptanceTargets'].update(suiteVersion=19, fixtureSetVersion=6)
             for fixture, sample in zip(run['caseManifest'], run['samples']):
                 fixture['validatorVersion'] = sample['validatorVersion'] = 'benchmark-validator-v6'
                 if 'fixtureSetVersion' in fixture:

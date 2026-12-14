@@ -37,13 +37,32 @@ def observed_manifest_digest(run):
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
 
+def retained_grading_contract(run):
+    """Bind actual grading and measurement versions, not only a declared fixture hash."""
+    suite, scoring, fixture, measurement, policy = (run.get(key) for key in
+        ("suiteVersion", "scoringVersion", "fixtureSetVersion", "measurementVersion", "fixtureExecutionPolicy"))
+    if (not all(type(v) is int and 0 < v <= 2**31 - 1 for v in (suite, scoring, measurement))
+            or (fixture is not None and (type(fixture) is not int or not 0 < fixture <= 2**31 - 1))
+            or (policy is not None and (not isinstance(policy, str) or not policy.strip()))
+            or any(key not in run for key in ("fixtureSetVersion", "fixtureExecutionPolicy"))):
+        return None
+    return hashlib.sha256(json.dumps([suite, scoring, fixture, measurement, policy], separators=(",", ":")).encode()).hexdigest()
+
+
+def acceptance_summary_contract_bound(run, targets):
+    if retained_grading_contract(run) is None:
+        return False
+    return all(key in targets and type(targets[key]) is type(run[key]) and targets[key] == run[key]
+               for key in ("suiteVersion", "scoringVersion", "fixtureSetVersion"))
+
+
 def matched_standard_key(row):
-    settings, fixture, observed, seed = (row.get(k) for k in
-                                         ("profileSettings", "fixture", "observedManifest", "seed"))
+    settings, fixture, observed, seed, contract = (row.get(k) for k in
+                                         ("profileSettings", "fixture", "observedManifest", "seed", "gradingContract"))
     if (row.get("mode") == "STANDARD" and type(seed) is int
             and all(isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
-                    for value in (settings, fixture, observed))):
-        return settings, fixture, observed, seed
+                    for value in (settings, fixture, observed, contract))):
+        return settings, fixture, observed, seed, contract
     return None
 
 
@@ -1054,6 +1073,7 @@ def inspect_run(run, targets):
     population = (len(measured) == 62 if mode == "DIAGNOSTIC" else
                   len(measured) == 25 and len(fixtures) == 26 and engineering_ids == expected_engineering)
     valid = (population and len(questions) == len(set(questions)) == 48 and targets.get("policy") == "december-10-benchmark-targets-v1"
+             and acceptance_summary_contract_bound(run, targets)
              and targets.get("commit") == run["appCommit"]
              and targets.get("installedApkSetSha256") == run["installedApkSetSha256"]
              and targets.get("evidenceBound") is True and run.get("finished") is True
@@ -1605,6 +1625,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
                 checks["observedSubject"] = None
             row = {"mode": mode, "policy": policy, "checks": checks, "profileSettings": settings,
                    "fixture": fixture, "observedManifest": observed_manifest_digest(run), "seed": seed,
+                   "gradingContract": retained_grading_contract(run),
                    "observedSubject": subject, "repeatObservation": repeat_observation(run) if "evidence" not in checks else None}
             # Normalized exports can assign different storage references to identical evidence.
             signature = [(s.get("testId"), s.get("attemptId"), s.get("outcome"), s.get("answerHash"),
@@ -1642,7 +1663,8 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v2",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
             "workflowEvidencePolicy": "retained-workflow-inventory-v5",
-            "completedSummaryEvidencePolicy": "typed-completed-summary-v1",
+            "completedSummaryEvidencePolicy": "typed-completed-summary-v2",
+            "gradingContractEvidencePolicy": "retained-grading-measurement-contract-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",
             "fixtureQuestionEvidencePolicy": "typed-question-inventory-v1",
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
@@ -1800,7 +1822,7 @@ def qualify_matrix(exports, revision, apk, profiles, suite_version=17):
             key = matched_standard_key(row)
             if key is not None:
                 pairs.setdefault(key, set()).add(row["policy"])
-        paired_fixtures.append({(fixture, observed, seed) for (_, fixture, observed, seed), policies in pairs.items()
+        paired_fixtures.append({(fixture, observed, seed, contract) for (_, fixture, observed, seed, contract), policies in pairs.items()
                                 if policies == {NATIVE, ASSISTED}})
     matched, all_shared = shared_matched_fixture_coverage(paired_fixtures)
     complete = (matched and all_shared and lanes == {"local", "remote"} and all(subjects.values())

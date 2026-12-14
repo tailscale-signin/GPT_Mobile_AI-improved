@@ -202,6 +202,37 @@ class BenchmarkComparisonAnchorTest {
         assertEquals(benchmarkComparisonBinding(run), benchmarkComparisonBinding(both))
     }
 
+    @Test fun remoteModelCoverageRequiresEveryRetainedGenerationRound() {
+        val run = qualifiedRun("subject", 10)
+        val sample = run.samples.first { !it.warmup }
+        val round = sample.rounds.single()
+        fun withModels(ids: List<String>) = run.copy(
+            samples = run.samples.map {
+                if (it.testId == sample.testId) {
+                    it.copy(rounds = listOf(round, round.copy(reportedModelIds = ids)))
+                } else {
+                    it
+                }
+            }
+        )
+
+        val complete = withModels(round.reportedModelIds)
+        val binding = benchmarkComparisonBinding(complete)
+        assertEquals(0, binding.samplesWithoutObservedModel)
+        assertEquals("benchmark-comparison-binding-v4", binding.policy)
+        for (ids in listOf(emptyList(), listOf(""), listOf(" "), round.reportedModelIds + "")) {
+            val incomplete = withModels(ids)
+            val observed = benchmarkComparisonBinding(incomplete)
+            assertEquals(binding.observedModels, observed.observedModels)
+            assertEquals(1, observed.samplesWithoutObservedModel)
+            assertNotEquals(binding.identity, observed.identity)
+            assertNotEquals(DynamicScoreEngine.comparisonCohort(complete), DynamicScoreEngine.comparisonCohort(incomplete))
+            assertEquals(0, benchmarkComparisonBinding(incomplete.copy(local = true)).samplesWithoutObservedModel)
+        }
+        assertFalse(benchmarkSampleHasCompleteModelObservation(sample.copy(rounds = emptyList()), false))
+        assertTrue(benchmarkSampleHasCompleteModelObservation(sample, false))
+    }
+
     @Test fun interimCacheRequiresFinalInvocationEvidence() {
         val sample = qualifiedRun("subject", 10).samples.first { !it.warmup }
         fun withReceipts(summary: Int?, vararg receipts: BenchmarkCacheObservation) = sample.copy(

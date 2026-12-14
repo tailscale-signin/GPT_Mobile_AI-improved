@@ -87,6 +87,17 @@ internal fun benchmarkSampleObservedCache(sample: BenchmarkSample): String {
     }
 }
 
+/**
+ * Every observed remote generation round must retain a model observation.
+ * Native runs retain their existing artifact-based comparison semantics.
+ */
+internal fun benchmarkSampleHasCompleteModelObservation(sample: BenchmarkSample, local: Boolean): Boolean {
+    if (local) return sample.rounds.any { round -> round.reportedModelIds.any { it.isNotBlank() } }
+    return sample.rounds.isNotEmpty() && sample.rounds.all { round ->
+        round.reportedModelIds.isNotEmpty() && round.reportedModelIds.all { it.isNotBlank() }
+    }
+}
+
 internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonBinding {
     val samples = run.samples.filterNot { it.warmup || it.dispositionOnly }
     fun models(sample: BenchmarkSample) = sample.rounds.flatMap { it.reportedModelIds }.filter { it.isNotBlank() }.distinct()
@@ -98,7 +109,7 @@ internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonB
         sourceFingerprint = run.appCommit.takeUnless { it.isBlank() || it in setOf("unknown", "legacy") },
         configuredModel = run.model,
         observedModels = samples.flatMap(::models).distinct().sorted(),
-        samplesWithoutObservedModel = samples.count { models(it).isEmpty() },
+        samplesWithoutObservedModel = samples.count { !benchmarkSampleHasCompleteModelObservation(it, run.local) },
         configuredRouteDigest = benchmarkHash(listOf(run.provider, run.configKey, run.model).joinToString("\u0000")),
         observedRoutes = serving.flatMap { it.identities }.map(::benchmarkHash).distinct().sorted(),
         samplesWithoutObservedRoute = serving.count { !it.complete },
@@ -106,6 +117,7 @@ internal fun benchmarkComparisonBinding(run: BenchmarkRun): BenchmarkComparisonB
         sampleCacheCounts = cache.groupingBy { it.second }.eachCount().toSortedMap(),
         sampleCacheDigest = benchmarkHash(cache.map { (sample, state) -> "${sample.testId}:${sample.repeatIndex}:$state" }.sorted().joinToString("\u0000")),
         outputBudgetPolicy = run.outputBudgetPolicy ?: "benchmark-output-fixed-v1",
+        policy = "benchmark-comparison-binding-v4",
         contractIdentity = benchmarkHash(listOf(run.suiteVersion, run.fixtureSetVersion, run.fixtureRotationSeed, run.fixtureManifestHash, run.caseManifest?.map { it.id to it.validatorVersion }, run.executionPolicy, run.fixtureExecutionPolicy, run.measurementVersion, run.scoringVersion, run.installedApkSetSha256).joinToString("\u0000"))
     )
 }

@@ -545,6 +545,59 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             with self.subTest(evidence=evidence):
                 self.assertEqual(expected, qualification.provider_cache_observation(evidence))
 
+    def test_cache_phase_ownership(self):
+        def receipt(count, phase="FINAL", invocation="a"):
+            return dict(cachedPromptTokens=count, phase=phase, invocationIdHash=invocation)
+
+        def sample(*receipts, **fields):
+            return dict(rounds=[dict(cacheObservations=list(receipts))], **fields)
+
+        cases = [
+            ({}, "unknown"), ({"reportedCachedPromptTokens": 0}, "uncached"),
+            ({"reportedCachedPromptTokens": 9}, "cached"),
+            (sample(receipt(0, "INITIAL"), reportedCachedPromptTokens=0), "unknown"),
+            (sample(receipt(1, "INTERIM"), reportedCachedPromptTokens=1), "unknown"),
+            (sample(receipt(0, "PARTIAL"), receipt(1), reportedCachedPromptTokens=0), "cached"),
+            (sample(receipt(0, "INTERIM", "b"), receipt(1), reportedCachedPromptTokens=0), "unknown"),
+            (sample(receipt(0, "INTERIM", None), receipt(1, invocation=None)), "unknown"),
+            (sample(receipt(0, "INTERIM"), receipt(0), receipt(2, invocation="b")), "mixed"),
+            (sample(receipt(0), receipt(1)), "contradictory"),
+            (sample(receipt(0, "INTERIM"), receipt(0), receipt(1)), "contradictory"),
+            (sample(receipt(0, "FINAL ")), "contradictory"),
+            (sample(receipt(0, "UNKNOWN")), "contradictory"),
+            (sample(receipt(0, invocation=" ")), "contradictory"),
+            (sample(receipt(0, invocation=" a")), "contradictory"),
+            (sample(receipt(0, "INTERIM"), reportedCachedPromptTokens=-1), "contradictory"),
+            (sample(receipt(1), reportedCachedPromptTokens=0), "mixed"),
+            ({"rounds": {}, "reportedCachedPromptTokens": 0}, "contradictory"),
+            ({"rounds": "", "reportedCachedPromptTokens": 0}, "contradictory"),
+            ({"rounds": False, "reportedCachedPromptTokens": 0}, "contradictory"),
+            ({"rounds": 0, "reportedCachedPromptTokens": 0}, "contradictory"),
+            (sample(receipt(0), receipt(0)), "uncached"),
+            (sample(receipt(0, "INTERIM"), receipt(0)), "uncached"),
+            (sample(receipt(0, "INTERIM"), receipt(1)), "cached"),
+        ]
+        for evidence, expected in cases:
+            with self.subTest(evidence=evidence):
+                self.assertEqual(expected, qualification.provider_cache_observation(evidence))
+
+    def test_interim_cache_cannot_establish_matched_cache_regime(self):
+        reports = copy.deepcopy(self.three) + [self.report("STANDARD", qualification.NATIVE, "r2")]
+        first = reports[1]["runs"][0]["samples"][-1]
+        second = reports[-1]["runs"][0]["samples"][-1]
+        first.update(endToEndDurationMs=100, reportedCachedPromptTokens=0)
+        second.update(endToEndDurationMs=200, reportedCachedPromptTokens=0)
+        second["rounds"][0]["cacheObservations"] = [
+            dict(invocationIdHash="interim-cache", cachedPromptTokens=0, phase="INTERIM")]
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertEqual("unknown", cohort["caseProviderCache"]["speed"]["observations"]["r2"])
+        self.assertFalse(cohort["caseProviderCache"]["speed"]["sameObservedRegime"])
+        self.assertEqual(150, cohort["caseRepeatTimings"]["speed"]["endToEndDurationMs"]["medianMs"])
+        second["rounds"][0]["cacheObservations"].append(
+            dict(invocationIdHash="interim-cache", cachedPromptTokens=0, phase="FINAL"))
+        cohort, = self.qualify(reports)["matchedRepeatReliability"]
+        self.assertTrue(cohort["caseProviderCache"]["speed"]["sameObservedRegime"])
+
     def test_completed_export_binds_provider_cache_and_rejects_conflicting_final_receipts(self):
         reports = copy.deepcopy(self.three)
         sample = reports[1]["runs"][0]["samples"][-1]

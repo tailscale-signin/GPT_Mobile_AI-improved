@@ -975,7 +975,9 @@ def semantic_qualification_projection(evidence):
 
 def provider_cache_projection(sample):
     """Bind provider cache measurements, not configured cache policy or storage IDs."""
-    rounds = sample.get("rounds") or []
+    rounds = sample.get("rounds")
+    if rounds is None:
+        rounds = []
     def project(receipts):
         if not isinstance(receipts, list):
             return receipts
@@ -988,15 +990,16 @@ def provider_cache_projection(sample):
 
 
 def provider_cache_observation(sample):
-    """Unknown is not uncached; contradictory final receipts cannot qualify timing."""
+    """Unknown is not uncached; interim receipts cannot establish a final cache regime."""
     projection = provider_cache_projection(sample)
-    counts, finals = [], {}
+    counts, finals, pending = [], {}, set()
     summary = projection["reportedCachedPromptTokens"]
-    if summary is not None:
-        counts.append(summary)
+    if summary is not None and (type(summary) is not int or not 0 <= summary <= 2**31 - 1):
+        return "contradictory"
     rounds = projection["roundCacheObservations"]
     if not isinstance(rounds, list):
         return "contradictory"
+    saw_nonfinal = False
     for receipts in rounds:
         if receipts is None:
             continue
@@ -1008,15 +1011,23 @@ def provider_cache_observation(sample):
             count, phase, invocation = (receipt.get(key) for key in
                                         ("cachedPromptTokens", "phase", "invocationIdHash"))
             if (type(count) is not int or not 0 <= count <= 2**31 - 1
-                    or not isinstance(phase, str) or not phase.strip()
-                    or invocation is not None and not isinstance(invocation, str)):
+                    or phase not in ("INITIAL", "INTERIM", "PARTIAL", "FINAL")
+                    or invocation is not None and (not isinstance(invocation, str) or not invocation.strip()
+                                                   or invocation != invocation.strip())):
                 return "contradictory"
             if phase == "FINAL":
                 counts.append(count)
-                if invocation and invocation.strip() and finals.setdefault(invocation, count) != count:
+                if invocation is not None and finals.setdefault(invocation, count) != count:
                     return "contradictory"
-    if any(type(count) is not int or not 0 <= count <= 2**31 - 1 for count in counts):
-        return "contradictory"
+            else:
+                saw_nonfinal = True
+                pending.add(invocation)
+    # The legacy scalar is updated by non-final usage events, too. Without a
+    # matching final invocation it cannot resolve an incomplete observation.
+    if pending.difference(finals):
+        return "unknown"
+    if summary is not None and not saw_nonfinal:
+        counts.append(summary)
     states = {"cached" if count else "uncached" for count in counts}
     return "mixed" if len(states) > 1 else next(iter(states), "unknown")
 
@@ -1698,7 +1709,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "caseIdentityEvidencePolicy": "typed-case-identity-v1",
             "inventoryBoundaryEvidencePolicy": "typed-export-inventory-v1",
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
-            "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
+            "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v5",

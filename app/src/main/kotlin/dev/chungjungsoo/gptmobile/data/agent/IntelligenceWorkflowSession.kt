@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.diagnostics.OutputLineage
 import dev.chungjungsoo.gptmobile.data.diagnostics.OutputOrigin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.collect
@@ -266,9 +267,13 @@ internal class IntelligenceWorkflowSession(
 
     private suspend fun restoreOnce() {
         if (loaded) return
-        loaded = true
         try {
-            val saved = load() ?: return
+            val saved = load()
+            currentCoroutineContext().ensureActive()
+            if (saved == null) {
+                loaded = true
+                return
+            }
             require(saved.text("policyId") == policy.id && (saved["schemaVersion"] as? JsonPrimitive)?.intOrNull == 1)
             val records = saved["stages"] as? JsonArray ?: error("Missing workflow stage records.")
             require(records.size <= policy.maxAdvisoryCalls)
@@ -290,10 +295,13 @@ internal class IntelligenceWorkflowSession(
             }
             restoreKeys("completedChecks", REVIEW_ROLE, completedChecks)
             restoreKeys("correctionsApplied", REPAIR_ROLE, correctionsApplied)
+            loaded = true
         } catch (cancelled: CancellationException) {
+            // A canceled read has not established that no durable reservations exist.
             throw cancelled
         } catch (_: Exception) {
             stateUsable = false
+            loaded = true
         }
     }
 

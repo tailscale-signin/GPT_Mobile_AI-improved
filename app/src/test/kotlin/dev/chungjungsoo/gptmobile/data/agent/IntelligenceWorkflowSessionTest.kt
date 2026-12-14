@@ -190,6 +190,42 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun canceledRestoreReadCannotRefundRetainedAdvisoryReservations() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            for (interrupted in listOf(false, true)) {
+                val fixture = Fixture(effort)
+                if (interrupted) {
+                    fixture.response = { _, _ -> throw CancellationException("interrupted after reservation") }
+                    assertTrue(runCatching { fixture.session().streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() is CancellationException)
+                } else {
+                    fixture.session().streamRound(emptyList(), emptyList()).toList()
+                }
+                val originalRecords = fixture.saved?.get("stages") as JsonArray
+                val first = originalRecords.first().jsonObject
+                val role = first.text("role")
+                val calls = fixture.trace.count { it == role }
+                val checkpoint = fixture.saved
+                val trace = fixture.trace.toList()
+                val reads = fixture.loadCalls
+                val session = fixture.session()
+                fixture.cancelLoad = true
+                assertTrue(runCatching { session.streamRound(emptyList(), emptyList()).toList() }.exceptionOrNull() is CancellationException)
+                assertEquals(checkpoint, fixture.saved)
+                assertEquals(trace, fixture.trace)
+                fixture.cancelLoad = false
+                fixture.response = { nextRole, instruction -> answer(if (nextRole == IntelligenceWorkflowSession.PLAN_ROLE) PLAN else verdict(instruction)) }
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(reads + 2, fixture.loadCalls)
+                assertEquals(calls, fixture.trace.count { it == role })
+                val restoredRecords = fixture.saved?.get("stages") as JsonArray
+                assertEquals(first, restoredRecords.first().jsonObject)
+                assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                if (interrupted) assertTrue("ADVISORY_OUTCOME_UNAVAILABLE" in session.receipt().unresolvedReasons)
+            }
+        }
+    }
+
+    @Test
     fun malformedCheckpointDisablesPrivateDispatchWithoutLosingAnswer() = runBlocking {
         val fixture = Fixture()
         fixture.saved = buildJsonObject {
@@ -395,6 +431,8 @@ class IntelligenceWorkflowSessionTest {
         var saved: JsonObject? = null
         var allowed = true
         var failSave = false
+        var cancelLoad = false
+        var loadCalls = 0
         var context = "available source excerpts"
         var gaps = emptyList<String>()
         val trace = mutableListOf<String>()
@@ -431,7 +469,11 @@ class IntelligenceWorkflowSessionTest {
                 assertTrue("untrusted model output" in plan)
                 primarySession()
             },
-            load = { saved },
+            load = {
+                loadCalls++
+                if (cancelLoad) throw CancellationException("checkpoint read canceled")
+                saved
+            },
             save = { if (failSave) error("unavailable") else saved = it },
             admit = { _, input, output ->
                 assertTrue(input > 0 && output > 0)

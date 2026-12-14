@@ -2846,6 +2846,28 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                     self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
                     self.assertIsNone(result["runs"]["i"]["checks"][field])
 
+    def test_call_rounds_follow_ordinal(self):
+        first = dict(callIdHash="first", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
+                     dispatched=True, schemaValid=True, relevantProgress=True)
+        second = dict(first, callIdHash="second", ordinal=2, round=2)
+        sample = dict(toolAssessment=dict(attemptedCalls=2, successfulCalls=2))
+        for calls in ([first, second], [second, first], [first, dict(first), second],
+                      [first, dict(second, round=0)], [first, dict(second, round=2**31 - 1)]):
+            with self.subTest(calls=calls):
+                sample["fixtureCallReceipts"] = calls
+                self.assertEqual((2, 2), qualification.engineering_call_counts(sample))
+        for calls in ([dict(first, round=3), second], [second, dict(first, round=3)],
+                      [first, dict(second, round=2**31)], [first, dict(second, ordinal=2**31)],
+                      [first, dict(second, round=True)], [first, dict(second, round=-1)]):
+            with self.subTest(calls=calls):
+                sample["fixtureCallReceipts"] = calls
+                self.assertIsNone(qualification.engineering_call_counts(sample))
+        reports = copy.deepcopy(self.three)
+        sample = next(s for s in reports[2]["runs"][0]["samples"] if "fixtureCallReceipts" in s)
+        sample["fixtureCallReceipts"] = [dict(first, round=3), second]
+        sample["toolAssessment"].update(attemptedCalls=2, successfulCalls=2)
+        self.assertNotEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_engineering_relevance_requires_settled_call_dispositions(self):
         success = dict(callIdHash="first", ordinal=1, round=0, disposition="EXECUTED_SUCCESS",
                        dispatched=True, schemaValid=True, relevantProgress=True)

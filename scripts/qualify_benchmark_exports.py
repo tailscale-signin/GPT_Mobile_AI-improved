@@ -855,9 +855,9 @@ def engineering_call_counts(sample):
         if not isinstance(call, dict) or not engineering_call_disposition_bound(call):
             return None
         call_id, ordinal, round_index = call.get("callIdHash"), call.get("ordinal"), call.get("round")
-        if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or ordinal < 1:
+        if not isinstance(call_id, str) or not call_id.strip() or type(ordinal) is not int or not 1 <= ordinal <= 2**31 - 1:
             return None
-        if type(round_index) is not int or round_index < 0:
+        if type(round_index) is not int or not 0 <= round_index <= 2**31 - 1:
             return None
         if call_id in receipts:
             if not readiness_sample_matches(receipts[call_id], call):
@@ -872,6 +872,11 @@ def engineering_call_counts(sample):
         return None
     if (not receipts or type(assessment.get("attemptedCalls")) is not int
             or assessment["attemptedCalls"] != len(receipts) or ordinals != set(range(1, len(receipts) + 1))):
+        return None
+    # Storage order is not execution order. The global ordinal must not move
+    # backward through model rounds, even when all call totals reconcile.
+    ordered = sorted(receipts.values(), key=lambda call: call["ordinal"])
+    if any(left["round"] > right["round"] for left, right in zip(ordered, ordered[1:])):
         return None
     successful = [call for call in receipts.values() if call.get("disposition") == "EXECUTED_SUCCESS"]
     if (type(assessment.get("successfulCalls")) is not int or assessment["successfulCalls"] != len(successful)
@@ -1672,7 +1677,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v3",
             "unitEvidencePolicy": "retained-semantic-observation-v3",
-            "workflowEvidencePolicy": "retained-workflow-inventory-v5",
+            "workflowEvidencePolicy": "retained-workflow-inventory-v6",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",
             "gradingContractEvidencePolicy": "retained-grading-measurement-contract-v1",
             "fixturePartitionEvidencePolicy": "typed-fixture-partition-v1",

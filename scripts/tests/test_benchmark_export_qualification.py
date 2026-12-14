@@ -541,6 +541,34 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
             self.assertEqual(dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
                              incomplete["caseRepeatTimings"][case]["endToEndDurationMs"])
 
+    def test_repeat_timing_rejects_out_of_range_android_long_durations(self):
+        reports = copy.deepcopy(self.three) + [
+            self.report("STANDARD", qualification.NATIVE, "r2"),
+            self.report("STANDARD", qualification.NATIVE, "r3"),
+        ]
+        for field in ("endToEndDurationMs", "admissionWaitMs"):
+            for value in (2**63, 10**400, True, -1, 1.0):
+                with self.subTest(field=field, value=value):
+                    candidate = copy.deepcopy(reports)
+                    for report in (candidate[1], candidate[3], candidate[4]):
+                        for sample in report["runs"][0]["samples"]:
+                            sample[field] = 100
+                    candidate[4]["runs"][0]["samples"][0][field] = value
+                    original = copy.deepcopy(candidate)
+                    result = self.qualify(candidate)
+                    cohort, = result["matchedRepeatReliability"]
+                    self.assertEqual(
+                        dict(plannedRepeats=3, sampleCount=2, medianMs=None, p95Ms=None),
+                        cohort["caseRepeatTimings"]["q0"][field],
+                    )
+                    median_field = ("medianEndToEndMs" if field == "endToEndDurationMs"
+                                    else "medianAdmissionWaitMs")
+                    self.assertIsNone(result["runs"]["r3"]["repeatObservation"][median_field])
+                    self.assertEqual(original, candidate)
+                    self.assertEqual("retained-long-duration-v1", result["repeatTimingEvidencePolicy"])
+        self.assertTrue(qualification.retained_duration_ms(0))
+        self.assertTrue(qualification.retained_duration_ms(2**63 - 1))
+
     def test_invalid_repeat_cannot_disappear_from_its_cohort(self):
         for defect in ("summary", "terminal", "replayed", "missing-subject"):
             with self.subTest(defect=defect):

@@ -1357,6 +1357,11 @@ def observed_qualification_digest(run):
     return hashlib.sha256(encoded.encode("ascii")).hexdigest()
 
 
+def retained_duration_ms(value):
+    """A serialized Android Long duration must be nonnegative and representable."""
+    return type(value) is int and 0 <= value <= 2**63 - 1
+
+
 def repeat_observation(run):
     samples = [sample for sample in run["samples"] if not sample.get("warmup")]
     if not samples or any(sample.get("outcome") not in ("PASSED", "FAILED") or not terminal_dispatch_evidence(sample)
@@ -1368,7 +1373,7 @@ def repeat_observation(run):
         return None
     def measured_median(field):
         values = [sample.get(field) for sample in samples]
-        return median(values) if all(type(value) is int and value >= 0 for value in values) else None
+        return median(values) if all(retained_duration_ms(value) for value in values) else None
     def cache_observation(sample):
         if run.get("local") is True:
             return "not_applicable"
@@ -1383,7 +1388,7 @@ def repeat_observation(run):
                     not qualified_speed_evidence(sample) or not scored_visible_envelope_evidence(run, [sample]))):
             return None
         value = sample.get(field)
-        return value if type(value) is int and value >= 0 else None
+        return value if retained_duration_ms(value) else None
 
     return {"outcomes": {sample["testId"]: sample["outcome"] for sample in samples},
             "medianEndToEndMs": measured_median("endToEndDurationMs"),
@@ -1401,7 +1406,7 @@ def repeated_case_timing(members, case, field):
     missing or failed runs are never dropped to improve a distribution.
     """
     values = [member["caseTimings"][case][field] for member in members.values()]
-    known = sorted(value for value in values if type(value) is int and value >= 0)
+    known = sorted(value for value in values if retained_duration_ms(value))
     complete = len(known) == len(values) and len(values) >= 2
     return {"plannedRepeats": len(values), "sampleCount": len(known),
             "medianMs": median(known) if complete else None,
@@ -1619,6 +1624,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,
+            "repeatTimingEvidencePolicy": "retained-long-duration-v1",
             "hasDiagnostic": diagnostic, "matchedRepeatReliability": reliability,
             "incompleteRepeatCohorts": repeat_exclusions,
             "hasConsistentObservedSubject": consistent_subject, "uniqueRuns": len(rows), "runs": rows, "scope": "exported device benchmark targets",

@@ -392,11 +392,15 @@ internal fun benchmarkEffortComparisonsFromProjections(trials: List<BenchmarkEff
             emptySet()
         } else {
             repeats.filterValues { group ->
-                group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() && group.all {
-                    val observed = it.observation
-                    it.physicalOwners.isNotEmpty() && observed.finished && observed.unattempted == 0 &&
-                        observed.planned > 0 && observed.executed == observed.planned
-                }
+                group.map { it.trial.effort }.toSet() == IntelligenceEffort.entries.toSet() &&
+                    group.all {
+                        val observed = it.observation
+                        it.physicalOwners.isNotEmpty() &&
+                            observed.finished &&
+                            observed.unattempted == 0 &&
+                            observed.planned > 0 &&
+                            observed.executed == observed.planned
+                    }
             }.keys
         }
         val completeRepeats = completeRepeatIndices.size

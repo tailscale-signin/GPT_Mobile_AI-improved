@@ -8158,6 +8158,7 @@ class ChatRepositoryImpl(
             val groundedSession: AgentProviderSession,
             val runnerTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentTool>,
             val catalog: dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog?,
+            val evidenceCatalog: dev.chungjungsoo.gptmobile.data.agent.ProgressiveToolCatalog?,
             val initiallySelectedSession: AgentProviderSession,
             val canonicalEvidenceDefinitions: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
             val githubEffectiveTask: String,
@@ -8323,6 +8324,7 @@ class ChatRepositoryImpl(
                 groundedSession,
                 runnerTools,
                 catalog,
+                evidenceCatalog,
                 initiallySelectedSession,
                 canonicalEvidenceDefinitions,
                 githubEffectiveTask,
@@ -8336,6 +8338,7 @@ class ChatRepositoryImpl(
             val groundedSession = preparedDelivery.groundedSession
             val runnerTools = preparedDelivery.runnerTools
             val catalog = preparedDelivery.catalog
+            val evidenceCatalog = preparedDelivery.evidenceCatalog
             val initiallySelectedSession = preparedDelivery.initiallySelectedSession
             val canonicalEvidenceDefinitions = preparedDelivery.canonicalEvidenceDefinitions
             val githubEffectiveTask = preparedDelivery.githubEffectiveTask

@@ -1176,6 +1176,29 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         reports[1]["runs"][0]["readiness"] = {"ready": True}
         self.assertEqual("INCOMPLETE", self.qualify(reports)["benchmarkTargetStatus"])
 
+    def test_full_readiness_requires_typed_unblocked_scope_and_long_timestamps(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for field, value in (
+                *[("scopedBlockedCheckIds", value) for value in
+                  (False, True, 0, 1, "", "blocked", {}, {"blocked": True}, None, ["tools"], [None])],
+                *[(field, value) for field in ("startedAt", "finishedAt")
+                  for value in (-1, 2**63, 10**100, False, True, 1.0, None, "1", [], {})],
+                ("startedAt", 3), ("finishedAt", 0)):
+            with self.subTest(field=field, value=value):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                run["readiness"][field] = value
+                self.assertFalse(qualification.readiness_terminal_evidence(run))
+                result = self.qualify(reports)
+                self.assertIsNone(result["runs"]["n"]["checks"]["terminalEvidence"])
+                self.assertEqual("INCOMPLETE", result["benchmarkTargetStatus"])
+        for started, finished in ((0, 0), (1, 2), (2**63 - 1, 2**63 - 1)):
+            reports = copy.deepcopy(self.three)
+            run = reports[1]["runs"][0]
+            run["readiness"].update(startedAt=started, finishedAt=finished, scopedBlockedCheckIds=[])
+            self.assertTrue(qualification.readiness_terminal_evidence(run))
+            self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
+
     def test_readiness_rejects_contradictory_passing_probe_grades_and_truncation(self):
         for index in range(4):
             for field, value in (

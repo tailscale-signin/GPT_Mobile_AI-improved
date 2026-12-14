@@ -628,6 +628,15 @@ def manifest_readiness_checks(run):
     return required
 
 
+def readiness_scope_and_time_valid(readiness):
+    """Full readiness requires an unblocked typed scope and Android Long timestamps."""
+    blocked = readiness.get("scopedBlockedCheckIds", [])
+    started, finished = readiness.get("startedAt"), readiness.get("finishedAt")
+    return (isinstance(blocked, list) and not blocked
+            and type(started) is int and type(finished) is int
+            and 0 <= started <= finished <= 2**63 - 1)
+
+
 def readiness_terminal_evidence(run):
     """Recompute full readiness from serialized checks and fresh probe receipts."""
     readiness = run.get("readiness")
@@ -639,10 +648,7 @@ def readiness_terminal_evidence(run):
             or readiness.get("policy") == "benchmark-readiness-quick-retest-v1"
             or readiness.get("executionPolicy") != run.get("executionPolicy")
             or readiness.get("rootFailure") is not None
-            or readiness.get("scopedBlockedCheckIds")):
-        return False
-    started, finished = readiness.get("startedAt"), readiness.get("finishedAt")
-    if type(started) is not int or type(finished) is not int or not 0 <= started <= finished:
+            or not readiness_scope_and_time_valid(readiness)):
         return False
     required, checks = readiness.get("requiredCheckIds"), readiness.get("checks")
     if (not isinstance(required, list) or not required
@@ -1644,7 +1650,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v1",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
             "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
-            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v2",
+            "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v3",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
             "hasMatchedStandardModes": matched, "allStandardModesMatched": all_standard_matched,

@@ -24,6 +24,28 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StartupAndNavigationTest {
+    @Test fun upgradedInstallationWithoutProfilesDoesNotReplayFirstLaunchTutorial() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            StartupRecoveryGate.start(backgroundScope) {}
+            StartupRecoveryGate.await()
+            val repository = mockk<SettingRepository>()
+            coEvery { repository.fetchPlatforms() } returns emptyList()
+            coEvery { repository.fetchPlatformV2s() } returns emptyList()
+            val onboarding = mockk<OnboardingStore>()
+            var progress = OnboardingProgress()
+            coEvery { onboarding.read() } answers { progress }
+            coEvery { onboarding.isExistingInstallation() } returns true
+            coEvery { onboarding.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>()(progress).also { progress = it } }
+            val vm = MainViewModel(javax.inject.Provider { repository }, SavedStateHandle(), onboarding, mockk())
+            assertTrue(vm.isReady.value)
+            assertTrue(progress.completed)
+            assertEquals(listOf(MainViewModel.SplashEvent.OpenSetup), vm.event.replayCache)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun anExplicitlyIncompleteWelcomeJournalIsNotCompletedByAnExistingProfile() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

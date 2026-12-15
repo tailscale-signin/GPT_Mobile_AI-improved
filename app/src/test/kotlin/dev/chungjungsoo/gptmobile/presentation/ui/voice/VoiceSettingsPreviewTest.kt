@@ -65,16 +65,16 @@ class VoiceSettingsPreviewTest {
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 CompositionLocalProvider(LocalContentColor provides Color.Magenta) {
-                    VoiceEntryScreen(VoiceEntryState(loaded = true), Offset.Unspecified, {}, {}, {}, {}, modelsReady = false) {
+                    VoiceEntryScreen(VoiceEntryState(loaded = true), Offset.Unspecified, {}, {}, {}, {}, modelsReady = false, introduction = VoiceIntroductionProgress()) {
                         VoiceLanguageSetup(null, null, null, VoiceInstallState(), false, false, null, {}, {}, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) })
                     }
                 }
             }
         }
-        compose.onNodeWithText("Talk with your AI").assertIsDisplayed()
+        compose.onNodeWithText("Meet Voice").assertIsDisplayed()
         capture("welcome-light")
         compose.runOnIdle { dark = true }
-        compose.onNodeWithText("Talk with your AI").assertIsDisplayed()
+        compose.onNodeWithText("Meet Voice").assertIsDisplayed()
         capture("welcome-dark")
     }
 

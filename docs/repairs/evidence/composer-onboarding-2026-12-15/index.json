@@ -1,0 +1,75 @@
+{
+  "scope": "Source-bound focused verification for composer and onboarding changes. Receipts are copied unchanged; commands retain the original validation environment paths. They are not full Android or device qualification.",
+  "baseline_commit": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "receipts": {
+    "composer-colors-geometry-final": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-colors-geometry-final.json",
+      "sha256": "aecb17e9cd28b594925c2681bf52886303e56f3af0fc6011564925a97a0fe3f2"
+    },
+    "onboarding-host": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/onboarding-host.json",
+      "sha256": "ffd8e7a6443f8c4fc4d8905325db1ca0d09098c1994dc43f7ed1c2ed836d44e2"
+    },
+    "backup-preview-host": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/backup-preview-host.json",
+      "sha256": "23ac9161c363f5f73a1a408f6f580ad94cc39c3745c32cf720791e2173d1d0d9"
+    },
+    "intelligence-length-final": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-length-final.json",
+      "sha256": "4fa97a60b2ddbcc7453576d2e9e7ed0daaf1258c11aae25069183b6d339ad3ee"
+    },
+    "intelligence-routing": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-routing.json",
+      "sha256": "4ffcbc05998db25dd4b385edee87ffab21b0214e6acba84a6a1823db7321b56c"
+    },
+    "intelligence-search": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-search.json",
+      "sha256": "c33eaf095389f200f96a7c88af35b3ab9c956d4d759903b7ba03e3bfbc0d0a26"
+    },
+    "composer-ui-compile": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-ui-compile.json",
+      "sha256": "65596fee27fdfabaf8f2a28c1d28c6cc363aa565ba3f41697513ef74cf7e1307"
+    },
+    "composer-integration-compile": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-integration-compile.json",
+      "sha256": "967cfb8cd58db21b7c55dc42531ebecd3bf98b8c2e0e30536e80c57ada8d5429"
+    },
+    "voice-introduction-ui-compile": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/voice-introduction-ui-compile.json",
+      "sha256": "eb26901aa7860da6cd1cfb99ffb0210622e0af08c3fbbef10474730b3707633e"
+    },
+    "start-introduction-ui-compile": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/start-introduction-ui-compile.json",
+      "sha256": "8a47731eaf8c08b51057d02113718a4d06a89a3e5206ba3fa56f40689db9d547"
+    },
+    "composer-acceptance-sync": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-acceptance-sync.json",
+      "sha256": "9b00e61369f00ca566e55a2f86558917f1b8366f039989c1f36a8311b3d5682d"
+    },
+    "android-compile-admission": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/android-compile-admission.json",
+      "sha256": "e7f2963e2f24d28864c2f307380f4b4f87b1e2ba048af9ed1b7c96a48913675a"
+    },
+    "canonical-fast-integrated": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/canonical-fast-integrated.json",
+      "sha256": "64371413d52f64c8cabf63450e9480bc6cf0bfa83a48625987bf430d18001c18"
+    },
+    "ktlint-integrated": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/ktlint-integrated.json",
+      "sha256": "87f25f60712be36a4348a53af8665f74a10d645ca66cab16476ef6ea249fdf60"
+    },
+    "post-concurrency": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/post-concurrency.json",
+      "sha256": "39bb389690f0a71fc40565c5b1bfb82f059549804ac7f785b8c7cec72ce34354"
+    },
+    "ktlint-concurrent": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/ktlint-concurrent.json",
+      "sha256": "fbde72f51f20c7ec235f36606af7119f42f386b754ed133b8a5b078fee46792c"
+    }
+  },
+  "integration_parent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
+  "implementation_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "local_implementation_commit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+  "implementation_tree": "4e793db91b045fdf42667535f27c89e8539db48d",
+  "latest_concurrent_parent": "b80f5163f6b76edc916fad999f38aac20a7c3abd"
+}

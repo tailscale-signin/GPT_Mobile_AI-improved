@@ -367,6 +367,46 @@ internal class VoiceBackendViewModel internal constructor(
         reconcile()
     }
 
+    /** Audition a catalog voice with the current route; it never writes the selected voice or downloads a pack. */
+    suspend fun previewSettings(voiceId: String, voicePreferences: VoicePreferences): VoiceBackendSettings {
+        val current = mutable.value
+        val original = saved ?: throw IOException("Wait for voice settings to finish loading.")
+        check(current.loaded) { "Wait for your voice to finish preparing." }
+        val epoch = generation
+        val engine = current.backend.streamingEngine()
+        val synthesis = if (current.backend.usesKokoroVoices) {
+            require(voiceId in voicePreferences.synthesis.profile.voices) { "Choose a voice for the selected language." }
+            voicePreferences.synthesis.selectVoice(voiceId)
+        } else {
+            voicePreferences.synthesis
+        }
+        val selection = when {
+            current.backend == VoiceSpeechBackend.PORTUGUESE_CPU -> {
+                require(voiceId in PortugueseSpeechCatalog.VOICES) { "Choose an available Portuguese voice." }
+                original.value.copy(portugueseVoiceId = voiceId)
+            }
+            current.backend.isCompiledPocket -> {
+                require(voiceId in dev.chungjungsoo.gptmobile.data.voice.PocketCompiledSpeechCatalog.VOICES) { "Choose an available English voice." }
+                original.value.copy(compiledPocketVoiceId = voiceId)
+            }
+            engine != null && !engine.isKokoro -> {
+                require(MediaPipeSpeechVoices.profile(engine, voiceId) != null) { "Choose a voice supported by this setup." }
+                original.value.copy(streamingVoices = original.value.streamingVoices + (engine.name to voiceId))
+            }
+            else -> original.value
+        }.copy(backend = current.backend, gatewayUid = current.gatewayUid)
+        val preview = withContext(io) {
+            prepare(
+                selection, {}, false, synthesis.nativeVoice(voicePreferences.kokoroVoice), voicePreferences.rate,
+                voicePreferences.kokoroBucket, voicePreferences.incrementalSpeech, voicePreferences.nativeModelVariant,
+                synthesis.voiceId, voicePreferences.portugueseProfile
+            )
+        }
+        currentCoroutineContext().ensureActive()
+        check(epoch == generation && saved == original) { "Voice settings changed. Play the sample again." }
+        return current.copy(factory = preview.factory, streamingVoiceId = voiceId.takeUnless { current.backend.usesKokoroVoices })
+    }
+
     /** Prepare a turn-owned voice without changing the selected backend or active playback. */
     suspend fun translationFactory(targetLanguage: String, voiceId: String, portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile()): VoicePhraseEngineFactory {
         val engine = MediaPipeSpeechEngine.POCKET_MULTILINGUAL

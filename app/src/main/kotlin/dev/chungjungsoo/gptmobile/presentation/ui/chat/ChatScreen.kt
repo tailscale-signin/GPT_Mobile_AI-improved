@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -114,6 +115,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -173,8 +176,6 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingModalBottomSheet as 
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropBox
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.diagnosticFrameTiming
-import dev.chungjungsoo.gptmobile.presentation.common.glassBackdrop
-import dev.chungjungsoo.gptmobile.presentation.common.hasGlassBackdrop
 import dev.chungjungsoo.gptmobile.util.isAssistantErrorMessage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -822,6 +823,38 @@ private fun ChatScreenContent(
         }
     }
 
+    val effortOwner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
+        chatRoom.id,
+        intelligenceConversationIdentity,
+        chatRoom.isTemporary
+    )
+    val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
+    val deeperTarget = if (effortEnabled &&
+        isIdle &&
+        !chatRoom.isTemporary &&
+        !chatRoom.privacyModeLocked &&
+        chatRoom.conversationMode == ConversationMode.STANDARD &&
+        chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
+        chatToolConfig.github == null &&
+        chatToolConfig.combined == null &&
+        chatToolConfig.research?.researchToggle != true &&
+        chatToolConfig.voiceResponsePolicy == null &&
+        queuedPromptCount == 0 &&
+        nextMessageProfileUid == null &&
+        chatViewModel.question.text.isBlank() &&
+        selectedAttachments.isEmpty()
+    ) {
+        deeperFollowUpTarget(
+            chatRoom.id,
+            groupedMessages.userMessages.lastOrNull(),
+            groupedMessages.assistantMessages.lastOrNull().orEmpty(),
+            agentRunsById,
+            toolEventsByRun
+        )?.takeIf { activePlatformUids.singleOrNull() == it.run.profileUid }
+    } else {
+        null
+    }
+
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHost) },
         modifier = Modifier.then(backFade.modifier).then(startup.rootModifier)
@@ -850,6 +883,7 @@ private fun ChatScreenContent(
                     scrollBehavior = scrollBehavior,
                     onChatTitleItemClick = chatViewModel::openChatTitleDialog,
                     onChatModelItemClick = chatViewModel::openChatModelDialog,
+                    onDeepenLastAnswer = deeperTarget?.let { target -> { chatViewModel.draftDeeperFollowUp(effortOwner, target) } },
                     onExportChatItemClick = { showExportOptions = true },
                     onDisablePlatformClick = {
                         showProfileManagement = true
@@ -1418,37 +1452,6 @@ private fun ChatScreenContent(
                         }.toMap()
                         ChatActiveIntelligenceControls(currentRuns, currentStatuses, enabledPlatformLookup, chatViewModel)
                     }
-                    val effortOwner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(
-                        chatRoom.id,
-                        intelligenceConversationIdentity,
-                        chatRoom.isTemporary
-                    )
-                    val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
-                    val deeperTarget = if (effortEnabled &&
-                        isIdle &&
-                        !chatRoom.isTemporary &&
-                        !chatRoom.privacyModeLocked &&
-                        chatRoom.conversationMode == ConversationMode.STANDARD &&
-                        chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
-                        chatToolConfig.github == null &&
-                        chatToolConfig.combined == null &&
-                        chatToolConfig.research?.researchToggle != true &&
-                        chatToolConfig.voiceResponsePolicy == null &&
-                        queuedPromptCount == 0 &&
-                        nextMessageProfileUid == null &&
-                        chatViewModel.question.text.isBlank() &&
-                        selectedAttachments.isEmpty()
-                    ) {
-                        deeperFollowUpTarget(
-                            chatRoom.id,
-                            groupedMessages.userMessages.lastOrNull(),
-                            groupedMessages.assistantMessages.lastOrNull().orEmpty(),
-                            agentRunsById,
-                            toolEventsByRun
-                        )?.takeIf { activePlatformUids.singleOrNull() == it.run.profileUid }
-                    } else {
-                        null
-                    }
                     val pickScanPage = rememberScanPagePicker(chatViewModel.chatRoom, chatViewModel::addSelectedFile)
                     val integrationBudget = chatToolConfig.github?.let { github ->
                         val profile = appAllPlatforms.singleOrNull { it.uid == github.mainProfileUid }
@@ -1495,14 +1498,10 @@ private fun ChatScreenContent(
                             key(effortOwner, effortEnabled) {
                                 IntelligenceEffortControls(
                                     effort = chatToolConfig.intelligenceEffort,
-                                    answerDetail = chatToolConfig.answerDetail,
                                     onSelect = { effort -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort) },
                                     enabled = effortEnabled,
                                     leadingActions = leadingActions,
-                                    trailingActions = trailingActions,
-                                    onDeepenLastAnswer = deeperTarget?.let { target ->
-                                        { chatViewModel.draftDeeperFollowUp(effortOwner, target) }
-                                    }
+                                    trailingActions = trailingActions
                                 )
                             }
                         }
@@ -1935,12 +1934,12 @@ private fun ChatConfigurationDialogs(
         val githubCopilotPluginOn =
             dev.chungjungsoo.gptmobile.data.github.GitHubCopilotAgentMergePolicy.pluginEnabled(featureSettings)
         ChatModelDialog(
+            intelligenceSettings = { ChatResponsePreferences(chatViewModel, !combinedSaveState.isCommitting, onProfileSettings) },
             conversationMode = chatRoom.conversationMode,
             conversationIdentity = combinedConversationIdentity,
             chatId = chatRoom.id,
             combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
             combinedSaveState = combinedSaveState,
-            responseSettings = { ChatResponsePreferences(chatViewModel, !combinedSaveState.isCommitting, onProfileSettings) },
             onConfirmCombined = chatViewModel::saveCombinedChatSettings,
             onSelectedProfileChanged = { currentProfileUid = it },
             isTemporary = chatRoom.isTemporary,
@@ -2015,7 +2014,7 @@ private fun ChatConfigurationDialogs(
     }
 }
 
-/** Keep secondary response controls outside the composer and observe them only while settings are open. */
+/** Observe advanced response preferences only while Conversation Settings is open. */
 @Composable
 private fun ChatResponsePreferences(chatViewModel: ChatViewModel, enabled: Boolean, onProfileSettings: (String) -> Unit) {
     val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
@@ -3126,6 +3125,7 @@ internal fun ChatTopBar(
     profileMode: dev.chungjungsoo.gptmobile.data.model.NewChatType = dev.chungjungsoo.gptmobile.data.model.NewChatType.SINGLE,
     profileModifier: Modifier = Modifier,
     onNewChat: (() -> Unit)? = null,
+    onDeepenLastAnswer: (() -> Unit)? = null,
     startupWorkspace: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null,
     onOpenWorkspace: () -> Unit = {},
     progress: @Composable () -> Unit
@@ -3181,7 +3181,10 @@ internal fun ChatTopBar(
                         }
                     }
                     IconButton(
-                        onClick = { onExpandedChange(!expanded) },
+                        onClick = {
+                            isDropDownMenuExpanded = false
+                            onExpandedChange(!expanded)
+                        },
                         enabled = revealProgress >= 1f,
                         modifier = Modifier.testTag("chat_header_toggle").semantics {
                             stateDescription = if (expanded) "Expanded" else "Collapsed"
@@ -3193,13 +3196,17 @@ internal fun ChatTopBar(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    IconButton(onClick = { isDropDownMenuExpanded = !isDropDownMenuExpanded }, enabled = revealProgress >= 1f, modifier = Modifier.testTag("chat_options")) {
+                    IconButton(onClick = {
+                        if (!isDropDownMenuExpanded) onExpandedChange(false)
+                        isDropDownMenuExpanded = !isDropDownMenuExpanded
+                    }, enabled = revealProgress >= 1f, modifier = Modifier.testTag("chat_options")) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.primary)
                     }
                     ChatDropdownMenu(
                         onNewChat = onNewChat,
                         onConversationSettings = onChatModelItemClick,
-                        conversationSettingsEnabled = isModelItemEnabled,
+                        settingsEnabled = isModelItemEnabled,
+                        onDeepenLastAnswer = onDeepenLastAnswer,
                         isDropdownMenuExpanded = isDropDownMenuExpanded,
                         isMenuItemEnabled = isMenuItemEnabled,
                         onDismissRequest = { isDropDownMenuExpanded = false },
@@ -3266,10 +3273,10 @@ internal fun ChatTopBar(
                 OutlinedButton(
                     onClick = onChatModelItemClick,
                     enabled = isModelItemEnabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chat_header_settings").semantics { contentDescription = "Conversation settings" }
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chat_header_conversation_settings").semantics { contentDescription = "Conversation settings" }
                 ) {
                     Icon(Icons.Rounded.Build, null, Modifier.size(16.dp))
-                    Text("Settings", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.composer_settings_short), Modifier.padding(start = 4.dp), maxLines = 1)
                 }
                 androidx.compose.material3.FilledTonalButton(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
@@ -3302,22 +3309,32 @@ fun ChatDropdownMenu(
     onOutlineClick: () -> Unit = {},
     onNewChat: (() -> Unit)? = null,
     onConversationSettings: (() -> Unit)? = null,
-    conversationSettingsEnabled: Boolean = isMenuItemEnabled
+    settingsEnabled: Boolean = true,
+    onDeepenLastAnswer: (() -> Unit)? = null
 ) {
     DropdownMenu(
         modifier = Modifier.wrapContentSize(),
         expanded = isDropdownMenuExpanded,
         onDismissRequest = onDismissRequest
     ) {
-        onConversationSettings?.let { openSettings ->
+        onConversationSettings?.let { settings ->
             DropdownMenuItem(
-                text = { Text("Conversation settings") },
-                leadingIcon = { Icon(Icons.Rounded.Build, null) },
-                enabled = conversationSettingsEnabled,
-                modifier = Modifier.testTag("chat_menu_settings"),
+                enabled = settingsEnabled,
+                text = { Text(stringResource(R.string.composer_conversation_settings)) },
+                leadingIcon = { Icon(Icons.Rounded.Build, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.testTag("chat_overflow_conversation_settings"),
                 onClick = {
                     onDismissRequest()
-                    openSettings()
+                    settings()
+                }
+            )
+        }
+        onDeepenLastAnswer?.let { deepen ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.composer_expand_last_answer)) },
+                onClick = {
+                    onDismissRequest()
+                    deepen()
                 }
             )
         }
@@ -3497,14 +3514,10 @@ fun ChatInputBox(
     onSendButtonClick: () -> Unit = {}
 ) {
     val localStyle = LocalTextStyle.current
-    val composerColors = MaterialTheme.colorScheme
-    val inputShape = RoundedCornerShape(28.dp)
-    val composerContainer = androidx.compose.ui.graphics.lerp(composerColors.surfaceContainerLow, composerColors.primary, 0.06f)
-    val composerPlaceholder = androidx.compose.ui.graphics.lerp(composerColors.onSurfaceVariant, composerColors.primary, 0.18f).copy(alpha = 0.78f)
-    val mergedStyle = localStyle.merge(TextStyle(color = composerColors.onSurface))
+    val composerColors = rememberComposerColors()
+    val mergedStyle = MaterialTheme.typography.bodyLarge.merge(localStyle).merge(TextStyle(color = composerColors.text))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val chatInputLineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 20)
     val hasQuestionText = inputState.text.isNotEmpty()
     val inputFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
     val composerContainerFocus = remember(inputState) { androidx.compose.ui.focus.FocusRequester() }
@@ -3514,6 +3527,24 @@ fun ChatInputBox(
     var composerFocused by remember(inputState) { mutableStateOf(false) }
     var composerGroupFocused by remember(inputState) { mutableStateOf(false) }
     var composerEditingActive by remember(inputState) { mutableStateOf(false) }
+    val composerSelected = composerEditingActive && composerGroupFocused
+    val expansion by androidx.compose.animation.core.animateFloatAsState(
+        if (composerSelected) 1f else 0f,
+        animationSpec = tween(COMPOSER_TRANSFORM_MILLIS),
+        label = "composerExpansion"
+    )
+    val inputShape = RoundedCornerShape((28f - 6f * expansion).dp)
+    val overlayAnchor = remember(inputState) { ComposerOverlayAnchor() }
+    val inputBackground by androidx.compose.animation.animateColorAsState(composerColors.surface, tween(250), label = "composerBackground")
+    val inputOutline by androidx.compose.animation.animateColorAsState(
+        if (composerSelected) composerColors.focusedOutline else composerColors.outline,
+        tween(180),
+        label = "composerOutline"
+    )
+    androidx.compose.runtime.SideEffect {
+        overlayAnchor.radius = (28f - 6f * expansion).dp
+        overlayAnchor.restoreEditorFocus = { inputFocus.requestFocus() }
+    }
     val composerImeVisible by androidx.compose.runtime.rememberUpdatedState(WindowInsets.isImeVisible)
     val composerDiagnostics = diagnostics ?: rememberComposerInputDiagnostics(inputState)
     val composerWindow = androidx.compose.ui.platform.LocalWindowInfo.current
@@ -3567,6 +3598,7 @@ fun ChatInputBox(
     var restingFocusEnabled by remember(inputState) { mutableStateOf(false) }
     var restingFocused by remember(inputState) { mutableStateOf(false) }
     fun releaseComposerInput(actor: ComposerInputDiagnostics.Release, disposing: Boolean = false) {
+        overlayAnchor.open = false
         composerEditingActive = false
         focusRecovery.release()
         composerDiagnostics?.observe(observedComposerState())
@@ -3656,138 +3688,168 @@ fun ChatInputBox(
             .background(Color.Transparent)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }.glassBackdrop(inputShape, opacity = CHAT_INPUT_OPACITY, force = true, containerColor = composerContainer).testTag("chat_input_glass"),
-            shape = inputShape,
-            // Haze owns the tinted plate while active; the fallback retains the same opacity.
-            color = if (hasGlassBackdrop(force = true)) Color.Transparent else composerContainer.copy(alpha = CHAT_INPUT_OPACITY),
-            contentColor = composerColors.onSurface,
-            tonalElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(if (composerFocused) 1.5.dp else 1.dp, composerColors.primary.copy(alpha = if (composerFocused) 1f else 0.5f)),
-            shadowElevation = 0.dp
-        ) {
-            Column(
-                Modifier.onFocusChanged {
-                    composerGroupFocused = it.hasFocus
-                    if (!it.hasFocus) composerEditingActive = false
-                }.focusGroup()
+        Column(Modifier.fillMaxWidth()) {
+            ChatMemoryStatus()
+            val submissionNotice = if (isPreparingSend) stringResource(R.string.preparing_message) else composerNotice
+            if (submissionNotice.isNotEmpty()) Text(submissionNotice, style = MaterialTheme.typography.labelSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (selectedAttachments.isNotEmpty()) {
+                FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
+                    .onGloballyPositioned { overlayAnchor.bounds = it.boundsInWindow() }
+                    .testTag("chat_input_glass"),
+                shape = inputShape,
+                color = inputBackground,
+                contentColor = composerColors.text,
+                tonalElevation = 0.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, inputOutline),
+                shadowElevation = 0.dp
             ) {
-                ChatMemoryStatus()
-                val submissionNotice = if (isPreparingSend) stringResource(R.string.preparing_message) else composerNotice
-                if (submissionNotice.isNotEmpty()) Text(submissionNotice, style = MaterialTheme.typography.labelSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (selectedAttachments.isNotEmpty()) {
-                    FileThumbnailRow(
-                        selectedAttachments = selectedAttachments,
-                        onFileRemoved = onFileRemoved,
-                        onFileRetry = onFileRetry
-                    )
-                }
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(composerColors.primary, composerColors.primary.copy(alpha = 0.3f))
+                Box(
+                    Modifier.onFocusChanged {
+                        composerGroupFocused = it.hasFocus
+                        if (!it.hasFocus) composerEditingActive = false
+                    }.focusGroup()
                 ) {
-                    key(inputState) {
-                        BasicTextField(
-                            state = inputState,
-                            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
-                                .testTag("chat_message_input").focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
-                                    if (it.isCtrlPressed && it.key == androidx.compose.ui.input.key.Key.Enter) {
-                                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)
-                                        true
-                                    } else {
-                                        false
+                    val leadingActions: @Composable () -> Unit = {
+                        if (attachmentsEnabled) {
+                            val attachmentItemColors = androidx.compose.material3.MenuDefaults.itemColors(
+                                textColor = composerColors.text,
+                                leadingIconColor = composerColors.accent,
+                                disabledTextColor = composerColors.placeholder.copy(alpha = 0.5f)
+                            )
+                            Box {
+                                IconButton(enabled = chatEnabled, colors = IconButtonDefaults.iconButtonColors(contentColor = composerColors.accent, disabledContentColor = composerColors.accent.copy(alpha = 0.38f)), onClick = { attachmentMenu = true }, modifier = Modifier.size(48.dp).testTag("chat_attach")) {
+                                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_file))
+                                }
+                                androidx.compose.material3.DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }, containerColor = composerColors.surface, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+                                    listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
+                                        DropdownMenuItem(colors = attachmentItemColors, text = { Text(stringResource(label)) }, onClick = {
+                                            attachmentMenu = false
+                                            filePickerLauncher.launch(mime)
+                                        })
                                     }
-                                }.onFocusChanged {
-                                    composerFocused = it.isFocused
-                                    if (it.isFocused) composerEditingActive = true
-                                    composerDiagnostics?.observe(observedComposerState())
-                                    reportComposerFocus(it.isFocused)
-                                },
-                            enabled = chatEnabled,
-                            textStyle = mergedStyle,
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            lineLimits = chatInputLineLimits,
-                            decorator = { innerTextField ->
-                                Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-                                    if (inputState.text.isEmpty()) {
-                                        Text(
-                                            color = composerPlaceholder,
-                                            text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)
-                                        )
+                                    if (onPickScanPage != null) {
+                                        DropdownMenuItem(colors = attachmentItemColors, text = { Text("Attach scanned PDF page") }, onClick = {
+                                            attachmentMenu = false
+                                            onPickScanPage()
+                                        })
                                     }
-                                    innerTextField()
-                                }
-                            }
-                        )
-                    }
-                }
-                // Controls are siblings of the editor, so adjusting effort or opening
-                // attachments does not turn their whole toolbar into an editable hit target.
-                val leadingActions: @Composable () -> Unit = {
-                    if (attachmentsEnabled) {
-                        Box {
-                            IconButton(enabled = chatEnabled, colors = IconButtonDefaults.iconButtonColors(contentColor = composerColors.primary, disabledContentColor = composerColors.primary.copy(alpha = 0.38f)), onClick = { attachmentMenu = true }, modifier = Modifier.size(48.dp).testTag("chat_attach")) {
-                                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_file))
-                            }
-                            DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }) {
-                                listOf(R.string.attach_images to "image/*", R.string.attach_audio to "audio/*", R.string.attach_documents to "application/pdf", R.string.attach_any_file to "*/*").forEach { (label, mime) ->
-                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                                        attachmentMenu = false
-                                        filePickerLauncher.launch(mime)
-                                    })
-                                }
-                                if (onPickScanPage != null) {
-                                    DropdownMenuItem(text = { Text("Attach scanned PDF page") }, onClick = {
-                                        attachmentMenu = false
-                                        onPickScanPage()
-                                    })
                                 }
                             }
                         }
                     }
-                }
-                val trailingActions: @Composable () -> Unit = {
-                    if (isRunning) {
-                        IconButton(
-                            onClick = onCancelButtonClick,
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = composerColors.primary),
-                            modifier = Modifier.size(48.dp).testTag("chat_stop")
-                        ) {
-                            Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs))
-                        }
-                    }
-                    if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
-                        GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
-                            inputState.edit { replace(0, length, workflow.prompt) }
-                            sendAction()
-                        }
-                    } else {
+                    val sendControl: @Composable () -> Unit = {
                         FilledIconButton(
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = composerColors.primary, contentColor = composerColors.onPrimary, disabledContainerColor = composerColors.primary.copy(alpha = 0.12f), disabledContentColor = composerColors.primary.copy(alpha = 0.38f)),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = composerColors.button,
+                                contentColor = composerColors.onButton,
+                                disabledContainerColor = composerColors.button.copy(alpha = 0.45f),
+                                disabledContentColor = composerColors.placeholder.copy(alpha = 0.5f)
+                            ),
                             enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && (hasQuestionText || selectedAttachments.isNotEmpty()),
                             onClick = sendAction,
                             modifier = Modifier.size(48.dp).testTag("chat_send")
                         ) {
                             if (isPreparingSend) {
                                 val preparingDescription = stringResource(R.string.preparing_message)
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp).semantics { contentDescription = preparingDescription },
-                                    strokeWidth = 2.dp
-                                )
+                                CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = preparingDescription }, strokeWidth = 2.dp)
                             } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowUpward,
-                                    contentDescription = stringResource(if (isRunning) R.string.send_follow_up else R.string.send)
-                                )
+                                Icon(Icons.Rounded.ArrowUpward, stringResource(if (isRunning) R.string.send_follow_up else R.string.send))
                             }
                         }
                     }
-                }
-                if (composerActions != null) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalComposerEditing provides ComposerEditingState(composerEditingActive && composerGroupFocused, composerImeVisible, composerForeground && composerWindow.isWindowFocused)) {
-                        composerActions(leadingActions, trailingActions)
+                    val trailingActions: @Composable () -> Unit = {
+                        // A single stable trailing slot is Send when idle and Stop when running.
+                        // Focused drafts retain their independent follow-up/queue action beside Stop.
+                        if (isRunning) {
+                            if (composerSelected && expansion >= 0.99f && (hasQuestionText || selectedAttachments.isNotEmpty())) sendControl()
+                            FilledIconButton(
+                                onClick = onCancelButtonClick,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = composerColors.button, contentColor = composerColors.onButton),
+                                modifier = Modifier.size(48.dp).testTag("chat_stop")
+                            ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
+                        } else if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
+                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
+                                inputState.edit { replace(0, length, workflow.prompt) }
+                                sendAction()
+                            }
+                        } else {
+                            sendControl()
+                        }
                     }
-                } else {
-                    ChatComposerActionRow(leadingActions, trailingActions)
+                    val density = LocalDensity.current
+                    val availableHeight = with(density) {
+                        (composerWindow.containerSize.height - WindowInsets.ime.getBottom(this)).coerceAtLeast(1).toDp()
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalComposerOverlayAnchor provides overlayAnchor,
+                        LocalComposerEditing provides ComposerEditingState(
+                            composerSelected,
+                            composerImeVisible,
+                            composerForeground && (composerWindow.isWindowFocused || overlayAnchor.open),
+                            controlsSettled = expansion >= 0.999f
+                        )
+                    ) {
+                        AdaptiveComposerLayout(
+                            progress = expansion,
+                            text = inputState.text.toString(),
+                            textStyle = mergedStyle,
+                            maxHeight = availableHeight * 0.40f,
+                            attachmentsEnabled = attachmentsEnabled,
+                            editor = {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    androidx.compose.foundation.text.selection.LocalTextSelectionColors provides androidx.compose.foundation.text.selection.TextSelectionColors(composerColors.accent, composerColors.accent.copy(alpha = 0.3f))
+                                ) {
+                                    key(inputState) {
+                                        BasicTextField(
+                                            state = inputState,
+                                            modifier = Modifier.fillMaxWidth()
+                                                .testTag("chat_message_input").focusRequester(inputFocus).semantics { contentDescription = "Message input" }.onPreviewKeyEvent {
+                                                    if (overlayAnchor.open) {
+                                                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp &&
+                                                            (it.key == androidx.compose.ui.input.key.Key.Enter || it.key == androidx.compose.ui.input.key.Key.Escape)
+                                                        ) {
+                                                            overlayAnchor.confirmSelection?.invoke()
+                                                        }
+                                                        true
+                                                    } else if (it.isCtrlPressed && it.key == androidx.compose.ui.input.key.Key.Enter) {
+                                                        if (it.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) sendComposer(ComposerInputDiagnostics.Release.SHORTCUT)
+                                                        true
+                                                    } else {
+                                                        false
+                                                    }
+                                                }.onFocusChanged {
+                                                    composerFocused = it.isFocused
+                                                    if (it.isFocused) composerEditingActive = true
+                                                    composerDiagnostics?.observe(observedComposerState())
+                                                    reportComposerFocus(it.isFocused)
+                                                },
+                                            enabled = chatEnabled,
+                                            textStyle = mergedStyle,
+                                            cursorBrush = SolidColor(composerColors.accent),
+                                            lineLimits = if (composerSelected) TextFieldLineLimits.MultiLine(maxHeightInLines = 20) else TextFieldLineLimits.SingleLine,
+                                            decorator = { innerTextField ->
+                                                Box(Modifier.fillMaxWidth()) {
+                                                    if (inputState.text.isEmpty()) {
+                                                        Text(
+                                                            color = composerColors.placeholder,
+                                                            text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)
+                                                        )
+                                                    }
+                                                    innerTextField()
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            },
+                            actions = {
+                                if (composerActions != null) composerActions(leadingActions, trailingActions) else ChatComposerActionRow(leadingActions, trailingActions)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -4022,4 +4084,4 @@ private fun isImageFile(extension: String?): Boolean {
     return extension?.lowercase() in imageExtensions
 }
 
-internal const val CHAT_INPUT_OPACITY = 0.92f
+internal const val CHAT_INPUT_OPACITY = 0.85f

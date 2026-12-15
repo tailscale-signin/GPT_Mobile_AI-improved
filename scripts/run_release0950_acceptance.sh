@@ -379,7 +379,18 @@ for test in ('privacyOffAndEveryVerificationStatusAllowSelectionAndDeselection',
     check_instrumentation(folder / 'privacy-profile-selection-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.home.PrivacyProfileSelectionInstrumentedTest', test)
 for test in ('dialogBlurSwitchActuallyFiltersTheBackground', 'stackedDialogSamplesItsVisibleParentInsteadOfOnlyTheActivity', 'settingsBackdropAndTypographyChangesKeepNavigationContentComposed', 'openingSettingsWhileHomeBlurStillDrawsDoesNotReplayLiveHomeLayers'):
     check_instrumentation(folder / 'glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropInstrumentedTest', test)
-for test in ('largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration', 'selectedPdfPageRendersAsABoundedImageForTheVisionComposer', 'previewedImageReturnsToItsOriginalComposer', 'typingFollowUpKeepsStopAndSendIndependent', 'glassComposerKeepsSendStopAndLatestActionsIndependent', 'backgroundRunStartingDoesNotTakeFocusFromADraft'):
+for test in (
+    'explicitOverlayMatchesTheComposerAndOnlyOutsideTapCommits',
+    'openingAndClosingWithoutAdjustmentKeepsInheritedModeAndNoSettingsDialog',
+    'deselectionMovesBothControlsForOneSecondWithoutChangingTheDraft',
+    'narrowLargeFontComposerKeepsEffortStopAndSendReachable',
+    'largeFontConversationRetainsSenderLabelsAndAnnouncesTerminalFailureAfterRestoration',
+    'selectedPdfPageRendersAsABoundedImageForTheVisionComposer',
+    'previewedImageReturnsToItsOriginalComposer',
+    'typingFollowUpKeepsStopAndSendIndependent',
+    'glassComposerKeepsSendStopAndLatestActionsIndependent',
+    'backgroundRunStartingDoesNotTakeFocusFromADraft',
+):
     check_instrumentation(folder / 'composer-controls-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerControlsInstrumentedTest', test)
 for test in (
     'singleSelectionAndRestoredProfileHaveAccessibleIdentity',
@@ -393,10 +404,10 @@ for test in (
     check_instrumentation(folder / 'startup-content-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupContentInstrumentedTest', test)
 check_instrumentation(folder / 'startup-transition-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ChatStartupTransitionInstrumentedTest', 'clippedSourcesAreSkippedAndRtlFlightUsesPhysicalBoundsWithImmediateReducedMotionExit')
 for test in (
-    'conversationGlassKeepsRequestedOpacityOverFadedMessages',
-    'conversationGlassFiltersDetailInComposerWithoutArrowSurface',
-    'conversationGlassDoesNotRevealMessagesBeforeEntryRestores',
-    'criticalPressureFallsBackAndIdleRecoveryRestoresForcedConversationGlass',
+    'recessedComposerIsOpaqueOverBrightAndFadedMessages',
+    'composerRejectsBrightBackgroundDetailWithGlassEnabledOrDisabled',
+    'composerKeepsItsSurfaceBeforeAndAfterEntryRestoration',
+    'composerThemeRemainsStableDuringMemoryPressureAndRecovery',
     'jumpToBottomKeepsTheArrowWithoutItsFormerGlassCircle',
 ):
     check_instrumentation(folder / 'conversation-glass-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.chat.ConversationGlassInstrumentedTest', test)

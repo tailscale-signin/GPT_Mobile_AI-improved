@@ -119,6 +119,49 @@ class CompleteBackupManagerTest {
     }
 
     @Test
+    fun previewChecksTheArchiveWithoutChangingSettingsOrPublishingRestoreCompletion() = runBlocking {
+        val theme = intPreferencesKey("theme_mode")
+        preferences.edit { it[theme] = 1 }
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS))
+        val archive = File(context.cacheDir, "preview-read-only.gptbackup")
+        assertTrue(manager.backup(Uri.fromFile(archive), selected, encrypt = false).success)
+        preferences.edit { it[theme] = 2 }
+        val committed = manager.lastCommittedRestoreIdentity()
+        val preview = manager.previewRestore(Uri.fromFile(archive))
+        assertTrue(preview.available.includes(CompleteBackupSection.SETTINGS))
+        assertEquals(selected.sections, preview.selectedSections(selected))
+        assertEquals(2, preferences.data.first()[theme])
+        assertEquals(committed, manager.lastCommittedRestoreIdentity())
+        assertEquals(
+            java.security.MessageDigest.getInstance("SHA-256").digest(archive.readBytes()).joinToString("") { "%02x".format(it) },
+            preview.sourceSha256
+        )
+        assertFalse(context.cacheDir.listFiles().orEmpty().any { it.name.startsWith("complete-backup-preview-") })
+        val restored = manager.restoreReviewedWithProgress(Uri.fromFile(archive), null, selected, null, preview) {}
+        assertTrue(restored.message, restored.success)
+        assertEquals(1, preferences.data.first()[theme])
+    }
+
+    @Test
+    fun changedArchiveRequiresAnotherPreviewBeforeAnySelectedDataIsRestored() = runBlocking {
+        val theme = intPreferencesKey("theme_mode")
+        preferences.edit { it[theme] = 1 }
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS))
+        val archive = File(context.cacheDir, "preview-changed-source.gptbackup")
+        assertTrue(manager.backup(Uri.fromFile(archive), selected, encrypt = false).success)
+        val preview = manager.previewRestore(Uri.fromFile(archive))
+        preferences.edit { it[theme] = 2 }
+        assertTrue(manager.backup(Uri.fromFile(archive), selected, encrypt = false).success)
+        preferences.edit { it[theme] = 0 }
+        val committed = manager.lastCommittedRestoreIdentity()
+        val restored = manager.restoreReviewedWithProgress(Uri.fromFile(archive), null, selected, null, preview) {}
+        assertFalse(restored.success)
+        assertTrue(restored.message.contains("changed after its preview"))
+        assertEquals(0, preferences.data.first()[theme])
+        assertEquals(committed, manager.lastCommittedRestoreIdentity())
+    }
+
+    @Test
     fun conversationRestoreDoesNotReplaceProtectionAndExportsNeverContainSavedPassword() = runBlocking {
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
         val protection = BackupProtection(true, "persistent-password")

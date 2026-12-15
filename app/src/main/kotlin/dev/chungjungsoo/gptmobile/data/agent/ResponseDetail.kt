@@ -16,13 +16,13 @@ enum class ResponseDetail {
         NORMAL -> ""
     }
 
-    /** Effort buys checking, not verbosity; explicit instructions in the turn still win. */
+    /** Default length never replaces the current request or reduces required checking. */
     fun preferenceInstruction(request: String): String = if (from(request) != NORMAL) {
         ""
     } else {
         when (this) {
-            CONCISE -> "The saved answer-length preference is concise. Keep the final answer brief while preserving requested scope, evidence and qualifications. Do not reduce the depth of checking because the answer is short. Explicit turn instructions take precedence."
-            DETAILED -> "The saved answer-length preference is detailed. Explain useful reasoning and evidence without repetition. Additional length must not stand in for checking. Explicit turn instructions take precedence."
+            CONCISE -> "The answer-length preference is concise. Keep the final answer brief while preserving requested scope, evidence and qualifications. Do not reduce the depth of checking because the answer is short. Explicit turn instructions take precedence."
+            DETAILED -> "The answer-length preference is detailed. Develop the relevant explanation, supporting evidence and useful examples without repetition. A simple question still needs only a direct answer. Additional length must not stand in for checking. Explicit turn instructions take precedence."
             NORMAL -> ""
         }
     }
@@ -32,12 +32,17 @@ enum class ResponseDetail {
         fun forNewMessage(effort: IntelligenceEffort?, preference: ResponseDetail?, voiceResponse: Boolean = false): ResponseDetail? =
             preference ?: if (voiceResponse) null else forEffort(effort)
 
+        /** A null effort inherits the profile; output budgets distinguish all five selected levels. */
         fun forEffort(effort: IntelligenceEffort?): ResponseDetail? = when (effort) {
             IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> CONCISE
             IntelligenceEffort.BALANCED -> NORMAL
             IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> DETAILED
             null -> null
         }
+
+        /** Accepted overrides belong to that run, including older independent length choices. */
+        fun forRequest(request: String, effort: IntelligenceEffort?, acceptedDetail: ResponseDetail?, voiceResponse: Boolean = false): ResponseDetail =
+            from(request).takeUnless { it == NORMAL } ?: forNewMessage(effort, acceptedDetail, voiceResponse) ?: NORMAL
 
         private const val ANSWER = "(?:answers?|responses?|explanations?|summar(?:y|ies)|overviews?|analys(?:is|es)|comparisons?|guides?|reports?|discussions?|accounts?|reasoning)"
         private val concise = Regex("(?iu)\\b(?:(?:concise|brief|succinct|short)(?=\\s+$ANSWER\\b)|(?:be|stay|keep (?:it|this|the answer|your answer)|make (?:it|the answer)) (?:concise|brief|succinct|short)|briefly|concisely|succinctly|resposta (?:breve|concisa)|de forma (?:breve|concisa)|r[eé]ponse (?:courte|concise)|respuesta (?:breve|concisa)|kurz(?:e Antwort)?)\\b")

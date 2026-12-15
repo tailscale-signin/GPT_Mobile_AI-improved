@@ -54,6 +54,15 @@ internal class OnboardingViewModel @Inject constructor(
         onFinished()
     }
 
+    /** Optional setup may have added a profile while the tour was on the back stack. */
+    fun finishAndRoute(onFinished: (WelcomeDestination) -> Unit) = runChange {
+        val hasProfiles = settings.fetchPlatformV2s().isNotEmpty()
+        val hasLegacyProfiles = settings.fetchPlatforms().any { it.enabled || it.token != null }
+        val progress = store.update { it.complete() }
+        mutable.value = mutable.value.copy(progress = progress)
+        onFinished(welcomeDestination(progress, hasProfiles, hasLegacyProfiles))
+    }
+
     fun openBackupRestore(onOpen: () -> Unit) = runChange {
         val baseline = backups.lastCommittedRestoreIdentity()
         mutable.value = mutable.value.copy(progress = store.update { it.awaitingRestore(baseline) })

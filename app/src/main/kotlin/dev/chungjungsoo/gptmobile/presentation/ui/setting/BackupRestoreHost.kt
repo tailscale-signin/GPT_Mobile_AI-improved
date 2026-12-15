@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -117,11 +119,9 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
             title = { Text(stringResource(R.string.complete_restore_title)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.complete_restore_confirmation))
-                    BackupSelectionContent(backupUi, onGroupChange = settingViewModel::updateBackupGroup, onSectionChange = settingViewModel::updateBackupSection)
                     if (backupUi.requiresRecoveryKey) {
                         Text("Select the separate recovery key saved with this backup. No password is required.")
-                        Button(onClick = {
+                        Button(enabled = !backupUi.isBusy, onClick = {
                             try {
                                 recoveryKeyRestoreLauncher.launch(arrayOf("*/*"))
                             } catch (_: android.content.ActivityNotFoundException) {
@@ -143,20 +143,47 @@ fun BackupRestoreHost(settingViewModel: SettingViewModelV2, onRestored: () -> Un
                             label = { Text(stringResource(R.string.complete_backup_legacy_password)) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            enabled = !backupUi.isBusy,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    if (backupUi.isInspectingRestore) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.backup_preview_checking))
+                    }
+                    backupUi.restorePreview?.let { preview ->
+                        Text(stringResource(R.string.backup_preview_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("restore_preview"))
+                        Text(
+                            stringResource(R.string.backup_preview_contents, preview.fileCount, android.text.format.Formatter.formatShortFileSize(context, preview.expandedBytes)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (preview.convertedLegacy) Text(stringResource(R.string.backup_preview_legacy), style = MaterialTheme.typography.bodySmall)
+                        if (preview.available.sections.isEmpty()) {
+                            Text(stringResource(R.string.backup_preview_empty))
+                        } else {
+                            BackupSelectionContent(
+                                backupUi,
+                                onSectionChange = settingViewModel::updateBackupSection,
+                                availableSections = preview.available.sections
+                            )
+                            Text(stringResource(R.string.complete_restore_confirmation))
+                            Text(stringResource(R.string.backup_preview_accounts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (backupUi.isError) backupUi.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             onDismissRequest = settingViewModel::cancelBackupPicker,
             confirmButton = {
                 Button(
-                    enabled = backupUi.selection.sections.isNotEmpty() &&
+                    enabled = !backupUi.isBusy &&
+                        (backupUi.restorePreview == null || backupUi.restorePreview?.selectedSections(backupUi.selection)?.isNotEmpty() == true) &&
                         (!backupUi.requiresLegacyPassword || backupUi.legacyPassword.isNotBlank()) &&
                         (!backupUi.requiresRecoveryKey || backupUi.recoveryKeyUri != null),
-                    onClick = settingViewModel::confirmRestore
+                    onClick = { if (backupUi.restorePreview == null) settingViewModel.inspectRestore() else settingViewModel.confirmRestore() }
                 ) {
-                    Text("Restore")
+                    Text(stringResource(if (backupUi.restorePreview == null) R.string.backup_preview_action else R.string.backup_preview_restore))
                 }
             },
             dismissButton = {

@@ -1,0 +1,62 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "observedBaseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "startingHead": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "intent": "Implement the complete conversation's composer, navigation, theme, application and voice onboarding, and adaptive answer-detail requirements on the current draft PR.",
+  "finalDesignAuthority": [
+    "Focus always places attachment, intelligence and send/stop controls below the text, even for an empty or single-line draft.",
+    "Deselection collapses the editor into one line and moves attachment and send/stop inline over 1000 ms; draft content is preserved.",
+    "The composer uses the theme hue on a surface darker than the surrounding chat, with an outline at the pure-black floor.",
+    "Only tapping the mode opens a slider covering the exact composer bounds. Outside taps commit and are consumed. The keyboard and draft remain intact.",
+    "Use the existing five effort values; the earlier illustrative Balanced/High names do not introduce new persisted enum values."
+  ],
+  "status": "implementation_complete",
+  "validation": [
+    {
+      "kind": "focused_host",
+      "passed": 242
+    },
+    {
+      "kind": "canonical_fast",
+      "total": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "exitCode": 0
+    },
+    {
+      "kind": "kotlin_lint",
+      "files": 60,
+      "exitCode": 0
+    },
+    {
+      "kind": "narrow_ui_api_compile",
+      "scopes": 4,
+      "exitCode": 0
+    },
+    {
+      "kind": "full_android_admission",
+      "status": "UNKNOWN",
+      "buildStarted": false
+    }
+  ],
+  "publication": {
+    "target": "existing draft PR2651",
+    "branch": "feature/windows-native-benchmark-kit",
+    "method": "Connected GitHub Git objects with exact-tree verification, then non-forced compare-and-set branch update",
+    "remoteOutcome": "Reported after the update; this checkpoint records implementation and validation."
+  },
+  "integrationParent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
+  "implementationCommit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "remainingQualification": [
+    "Android application/device integration and real IME/audio/restore behavior",
+    "New live five-effort latency/cost/evidence/quality campaign (requirement96)"
+  ],
+  "localValidatedImplementationCommit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+  "implementationTree": "4e793db91b045fdf42667535f27c89e8539db48d",
+  "lastConcurrentHeadPreserved": "63668b7d51452ee3a40206349cefed9377613dbe",
+  "postConcurrencyVerification": "docs/repairs/evidence/composer-onboarding-2026-12-15/post-concurrency.json",
+  "additionalUpstreamChanges": "Atomic material-status planning and restored correction-review ownership are retained unchanged;138 focused whole-file source bindings still match."
+}

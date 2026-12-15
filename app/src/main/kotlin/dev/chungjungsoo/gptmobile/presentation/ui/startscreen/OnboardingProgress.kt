@@ -18,15 +18,17 @@ internal data class OnboardingProgress(
         if (restorePending && committedIdentity != null && committedIdentity != restoreBaseline) complete() else this
 
     /** Only installations that predate this journal can inherit completed onboarding. */
-    fun initializeForStartup(hasProfiles: Boolean, hasLegacyProfiles: Boolean): OnboardingProgress = when {
+    fun initializeForStartup(hasProfiles: Boolean, hasLegacyProfiles: Boolean, existingInstallation: Boolean = false): OnboardingProgress = when {
         initialized -> this
-        hasProfiles || hasLegacyProfiles -> complete()
+        hasProfiles || hasLegacyProfiles || existingInstallation -> complete()
         else -> copy(initialized = true)
     }
 
     companion object {
         const val CURRENT_VERSION = 1
-        const val LAST_PAGE = 3
+
+        // Extending the optional tour must not re-onboard completed installations.
+        const val LAST_PAGE = 6
 
         fun restore(version: Int, page: Int, completedVersion: Int): OnboardingProgress = OnboardingProgress(
             initialized = true,

@@ -2742,7 +2742,7 @@ class ChatViewModel @Inject constructor(
         effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
     ) {
         if (!composerIntelligenceOwnerMatches(owner)) return
-        setComposerSettings(effort, _chatToolConfig.value.answerDetail)
+        setComposerSettings(effort, null)
     }
 
     internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail?) {
@@ -2794,7 +2794,7 @@ class ChatViewModel @Inject constructor(
             _toolEventsByRun.value
         )
         if (current != expected) return
-        setComposerSettings(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, _chatToolConfig.value.answerDetail)
+        setComposerSettings(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, null)
         question.edit { append(DEEPER_FOLLOW_UP_DRAFT) }
     }
 
@@ -2829,7 +2829,7 @@ class ChatViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _attachmentNotice.value = "Could not save effort and answer length. Your selections still apply in this session."
+                _attachmentNotice.value = "Could not save conversation response preferences. Your changes still apply in this session."
             }
         }
     }
@@ -5339,15 +5339,18 @@ class ChatViewModel @Inject constructor(
             }
             _chatToolConfig.update {
                 val workspace = features.conversationGitHub[room.id]
+                val restoredEffort = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreIntelligenceEffort(
+                    features,
+                    room.id,
+                    room.isTemporary,
+                    savedStateHandle.get<String>("draftIntelligenceEffort")
+                )
                 it.copy(
                     delegation = features.conversationDelegation[room.id],
                     reasoning = features.conversationReasoning[room.id],
-                    intelligenceEffort = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreIntelligenceEffort(
-                        features,
-                        room.id,
-                        room.isTemporary,
-                        savedStateHandle.get<String>("draftIntelligenceEffort")
-                    ),
+                    intelligenceEffort = restoredEffort,
+                    // Advanced saved overrides survive reload. Automatic length is resolved
+                    // when the next turn is accepted; queued runs retain their own snapshot.
                     answerDetail = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.restoreAnswerDetail(
                         features,
                         room.id,

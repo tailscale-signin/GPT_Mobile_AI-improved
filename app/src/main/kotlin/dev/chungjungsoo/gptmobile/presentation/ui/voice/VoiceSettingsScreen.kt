@@ -44,9 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
 import dev.chungjungsoo.gptmobile.data.voice.KokoroVoice
@@ -145,8 +147,16 @@ internal fun VoiceSettingsScreen(
     benchmarkContent: @Composable () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(VoiceSettingsTab.VOICE) }
+    var replayIntroduction by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.benchmarkRunning) {
-        if (state.benchmarkRunning) selectedTab = VoiceSettingsTab.SETUP
+        if (state.benchmarkRunning) {
+            replayIntroduction = false
+            selectedTab = VoiceSettingsTab.SETUP
+        }
+    }
+    if (replayIntroduction) {
+        VoiceIntroductionReplay { replayIntroduction = false }
+        return
     }
     VoiceSettingsPage(actions.done, selectedTab, { selectedTab = it }) {
         state.saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -187,6 +197,9 @@ internal fun VoiceSettingsScreen(
                     tuningContent(selectedTab)
                 }
                 VoiceSettingsTab.SETUP -> {
+                    TextButton(onClick = { replayIntroduction = true }, modifier = Modifier.testTag("voice_intro_replay")) {
+                        Text(stringResource(R.string.voice_intro_replay))
+                    }
                     VoiceSettingsCard("Speech & downloaded voices") { engineContent() }
                     VoiceSettingsCard("Speech recognition") {
                         VoiceRecognitionModelChoices(
@@ -270,7 +283,7 @@ private fun VoiceAdvancedPlaybackSettings(state: VoiceSettingsUiState, actions: 
 }
 
 @Composable
-private fun VoiceSpeechRateSetting(value: Float, change: (Float) -> Unit) {
+internal fun VoiceSpeechRateSetting(value: Float, change: (Float) -> Unit) {
     var rate by remember(value) { mutableFloatStateOf(value) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Speech rate · ${String.format(LocalLocale.current.platformLocale, "%.2f", rate)}×", Modifier.weight(1f))

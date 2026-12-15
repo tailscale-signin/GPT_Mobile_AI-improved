@@ -1,0 +1,5175 @@
+{
+  "schema_version": 1,
+  "title": "Composer, intelligence and onboarding requirements traceability",
+  "recorded_date": "2026-12-15",
+  "timezone": "America/Toronto",
+  "branch": "feature/windows-native-benchmark-kit",
+  "pull_request": 2651,
+  "baseline_commit": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "integration_parent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
+  "integration_evidence_state": "Focused host and narrow compile source bindings match the integrated production files. The full canonical fast gate and all60 changed Kotlin files pass on implementation commit d210a6e9fc619711fa088a3f95022e7a470121ad. Android/device/live-service qualification remains separate.",
+  "scope": "Original requirements 1–158 reconciled with the latest user corrections. The initial audit baseline remains f1f5572915d09a52a883c67fdf4b5f925b971d4b; integrated semantic decisions preserve concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba. This document records production ownership and explicit evidence stages, not the separate integration task checkpoint.",
+  "status_definitions": {
+    "implemented_new": "Production behaviour was added, redesigned or newly wired in this change; listed qualification limits still apply.",
+    "retained_existing": "The current branch already had the production owner. It was retained/reused and inspected instead of duplicated.",
+    "superseded": "An original proposal conflicts with a later explicit user correction. The effective behaviour and replacement requirements are recorded.",
+    "implementation_gap": "A required production behaviour is absent or has a known unresolved defect. None remain identified by this source audit.",
+    "qualification_gap": "Production machinery exists, but a specifically required empirical result has not been obtained. Requirement 96 is in this category."
+  },
+  "accepted_corrections": [
+    {
+      "id": "focus_owns_layout",
+      "effective": "Every selected input, including empty or single-line text, keeps +, effort and Send/Stop below the text. Only deselection produces the compact inline arrangement.",
+      "supersedes": [
+        114
+      ],
+      "clarifies": [
+        103,
+        104,
+        105,
+        110,
+        115
+      ]
+    },
+    {
+      "id": "one_second_shared_transform",
+      "effective": "Deselection animates editor height and both action positions using the same nominal 1000 ms progress. Android reduced-motion scaling takes precedence over nominal duration.",
+      "clarifies": [
+        106,
+        107,
+        108,
+        109,
+        116,
+        157
+      ]
+    },
+    {
+      "id": "exact_overlay",
+      "effective": "Explicit effort activation covers the exact measured composer rectangle; no panel opens above or automatically on input focus.",
+      "supersedes": [
+        4
+      ],
+      "clarifies": [
+        3,
+        139,
+        140,
+        141
+      ]
+    },
+    {
+      "id": "pending_then_outside_commit",
+      "effective": "Dragging or tapping levels changes a visual pending choice. An outside app-content tap commits once, closes and is consumed. There are no Apply/Save/Cancel buttons.",
+      "supersedes": [
+        7
+      ],
+      "clarifies": [
+        150,
+        151,
+        152,
+        154,
+        155
+      ]
+    },
+    {
+      "id": "dark_opaque_theme",
+      "effective": "The composer and overlay are opaque, theme-derived and darker than the surrounding background. Pure black remains black and uses an outline for separation.",
+      "clarifies": [
+        25,
+        33,
+        129,
+        130,
+        131,
+        132,
+        133,
+        135,
+        138,
+        143
+      ]
+    },
+    {
+      "id": "existing_effort_names",
+      "effective": "Preserve enum identities INSTANT, FAST, BALANCED, DEEP, PRO and display Instant, Fast, High, Extra High, PRO. Earlier illustrative Balanced/High labels do not rename stored enum values.",
+      "clarifies": [
+        5,
+        6,
+        65,
+        71,
+        146
+      ]
+    },
+    {
+      "id": "accepted_turn_policy",
+      "effective": "A fresh text submission resolves Automatic detail from effort unless an explicit advanced Conversation Settings override is saved. Explicit current-request length takes precedence. New mode choices reset answerDetail to null (Automatic); reload preserves a saved explicit override. Accepted running/queued/retry settings remain frozen. Voice Automatic retains its voice-specific presentation policy.",
+      "clarifies": [
+        11,
+        12,
+        13,
+        15,
+        71,
+        72,
+        73,
+        91,
+        155
+      ]
+    },
+    {
+      "id": "advanced_detail_outside_composer",
+      "effective": "The composer keeps one effort trigger and the exact overlay. Retain the concurrent branch's optional explicit answer-length controls outside the composer, in exactly one Conversation Settings Intelligence tab. This is not a second composer control or a restored Message Settings popup.",
+      "clarifies": [
+        12,
+        13,
+        20,
+        71,
+        72
+      ]
+    }
+  ],
+  "shared_chat_modes": [
+    "Single",
+    "Multi",
+    "Combined",
+    "GitHub",
+    "Research",
+    "Gateway"
+  ],
+  "path_resolution": "All source/test paths are relative to repository root. production_refs, test_refs and check_refs resolve through the corresponding dictionaries below.",
+  "qualification_rules": [
+    "Source inspection and test definitions are not passing Android/device tests.",
+    "Host suites use the exact production files or declared source slices/ports in their receipts; do not infer full application, Room, URI, installer, audio or live-provider qualification.",
+    "Compose helper compilation is a narrow API/type check with declared boundary ports, not an Android assembly or rendered UI test.",
+    "Nominal animation timing and calculated colour contrast are implementation properties; physical frame pacing, accessibility usability and pixel rendering remain device checks.",
+    "OpenRouter latency/price sort is a request policy for the same configured model, not a measured provider speed/cost guarantee.",
+    "Do not count the onboarding and voice-onboarding host reruns twice; the consolidated 34-test onboarding receipt includes eight voice-progress tests.",
+    "Python fixture output mentioning instrumentation is test data, not evidence that Android/device instrumentation executed.",
+    "Repository receipts bind exact integrated working-tree files or unchanged source hashes; their stated whole-file, declaration-slice and boundary-port scope remains authoritative. Current receipt file hashes were checked after integration parent 1010a980fa621e68389dca0d9fd6f80533dd9dba.",
+    "The current integrated focused suites total 242 host cases. The prior 227-case result is retained only as historical baseline. The integrated canonical gate separately passes1700 Python cases, including10 skips; its fixture logs do not establish device execution."
+  ],
+  "summary": {
+    "total": 158,
+    "implemented_new": 115,
+    "retained_existing": 39,
+    "superseded": 3,
+    "implementation_gaps": [],
+    "qualification_gaps": [
+      96
+    ]
+  },
+  "production_references": {
+    "screen": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+      "symbols": [
+        "ChatScreen"
+      ]
+    },
+    "input": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+      "symbols": [
+        "ChatInputBox",
+        "sendComposer",
+        "releaseComposerInput"
+      ]
+    },
+    "header": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+      "symbols": [
+        "ChatTopBar",
+        "ChatDropdownMenu"
+      ]
+    },
+    "conversation_settings": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt",
+      "symbols": [
+        "ChatModelDialog"
+      ]
+    },
+    "selector": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
+      "symbols": [
+        "ChatComposerActionRow",
+        "IntelligenceEffortControls",
+        "ComposerEditingState"
+      ]
+    },
+    "overlay": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt",
+      "symbols": [
+        "ComposerIntelligenceOverlay",
+        "VisualIntelligenceSlider",
+        "ComposerOverlayAnchor",
+        "composerTitle",
+        "composerIcon"
+      ]
+    },
+    "layout": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt",
+      "symbols": [
+        "AdaptiveComposerLayout"
+      ]
+    },
+    "geometry": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometry.kt",
+      "symbols": [
+        "composerGeometry",
+        "COMPOSER_TRANSFORM_MILLIS"
+      ]
+    },
+    "colors": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColors.kt",
+      "symbols": [
+        "ComposerColors",
+        "composerColors",
+        "composerContrastRatio",
+        "rememberComposerColors"
+      ]
+    },
+    "chat_vm": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
+      "symbols": [
+        "applyComposerIntelligenceEffort",
+        "applyComposerAnswerDetail",
+        "draftDeeperFollowUp",
+        "setComposerSettings"
+      ]
+    },
+    "conversation_policy": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycle.kt",
+      "symbols": [
+        "restoreIntelligenceEffort",
+        "restoreAnswerDetail",
+        "saveComposerSettings"
+      ]
+    },
+    "conversation_config": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig.kt",
+      "symbols": [
+        "ChatMcpToolConfig"
+      ]
+    },
+    "accepted": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AcceptedIntelligenceSettings.kt",
+      "symbols": [
+        "AcceptedIntelligenceSettings",
+        "capture",
+        "applyTo"
+      ]
+    },
+    "detail": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt",
+      "symbols": [
+        "ResponseDetail",
+        "forEffort",
+        "forRequest",
+        "preferenceInstruction",
+        "forNewMessage"
+      ]
+    },
+    "effort": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
+      "symbols": [
+        "IntelligenceEffort",
+        "EffortBudget",
+        "generation",
+        "IntelligenceEffortController"
+      ]
+    },
+    "request_contract": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CurrentRequestContract.kt",
+      "symbols": [
+        "CurrentRequestContract"
+      ]
+    },
+    "chat_repo": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+      "symbols": [
+        "ChatRepositoryImpl"
+      ]
+    },
+    "execution_policy": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
+      "symbols": [
+        "IntelligenceExecutionPolicy",
+        "accept",
+        "shouldBufferAnswer"
+      ]
+    },
+    "workflow": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt",
+      "symbols": [
+        "IntelligenceWorkflowSession"
+      ]
+    },
+    "search": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+      "symbols": [
+        "AdaptiveWebSearch",
+        "reserveSearch",
+        "reservePage",
+        "AuthoritativeSearchEvidence"
+      ]
+    },
+    "app_search": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+      "symbols": [
+        "AppAssistedSearch",
+        "prepare",
+        "compactEvidenceResult",
+        "verifyProSources"
+      ]
+    },
+    "search_contract": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
+      "symbols": [
+        "SearchEvidenceContract",
+        "assess"
+      ]
+    },
+    "search_merge": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchResultMerger.kt",
+      "symbols": [
+        "SearchResultMerger",
+        "merge"
+      ]
+    },
+    "search_recovery": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchFailureRecovery.kt",
+      "symbols": [
+        "SearchFailureRecovery",
+        "blocked",
+        "requiresReconciliation"
+      ]
+    },
+    "retrieval": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalRuntime.kt",
+      "symbols": [
+        "RetrievalRuntime"
+      ]
+    },
+    "context": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
+      "symbols": [
+        "ContextBudgetService"
+      ]
+    },
+    "prepared_context": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudget.kt",
+      "symbols": [
+        "PreparedContextBudget"
+      ]
+    },
+    "output": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/EffectiveOutputAllowance.kt",
+      "symbols": [
+        "EffectiveOutputAllowance"
+      ]
+    },
+    "model_output": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
+      "symbols": [
+        "applyOutputAllowance"
+      ]
+    },
+    "reasoning_capabilities": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ProviderReasoningCapabilities.kt",
+      "symbols": [
+        "ProviderReasoningCapabilities"
+      ]
+    },
+    "profile_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProfileReasoningPreference.kt",
+      "symbols": [
+        "ProfileReasoningPreference",
+        "ProfileReasoningPolicy"
+      ]
+    },
+    "openrouter_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnReasoning.kt",
+      "symbols": [
+        "OpenRouterTurnReasoning"
+      ]
+    },
+    "responses_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenAiResponsesReasoning.kt",
+      "symbols": [
+        "OpenAiResponsesReasoning"
+      ]
+    },
+    "gemini_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffort.kt",
+      "symbols": [
+        "GeminiAdaptiveEffort"
+      ]
+    },
+    "anthropic_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffort.kt",
+      "symbols": [
+        "AnthropicAdaptiveEffort"
+      ]
+    },
+    "deepseek_reasoning": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffort.kt",
+      "symbols": [
+        "DeepSeekAdaptiveEffort"
+      ]
+    },
+    "routing": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnRouting.kt",
+      "symbols": [
+        "OpenRouterTurnRouting",
+        "resolve"
+      ]
+    },
+    "dispatch": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderSessionDispatcher.kt",
+      "symbols": [
+        "ProviderSessionDispatcher"
+      ]
+    },
+    "router_policy": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPolicy.kt",
+      "symbols": [
+        "OpenRouterPolicy"
+      ]
+    },
+    "router_overrides": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterProfileOverrides.kt",
+      "symbols": [
+        "OpenRouterProfileOverrides"
+      ]
+    },
+    "constraints": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
+      "symbols": [
+        "RequestConstraints"
+      ]
+    },
+    "search_receipt": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt",
+      "symbols": [
+        "SearchEffortReceipt"
+      ]
+    },
+    "reasoning_receipt": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceipt.kt",
+      "symbols": [
+        "ReasoningControlReceipt"
+      ]
+    },
+    "reasoning_evidence": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidence.kt",
+      "symbols": [
+        "ReasoningDecisionEvidence"
+      ]
+    },
+    "benchmark": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparison.kt",
+      "symbols": [
+        "BenchmarkEffortComparisonPlan",
+        "benchmarkEffortComparisonBatch",
+        "benchmarkEffortComparisonsFromProjections"
+      ]
+    },
+    "benchmark_binding": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkComparisonBinding.kt",
+      "symbols": [
+        "benchmarkComparisonBinding"
+      ]
+    },
+    "nav": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt",
+      "symbols": [
+        "startScreenNavigation",
+        "finishWelcomeRestore"
+      ]
+    },
+    "voice_or_text": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceOrTextChatScreen.kt",
+      "symbols": [
+        "VoiceOrTextChatScreen"
+      ]
+    },
+    "welcome": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/StartScreen.kt",
+      "symbols": [
+        "StartScreen",
+        "WelcomeIntroductionContent",
+        "IntelligencePractice"
+      ]
+    },
+    "welcome_progress": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgress.kt",
+      "symbols": [
+        "OnboardingProgress",
+        "initializeForStartup",
+        "welcomeDestination"
+      ]
+    },
+    "welcome_store": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStore.kt",
+      "symbols": [
+        "OnboardingStore",
+        "isExistingInstallation",
+        "update"
+      ]
+    },
+    "welcome_vm": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModel.kt",
+      "symbols": [
+        "OnboardingViewModel",
+        "finishAndRoute",
+        "restored"
+      ]
+    },
+    "main": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainViewModel.kt",
+      "symbols": [
+        "retryStartup"
+      ]
+    },
+    "backup_ui": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/BackupRestoreHost.kt",
+      "symbols": [
+        "BackupRestoreHost"
+      ]
+    },
+    "backup_vm": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingViewModelV2.kt",
+      "symbols": [
+        "inspectRestore",
+        "confirmRestore"
+      ]
+    },
+    "backup_selection_ui": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CompleteBackupDialog.kt",
+      "symbols": [
+        "BackupSelectionContent"
+      ]
+    },
+    "backup_manager": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
+      "symbols": [
+        "previewRestore",
+        "restoreReviewedWithProgress",
+        "restoreChecked",
+        "prepareRestoreArchive"
+      ]
+    },
+    "backup_preview": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRestorePreview.kt",
+      "symbols": [
+        "BackupRestorePreview",
+        "selectedSections"
+      ]
+    },
+    "backup_archive": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchive.kt",
+      "symbols": [
+        "inspect",
+        "readManifest"
+      ]
+    },
+    "backup_database": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabase.kt",
+      "symbols": [
+        "CompleteBackupDatabase",
+        "validate",
+        "restoreSections"
+      ]
+    },
+    "backup_crypto": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupCrypto.kt",
+      "symbols": [
+        "CompleteBackupCrypto",
+        "decryptPortable",
+        "decryptWithKey"
+      ]
+    },
+    "backup_legacy": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/LegacyBackupConverter.kt",
+      "symbols": [
+        "LegacyBackupConverter",
+        "convert",
+        "upgrade"
+      ]
+    },
+    "backup_preferences": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
+      "symbols": [
+        "CompleteBackupPreferences"
+      ]
+    },
+    "local_models": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LocalModelsViewModel.kt",
+      "symbols": [
+        "LocalModelsViewModel"
+      ]
+    },
+    "local_repository": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/LocalModelRepositoryImpl.kt",
+      "symbols": [
+        "LocalModelRepositoryImpl"
+      ]
+    },
+    "gateway_setup": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
+      "symbols": [
+        "GatewayControlSettingsDialog"
+      ]
+    },
+    "theme_setup": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ThemeSettingsScreen.kt",
+      "symbols": [
+        "ThemeSettingsScreen"
+      ]
+    },
+    "voice_entry": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryScreen.kt",
+      "symbols": [
+        "VoiceEntryScreen",
+        "VoiceIntroductionAction",
+        "VoiceWelcomeOrb",
+        "VoiceIntroductionReplay"
+      ]
+    },
+    "voice_personalization": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionPersonalization.kt",
+      "symbols": [
+        "VoiceIntroductionPersonalization"
+      ]
+    },
+    "voice_progress": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionProgress.kt",
+      "symbols": [
+        "VoiceIntroductionProgress",
+        "restore",
+        "finish"
+      ]
+    },
+    "voice_store": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStore.kt",
+      "symbols": [
+        "VoicePreferenceStore",
+        "saveConfirmed",
+        "refreshRecognitionDefault",
+        "readVoicePreferences"
+      ]
+    },
+    "voice_preferences": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel.kt",
+      "symbols": [
+        "VoicePreferencesViewModel"
+      ]
+    },
+    "voice_navigation": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt",
+      "symbols": [
+        "voiceNavigation",
+        "voiceEntryModelsReady"
+      ]
+    },
+    "voice_plan": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+      "symbols": [
+        "VoiceSetupPlan"
+      ]
+    },
+    "voice_setup": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupCoordinator.kt",
+      "symbols": [
+        "VoiceSetupCoordinator"
+      ]
+    },
+    "voice_language": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt",
+      "symbols": [
+        "VoiceLanguageSetup"
+      ]
+    },
+    "voice_presentation": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentation.kt",
+      "symbols": [
+        "VoiceSetupPack",
+        "VoiceSetupProgress",
+        "VoiceSetupChoice"
+      ]
+    },
+    "voice_models": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStore.kt",
+      "symbols": [
+        "LocalVoiceModelStore"
+      ]
+    },
+    "voice_backend": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel.kt",
+      "symbols": [
+        "VoiceBackendViewModel",
+        "previewSettings"
+      ]
+    },
+    "voice_preview": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreviewViewModel.kt",
+      "symbols": [
+        "VoiceSetupPreviewViewModel",
+        "audition",
+        "play",
+        "stop"
+      ]
+    },
+    "voice_settings": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsScreen.kt",
+      "symbols": [
+        "VoiceSettingsScreen"
+      ]
+    },
+    "voice_motion": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceWave.kt",
+      "symbols": [
+        "voiceMotionEnabled"
+      ]
+    },
+    "voice_entry_vm": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt",
+      "symbols": [
+        "VoiceEntryViewModel",
+        "refreshProfiles"
+      ]
+    },
+    "voice_chat": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+      "symbols": [
+        "VoiceChatScreen"
+      ]
+    },
+    "advanced_response_settings": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
+      "symbols": [
+        "ConversationResponseSettings"
+      ]
+    },
+    "chat_response_preferences": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+      "symbols": [
+        "ChatResponsePreferences"
+      ]
+    },
+    "voice_response_policy": {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceResponsePolicy.kt",
+      "symbols": [
+        "VoiceResponsePolicy",
+        "instruction"
+      ]
+    }
+  },
+  "test_references": {
+    "composer_geometry": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt",
+      "symbols": [
+        "ComposerGeometryTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "composer_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "composer_colors": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColorsTest.kt",
+      "symbols": [
+        "ComposerColorsTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "composer_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "composer_focus": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEditingStateTest.kt",
+      "symbols": [
+        "ComposerEditingStateTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "composer_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "composer_controls": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEffortControlsTest.kt",
+      "symbols": [
+        "ComposerEffortControlsTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "composer_lifecycle": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerInputLifecycleTest.kt",
+      "symbols": [
+        "ComposerInputLifecycleTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "composer_toolbar": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupToolbarTest.kt",
+      "symbols": [
+        "ChatStartupToolbarTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "composer_device": {
+      "path": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt",
+      "symbols": [
+        "ComposerControlsInstrumentedTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "composer_visual": {
+      "path": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerVisualReviewInstrumentedTest.kt",
+      "symbols": [
+        "ComposerVisualReviewInstrumentedTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "composer_opacity": {
+      "path": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ConversationGlassInstrumentedTest.kt",
+      "symbols": [
+        "ConversationGlassInstrumentedTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "welcome_progress": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgressTest.kt",
+      "symbols": [
+        "OnboardingProgressTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "onboarding_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "welcome_store": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStoreTest.kt",
+      "symbols": [
+        "OnboardingStoreTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "welcome_vm": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModelTest.kt",
+      "symbols": [
+        "OnboardingViewModelTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "welcome_ui": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/WelcomeIntroductionContentTest.kt",
+      "symbols": [
+        "WelcomeIntroductionContentTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "startup": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupAndNavigationTest.kt",
+      "symbols": [
+        "StartupAndNavigationTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "startup_chat": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupChatNavigationTest.kt",
+      "symbols": [
+        "StartupChatNavigationTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_preview": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/BackupRestorePreviewTest.kt",
+      "symbols": [
+        "BackupRestorePreviewTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "backup_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "backup_manager": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
+      "symbols": [
+        "CompleteBackupManagerTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_archive": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupArchiveTest.kt",
+      "symbols": [
+        "CompleteBackupArchiveTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_database": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupDatabaseTest.kt",
+      "symbols": [
+        "CompleteBackupDatabaseTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_crypto": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupCryptoTest.kt",
+      "symbols": [
+        "CompleteBackupCryptoTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_vm": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CompleteBackupViewModelTest.kt",
+      "symbols": [
+        "CompleteBackupViewModelTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "backup_ui": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/CompleteBackupDialogTest.kt",
+      "symbols": [
+        "CompleteBackupDialogTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "local_models": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LocalModelsViewModelTest.kt",
+      "symbols": [
+        "LocalModelsViewModelTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_progress": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionProgressTest.kt",
+      "symbols": [
+        "VoiceIntroductionProgressTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "onboarding_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "voice_ui": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionScreenTest.kt",
+      "symbols": [
+        "VoiceIntroductionScreenTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_store": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferenceStoreTest.kt",
+      "symbols": [
+        "VoicePreferenceStoreTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_entry": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModelTest.kt",
+      "symbols": [
+        "VoiceEntryViewModelTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_backend": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModelTest.kt",
+      "symbols": [
+        "VoiceBackendViewModelTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_preview": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsPreviewTest.kt",
+      "symbols": [
+        "VoiceSettingsPreviewTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_plan": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanTest.kt",
+      "symbols": [
+        "VoiceSetupPlanTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_presentation": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentationTest.kt",
+      "symbols": [
+        "VoiceSetupPresentationTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "onboarding_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "voice_models": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/LocalVoiceModelStoreTest.kt",
+      "symbols": [
+        "LocalVoiceModelStoreTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_settings": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSettingsNavigationTest.kt",
+      "symbols": [
+        "VoiceSettingsNavigationTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "voice_device": {
+      "path": "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryInstrumentedTest.kt",
+      "symbols": [
+        "VoiceEntryInstrumentedTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "answer_length": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/IntelligenceAnswerPreferenceTest.kt",
+      "symbols": [
+        "IntelligenceAnswerPreferenceTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "length_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "response_detail": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetailTest.kt",
+      "symbols": [
+        "ResponseDetailTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "execution_policy": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicyTest.kt",
+      "symbols": [
+        "IntelligenceExecutionPolicyTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "workflow": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt",
+      "symbols": [
+        "IntelligenceWorkflowSessionTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "adaptive_search": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt",
+      "symbols": [
+        "AdaptiveWebSearchTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "search_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "search_contract": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContractTest.kt",
+      "symbols": [
+        "SearchEvidenceContractTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "search_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "search_merge": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchResultMergerTest.kt",
+      "symbols": [
+        "SearchResultMergerTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "app_search": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt",
+      "symbols": [
+        "AppSearchAcquisitionCases"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "search_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "prepared_context": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/PreparedContextBudgetTest.kt",
+      "symbols": [
+        "PreparedContextBudgetTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    },
+    "gemini": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GeminiAdaptiveEffortTest.kt",
+      "symbols": [
+        "GeminiAdaptiveEffortTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "anthropic": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/AnthropicAdaptiveEffortTest.kt",
+      "symbols": [
+        "AnthropicAdaptiveEffortTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "deepseek": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/DeepSeekAdaptiveEffortTest.kt",
+      "symbols": [
+        "DeepSeekAdaptiveEffortTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "responses": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenAiResponsesReasoningTest.kt",
+      "symbols": [
+        "OpenAiResponsesReasoningTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "router_reasoning": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnReasoningTest.kt",
+      "symbols": [
+        "OpenRouterTurnReasoningTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "profile_dispatch": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProfileReasoningDispatchTest.kt",
+      "symbols": [
+        "ProfileReasoningDispatchTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "router_routing": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnRoutingTest.kt",
+      "symbols": [
+        "OpenRouterTurnRoutingTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "github_dispatch": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/GitHubSelectedProviderDispatchTest.kt",
+      "symbols": [
+        "GitHubSelectedProviderDispatchTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "reasoning_receipt": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningControlReceiptTest.kt",
+      "symbols": [
+        "ReasoningControlReceiptTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "reasoning_evidence": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/ReasoningDecisionEvidenceTest.kt",
+      "symbols": [
+        "ReasoningDecisionEvidenceTest"
+      ],
+      "execution": {
+        "status": "host_cases_executed",
+        "check_refs": [
+          "routing_host"
+        ],
+        "qualification": "Only current receipt-bound cases and explicitly declared source slices/ports are qualified. A test-source reference does not extend that result to full Android, persistence, audio or live-provider execution.",
+        "evidence_stage": "integrated_working_tree"
+      }
+    },
+    "benchmark": {
+      "path": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/benchmark/BenchmarkEffortComparisonTest.kt",
+      "symbols": [
+        "BenchmarkEffortComparisonTest"
+      ],
+      "execution": {
+        "status": "not_run_this_change",
+        "qualification": "A source/test reference records coverage intent, not a passing execution."
+      }
+    }
+  },
+  "verification_checks": {
+    "source_review": {
+      "kind": "production_source_review",
+      "outcome": "inspected",
+      "scope": "Initial production audit plus inspected integrated Automatic/detail override semantics and file/symbol trace validation; source review is not an execution result.",
+      "evidence_stage": "integrated_working_tree_source_review"
+    },
+    "composer_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 16,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-colors-geometry-final.json",
+      "scope": "Whole ComposerColors/ComposerGeometry and exact ComposerEditingState declaration. Actual pinned Compose value types; no device rendering or timing.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "composer_compile": {
+      "kind": "narrow_api_compile",
+      "outcome": "passed",
+      "tests": 0,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-ui-compile.json",
+      "scope": "New composer helpers against pinned Compose APIs; resource IDs, device haptics and unrelated accepted-reasoning type are explicit ports. Not a whole Android application build.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "onboarding_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 34,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/onboarding-host.json",
+      "scope": "11 app progress, 8 voice progress, 7 voice-plan presentation, 6 plugin recommendation and 2 display-name tests; exact source slices/boundary ports disclosed in receipt. No Android storage, Compose, installer or audio.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "backup_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 4,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/backup-preview-host.json",
+      "scope": "Archive validation/inspection and available-section selection. Legacy manifest upgrade is a source slice; nullable Combined snapshot is an opaque JSON type port. No Android URI, encryption, Room migration or live restore.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "length_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 16,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-length-final.json",
+      "scope": "Integrated automatic/detail override resolution, current-request precedence, frozen accepted turns, voice-specific presentation, reset/reload and portable identity: 16 cases. Actual VoiceResponsePolicy and declared exact collaborator slices/ports execute; Android settings storage and full app execution remain outside this scope.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "routing_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 99,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-routing.json",
+      "scope": "Policy, provider control serialization and frozen dispatch, with exact declarations and declared orchestration ports; no network dispatch or provider effectiveness.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "search_host": {
+      "kind": "host_junit",
+      "outcome": "passed",
+      "tests": 73,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/intelligence-search.json",
+      "scope": "Integrated actual acquisition/aggregation owners with callback engines/readers, including the concurrent branch's 12 additional acquisition cases: 73 total. Declared boundaries exclude live service reliability, network/crawl qualification and full tool-budget integration.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "composer_integration_compile": {
+      "kind": "narrow_integration_api_compile",
+      "outcome": "passed",
+      "tests": 0,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/composer-integration-compile.json",
+      "scope": "Exact ChatInputBox, composer action/effort controls and advanced ConversationResponseSettings declarations plus actual helpers/diagnostics/focus recovery, ResponseDetail and request projection compile against official Android37 and pinned Compose/Kotlin APIs. Resource IDs and neighbouring app/UI-service edges are declared ports. ChatResponsePreferences VM wiring and the full ChatModelDialog are explicitly outside this compile scope; no full application assembly, rendered UI or device execution.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "voice_ui_compile": {
+      "kind": "narrow_integration_api_compile",
+      "outcome": "passed",
+      "tests": 0,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/voice-introduction-ui-compile.json",
+      "scope": "Whole VoiceEntryScreen and pure progress/icon/details helpers with exact entry-state declaration against official Android and pinned Compose APIs. Neighbouring VM/setup/UI and resource IDs are explicit ports; no audio, device or full application build.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "start_ui_compile": {
+      "kind": "narrow_integration_api_compile",
+      "outcome": "passed",
+      "tests": 0,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/start-introduction-ui-compile.json",
+      "scope": "Whole StartScreen and pure progress/icon/effort helpers with exact UI-state declaration against official Android, pinned Compose and real Hilt viewModel APIs. Neighbouring VM/setup hosts and resources are explicit ports; no restored-data or full application build.",
+      "evidence_stage": "integrated_working_tree",
+      "integration_qualification": "Receipt-bound full-file hashes match the integrated working tree. Exact declaration slices and ports qualify only their stated scope, not Android/device or live-provider execution."
+    },
+    "canonical_fast_baseline": {
+      "kind": "canonical_python_validation",
+      "outcome": "passed",
+      "tests": 1700,
+      "skipped": 10,
+      "evidence_stage": "pre_integration_baseline",
+      "log": "/workspace/scratch/547a39b38972/validation/canonical-fast-final.log",
+      "scope": "Pre-integration canonical fast gate: 1700 Python tests including 10 skips, plus its associated source/resource validation. Fixture messages about instrumentation do not establish live Android execution.",
+      "integration_qualification": "Superseded for current-source qualification by canonical_fast_integrated; retained only as historical baseline."
+    },
+    "canonical_fast_integrated": {
+      "kind": "canonical_python_validation",
+      "outcome": "passed",
+      "tests": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/canonical-fast-integrated.json",
+      "scope": "Complete canonical fast gate on integrated production, including source/resource checks; fixture instrumentation messages are not Android execution."
+    },
+    "kotlin_lint_integrated": {
+      "kind": "kotlin_lint",
+      "outcome": "passed",
+      "files": 60,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/ktlint-integrated.json"
+    }
+  },
+  "requirements": [
+    {
+      "id": 1,
+      "requirement": "Place the selected intelligence label immediately beside the + action.",
+      "status": "implemented_new",
+      "effective_behavior": "One stable action row puts the effort trigger immediately after the attachment action; selected editors keep the row below the text.",
+      "production_refs": [
+        "selector",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 2,
+      "requirement": "Show the intelligence label only while the input is active.",
+      "status": "implemented_new",
+      "effective_behavior": "Foreground composer focus controls visibility, including a hardware keyboard; the trigger appears once the lower action row settles and disappears on deselection.",
+      "production_refs": [
+        "selector",
+        "input"
+      ],
+      "test_refs": [
+        "composer_focus",
+        "composer_controls"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real IME, focus, cursor, attachment and hardware-keyboard interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 3,
+      "requirement": "Keep the slider hidden until the intelligence label or dropdown is tapped.",
+      "status": "implemented_new",
+      "effective_behavior": "The trigger only creates the overlay on explicit activation; focusing the editor never opens a slider.",
+      "production_refs": [
+        "selector",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 4,
+      "requirement": "Open a compact anchored slider panel above the input rather than a modal dialog.",
+      "status": "superseded",
+      "effective_behavior": "Replaced by requirements 139–143: the slider occupies the measured composer bounds exactly, with a screen scrim and no panel above.",
+      "production_refs": [
+        "overlay",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ],
+      "replaced_by": [
+        139,
+        140,
+        141,
+        142,
+        143
+      ]
+    },
+    {
+      "id": 5,
+      "requirement": "Use bold, theme-coloured intelligence labels.",
+      "status": "implemented_new",
+      "effective_behavior": "The trigger and selected level use bold typography with contrast-adjusted theme tokens; all five discrete stops are available.",
+      "production_refs": [
+        "selector",
+        "overlay",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 6,
+      "requirement": "Give each intelligence level a distinct icon.",
+      "status": "implemented_new",
+      "effective_behavior": "Instant uses Bolt, Fast Speed, High Psychology, Extra High TravelExplore and PRO AutoAwesome.",
+      "production_refs": [
+        "overlay",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 7,
+      "requirement": "Update the selected intelligence mode immediately as the slider moves.",
+      "status": "superseded",
+      "effective_behavior": "The visible icon, name, track and description preview changes immediately; requirement150 commits the pending choice only when the user taps outside.",
+      "production_refs": [
+        "overlay",
+        "chat_vm"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ],
+      "replaced_by": [
+        147,
+        150,
+        154,
+        155
+      ]
+    },
+    {
+      "id": 8,
+      "requirement": "Animate intelligence selector opening and closing within approximately 150–250 ms.",
+      "status": "implemented_new",
+      "effective_behavior": "Overlay and scrim fade for220 ms; selected icon and description crossfade for150 ms. Android animation scale can shorten or disable these.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Physical frame pacing and device animation duration were not measured."
+      ]
+    },
+    {
+      "id": 9,
+      "requirement": "Preserve keyboard, draft, attachments and cursor while changing intelligence.",
+      "status": "implemented_new",
+      "effective_behavior": "The editor's TextFieldState and attachment owner remain mounted. Touch selection uses a non-focusable popup; keyboard activation restores editor focus after closing.",
+      "production_refs": [
+        "overlay",
+        "input",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_lifecycle",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real IME, focus, cursor, attachment and hardware-keyboard interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 10,
+      "requirement": "Collapse the intelligence selector when sending or dismissing the input.",
+      "status": "implemented_new",
+      "effective_behavior": "Sending and lifecycle release clear the overlay anchor; the trigger also closes on disabled/background/closed-anchor state. Ordinary outside tap or Back commits and closes without leaving a panel mounted.",
+      "production_refs": [
+        "selector",
+        "overlay",
+        "input"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_controls"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real IME, focus, cursor, attachment and hardware-keyboard interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 11,
+      "requirement": "Remember the selected intelligence level separately for each conversation.",
+      "status": "retained_existing",
+      "effective_behavior": "Conversation identity owns the effort and optional advanced answer-detail preference. Reload restores a saved explicit override through restoreAnswerDetail; only a new mode choice resets it to Automatic. Opening and closing the overlay without adjustment leaves inherited settings intact.",
+      "production_refs": [
+        "chat_vm",
+        "conversation_policy",
+        "conversation_config"
+      ],
+      "test_refs": [
+        "answer_length"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host"
+      ],
+      "remaining_qualification": [
+        "Full Android settings persistence and conversation navigation were not executed."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 12,
+      "requirement": "Remove the independent answer-length selector from standard chat UI.",
+      "status": "implemented_new",
+      "effective_behavior": "The standard composer has one intelligence trigger and no independent length selector. Optional Automatic/Concise/Standard/Detailed controls remain outside the composer in one Conversation Settings Intelligence tab; no separate Message Settings popup returns.",
+      "production_refs": [
+        "selector",
+        "overlay",
+        "header",
+        "conversation_settings",
+        "detail",
+        "advanced_response_settings",
+        "chat_response_preferences"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "answer_length"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 13,
+      "requirement": "Move remaining useful Message Settings controls to appropriate settings locations.",
+      "status": "implemented_new",
+      "effective_behavior": "The Message Settings popup is removed. One Conversation Settings Intelligence tab retains profile-default/profile-preview actions and optional explicit answer-length overrides alongside the existing Models/Tools/Privacy sections.",
+      "production_refs": [
+        "header",
+        "conversation_settings",
+        "screen",
+        "advanced_response_settings",
+        "chat_response_preferences"
+      ],
+      "test_refs": [
+        "composer_controls"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 14,
+      "requirement": "Use the same composer in Single, Multi, Combined, GitHub, Research and Gateway chats.",
+      "status": "retained_existing",
+      "effective_behavior": "All text conversation routes continue through shared ChatScreen and ChatInputBox; the new adaptive layout and overlay are not separate implementations per mode.",
+      "production_refs": [
+        "nav",
+        "voice_or_text",
+        "screen",
+        "input"
+      ],
+      "test_refs": [
+        "composer_device",
+        "startup_chat"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "A device smoke matrix across all six modes remains unexecuted."
+      ]
+    },
+    {
+      "id": 15,
+      "requirement": "Capture effort at submission without altering an already-running turn.",
+      "status": "implemented_new",
+      "effective_behavior": "On a fresh submission, forNewMessage resolves Automatic text detail from effort or retains an explicit advanced override, and AcceptedIntelligenceSettings freezes the result with effort and reasoning. Later UI choices cannot change accepted queued/running/retry settings; voice Automatic keeps its own presentation policy.",
+      "production_refs": [
+        "accepted",
+        "chat_vm",
+        "chat_repo",
+        "conversation_config",
+        "voice_response_policy"
+      ],
+      "test_refs": [
+        "answer_length",
+        "profile_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "End-to-end durable queue and provider execution were not run locally."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 16,
+      "requirement": "Remove the standalone top wrench and its unused space.",
+      "status": "implemented_new",
+      "effective_behavior": "The standard top action strip contains the expand control and overflow; the settings wrench appears only inside the expanded header or overflow item.",
+      "production_refs": [
+        "header"
+      ],
+      "test_refs": [
+        "composer_toolbar",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 17,
+      "requirement": "Put Conversation Settings inside the ^ dropdown.",
+      "status": "implemented_new",
+      "effective_behavior": "The expanded header exposes a clearly labelled Conversation Settings action.",
+      "production_refs": [
+        "header",
+        "conversation_settings"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 18,
+      "requirement": "Put Conversation Settings in the top-right three-dot menu.",
+      "status": "implemented_new",
+      "effective_behavior": "Overflow includes the same settings action and a themed wrench icon.",
+      "production_refs": [
+        "header",
+        "conversation_settings"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 19,
+      "requirement": "Make both Conversation Settings entries open the same destination and state.",
+      "status": "implemented_new",
+      "effective_behavior": "Both entries call onChatModelItemClick, wired to ChatViewModel.openChatModelDialog; one existing dialog owns the state.",
+      "production_refs": [
+        "header",
+        "screen",
+        "conversation_settings"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 20,
+      "requirement": "Group conversation actions logically in the menus.",
+      "status": "implemented_new",
+      "effective_behavior": "Conversation settings and expanded-answer actions lead overflow, followed by new chat and existing title/export/outline/profile actions. Exactly one Intelligence tab groups advanced effort/detail and profile previews outside the composer.",
+      "production_refs": [
+        "header",
+        "conversation_settings",
+        "advanced_response_settings",
+        "chat_response_preferences"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 21,
+      "requirement": "Use consistent themed menu icons.",
+      "status": "implemented_new",
+      "effective_behavior": "Header and settings actions use the shared rounded Material icon family and current theme colours.",
+      "production_refs": [
+        "header"
+      ],
+      "test_refs": [
+        "composer_toolbar",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 22,
+      "requirement": "Animate menu opening and closing.",
+      "status": "retained_existing",
+      "effective_behavior": "The expanded header uses 280 ms size/fade transitions; Material DropdownMenu retains its platform Compose transition. System animation scaling applies.",
+      "production_refs": [
+        "header"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Device frame pacing and animation-scale behaviour were not exercised."
+      ]
+    },
+    {
+      "id": 23,
+      "requirement": "Keep menus mutually exclusive so they do not overlap.",
+      "status": "implemented_new",
+      "effective_behavior": "Opening the caret closes overflow; opening overflow collapses the expanded header. Both settings entries route to the same existing dialog.",
+      "production_refs": [
+        "header"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 24,
+      "requirement": "Hide or disable chat-mode actions that do not apply.",
+      "status": "retained_existing",
+      "effective_behavior": "Optional overflow callbacks, enabled-state gates and existing Combined/Research/GitHub settings branches expose applicable actions without creating separate composers.",
+      "production_refs": [
+        "header",
+        "conversation_settings",
+        "screen"
+      ],
+      "test_refs": [
+        "composer_toolbar"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Mode-specific menu acceptance remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 25,
+      "requirement": "Darken the composer background using the active theme.",
+      "status": "implemented_new",
+      "effective_behavior": "An opaque surface is derived from the actual background with a small primary-colour tint and darkened to60% of background luminance.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_opacity"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 26,
+      "requirement": "Add a subtle theme outline around the composer.",
+      "status": "implemented_new",
+      "effective_behavior": "A one-dp theme-derived outline separates the recessed input surface from its surroundings.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 27,
+      "requirement": "Make the focused outline slightly brighter.",
+      "status": "implemented_new",
+      "effective_behavior": "The same surface remains in focus; only the outline transitions to the brighter focused token over 180 ms.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 28,
+      "requirement": "Render Write a message… in a muted, readable theme colour.",
+      "status": "implemented_new",
+      "effective_behavior": "Placeholder colour is derived from the dark surface and theme accent with a 4.5:1 calculated contrast floor.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Pixel contrast, font rasterization and visual judgement on devices remain unmeasured."
+      ]
+    },
+    {
+      "id": 29,
+      "requirement": "Theme the +, microphone, intelligence and Send/Stop controls consistently.",
+      "status": "implemented_new",
+      "effective_behavior": "Existing composer controls use shared accent/button/onButton tokens; voice microphone actions use the current Material theme. The text composer does not add a second microphone action.",
+      "production_refs": [
+        "colors",
+        "input",
+        "selector",
+        "voice_entry"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual",
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 30,
+      "requirement": "Keep entered text higher-contrast than the placeholder.",
+      "status": "implemented_new",
+      "effective_behavior": "Entered text targets7:1 calculated contrast while the muted placeholder targets4.5:1; alpha is normalized before computing the palette.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Actual device typography contrast remains a visual gate."
+      ]
+    },
+    {
+      "id": 31,
+      "requirement": "Avoid excessive glow, shadow and thick borders.",
+      "status": "implemented_new",
+      "effective_behavior": "Composer and attachment surfaces use zero tonal/shadow elevation and a one-dp outline; only the slider thumb has a small6 dp shadow.",
+      "production_refs": [
+        "input",
+        "colors",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_opacity",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 32,
+      "requirement": "Transition smoothly when the theme changes.",
+      "status": "implemented_new",
+      "effective_behavior": "The composer background animates theme changes over 250 ms and the outline over 180 ms; overlay and action colours recompute from the same theme palette.",
+      "production_refs": [
+        "input",
+        "colors",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "A live theme switch during typing, overlay use and reduced-motion settings was not exercised."
+      ]
+    },
+    {
+      "id": 33,
+      "requirement": "Retain true-black surroundings for OLED themes.",
+      "status": "implemented_new",
+      "effective_behavior": "Pure-black backgrounds produce a pure-black composer; the outline supplies separation because no colour can be darker than black.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_opacity"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/Compose rendering and interaction tests are authored or retained but were not executed locally."
+      ]
+    },
+    {
+      "id": 34,
+      "requirement": "Support light, dark, custom and system-selected themes.",
+      "status": "implemented_new",
+      "effective_behavior": "Tokens read MaterialTheme.colorScheme, so light/dark/custom/system choices use the same luminance and contrast logic.",
+      "production_refs": [
+        "colors",
+        "input",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "System theme transitions and all device rendering combinations were not run."
+      ]
+    },
+    {
+      "id": 35,
+      "requirement": "Centralize reusable composer colour tokens.",
+      "status": "implemented_new",
+      "effective_behavior": "ComposerColors owns surface, text, placeholder, accent, outline, focused outline and action-button colours; layout and selector consume the same owner.",
+      "production_refs": [
+        "colors",
+        "input",
+        "selector",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": []
+    },
+    {
+      "id": 36,
+      "requirement": "Provide an animated welcome for voice mode.",
+      "status": "implemented_new",
+      "effective_behavior": "A minimal welcome includes a breathing waveform orb and 220/150 ms page fades. Decorative motion stops when the screen is hidden, backgrounded or reduced-motion policy disables it.",
+      "production_refs": [
+        "voice_entry",
+        "voice_motion"
+      ],
+      "test_refs": [
+        "voice_ui",
+        "voice_device"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 37,
+      "requirement": "Use large, rounded, themed voice actions.",
+      "status": "implemented_new",
+      "effective_behavior": "VoiceIntroductionAction provides large rounded primary/secondary cards with clear labels, icons and short subtitles.",
+      "production_refs": [
+        "voice_entry"
+      ],
+      "test_refs": [
+        "voice_ui",
+        "voice_device"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 38,
+      "requirement": "Keep voice introduction text clean, minimal and free of unnecessary jargon.",
+      "status": "implemented_new",
+      "effective_behavior": "The default path exposes Start, Choose a voice and optional Advanced setup; routing detail is collapsed and technical installation information appears only during setup.",
+      "production_refs": [
+        "voice_entry",
+        "voice_personalization",
+        "voice_language"
+      ],
+      "test_refs": [
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 39,
+      "requirement": "Recommend compatible recognition and speech configurations automatically.",
+      "status": "implemented_new",
+      "effective_behavior": "Existing verified recognition/speech plans are surfaced with an English or multilingual recommendation based on saved language; readiness and device eligibility remain authoritative.",
+      "production_refs": [
+        "voice_navigation",
+        "voice_plan",
+        "voice_presentation",
+        "voice_store"
+      ],
+      "test_refs": [
+        "voice_presentation",
+        "voice_plan",
+        "voice_backend"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Host plan-presentation tests ran; actual device/runtime compatibility and model installation did not."
+      ]
+    },
+    {
+      "id": 40,
+      "requirement": "Offer local, online and Gateway configurations where supported.",
+      "status": "retained_existing",
+      "effective_behavior": "Optional Advanced setup uses the existing supported Android/local/Gateway recognition and speech routes, with readiness checks; welcome does not invent or enable unsupported backends.",
+      "production_refs": [
+        "voice_navigation",
+        "voice_backend",
+        "voice_entry"
+      ],
+      "test_refs": [
+        "voice_backend",
+        "voice_settings"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 41,
+      "requirement": "Let users listen to voice samples before choosing.",
+      "status": "implemented_new",
+      "effective_behavior": "Preview auditions a temporary candidate through the current speech backend, without starting ASR, requesting the microphone or replacing the active backend; ready model packs are required.",
+      "production_refs": [
+        "voice_personalization",
+        "voice_preview",
+        "voice_backend"
+      ],
+      "test_refs": [
+        "voice_preview",
+        "voice_backend",
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Audition isolation tests are authored; audible sample quality and playback remain device gates."
+      ]
+    },
+    {
+      "id": 42,
+      "requirement": "Select or recommend suitable acceleration automatically.",
+      "status": "retained_existing",
+      "effective_behavior": "Existing automatic recognition-compute resolution uses observed readiness and preserves explicit choices; failed resolution falls back to CPU. Setup previews bind the actual chosen processor.",
+      "production_refs": [
+        "voice_store",
+        "voice_backend",
+        "voice_navigation"
+      ],
+      "test_refs": [
+        "voice_store",
+        "voice_backend",
+        "voice_presentation"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Physical CPU/GPU/NPU qualification and comparative performance were not measured."
+      ]
+    },
+    {
+      "id": 43,
+      "requirement": "Clearly show required model downloads and their sizes.",
+      "status": "retained_existing",
+      "effective_behavior": "Setup cards use actual plan manifests, pack counts and catalog byte totals; existing staged installer checks disk space, progress, verification and retry before becoming ready.",
+      "production_refs": [
+        "voice_language",
+        "voice_presentation",
+        "voice_plan",
+        "voice_models"
+      ],
+      "test_refs": [
+        "voice_presentation",
+        "voice_plan",
+        "voice_models"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Host tests verify catalog-bound presentation; no model was downloaded or installed during these checks."
+      ]
+    },
+    {
+      "id": 44,
+      "requirement": "Keep advanced voice configuration optional.",
+      "status": "implemented_new",
+      "effective_behavior": "Advanced setup remains a secondary text action; the recommended plan and ready-screen route require no technical configuration.",
+      "production_refs": [
+        "voice_entry",
+        "voice_navigation"
+      ],
+      "test_refs": [
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 45,
+      "requirement": "Allow voice onboarding to be skipped.",
+      "status": "implemented_new",
+      "effective_behavior": "Skip persists completion before returning; it does not install packs, start a conversation or request microphone permission.",
+      "production_refs": [
+        "voice_entry",
+        "voice_navigation",
+        "voice_preferences",
+        "voice_progress"
+      ],
+      "test_refs": [
+        "voice_ui",
+        "voice_progress"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 46,
+      "requirement": "Ask for microphone permission only when relevant.",
+      "status": "retained_existing",
+      "effective_behavior": "Start conversation leads to the existing contextual permission request; viewing the tour, changing language or previewing TTS does not record audio.",
+      "production_refs": [
+        "voice_entry",
+        "voice_navigation",
+        "voice_chat"
+      ],
+      "test_refs": [
+        "voice_ui",
+        "voice_device"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 47,
+      "requirement": "Handle missing models, denied permission and offline conditions gracefully.",
+      "status": "retained_existing",
+      "effective_behavior": "Readiness blocks unavailable start paths; setup offers retry/cancel, preview reports missing packs/errors and existing session handling presents permission or connection failures.",
+      "production_refs": [
+        "voice_navigation",
+        "voice_chat",
+        "voice_backend",
+        "voice_models",
+        "voice_preview"
+      ],
+      "test_refs": [
+        "voice_backend",
+        "voice_models",
+        "voice_device"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Denied-permission, offline-network and failed-download device scenarios remain unexecuted."
+      ]
+    },
+    {
+      "id": 48,
+      "requirement": "Persist voice introduction progress through app closure.",
+      "status": "implemented_new",
+      "effective_behavior": "Durable preferences store the current page and completed flag; interrupted setup resumes its recorded page even if model setup has progressed.",
+      "production_refs": [
+        "voice_store",
+        "voice_progress",
+        "voice_preferences"
+      ],
+      "test_refs": [
+        "voice_progress",
+        "voice_store"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 49,
+      "requirement": "Do not repeat voice onboarding after completion.",
+      "status": "implemented_new",
+      "effective_behavior": "Completed tours enter Ready; existing installations with configured setup migrate to completed without being forced through a new welcome.",
+      "production_refs": [
+        "voice_progress",
+        "voice_store",
+        "voice_entry"
+      ],
+      "test_refs": [
+        "voice_progress",
+        "voice_store"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 50,
+      "requirement": "Allow replaying the introduction from Voice Settings.",
+      "status": "implemented_new",
+      "effective_behavior": "Voice Settings exposes a separate replay tour that does not reset saved preferences, create another conversation or rerun setup.",
+      "production_refs": [
+        "voice_settings",
+        "voice_entry",
+        "voice_chat"
+      ],
+      "test_refs": [
+        "voice_settings",
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android voice UI, permission dialogs and physical playback were not executed in this environment."
+      ]
+    },
+    {
+      "id": 51,
+      "requirement": "Include caption synchronization and language choices during initial voice setup.",
+      "status": "implemented_new",
+      "effective_behavior": "Personalization exposes recognition language, spoken-reply language, candidate voice and captions; supported alignment packs and existing caption timing remain in the verified setup path.",
+      "production_refs": [
+        "voice_personalization",
+        "voice_navigation",
+        "voice_preferences"
+      ],
+      "test_refs": [
+        "voice_ui",
+        "voice_preview"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Caption-to-audio synchronization and recognition accuracy require real device/audio testing."
+      ]
+    },
+    {
+      "id": 52,
+      "requirement": "Show an application welcome only for a genuine first launch.",
+      "status": "implemented_new",
+      "effective_behavior": "A missing journal is initialized only after existing profiles, legacy profiles and package installation/update history are considered. A saved incomplete journal remains authoritative.",
+      "production_refs": [
+        "welcome_progress",
+        "welcome_store",
+        "main",
+        "welcome"
+      ],
+      "test_refs": [
+        "welcome_progress",
+        "startup",
+        "welcome_ui"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 53,
+      "requirement": "Offer Restore immediately before new-user setup.",
+      "status": "implemented_new",
+      "effective_behavior": "Restore is a primary landing action on page 0, alongside optional Advanced setup, before profile, theme or tutorial steps.",
+      "production_refs": [
+        "welcome",
+        "welcome_vm",
+        "backup_ui"
+      ],
+      "test_refs": [
+        "welcome_ui",
+        "welcome_vm"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 54,
+      "requirement": "Support existing backup formats in the returning-user flow.",
+      "status": "retained_existing",
+      "effective_behavior": "The shared restore path retains supported plain ZIP, GPTFULL encrypted generations and legacy GPTBKUP conversion; welcome reuses the existing picker/authentication flow.",
+      "production_refs": [
+        "backup_manager",
+        "backup_crypto",
+        "backup_legacy",
+        "backup_ui"
+      ],
+      "test_refs": [
+        "backup_manager",
+        "backup_crypto",
+        "backup_archive"
+      ],
+      "check_refs": [
+        "source_review",
+        "backup_host"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 55,
+      "requirement": "Validate compatibility before restoring.",
+      "status": "implemented_new",
+      "effective_behavior": "Preview validates version, paths, inventory, sizes and disk bounds, authenticates encrypted sources, and prepares an isolated database snapshot before any imported state is committed.",
+      "production_refs": [
+        "backup_manager",
+        "backup_archive",
+        "backup_database",
+        "backup_preview"
+      ],
+      "test_refs": [
+        "backup_preview",
+        "backup_manager",
+        "backup_vm",
+        "backup_database"
+      ],
+      "check_refs": [
+        "source_review",
+        "backup_host"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 56,
+      "requirement": "Preview the recoverable contents of a backup.",
+      "status": "implemented_new",
+      "effective_behavior": "The preview shows available sections, file count, expanded size and conversion status; unavailable groups are not offered for restoration.",
+      "production_refs": [
+        "backup_preview",
+        "backup_manager",
+        "backup_ui",
+        "backup_selection_ui"
+      ],
+      "test_refs": [
+        "backup_preview",
+        "backup_vm",
+        "backup_ui",
+        "backup_manager"
+      ],
+      "check_refs": [
+        "source_review",
+        "backup_host"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally.",
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 57,
+      "requirement": "Restore backed-up conversations, profiles, preferences, plugins and themes.",
+      "status": "retained_existing",
+      "effective_behavior": "The established section-aware restore transactions handle the selected contents actually present in the archive; preview filtering does not add nonexistent sections.",
+      "production_refs": [
+        "backup_manager",
+        "backup_database",
+        "backup_preferences",
+        "backup_selection_ui"
+      ],
+      "test_refs": [
+        "backup_manager",
+        "backup_database",
+        "backup_preview"
+      ],
+      "check_refs": [
+        "source_review",
+        "backup_host"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 58,
+      "requirement": "Restore credentials securely and request reauthentication when needed.",
+      "status": "retained_existing",
+      "effective_behavior": "Existing encrypted-secret rules, account-binding invalidation and missing-credential disabling remain in force; the preview explains that device/session credentials may need sign-in again.",
+      "production_refs": [
+        "backup_crypto",
+        "backup_manager",
+        "backup_ui"
+      ],
+      "test_refs": [
+        "backup_crypto",
+        "backup_manager"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 59,
+      "requirement": "Migrate compatible older backup configurations.",
+      "status": "retained_existing",
+      "effective_behavior": "The existing manifest upgrader, legacy converter and isolated database migration are reused for preview and restore; newer unsupported schemas are rejected.",
+      "production_refs": [
+        "backup_legacy",
+        "backup_database",
+        "backup_manager"
+      ],
+      "test_refs": [
+        "backup_archive",
+        "backup_database",
+        "backup_manager",
+        "backup_preview"
+      ],
+      "check_refs": [
+        "source_review",
+        "backup_host"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 60,
+      "requirement": "Require explicit confirmation before overwriting existing data.",
+      "status": "implemented_new",
+      "effective_behavior": "The user reviews actual available sections and presses Restore explicitly; overwrite text remains visible. Reviewed restore verifies the source SHA-256 again before import, rejecting a changed archive.",
+      "production_refs": [
+        "backup_ui",
+        "backup_vm",
+        "backup_manager"
+      ],
+      "test_refs": [
+        "backup_vm",
+        "backup_manager"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 61,
+      "requirement": "Skip the tutorial after a successful restore.",
+      "status": "retained_existing",
+      "effective_behavior": "Only committed restore completion finishes the journal and routes onward; canceled picks and unrelated restore history do not count as success.",
+      "production_refs": [
+        "welcome_vm",
+        "welcome_progress",
+        "backup_ui",
+        "nav"
+      ],
+      "test_refs": [
+        "welcome_progress",
+        "welcome_vm",
+        "startup"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage.",
+        "Android URI access, encrypted-archive authentication, Room migration and transactional restore integration were not executed locally."
+      ]
+    },
+    {
+      "id": 62,
+      "requirement": "Offer beginner and advanced application-setup paths.",
+      "status": "implemented_new",
+      "effective_behavior": "The beginner path offers seven short optional pages; Advanced setup leaves the tour through the existing setup/router instead of requiring every page.",
+      "production_refs": [
+        "welcome",
+        "welcome_vm",
+        "nav"
+      ],
+      "test_refs": [
+        "welcome_ui",
+        "welcome_vm"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 63,
+      "requirement": "Detect compatible device capabilities automatically.",
+      "status": "retained_existing",
+      "effective_behavior": "The optional Local models route invokes existing device/SoC/runtime compatibility checks; voice compute resolution uses the same established readiness owners. Welcome does not claim hardware support before probing.",
+      "production_refs": [
+        "welcome",
+        "local_models",
+        "local_repository",
+        "voice_store"
+      ],
+      "test_refs": [
+        "local_models",
+        "voice_presentation"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Physical model/runtime capability detection was not executed; host voice presentation is not hardware qualification."
+      ]
+    },
+    {
+      "id": 64,
+      "requirement": "Make Gateway setup optional during introduction.",
+      "status": "implemented_new",
+      "effective_behavior": "Connect Windows opens the existing GatewayControlSettingsDialog on demand; no Gateway is required for completion.",
+      "production_refs": [
+        "welcome",
+        "gateway_setup"
+      ],
+      "test_refs": [
+        "welcome_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 65,
+      "requirement": "Provide an optional intelligence-slider demonstration.",
+      "status": "implemented_new",
+      "effective_behavior": "IntelligencePractice demonstrates all five existing enum levels with short descriptions; its preview state never changes a conversation or saved defaults.",
+      "production_refs": [
+        "welcome",
+        "effort"
+      ],
+      "test_refs": [
+        "welcome_ui"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 66,
+      "requirement": "Allow every nonessential tutorial stage to be skipped.",
+      "status": "implemented_new",
+      "effective_behavior": "Skip and Advanced setup bypass optional connections, appearance, intelligence practice, chat-mode and privacy/tool pages.",
+      "production_refs": [
+        "welcome",
+        "welcome_vm"
+      ],
+      "test_refs": [
+        "welcome_ui",
+        "welcome_vm"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 67,
+      "requirement": "Persist app-introduction progress across sessions.",
+      "status": "retained_existing",
+      "effective_behavior": "Page updates and completion use durable checked SharedPreferences commits; failures do not silently navigate as if saved.",
+      "production_refs": [
+        "welcome_store",
+        "welcome_progress",
+        "welcome_vm"
+      ],
+      "test_refs": [
+        "welcome_progress",
+        "welcome_store",
+        "welcome_vm"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 68,
+      "requirement": "Do not retrigger introduction on ordinary app updates.",
+      "status": "implemented_new",
+      "effective_behavior": "The completion version stays1 while optional pages expand; missing-journal upgraded installations are recognized even after every profile has been removed.",
+      "production_refs": [
+        "welcome_progress",
+        "welcome_store",
+        "main"
+      ],
+      "test_refs": [
+        "welcome_progress",
+        "startup"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android SharedPreferences/DataStore and process-recreation integration remain hosted tests; host reducers alone do not qualify storage."
+      ]
+    },
+    {
+      "id": 69,
+      "requirement": "Allow replaying the app tutorial from Settings.",
+      "status": "retained_existing",
+      "effective_behavior": "The existing Help & About replay entry opens INTRODUCTION_REPLAY; its page state is separate and does not reset persisted completion.",
+      "production_refs": [
+        "nav",
+        "welcome"
+      ],
+      "test_refs": [
+        "welcome_ui",
+        "startup"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 70,
+      "requirement": "Finish onboarding at the existing startup chat interface.",
+      "status": "implemented_new",
+      "effective_behavior": "Finish rechecks current profiles: configured users route HOME then STARTUP_CHAT; users still needing a profile follow the existing setup/migration route before chat.",
+      "production_refs": [
+        "welcome_vm",
+        "welcome_progress",
+        "nav",
+        "main"
+      ],
+      "test_refs": [
+        "welcome_vm",
+        "startup",
+        "startup_chat"
+      ],
+      "check_refs": [
+        "source_review",
+        "onboarding_host"
+      ],
+      "remaining_qualification": [
+        "Android/Compose and navigation tests were not executed locally."
+      ]
+    },
+    {
+      "id": 71,
+      "requirement": "Select answer length automatically according to intelligence effort.",
+      "status": "implemented_new",
+      "effective_behavior": "For Automatic text responses, Instant/Fast prefer concise, High normal and Extra High/PRO detailed answers; five separate context/output ceilings still grow progressively. A newly chosen effort resets answerDetail to null (Automatic). A saved explicit advanced override survives reload and is resolved/frozen at fresh submission. Voice Automatic is resolved by its voice-specific presentation policy.",
+      "production_refs": [
+        "detail",
+        "effort",
+        "chat_vm",
+        "chat_repo",
+        "accepted",
+        "advanced_response_settings",
+        "chat_response_preferences",
+        "voice_response_policy",
+        "conversation_policy"
+      ],
+      "test_refs": [
+        "answer_length"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 72,
+      "requirement": "Remove redundant answer-length configuration from the composer.",
+      "status": "implemented_new",
+      "effective_behavior": "Only intelligence effort is adjustable in the standard composer. Optional answer-detail overrides are available solely through the Conversation Settings Intelligence tab; Automatic remains null until a fresh submission resolves the effective text or voice policy.",
+      "production_refs": [
+        "selector",
+        "overlay",
+        "conversation_settings",
+        "detail",
+        "advanced_response_settings",
+        "chat_response_preferences"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "answer_length"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android checks must confirm the composer has no length control or Message Settings popup, while exactly one Conversation Settings Intelligence tab retains optional advanced overrides. These checks have not been executed locally."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 73,
+      "requirement": "Respect explicit prompt requests about answer length.",
+      "status": "implemented_new",
+      "effective_behavior": "Current explicit concise/detailed instructions and required word counts take precedence over either a saved advanced answer-detail preference or Automatic effort defaults; provider and hardware hard caps still apply.",
+      "production_refs": [
+        "detail",
+        "request_contract",
+        "effort",
+        "chat_repo"
+      ],
+      "test_refs": [
+        "answer_length",
+        "response_detail"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 74,
+      "requirement": "Scale usable context by effort and task complexity.",
+      "status": "retained_existing",
+      "effective_behavior": "Five progressive context ceilings, required current input, task-sensitive work and actual provider limits determine the effective working window; effort does not manufacture extra model context.",
+      "production_refs": [
+        "effort",
+        "execution_policy",
+        "chat_repo",
+        "retrieval"
+      ],
+      "test_refs": [
+        "answer_length",
+        "adaptive_search",
+        "execution_policy"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 75,
+      "requirement": "Reserve useful visible-answer capacity after reasoning.",
+      "status": "retained_existing",
+      "effective_behavior": "Output-aware request admission and supported reasoning caps preserve a useful visible-answer allowance before dispatch.",
+      "production_refs": [
+        "output",
+        "model_output",
+        "gemini_reasoning",
+        "anthropic_reasoning",
+        "prepared_context"
+      ],
+      "test_refs": [
+        "gemini",
+        "anthropic",
+        "prepared_context"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "Native-provider handling, actual reasoning usage and visible answer length remain live-provider qualifications."
+      ]
+    },
+    {
+      "id": 76,
+      "requirement": "Set native provider reasoning controls when supported.",
+      "status": "retained_existing",
+      "effective_behavior": "Provider-specific serializers map accepted effort within supported capability ranges and saved reasoning consent; unsupported controls are not falsely claimed as sent.",
+      "production_refs": [
+        "reasoning_capabilities",
+        "profile_reasoning",
+        "responses_reasoning",
+        "openrouter_reasoning",
+        "gemini_reasoning",
+        "anthropic_reasoning",
+        "deepseek_reasoning"
+      ],
+      "test_refs": [
+        "responses",
+        "router_reasoning",
+        "gemini",
+        "anthropic",
+        "deepseek",
+        "profile_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 77,
+      "requirement": "Use a direct fast path for simple Instant requests.",
+      "status": "retained_existing",
+      "effective_behavior": "The existing lightweightInstant/simple-writer routes avoid optional coordination when a direct answer or adequate focused evidence is sufficient.",
+      "production_refs": [
+        "chat_repo",
+        "execution_policy",
+        "workflow",
+        "app_search"
+      ],
+      "test_refs": [
+        "execution_policy",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Host acquisition sufficiency ran; end-to-end latency was not measured."
+      ]
+    },
+    {
+      "id": 78,
+      "requirement": "Avoid unnecessary tool discovery, planning and orchestration in Instant mode.",
+      "status": "retained_existing",
+      "effective_behavior": "Literal/direct requests skip optional planning and review; required tools, explicit user actions and established authorization checks remain available.",
+      "production_refs": [
+        "chat_repo",
+        "execution_policy",
+        "workflow"
+      ],
+      "test_refs": [
+        "execution_policy",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Whole orchestration/Android execution and latency qualification remain unrun."
+      ]
+    },
+    {
+      "id": 79,
+      "requirement": "Use only one or two reliable searches for Instant when searching is needed.",
+      "status": "retained_existing",
+      "effective_behavior": "Instant has a two-attempt physical search ceiling and focused primary-source preference. It can use zero or one search when adequate; retries consume the same allowance.",
+      "production_refs": [
+        "search",
+        "app_search",
+        "effort"
+      ],
+      "test_refs": [
+        "adaptive_search",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Live source reliability and service response quality are not established by callback-engine tests."
+      ]
+    },
+    {
+      "id": 80,
+      "requirement": "Increase sources and retained evidence progressively at higher effort.",
+      "status": "retained_existing",
+      "effective_behavior": "Search, source, page, evidence-character and context allowances grow by effort, while acquisition stops when the task has sufficient usable evidence.",
+      "production_refs": [
+        "effort",
+        "search",
+        "app_search",
+        "search_contract",
+        "retrieval"
+      ],
+      "test_refs": [
+        "adaptive_search",
+        "app_search",
+        "search_contract"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 81,
+      "requirement": "Use deeper page reading or crawling for High/PRO when justified.",
+      "status": "retained_existing",
+      "effective_behavior": "Authorized page-reader follow-ups and deeper relevant excerpts scale with the task and effort; there is no unconditional crawl or fixed source quota.",
+      "production_refs": [
+        "app_search",
+        "search",
+        "search_contract",
+        "retrieval"
+      ],
+      "test_refs": [
+        "app_search",
+        "search_contract"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No live website reading, crawler service or provider-backed research run was exercised."
+      ]
+    },
+    {
+      "id": 82,
+      "requirement": "Scale parallel work within device, service and cost limits.",
+      "status": "retained_existing",
+      "effective_behavior": "Effort bounds parallel acquisition while shared reservations, request limits and existing runtime admission prevent multiplying the budget through concurrent tools.",
+      "production_refs": [
+        "effort",
+        "search",
+        "retrieval",
+        "constraints"
+      ],
+      "test_refs": [
+        "adaptive_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Hardware throughput, actual service quotas and monetary costs were not measured."
+      ]
+    },
+    {
+      "id": 83,
+      "requirement": "Deduplicate and compress repeated evidence.",
+      "status": "retained_existing",
+      "effective_behavior": "Result merging and compactEvidenceResult consolidate repeated sources/passages and fit an explicit evidence-character budget.",
+      "production_refs": [
+        "search_merge",
+        "search_contract",
+        "app_search"
+      ],
+      "test_refs": [
+        "search_merge",
+        "search_contract",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 84,
+      "requirement": "Preserve relevant evidence when reducing context.",
+      "status": "retained_existing",
+      "effective_behavior": "Context admission protects required current input and whole useful evidence sections; page-reading failures retain prior evidence and unresolved limitations.",
+      "production_refs": [
+        "context",
+        "prepared_context",
+        "app_search"
+      ],
+      "test_refs": [
+        "prepared_context",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Full model-context preparation and Android memory-pressure integration remain unexecuted."
+      ]
+    },
+    {
+      "id": 85,
+      "requirement": "Prefer the fastest eligible OpenRouter provider for the same model in Instant.",
+      "status": "retained_existing",
+      "effective_behavior": "Instant requests OpenRouter's latency sort for the exact configured model, within the merged eligibility and explicit routing constraints.",
+      "production_refs": [
+        "routing",
+        "dispatch",
+        "router_policy",
+        "router_overrides"
+      ],
+      "test_refs": [
+        "router_routing",
+        "github_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "This is a serialized routing preference, not a measured fastest-provider guarantee."
+      ]
+    },
+    {
+      "id": 86,
+      "requirement": "Prefer the cheapest eligible OpenRouter provider for PRO and fall back to the next eligible provider on failure.",
+      "status": "retained_existing",
+      "effective_behavior": "PRO requests price sorting and retains the configured fallback policy for the same exact model; explicit provider order, fallback-disabled settings and user constraints remain authoritative.",
+      "production_refs": [
+        "routing",
+        "dispatch",
+        "router_policy",
+        "router_overrides"
+      ],
+      "test_refs": [
+        "router_routing",
+        "github_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "No live price-order/failover experiment was run; actual eligible-host selection is performed by OpenRouter."
+      ]
+    },
+    {
+      "id": 87,
+      "requirement": "Retain provider capability and reliability eligibility rules.",
+      "status": "retained_existing",
+      "effective_behavior": "Routing preserves allow/deny lists, privacy, price and required-capability constraints; effort does not bypass them or invent dynamic provider-health observations.",
+      "production_refs": [
+        "routing",
+        "dispatch",
+        "router_policy",
+        "router_overrides",
+        "reasoning_capabilities"
+      ],
+      "test_refs": [
+        "router_routing",
+        "github_dispatch",
+        "profile_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 88,
+      "requirement": "Never silently switch the model or AI profile to satisfy an effort mode.",
+      "status": "retained_existing",
+      "effective_behavior": "The configured profile/model and accepted request settings stay bound through dispatch and retry; effort adjusts policy for that selection.",
+      "production_refs": [
+        "dispatch",
+        "routing",
+        "accepted",
+        "chat_repo"
+      ],
+      "test_refs": [
+        "github_dispatch",
+        "profile_dispatch",
+        "answer_length"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host",
+        "length_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 89,
+      "requirement": "Scale verification effort with the mode and task complexity.",
+      "status": "retained_existing",
+      "effective_behavior": "Task-specific review instructions and bounded optional review counts scale by effort; supported configured reviewers are required for independent review.",
+      "production_refs": [
+        "execution_policy",
+        "workflow",
+        "effort"
+      ],
+      "test_refs": [
+        "execution_policy",
+        "workflow"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Execution-policy/workflow test definitions are retained but were not run in this task; no live quality gain is claimed."
+      ]
+    },
+    {
+      "id": 90,
+      "requirement": "Keep essential correctness and safety checks in every intelligence mode.",
+      "status": "retained_existing",
+      "effective_behavior": "All levels retain hard limits, accepted-owner checks, tool authorization, offline restrictions and evidence uncertainty; shorter output does not waive required checks.",
+      "production_refs": [
+        "execution_policy",
+        "search",
+        "search_contract",
+        "constraints"
+      ],
+      "test_refs": [
+        "execution_policy",
+        "adaptive_search",
+        "search_contract"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "These are enforcement controls, not a guarantee that a model answer is correct or safe. Live behaviour remains unqualified."
+      ]
+    },
+    {
+      "id": 91,
+      "requirement": "Apply the same accepted effort policy across local, cloud and Gateway execution.",
+      "status": "implemented_new",
+      "effective_behavior": "Fresh local, cloud and Gateway submissions resolve Automatic or saved advanced detail once and freeze that accepted policy before dispatch, queueing or retry. The same backend capability limits remain in force; voice Automatic retains the existing voice-response presentation rather than adopting the text effort-length default.",
+      "production_refs": [
+        "accepted",
+        "chat_vm",
+        "chat_repo",
+        "dispatch",
+        "constraints",
+        "voice_response_policy"
+      ],
+      "test_refs": [
+        "answer_length",
+        "profile_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "End-to-end local-model, cloud and Windows Gateway runs were not executed."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 92,
+      "requirement": "Expose effective budgets and actual effort controls in diagnostics.",
+      "status": "retained_existing",
+      "effective_behavior": "Receipts distinguish requested policy, accepted context/output/tool budgets, serialized controls and provider acknowledgement rather than treating a requested setting as observed success.",
+      "production_refs": [
+        "search_receipt",
+        "reasoning_receipt",
+        "reasoning_evidence",
+        "chat_repo",
+        "search"
+      ],
+      "test_refs": [
+        "adaptive_search",
+        "reasoning_receipt",
+        "reasoning_evidence"
+      ],
+      "check_refs": [
+        "source_review",
+        "routing_host",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "Persistence/export through the full Android app and live acknowledgement remain unqualified."
+      ]
+    },
+    {
+      "id": 93,
+      "requirement": "Allow simple PRO requests to finish early.",
+      "status": "retained_existing",
+      "effective_behavior": "Direct-answer exemptions and sufficient-evidence stopping prevent PRO from spending the full allowance when further work would not help.",
+      "production_refs": [
+        "effort",
+        "execution_policy",
+        "app_search"
+      ],
+      "test_refs": [
+        "execution_policy",
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No absolute latency claim is made; only the host stopping policy was exercised."
+      ]
+    },
+    {
+      "id": 94,
+      "requirement": "Preserve partial findings after recoverable tool failures.",
+      "status": "retained_existing",
+      "effective_behavior": "Acquisition keeps earlier useful evidence and propagates unresolved source/reconciliation debt; failures cannot silently become verified findings.",
+      "production_refs": [
+        "app_search",
+        "search_recovery",
+        "search_contract"
+      ],
+      "test_refs": [
+        "app_search"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host"
+      ],
+      "remaining_qualification": [
+        "No live provider request, answer-quality measurement or end-to-end Android execution was performed."
+      ]
+    },
+    {
+      "id": 95,
+      "requirement": "Enforce search and token budgets in the engine, not only in prompts.",
+      "status": "retained_existing",
+      "effective_behavior": "Atomic physical-attempt reservations, request admission and output allowances enforce the ceilings, including retries and concurrent acquisition.",
+      "production_refs": [
+        "search",
+        "effort",
+        "constraints",
+        "model_output",
+        "chat_repo"
+      ],
+      "test_refs": [
+        "adaptive_search",
+        "answer_length",
+        "gemini",
+        "anthropic"
+      ],
+      "check_refs": [
+        "source_review",
+        "search_host",
+        "length_host",
+        "routing_host"
+      ],
+      "remaining_qualification": [
+        "The host harness declares full ToolExecutionBudget/Android boundaries; live transport enforcement remains an integration gate."
+      ]
+    },
+    {
+      "id": 96,
+      "requirement": "Independently benchmark every intelligence mode and demonstrate meaningful differentiation.",
+      "status": "qualification_gap",
+      "effective_behavior": "The existing five-arm comparison freezes matching profile, corpus, permissions and output ceilings, requires independent physical work, and reports paired repeats/unknown costs. No new five-mode live campaign was measured for this change.",
+      "production_refs": [
+        "benchmark",
+        "benchmark_binding"
+      ],
+      "test_refs": [
+        "benchmark"
+      ],
+      "check_refs": [
+        "source_review"
+      ],
+      "remaining_qualification": [
+        "Required empirical differentiation in latency, cost, evidence depth and answer quality remains unfilled until a real local/cloud/Gateway campaign is run with qualified observations."
+      ]
+    },
+    {
+      "id": 97,
+      "requirement": "Keep transitions smooth without blocking input.",
+      "status": "implemented_new",
+      "effective_behavior": "One mounted editor and stable action nodes use state-driven finite animations; the selector overlays rather than replacing the editor.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 98,
+      "requirement": "Avoid keyboard and layout jumps during interactions.",
+      "status": "implemented_new",
+      "effective_behavior": "Overlay positioning uses window-space composer bounds without adding layout height; the editor state and IME ownership are retained.",
+      "production_refs": [
+        "input",
+        "layout",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 99,
+      "requirement": "Respect Android reduced-motion settings.",
+      "status": "implemented_new",
+      "effective_behavior": "Composer tween/Animatable transitions inherit Compose MotionDurationScale; voice decoration also checks animator enablement, lifecycle, window focus and shared performance pressure. Nominal durations are not forced when motion is disabled.",
+      "production_refs": [
+        "input",
+        "layout",
+        "overlay",
+        "voice_motion",
+        "voice_entry"
+      ],
+      "test_refs": [
+        "composer_device",
+        "voice_ui"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Reduced-motion accessibility/device acceptance was not run."
+      ]
+    },
+    {
+      "id": 100,
+      "requirement": "Avoid permanent idle animation loops or unnecessary recomposition.",
+      "status": "implemented_new",
+      "effective_behavior": "Composer changes are finite and keyed to focus, size, theme or overlay state; no idle composer animation loop is added. The explicitly requested voice welcome animation is lifecycle/performance/reduced-motion gated.",
+      "production_refs": [
+        "input",
+        "layout",
+        "overlay",
+        "selector",
+        "voice_motion"
+      ],
+      "test_refs": [
+        "composer_lifecycle"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Idle recomposition counts, CPU draw and power use were not profiled on hardware."
+      ]
+    },
+    {
+      "id": 101,
+      "requirement": "Keep the UI responsive during generation and downloads.",
+      "status": "retained_existing",
+      "effective_behavior": "Draft editing stays enabled during background generation, Stop remains independent, and the existing coroutine/worker owners handle model preparation and backup work off the UI path.",
+      "production_refs": [
+        "input",
+        "chat_vm",
+        "voice_models",
+        "voice_setup",
+        "backup_manager"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "voice_models",
+        "backup_vm"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Responsiveness under real model load, downloads and memory pressure remains a device performance gate."
+      ]
+    },
+    {
+      "id": 102,
+      "requirement": "Support landscape, tablets and hardware keyboards.",
+      "status": "implemented_new",
+      "effective_behavior": "Measured available width/height, bounded scrolling, RTL-aware placement and hardware-keyboard focus support adapt the same layout across form factors.",
+      "production_refs": [
+        "layout",
+        "geometry",
+        "input",
+        "overlay",
+        "selector",
+        "welcome",
+        "voice_entry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_focus",
+        "composer_device",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 103,
+      "requirement": "Use a unified adaptive composer in every chat screen.",
+      "status": "implemented_new",
+      "effective_behavior": "Shared ChatInputBox mounts AdaptiveComposerLayout for Single, Multi, Combined, GitHub, Research and Gateway text chats.",
+      "production_refs": [
+        "screen",
+        "input",
+        "layout",
+        "nav",
+        "voice_or_text"
+      ],
+      "test_refs": [
+        "composer_device",
+        "startup_chat"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "All-mode Android smoke qualification remains unexecuted."
+      ]
+    },
+    {
+      "id": 104,
+      "requirement": "Measure rendered text rows rather than estimating from characters or newline counts.",
+      "status": "implemented_new",
+      "effective_behavior": "rememberTextMeasurer measures text with the actual style and available expanded width; wrapped height controls the text viewport. Focus, not line count, controls the row arrangement.",
+      "production_refs": [
+        "layout",
+        "input"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "The pure geometry suite does not execute font shaping; real font/wrapping checks remain Android tests."
+      ]
+    },
+    {
+      "id": 105,
+      "requirement": "Collapse a deselected composer to one visible line.",
+      "status": "implemented_new",
+      "effective_behavior": "Deselection targets compact geometry and SingleLine rendering while retaining the original TextFieldState.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 106,
+      "requirement": "Use a one-second deselection animation.",
+      "status": "implemented_new",
+      "effective_behavior": "COMPOSER_TRANSFORM_MILLIS is 1000 and controls the shared focus transformation. System animation scale may shorten or disable it.",
+      "production_refs": [
+        "input",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Nominal timing is defined/tested in source; physical device timing was not measured."
+      ]
+    },
+    {
+      "id": 107,
+      "requirement": "Animate + between the inline leading position and the lower-left row.",
+      "status": "implemented_new",
+      "effective_behavior": "The same attachment button node moves with the action row; compact text reserves its inline slot.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 108,
+      "requirement": "Animate Send/Stop between the inline trailing position and the lower-right row.",
+      "status": "implemented_new",
+      "effective_behavior": "One stable trailing slot travels with the same action row to the right of the compact text or below expanded text.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 109,
+      "requirement": "Synchronize control movement with the height animation.",
+      "status": "implemented_new",
+      "effective_behavior": "A single expansion progress value computes container height, editor rectangle and controlsTop; text width opens only after the controls have cleared the text.",
+      "production_refs": [
+        "geometry",
+        "layout",
+        "input"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 110,
+      "requirement": "Place the effort label immediately to the right of + in the lower row.",
+      "status": "implemented_new",
+      "effective_behavior": "ChatComposerActionRow orders attachment, effort and trailing actions; effort occupies only the remaining width.",
+      "production_refs": [
+        "selector",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 111,
+      "requirement": "Hide intelligence controls when the composer is deselected.",
+      "status": "implemented_new",
+      "effective_behavior": "Focus/foreground state and settled action geometry control the effort trigger; it fades out and removes semantics on deselection.",
+      "production_refs": [
+        "selector",
+        "input"
+      ],
+      "test_refs": [
+        "composer_focus",
+        "composer_controls"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 112,
+      "requirement": "Preserve the complete unsent multiline draft while collapsed.",
+      "status": "implemented_new",
+      "effective_behavior": "Single-line presentation changes the viewport only; the same TextFieldState still owns all characters and selection.",
+      "production_refs": [
+        "input",
+        "layout"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 113,
+      "requirement": "Restore the full multiline editing view on selection.",
+      "status": "implemented_new",
+      "effective_behavior": "Selection restores multiline rendering and the measured text viewport without replacing or truncating the stored draft.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 114,
+      "requirement": "Return controls inline when deleting text down to one row.",
+      "status": "superseded",
+      "effective_behavior": "The latest correction requires controls below the text for every selected input, including empty/single-line text. Only deselection returns controls inline; text length only changes expanded height.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ],
+      "replaced_by": [
+        "focus_owns_layout"
+      ]
+    },
+    {
+      "id": 115,
+      "requirement": "Prevent oscillation around the one-row/two-row threshold.",
+      "status": "implemented_new",
+      "effective_behavior": "The accepted focus-driven state machine has no line-count layout-mode threshold; measured height may change without moving actions inline while selected.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 116,
+      "requirement": "Reverse animations smoothly when focus changes mid-transition.",
+      "status": "implemented_new",
+      "effective_behavior": "animateFloatAsState retargets the same progress from its current value; clamped geometry remains valid at intermediate/reversed positions.",
+      "production_refs": [
+        "input",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Rapid focus-reversal frame behaviour remains a device gate."
+      ]
+    },
+    {
+      "id": 117,
+      "requirement": "Keep buttons operable during the transition.",
+      "status": "implemented_new",
+      "effective_behavior": "Attachment and Send/Stop nodes remain mounted and operable during the geometry transition under normal action eligibility. The effort trigger becomes available once the lower row settles, so opening its overlay cannot interrupt moving bounds.",
+      "production_refs": [
+        "input",
+        "layout",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 118,
+      "requirement": "Keep Stop available and functional when the input is collapsed.",
+      "status": "implemented_new",
+      "effective_behavior": "Running work uses a 48 dp Stop control in the compact trailing slot, independent of whether there is a focused draft.",
+      "production_refs": [
+        "input",
+        "selector",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Actual cancellation while collapsed requires Android/integration execution."
+      ]
+    },
+    {
+      "id": 119,
+      "requirement": "Do not dismiss the keyboard when adjusting intelligence.",
+      "status": "implemented_new",
+      "effective_behavior": "Touch mode opens a non-focusable overlay so the editor retains its IME session; hardware mode supports keyboard focus and explicitly returns to the editor on close.",
+      "production_refs": [
+        "overlay",
+        "selector",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 120,
+      "requirement": "Preserve cursor, selection and attachments through composer state changes.",
+      "status": "implemented_new",
+      "effective_behavior": "One remembered editor state and the existing attachment owner survive focus, geometry and effort-overlay transitions.",
+      "production_refs": [
+        "input",
+        "layout",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 121,
+      "requirement": "Limit the expanded input to roughly 40% of available chat height, then scroll internally.",
+      "status": "implemented_new",
+      "effective_behavior": "Available window height excludes the IME; text is capped by 40% of that space minus the action/inset reserve, with a 20-line editor ceiling and internal scrolling. Minimum one-line/touch geometry remains usable in highly constrained windows.",
+      "production_refs": [
+        "input",
+        "layout"
+      ],
+      "test_refs": [
+        "composer_device",
+        "composer_geometry"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Landscape/IME/inset/font-scale measurements and internal scrolling remain Android/device gates."
+      ]
+    },
+    {
+      "id": 122,
+      "requirement": "Provide accessibility semantics and reduced-motion support.",
+      "status": "implemented_new",
+      "effective_behavior": "Message input, effort trigger, overlay pane, slider state and outside confirmation have semantics; controls retain48 dp action sizes and Compose motion scaling.",
+      "production_refs": [
+        "input",
+        "selector",
+        "overlay",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_focus",
+        "composer_device",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "TalkBack/switch-access, large-font clipping and reduced-motion device acceptance remain unexecuted."
+      ]
+    },
+    {
+      "id": 123,
+      "requirement": "Do not recreate the editor during expansion and collapse.",
+      "status": "implemented_new",
+      "effective_behavior": "BasicTextField stays under the same key(inputState) and layout node; only constraints, line limits and positions change.",
+      "production_refs": [
+        "input",
+        "layout"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 124,
+      "requirement": "Avoid keyboard flicker, scroll jumps and focus loss.",
+      "status": "implemented_new",
+      "effective_behavior": "Editor lifecycle cleanup is separate from background-run start; focus animation does not replace the input owner, and the overlay adds no composer height.",
+      "production_refs": [
+        "input",
+        "layout",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_lifecycle",
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Real keyboard/IME, cursor, focus and attachment interaction remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 125,
+      "requirement": "Handle landscape, tablet and narrow-screen composer layouts.",
+      "status": "implemented_new",
+      "effective_behavior": "Width-constrained geometry, clipped internal text, available-height limits and compact overlay presentation adapt to narrow and wide screens; layout placement supports RTL.",
+      "production_refs": [
+        "layout",
+        "geometry",
+        "overlay",
+        "input"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Device/form-factor and physical keyboard combinations remain unqualified."
+      ]
+    },
+    {
+      "id": 126,
+      "requirement": "Apply the dynamic composer consistently to all chat modes.",
+      "status": "implemented_new",
+      "effective_behavior": "All six text chat modes reuse the same production composer and its focus/overlay state; no per-mode substitute was introduced.",
+      "production_refs": [
+        "screen",
+        "input",
+        "layout",
+        "nav",
+        "voice_or_text"
+      ],
+      "test_refs": [
+        "composer_device",
+        "startup_chat"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "All-mode navigation and runtime smoke tests remain unexecuted."
+      ]
+    },
+    {
+      "id": 127,
+      "requirement": "Swap Send and Stop without changing the trailing button size.",
+      "status": "implemented_new",
+      "effective_behavior": "Idle Send and running Stop both occupy a 48 dp trailing slot. A focused running draft may additionally expose the independent follow-up Send action without removing Stop.",
+      "production_refs": [
+        "input",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 128,
+      "requirement": "Apply theme colours in every composer state.",
+      "status": "implemented_new",
+      "effective_behavior": "Compact, selected, running, disabled and overlay states consume the shared opaque palette and contrast-adjusted action tokens.",
+      "production_refs": [
+        "colors",
+        "input",
+        "selector",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual",
+        "composer_opacity"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering, interaction and frame pacing were not executed locally."
+      ]
+    },
+    {
+      "id": 129,
+      "requirement": "Derive the composer colour from its surrounding background.",
+      "status": "implemented_new",
+      "effective_behavior": "composerColors starts from MaterialTheme.colorScheme.background rather than a fixed grey or separate bright container colour.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 130,
+      "requirement": "Make the composer visibly darker than the surrounding surface.",
+      "status": "implemented_new",
+      "effective_behavior": "The target luminance is 60% of the surrounding background. Pure black is the explicit exception: it stays black with outlined separation.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_opacity"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 131,
+      "requirement": "Preserve the active theme hue when darkening.",
+      "status": "implemented_new",
+      "effective_behavior": "The background receives a small primary-theme tint before darkening toward black, preserving custom-theme hue without a generic grey substitution.",
+      "production_refs": [
+        "colors"
+      ],
+      "test_refs": [
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 132,
+      "requirement": "Avoid a bright or overly saturated composer.",
+      "status": "implemented_new",
+      "effective_behavior": "The surface is opaque, mildly tinted and luminance-capped below its surrounding theme; contrast is supplied by text/actions rather than a bright plate.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 133,
+      "requirement": "Keep the same dark composer surface while focused and unfocused.",
+      "status": "implemented_new",
+      "effective_behavior": "Focus changes geometry and outline only; inputBackground always targets the same composerColors.surface.",
+      "production_refs": [
+        "colors",
+        "input"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_opacity"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 134,
+      "requirement": "Animate the focus outline independently of the surface.",
+      "status": "implemented_new",
+      "effective_behavior": "A separate180 ms outline animation is independent of the1000 ms focus geometry and 250 ms theme-colour transition.",
+      "production_refs": [
+        "input",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Physical frame timing and reduced-motion rendering remain unmeasured."
+      ]
+    },
+    {
+      "id": 135,
+      "requirement": "Apply the same dark theme treatment to the slider and attachment menus.",
+      "status": "implemented_new",
+      "effective_behavior": "Slider overlay and attachment dropdown use the same opaque composer surface; attachment item text/icons use explicit composer colour tokens instead of light-theme defaults.",
+      "production_refs": [
+        "input",
+        "overlay",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_controls",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 136,
+      "requirement": "Adjust text and icon contrast against the darker surface.",
+      "status": "implemented_new",
+      "effective_behavior": "The palette computes contrast-adjusted text, placeholder, accent and button foregrounds across light/dark/custom backgrounds, with 7:1 text and 4.5:1 foreground floors.",
+      "production_refs": [
+        "colors",
+        "input",
+        "selector",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Calculated token contrast is not a physical device or assistive-technology qualification."
+      ]
+    },
+    {
+      "id": 137,
+      "requirement": "Update the composer dynamically when the user changes theme.",
+      "status": "implemented_new",
+      "effective_behavior": "rememberComposerColors is keyed by the current ColorScheme; composer background/outline animations retarget and the overlay rereads that same scheme.",
+      "production_refs": [
+        "colors",
+        "input",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 138,
+      "requirement": "Avoid colour flashes during the one-second compact/expanded transformation.",
+      "status": "implemented_new",
+      "effective_behavior": "The geometry animation does not swap surfaces or inject transparency; focused/unfocused states keep the same opaque background.",
+      "production_refs": [
+        "colors",
+        "input",
+        "geometry"
+      ],
+      "test_refs": [
+        "composer_opacity",
+        "composer_visual",
+        "composer_colors"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Device capture through the complete transition remains unexecuted."
+      ]
+    },
+    {
+      "id": 139,
+      "requirement": "Replace the above-input dropdown panel with a full-composer slider overlay.",
+      "status": "implemented_new",
+      "effective_behavior": "Explicit trigger activation opens ComposerIntelligenceOverlay over the existing editor surface; there is no Message Settings dialog or panel above.",
+      "production_refs": [
+        "overlay",
+        "input",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 140,
+      "requirement": "Make the overlay match the input field's exact bounds, including multiline size.",
+      "status": "implemented_new",
+      "effective_behavior": "The input surface reports boundsInWindow; popup origin is subtracted and the overlay uses the same measured width, height and animated corner radius.",
+      "production_refs": [
+        "overlay",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Exact pixel alignment, edge-to-edge insets and IME combinations remain Android/device gates."
+      ]
+    },
+    {
+      "id": 141,
+      "requirement": "Do not resize or reposition the composer when opening the slider.",
+      "status": "implemented_new",
+      "effective_behavior": "The separate popup does not insert a layout child into the composer or change the stored draft; it tracks the existing anchor rectangle.",
+      "production_refs": [
+        "overlay",
+        "input",
+        "layout"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Keyboard/IME, draft-selection and attachment preservation still require the authored Android/device tests."
+      ]
+    },
+    {
+      "id": 142,
+      "requirement": "Smoothly darken the rest of the screen with a roughly 60% scrim.",
+      "status": "implemented_new",
+      "effective_behavior": "A full app-window black scrim fades to0.60 alpha over 220 ms with the panel.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "OS-owned keyboard/system surfaces are outside app-content dismissal handling; device visual checks remain unrun."
+      ]
+    },
+    {
+      "id": 143,
+      "requirement": "Use the dark theme-coloured composer surface for the overlay.",
+      "status": "implemented_new",
+      "effective_behavior": "The overlay is clipped to the composer shape and painted with the same opaque dark surface and focused outline tokens.",
+      "production_refs": [
+        "overlay",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 144,
+      "requirement": "Render a visually graduated, theme-coloured slider track.",
+      "status": "implemented_new",
+      "effective_behavior": "The custom track combines a theme gradient,33 graduated ticks and RTL-aware positioning across five discrete levels.",
+      "production_refs": [
+        "overlay",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_visual",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 145,
+      "requirement": "Use a large, softly lit slider thumb.",
+      "status": "implemented_new",
+      "effective_behavior": "A24 dp themed circular thumb has a thin contrast border and 6 dp shadow inside a 48 dp slider interaction row.",
+      "production_refs": [
+        "overlay",
+        "colors"
+      ],
+      "test_refs": [
+        "composer_visual",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 146,
+      "requirement": "Display the selected intelligence level prominently in bold.",
+      "status": "implemented_new",
+      "effective_behavior": "The overlay centers the selected icon and bold title; PRO is capitalized while the existing High/Extra High names are retained.",
+      "production_refs": [
+        "overlay",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 147,
+      "requirement": "Animate the selected level's icon and short description.",
+      "status": "implemented_new",
+      "effective_behavior": "The selected icon/title and available description crossfade over 150 ms. Descriptions appear when the exact anchor is at least 136 dp tall; compact anchors prioritize the title, slider and labelled stops without resizing.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Responsive description visibility and large-font clipping require visual device review."
+      ]
+    },
+    {
+      "id": 148,
+      "requirement": "Provide subtle haptic feedback at each discrete level.",
+      "status": "implemented_new",
+      "effective_behavior": "Changing to a different effort invokes the existing app navigation haptic, respecting the app/device haptic policy; repeating the same level does not trigger another tick.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Physical haptic strength and disabled-haptic settings were not tested on a device."
+      ]
+    },
+    {
+      "id": 149,
+      "requirement": "Allow tapping mode labels instead of dragging the slider.",
+      "status": "implemented_new",
+      "effective_behavior": "Each visible stop label selects its level while keeping the overlay open. The semantic slider also supports accessibility/keyboard adjustment; very constrained anchors omit the separate label row.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Touch-target, keyboard and screen-reader acceptance remain unexecuted."
+      ]
+    },
+    {
+      "id": 150,
+      "requirement": "Commit and close by tapping anywhere outside the slider.",
+      "status": "implemented_new",
+      "effective_behavior": "One outside app-content tap commits the pending value exactly once and fades the overlay away; opening/closing without adjustment preserves inherited profile defaults. Back uses the same close/commit path.",
+      "production_refs": [
+        "overlay",
+        "selector",
+        "chat_vm"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Keyboard/IME, draft-selection and attachment preservation still require the authored Android/device tests."
+      ]
+    },
+    {
+      "id": 151,
+      "requirement": "Do not add Apply, Save, Cancel or confirmation buttons.",
+      "status": "implemented_new",
+      "effective_behavior": "The overlay contains the visual slider and its labels only; outside tap or Back closes it without a second confirmation dialog.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 152,
+      "requirement": "Consume the outside dismissal tap so it cannot activate underlying content.",
+      "status": "implemented_new",
+      "effective_behavior": "The full-window scrim handles the click; the same event does not reach Send, attachment actions, messages or navigation beneath it.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Real window dispatch/no-click-through qualification remains an Android/device gate."
+      ]
+    },
+    {
+      "id": 153,
+      "requirement": "Keep keyboard, draft, cursor and attachments intact while the overlay is open.",
+      "status": "implemented_new",
+      "effective_behavior": "The popup covers the stable editor without replacing its state; touch mode preserves IME ownership, and hardware-keyboard closure returns focus to the editor.",
+      "production_refs": [
+        "overlay",
+        "input",
+        "selector"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_lifecycle",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Keyboard/IME, draft-selection and attachment preservation still require the authored Android/device tests."
+      ]
+    },
+    {
+      "id": 154,
+      "requirement": "Keep the overlay open while dragging or tapping levels.",
+      "status": "implemented_new",
+      "effective_behavior": "Slider and label interactions update only pending state; panel taps are consumed and neither adjustment path dismisses or persists immediately.",
+      "production_refs": [
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Android/device rendering and interaction checks were not executed locally."
+      ]
+    },
+    {
+      "id": 155,
+      "requirement": "Apply the changed intelligence policy only to the next submission.",
+      "status": "implemented_new",
+      "effective_behavior": "An outside commit that selects a new mode updates future composer defaults and resets answerDetail to null (Automatic). A later explicit advanced override can be saved independently. Already accepted in-flight/queued/retry snapshots retain their earlier effort and detail; fresh acceptance resolves and captures the new policy.",
+      "production_refs": [
+        "overlay",
+        "chat_vm",
+        "accepted",
+        "chat_repo"
+      ],
+      "test_refs": [
+        "answer_length",
+        "composer_controls",
+        "profile_dispatch"
+      ],
+      "check_refs": [
+        "source_review",
+        "length_host",
+        "routing_host",
+        "composer_compile"
+      ],
+      "remaining_qualification": [
+        "Full Android/provider execution of concurrent draft changes remains unrun."
+      ],
+      "integration_trace": "Updated for concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba; refreshed focused host/compile receipts are source-bound to the integrated working tree. Final canonical Python and Android/device qualifications remain separate."
+    },
+    {
+      "id": 156,
+      "requirement": "Return to the original composer with the newly selected label.",
+      "status": "implemented_new",
+      "effective_behavior": "Closing removes only the popup; the underlying selected composer remains and its trigger reads the committed effort.",
+      "production_refs": [
+        "overlay",
+        "selector",
+        "chat_vm",
+        "input"
+      ],
+      "test_refs": [
+        "composer_controls",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Keyboard/IME, draft-selection and attachment preservation still require the authored Android/device tests."
+      ]
+    },
+    {
+      "id": 157,
+      "requirement": "Keep the one-second composer transformation separate from the slider fade.",
+      "status": "implemented_new",
+      "effective_behavior": "Focus geometry uses 1000 ms; overlay/scrim uses 220 ms and selected-level crossfades use150 ms, all subject to system animation scale.",
+      "production_refs": [
+        "input",
+        "geometry",
+        "overlay"
+      ],
+      "test_refs": [
+        "composer_geometry",
+        "composer_device"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "Physical timing and interrupted-transition frame quality remain unmeasured."
+      ]
+    },
+    {
+      "id": 158,
+      "requirement": "Support dynamic theme, accessibility, reduced motion and all chat modes in the overlay.",
+      "status": "implemented_new",
+      "effective_behavior": "Shared theme tokens, RTL layout, semantic state and keyboard support serve the common ChatInputBox used by all six chat modes; Compose animation scaling is retained.",
+      "production_refs": [
+        "overlay",
+        "colors",
+        "selector",
+        "input",
+        "screen",
+        "nav"
+      ],
+      "test_refs": [
+        "composer_colors",
+        "composer_focus",
+        "composer_controls",
+        "composer_device",
+        "composer_visual"
+      ],
+      "check_refs": [
+        "source_review",
+        "composer_host",
+        "composer_compile",
+        "composer_integration_compile"
+      ],
+      "remaining_qualification": [
+        "All-mode Android/IME/accessibility/theme/reduced-motion acceptance remains unexecuted."
+      ]
+    }
+  ],
+  "verification_baseline": {
+    "stage": "pre_integration_baseline",
+    "host_tests_passed": 227,
+    "canonical_python_tests": 1700,
+    "canonical_python_skipped": 10,
+    "final_integrated_counts": "Current integrated results:242 focused host cases; canonical1700 total Python tests,1690 passed,10 skipped. Earlier results remain historical."
+  },
+  "integrated_verification": {
+    "focused_host_tests_passed": 242,
+    "source_binding": "Current repository receipt whole-file hashes were checked against the integrated working tree; unchanged helper and onboarding UI compilation evidence remains valid for those identical files.",
+    "canonical_python_gate": {
+      "outcome": "passed",
+      "tests": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "validated_commit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+      "published_equivalent_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+      "published_tree": "4e793db91b045fdf42667535f27c89e8539db48d"
+    },
+    "android_device_live_provider": "Not executed; host and narrow compile results do not qualify these surfaces.",
+    "kotlin_lint": {
+      "outcome": "passed",
+      "files": 60
+    },
+    "post_concurrency_receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/post-concurrency.json",
+    "later_upstream_retention": {
+      "head": "63668b7d51452ee3a40206349cefed9377613dbe",
+      "focused_whole_file_bindings_checked": 138,
+      "mismatches": 0,
+      "scope": "Two later planning/recovery changes are retained unchanged; canonical receipts remain tied to their explicit tested snapshots."
+    }
+  },
+  "published_equivalent_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "published_implementation_tree": "4e793db91b045fdf42667535f27c89e8539db48d",
+  "last_concurrent_head_preserved": "63668b7d51452ee3a40206349cefed9377613dbe"
+}

@@ -190,15 +190,20 @@ fun NavGraphBuilder.migrationScreenNavigation(navController: NavHostController) 
 fun NavGraphBuilder.startScreenNavigation(navController: NavHostController) {
     composable(Route.GET_STARTED) {
         StartScreen(
-            onStartClick = { navController.navigate(Route.SETUP_ROUTE) { popUpTo(Route.GET_STARTED) { inclusive = true } } },
-            onRestored = { destination -> navController.finishWelcomeRestore(destination, Route.GET_STARTED) }
+            onFinished = { destination -> navController.finishWelcomeRestore(destination, Route.GET_STARTED) },
+            onOpenProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+            onOpenLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
+            onOpenTools = { navController.navigate(Route.TOOL_CONNECTIONS) }
         )
     }
     composable(Route.INTRODUCTION_REPLAY) {
         StartScreen(
             replay = true,
-            onStartClick = { navController.navigateUp() },
-            onRestored = { destination -> navController.finishWelcomeRestore(destination, Route.INTRODUCTION_REPLAY) }
+            onClose = { navController.navigateUp() },
+            onFinished = { destination -> navController.finishWelcomeRestore(destination, Route.INTRODUCTION_REPLAY) },
+            onOpenProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+            onOpenLocalModels = { navController.navigate(Route.LOCAL_MODELS + "?marketplace=true") },
+            onOpenTools = { navController.navigate(Route.TOOL_CONNECTIONS) }
         )
     }
 }

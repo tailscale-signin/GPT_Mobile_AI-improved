@@ -2,6 +2,7 @@
 """Run production answer-length lifecycle, identity-safe backup, and request precedence on the JVM.
 
 Settings storage/Android and unrelated feature normalization are declared DTO boundary ports.
+The exact VoiceLanguageIdentity declaration is compiled without the unrelated acoustic catalog.
 This does not qualify the Android UI or DataStore serialization of the complete settings graph.
 """
 import argparse
@@ -31,18 +32,24 @@ def main():
     for jar in jars:
         if digest(jar.read_bytes()) != pins[jar.name]:
             raise SystemExit('Dependency hash mismatch: ' + jar.name)
-    receipt = {'scope': __doc__, 'whole_files': {}, 'ports': {}, 'dependencies': pins,
+    receipt = {'scope': __doc__, 'whole_files': {}, 'slices': {}, 'ports': {}, 'dependencies': pins,
                'source_revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
                'source_state': 'Working-tree hashes identify the executed source.', 'runner_sha256': digest(Path(__file__).read_bytes())}
     base = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/'
     files = [base + path for path in ['agent/IntelligenceEffort.kt', 'agent/ResponseDetail.kt', 'agent/AcceptedIntelligenceSettings.kt', 'context/ProfileReasoningPreference.kt',
              'github/GitHubRequestMaterial.kt', 'model/ConversationCombinedSettings.kt', 'model/ConversationCombinedLifecycle.kt',
-             'backup/ConversationCombinedPortable.kt']]
+             'backup/ConversationCombinedPortable.kt', 'voice/VoiceResponsePolicy.kt', 'voice/VoicePortugueseProfile.kt',
+             'voice/VoiceTranslationSource.kt']]
     files.append('app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/IntelligenceAnswerPreferenceTest.kt')
     for name in files:
         raw = (root / name).read_bytes()
         (source / Path(name).name).write_bytes(raw)
         receipt['whole_files'][name] = digest(raw)
+    language_path = base + 'voice/VoiceLanguageIdentity.kt'
+    language_source = (root / language_path).read_bytes()
+    language_declaration = language_source.split(b'/** Catalog availability and installation readiness are checked independently. */', 1)[0]
+    (source / 'VoiceLanguageIdentity.kt').write_bytes(language_declaration)
+    receipt['slices'][language_path] = {'source_sha256': digest(language_source), 'declaration_sha256': digest(language_declaration)}
     ports = {
         'SettingsPort.kt': '''package dev.chungjungsoo.gptmobile.data.model
 import dev.chungjungsoo.gptmobile.data.agent.*
@@ -63,6 +70,7 @@ object FeatureSettingsJson { fun normalize(raw: String): String = raw }
 data class ChatMcpToolConfig(
     val intelligenceEffort: IntelligenceEffort? = null,
     val answerDetail: ResponseDetail? = null,
+    val voiceResponsePolicy: dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy? = null,
     val reasoning: Boolean? = null,
     val profileReasoningPreferences: Map<String, dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPreference>? = null,
     val allToolsDisabled: Boolean = false,

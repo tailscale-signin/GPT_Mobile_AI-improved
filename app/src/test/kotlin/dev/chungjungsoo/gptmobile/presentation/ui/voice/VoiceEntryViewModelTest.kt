@@ -31,6 +31,36 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceEntryViewModelTest {
+    @Test fun returningFromProfileSetupRefreshesChoicesWithoutSelectingOrCreatingAConversation() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val views = ViewModelStore()
+        try {
+            val settings = mockk<SettingRepository>(relaxed = true)
+            val chats = mockk<ChatRepository>(relaxed = true)
+            var profiles = emptyList<PlatformV2>()
+            coEvery { settings.getFeatureSettings() } returns AppFeatureSettings().withToolPluginEnabled(ToolPluginId.VOICE_CHAT, false)
+            coEvery { settings.fetchPlatformV2s() } answers { profiles }
+            val model = VoiceEntryViewModel(SavedStateHandle(), settings, chats)
+            views.put("entry", model)
+            assertEquals(emptyList<PlatformV2>(), model.state.value.profiles)
+            profiles = listOf(PlatformV2(uid = "new", name = "New AI", enabled = true, model = "model"))
+            model.refreshProfiles()
+            assertEquals(profiles, model.state.value.profiles)
+            assertEquals("", model.state.value.selected)
+            model.select("new")
+            model.refreshProfiles()
+            assertEquals("new", model.state.value.selected)
+            profiles = emptyList()
+            model.refreshProfiles()
+            assertEquals("", model.state.value.selected)
+            coVerify(exactly = 0) { chats.createDraftChat(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { settings.mutateFeatureSettings(any()) }
+        } finally {
+            views.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun incompatiblePrivacyRouteIsRejectedBeforeCreatingAVoiceChatOrChangingPreferences() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val views = ViewModelStore()

@@ -327,43 +327,46 @@ private fun BackupSelectionDialog(
 internal fun BackupSelectionContent(
     state: SettingViewModelV2.BackupUiState,
     onGroupChange: ((CompleteBackupGroup?, Boolean) -> Unit)? = null,
-    onSectionChange: (CompleteBackupSection, Boolean) -> Unit
+    onSectionChange: (CompleteBackupSection, Boolean) -> Unit,
+    availableSections: Set<CompleteBackupSection>? = null
 ) {
+    val available = availableSections ?: CompleteBackupSection.entries.toSet()
     fun change(group: CompleteBackupGroup?, checked: Boolean) {
-        if (onGroupChange != null) {
+        if (onGroupChange != null && availableSections == null) {
             onGroupChange(group, checked)
         } else {
-            (group?.sections ?: CompleteBackupSection.entries.toSet()).forEach { onSectionChange(it, checked) }
+            (group?.sections ?: available).intersect(available).forEach { onSectionChange(it, checked) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
-                checked = state.selection.sections.containsAll(CompleteBackupSection.entries),
+                checked = state.selection.sections.containsAll(available),
                 enabled = !state.isBusy,
                 onCheckedChange = { change(null, it) }
             )
             Text("Select all", fontWeight = FontWeight.SemiBold)
         }
-        CompleteBackupGroup.entries.forEach { group ->
+        CompleteBackupGroup.entries.filter { it.sections.any(available::contains) }.forEach { group ->
+            val sections = group.sections.intersect(available)
             var expanded by rememberSaveable(group.name) { mutableStateOf(false) }
-            val selected = group.sections.count { it in state.selection.sections }
+            val selected = sections.count { it in state.selection.sections }
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         TriStateCheckbox(
                             state = when (selected) {
                                 0 -> ToggleableState.Off
-                                group.sections.size -> ToggleableState.On
+                                sections.size -> ToggleableState.On
                                 else -> ToggleableState.Indeterminate
                             },
                             enabled = !state.isBusy && !state.isWorking,
                             modifier = Modifier.testTag("backup_group_select_${group.name}"),
-                            onClick = { change(group, selected != group.sections.size) }
+                            onClick = { change(group, selected != sections.size) }
                         )
                         Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
                             Text(group.title, style = MaterialTheme.typography.titleSmall)
-                            Text("$selected / ${group.sections.size} selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("$selected / ${sections.size} selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(group.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("backup_group_expand_${group.name}")) {
@@ -372,7 +375,7 @@ internal fun BackupSelectionContent(
                     }
                     AnimatedVisibility(visible = expanded) {
                         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-                            group.sections.forEach { section ->
+                            sections.forEach { section ->
                                 val description = backupSectionDescription(section)
                                 Row(
                                     Modifier.fillMaxWidth().clickable(enabled = !state.isBusy && !state.isWorking) { onSectionChange(section, !state.selection.includes(section)) }.padding(vertical = 4.dp),

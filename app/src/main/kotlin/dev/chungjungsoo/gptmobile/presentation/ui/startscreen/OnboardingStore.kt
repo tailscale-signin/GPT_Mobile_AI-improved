@@ -12,12 +12,27 @@ import kotlinx.coroutines.withContext
 
 /** Small, nonsecret routing journal; importing an app backup never resets this device's tour. */
 @Singleton
-class OnboardingStore internal constructor(private val open: () -> SharedPreferences) {
-    @Inject constructor(@ApplicationContext context: Context) : this({ context.getSharedPreferences("welcome_introduction", Context.MODE_PRIVATE) })
+class OnboardingStore internal constructor(
+    private val open: () -> SharedPreferences,
+    private val previousInstallation: () -> Boolean
+) {
+    internal constructor(open: () -> SharedPreferences) : this(open, { false })
+
+    @Inject constructor(@ApplicationContext context: Context) : this(
+        { context.getSharedPreferences("welcome_introduction", Context.MODE_PRIVATE) },
+        {
+            @Suppress("DEPRECATION")
+            val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+            installed.firstInstallTime > 0L && installed.lastUpdateTime > installed.firstInstallTime
+        }
+    )
 
     private val writes = Mutex()
 
     internal suspend fun read(): OnboardingProgress = withContext(Dispatchers.IO) { writes.withLock { readSaved() } }
+
+    /** Used only for a missing journal; a saved incomplete tour always wins. */
+    internal suspend fun isExistingInstallation(): Boolean = withContext(Dispatchers.IO) { previousInstallation() }
 
     internal suspend fun update(transform: (OnboardingProgress) -> OnboardingProgress): OnboardingProgress = withContext(Dispatchers.IO) {
         writes.withLock {

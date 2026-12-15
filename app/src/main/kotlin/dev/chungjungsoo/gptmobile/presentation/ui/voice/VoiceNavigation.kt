@@ -8,6 +8,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +52,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val preview by previewOwner.state.collectAsStateWithLifecycle()
         val backend by backendOwner.state.collectAsStateWithLifecycle()
         val preferences by voiceSettings.preferences.collectAsStateWithLifecycle()
+        val saveError by voiceSettings.saveError.collectAsStateWithLifecycle()
         val setupApplying by voiceSettings.setupApplying.collectAsStateWithLifecycle()
         val setupError by voiceSettings.setupError.collectAsStateWithLifecycle()
         val setupPlans by voiceSettings.setupPlans.collectAsStateWithLifecycle()
@@ -101,10 +103,14 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             (setupTargetPlan == null || (preferences?.setupSelection == setupTargetPlan?.preset?.selection && setupTargetPlan?.matchesRecognition(recognitionConfiguration) == true && backend.backend == setupTargetPlan?.preset?.speechBackend)) &&
             (androidRecognition || recognitionConfiguration.model.supportsLanguage(preferences?.language.orEmpty())) &&
             voiceEntryModelsReady(recognition, kokoro, backend, preferences?.spokenReplies != false, if (androidRecognition) offlineService else null)
+        val currentModelsReady by rememberUpdatedState(modelsReady)
         val installation by VoicePluginInstall.state.collectAsStateWithLifecycle()
         LaunchedEffect(voiceSettings, lifecycle, state.loaded, state.route) {
             if (state.loaded && state.route == null) {
-                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { voiceSettings.onVoiceLaunch() }
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    model.refreshProfiles()
+                    voiceSettings.onVoiceLaunch()
+                }
             }
         }
         LaunchedEffect(context, lifecycle) {
@@ -115,14 +121,25 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                 }
             }
         }
+        fun openAdvanced() {
+            previewOwner.stop()
+            VoicePluginInstall.cancel(context)
+            voiceSettings.abandonSetup { saved ->
+                if (saved) {
+                    advancedSetup = true
+                    choosePreset = false
+                    voiceSettings.showIntroductionPage(VoiceIntroductionPage.SETUP)
+                }
+            }
+        }
         VoiceEntryScreen(
-            state,
+            state.copy(loaded = state.loaded && preferences != null, error = state.error ?: saveError),
             origin(),
             model::select,
             {
                 if (modelsReady) {
                     previewOwner.stop()
-                    model.start(enable = true)
+                    voiceSettings.finishIntroduction { saved -> if (saved && currentModelsReady) model.start(enable = true) }
                 }
             },
             { navController.navigateUp() },
@@ -131,6 +148,41 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             recheckModel = { model.recheckGatewayModel(state.selected) },
             modelsReady = modelsReady,
             showInstallation = setupTargetPlan != null || preferences?.setupSelection?.preset != null || choosePreset || installation.pending || installation.phase in setOf("FAILED", "CANCELLED"),
+            introduction = preferences?.introduction,
+            changePage = {
+                previewOwner.stop()
+                voiceSettings.showIntroductionPage(it)
+            },
+            skip = {
+                previewOwner.stop()
+                voiceSettings.finishIntroduction { saved -> if (saved) navController.navigateUp() }
+            },
+            advanced = ::openAdvanced,
+            gatewaySpeech = backend.backend == VoiceSpeechBackend.GATEWAY_CUDA,
+            personalize = {
+                preferences?.let { saved ->
+                    VoiceIntroductionPersonalization(
+                        preferences = saved,
+                        backend = backend,
+                        speechReady = backend.speechModelReady(kokoro),
+                        previewState = preview,
+                        save = voiceSettings::save,
+                        selectStreamingVoice = backendOwner::selectStreamingVoice,
+                        preview = { voiceId, samplePreferences ->
+                            stores?.kokoro?.let { models ->
+                                previewOwner.audition(models, samplePreferences) { backendOwner.previewSettings(voiceId, samplePreferences) }
+                            }
+                        },
+                        stopPreview = previewOwner::stop,
+                        setup = {
+                            choosePreset = true
+                            advancedSetup = false
+                            voiceSettings.showIntroductionPage(VoiceIntroductionPage.SETUP)
+                        },
+                        next = { voiceSettings.showIntroductionPage(VoiceIntroductionPage.READY) }
+                    )
+                }
+            },
             setup = {
                 val savedSetup = preferences
                 val selectedPlan = acceptedSetupPlan
@@ -163,6 +215,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         },
                         stopPreview = previewOwner::stop,
                         plans = setupPlans,
+                        recommended = if (java.util.Locale.forLanguageTag(savedSetup.language).language == "en") VoiceSetupPreset.ENGLISH else VoiceSetupPreset.MULTILINGUAL,
                         select = { selected ->
                             choosePreset = false
                             voiceSettings.selectSetupPlan(selected)
@@ -178,15 +231,7 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                             }
                         },
                         cancel = { VoicePluginInstall.cancel(context) },
-                        advanced = {
-                            VoicePluginInstall.cancel(context)
-                            voiceSettings.abandonSetup { saved ->
-                                if (saved) {
-                                    advancedSetup = true
-                                    choosePreset = false
-                                }
-                            }
-                        },
+                        advanced = ::openAdvanced,
                         report = onReportDownload
                     )
                     if (preset == VoiceSetupPreset.MULTILINGUAL && !includeForcedAlignment) {

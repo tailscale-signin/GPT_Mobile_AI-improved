@@ -64,6 +64,43 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoiceBackendViewModelTest {
+    @Test fun auditionUsesTheCandidateVoiceWithoutSavingItChangingTheActiveFactoryOrInstallingModels() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val applicationScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val owners = ViewModelStore()
+        try {
+            val disk = context().getSharedPreferences(UUID.randomUUID().toString(), Context.MODE_PRIVATE)
+            disk.edit().putString("backend", VoiceSpeechBackend.PORTUGUESE_CPU.name).putString("portuguese_voice", "portuguese-f3").commit()
+            val preferences = VoiceBackendPreferenceStore({ disk }, applicationScope)
+            val settings = mockk<SettingRepository>()
+            every { settings.observeProviderConnections() } returns MutableStateFlow(emptyList())
+            val portuguese = mockk<PortugueseSpeechModelStore>(relaxed = true)
+            every { portuguese.state } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.READY))
+            every { portuguese.enhancedState } returns MutableStateFlow(LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED))
+            every { portuguese.isReady(any()) } answers { firstArg<String>() == "portuguese-f3" }
+            val model = VoiceBackendViewModel(context(), settings, preferences, dispatcher, createPortugueseStore = { portuguese })
+            owners.put("voice", model)
+            runCurrent()
+            val original = model.state.value
+            val audition = model.previewSettings(PortugueseSpeechCatalog.ENHANCED_MALE, VoicePreferences())
+            assertEquals(PortugueseSpeechCatalog.ENHANCED_MALE, audition.streamingVoiceId)
+            assertFalse(audition.factory.isReady())
+            assertTrue(original.factory.isReady())
+            assertSame(original.factory, model.state.value.factory)
+            assertEquals("portuguese-f3", model.state.value.streamingVoiceId)
+            assertEquals("portuguese-f3", disk.getString("portuguese_voice", null))
+            assertEquals("portuguese-f3", preferences.state.value?.value?.portugueseVoiceId)
+            coVerify(exactly = 0) { portuguese.install(any()) }
+            assertTrue(runCatching { model.previewSettings("unsupported-voice", VoicePreferences()) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals("portuguese-f3", disk.getString("portuguese_voice", null))
+        } finally {
+            owners.clear()
+            applicationScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun enhancedPortugueseSelectionKeepsSavedIdentityAndUsesOnlyItsOwnPack() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

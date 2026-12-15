@@ -63,7 +63,8 @@ class MainViewModel @Inject constructor(
                 val hasLegacyProfiles = platforms.any { it.enabled || it.token != null }
                 var progress = onboarding.read()
                 if (!progress.initialized) {
-                    progress = onboarding.update { it.initializeForStartup(platformV2s.isNotEmpty(), hasLegacyProfiles) }
+                    val existingInstallation = onboarding.isExistingInstallation()
+                    progress = onboarding.update { it.initializeForStartup(platformV2s.isNotEmpty(), hasLegacyProfiles, existingInstallation) }
                 }
                 if (progress.restorePending) {
                     val committed = backups.get().lastCommittedRestoreIdentity()

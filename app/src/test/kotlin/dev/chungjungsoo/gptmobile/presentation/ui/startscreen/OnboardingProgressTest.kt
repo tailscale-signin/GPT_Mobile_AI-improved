@@ -74,8 +74,27 @@ class OnboardingProgressTest {
 
     @Test fun savedPagesAreBoundedAndTourVersionsDoNotDowngradeCompletion() {
         assertEquals(0, OnboardingProgress.restore(1, -6, 0).page)
-        assertEquals(3, OnboardingProgress.restore(1, 90, 0).page)
+        assertEquals(OnboardingProgress.LAST_PAGE, OnboardingProgress.restore(1, 90, 0).page)
         assertEquals(0, OnboardingProgress.restore(2, 2, 0).page)
         assertEquals(5, OnboardingProgress.restore(5, 2, 5).complete().completedVersion)
+    }
+
+    @Test fun anOrdinaryUpgradeDoesNotShowFirstRunForAnEstablishedEmptyInstallation() {
+        val upgraded = OnboardingProgress().initializeForStartup(false, false, existingInstallation = true)
+        assertTrue(upgraded.completed)
+        assertEquals(WelcomeDestination.SETUP, welcomeDestination(upgraded, false, false))
+        val incomplete = OnboardingProgress().atPage(4)
+        assertEquals(incomplete, incomplete.initializeForStartup(false, false, existingInstallation = true))
+    }
+
+    @Test fun extendingTheOptionalTourPreservesPriorCompletionAndResumesNewPages() {
+        val alreadyCompleted = OnboardingProgress.restore(1, 3, 1)
+        assertTrue(alreadyCompleted.completed)
+        assertEquals(WelcomeDestination.HOME, welcomeDestination(alreadyCompleted, true, false))
+        for (page in 0..OnboardingProgress.LAST_PAGE) {
+            val paused = OnboardingProgress().atPage(page)
+            assertEquals(page, OnboardingProgress.restore(paused.version, paused.page, paused.completedVersion).page)
+            assertFalse(paused.completed)
+        }
     }
 }

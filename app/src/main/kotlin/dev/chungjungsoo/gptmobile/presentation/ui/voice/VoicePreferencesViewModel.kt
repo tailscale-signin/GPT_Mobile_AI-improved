@@ -78,7 +78,8 @@ internal data class VoicePreferences(
     val replyLanguage: String = VoiceLanguageIdentity.reply(synthesis.language) ?: "en-US",
     val replyOutput: VoiceLanguageOutput = VoiceLanguageOutput.defaultForLanguage(replyLanguage),
     val portugueseProfile: VoicePortugueseProfile = VoicePortugueseProfile(),
-    val replyLanguageExplicit: Boolean = false
+    val replyLanguageExplicit: Boolean = false,
+    val introduction: VoiceIntroductionProgress = VoiceIntroductionProgress()
 ) {
     val recognitionConfiguration: VoiceRecognitionConfiguration
         get() = VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads.coerceIn(0, 8), recognitionComputeAutomatic).supported()
@@ -185,6 +186,26 @@ internal class VoicePreferencesViewModel @Inject constructor(
             _modelStores.value?.recognition?.store(value.recognitionConfiguration)?.let { selected ->
                 viewModelScope.launch { selected.refresh(forceVerification = false) }
             }
+        }
+    }
+
+    /** Use the existing confirmed writer; navigation must not outrun tutorial persistence. */
+    fun showIntroductionPage(page: VoiceIntroductionPage) {
+        if (setupApplying.value) return
+        viewModelScope.launch {
+            val current = preferences.value ?: return@launch
+            store.saveConfirmed(current.copy(introduction = current.introduction.show(page)), current)
+        }
+    }
+
+    fun finishIntroduction(complete: (Boolean) -> Unit = {}) {
+        if (setupApplying.value) {
+            complete(false)
+            return
+        }
+        viewModelScope.launch {
+            val current = preferences.value ?: return@launch complete(false)
+            complete(store.saveConfirmed(current.copy(introduction = current.introduction.finish()), current))
         }
     }
 

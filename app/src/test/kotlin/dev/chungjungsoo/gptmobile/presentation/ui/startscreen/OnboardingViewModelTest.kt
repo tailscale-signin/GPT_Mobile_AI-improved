@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.presentation.ui.startscreen
 
 import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
 import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
+import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -89,5 +90,31 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertEquals(WelcomeDestination.SETUP, destination)
         assertEquals(true, progress.completed)
+    }
+
+    @Test fun aProfileConnectedDuringTheTourOpensChatWithoutRepeatingSetup() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        coEvery { settings.fetchPlatformV2s() } returns listOf(PlatformV2(uid = "created-during-tour", name = "My AI"))
+        var destination: WelcomeDestination? = null
+        model.finishAndRoute { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.HOME, destination)
+        assertEquals(true, progress.completed)
+    }
+
+    @Test fun finishingWithoutProfilesKeepsSetupAndDoesNotCompleteOnFailedPersistence() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        coEvery { store.update(any()) } throws IllegalStateException("Storage unavailable")
+        var destination: WelcomeDestination? = null
+        model.finishAndRoute { destination = it }
+        advanceUntilIdle()
+        assertEquals(null, destination)
+        assertFalse(progress.completed)
+        coEvery { store.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>().invoke(progress).also { progress = it } }
+        model.finishAndRoute { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.SETUP, destination)
     }
 }

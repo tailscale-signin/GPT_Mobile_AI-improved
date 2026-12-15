@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_preview_title">Backup preview</string>
+    <string name="backup_preview_checking">Checking your backup…</string>
+    <string name="backup_preview_contents">%1$d files · %2$s of saved data</string>
+    <string name="backup_preview_legacy">This older backup can be converted automatically.</string>
+    <string name="backup_preview_empty">This backup has no supported contents to restore.</string>
+    <string name="backup_preview_accounts">Some connections may need you to sign in again after restoring.</string>
+    <string name="backup_preview_action">Preview backup</string>
+    <string name="backup_preview_restore">Restore</string>
+</resources>

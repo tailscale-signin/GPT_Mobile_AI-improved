@@ -77,6 +77,7 @@ import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformTypeScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupPlatformWizardScreen
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.SetupViewModelV2
 import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.StartScreen
+import dev.chungjungsoo.gptmobile.presentation.ui.startscreen.WelcomeDestination
 import dev.chungjungsoo.gptmobile.presentation.ui.voice.voiceNavigation
 import dev.chungjungsoo.gptmobile.presentation.viewmodel.OpenRouterSettingsViewModel
 
@@ -189,13 +190,30 @@ fun NavGraphBuilder.migrationScreenNavigation(navController: NavHostController) 
 fun NavGraphBuilder.startScreenNavigation(navController: NavHostController) {
     composable(Route.GET_STARTED) {
         StartScreen(
-            onStartClick = { navController.navigate(Route.SETUP_ROUTE) },
-            onRestored = {
-                navController.navigate(Route.CHAT_LIST) { popUpTo(Route.GET_STARTED) { inclusive = true } }
-                navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
-            }
+            onStartClick = { navController.navigate(Route.SETUP_ROUTE) { popUpTo(Route.GET_STARTED) { inclusive = true } } },
+            onRestored = { destination -> navController.finishWelcomeRestore(destination, Route.GET_STARTED) }
         )
     }
+    composable(Route.INTRODUCTION_REPLAY) {
+        StartScreen(
+            replay = true,
+            onStartClick = { navController.navigateUp() },
+            onRestored = { destination -> navController.finishWelcomeRestore(destination, Route.INTRODUCTION_REPLAY) }
+        )
+    }
+}
+
+private fun NavHostController.finishWelcomeRestore(destination: WelcomeDestination, source: String) {
+    val route = when (destination) {
+        WelcomeDestination.HOME -> Route.CHAT_LIST
+        WelcomeDestination.MIGRATION -> Route.MIGRATE_V2
+        WelcomeDestination.SETUP, WelcomeDestination.INTRODUCTION -> Route.SETUP_ROUTE
+    }
+    navigate(route) {
+        popUpTo(source) { inclusive = true }
+        launchSingleTop = true
+    }
+    if (destination == WelcomeDestination.HOME) navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
 }
 
 fun NavGraphBuilder.setupNavigation(
@@ -259,7 +277,7 @@ fun NavGraphBuilder.setupNavigation(
                 },
                 onNavigate = { route ->
                     navController.navigate(route) {
-                        popUpTo(Route.GET_STARTED) { inclusive = true }
+                        popUpTo(Route.SETUP_ROUTE) { inclusive = true }
                     }
                     if (route == Route.CHAT_LIST) navController.navigate(Route.STARTUP_CHAT) { launchSingleTop = true }
                 },
@@ -322,6 +340,11 @@ fun NavGraphBuilder.homeScreenNavigation(navController: NavHostController, onNew
             onFavorites = { returnHome(HomeTab.FAVORITES) },
             onSettings = { navController.navigate(Route.SETTING_ROUTE) },
             onManageProfiles = { navController.navigate(Route.AI_PLATFORMS) },
+            onStartChat = { profileUid ->
+                navController.navigate("${Route.STARTUP_CHAT}&enabled=${android.net.Uri.encode(profileUid)}&mode=${ConversationMode.GATEWAY}") {
+                    launchSingleTop = true
+                }
+            },
             onOpenLocalChat = { chat ->
                 navController.navigate("chat_room/${chat.id}?enabled=${android.net.Uri.encode(chat.enabledPlatform.joinToString(","))}&mode=${android.net.Uri.encode(chat.conversationMode)}") {
                     launchSingleTop = true
@@ -943,6 +966,7 @@ fun NavGraphBuilder.settingNavigation(
             AboutScreen(
                 onNavigationClick = { navController.navigateUp() },
                 onNavigationToLicense = { navController.navigate(Route.LICENSE) },
+                onReplayIntroduction = { navController.navigate(Route.INTRODUCTION_REPLAY) },
                 onReportIssue = onReportIssue
             )
         }

@@ -62,8 +62,8 @@ class GatewayJobRepository internal constructor(
             }
         }.distinctUntilChanged().combine(verifiedScopes.changes) { route, _ -> route }
 
-    suspend fun refresh(profileUid: String, cursor: String? = null): GatewayJobCatalog {
-        val route = route(profileUid)
+    suspend fun refresh(profileUid: String, cursor: String? = null, useEngineeringGateway: Boolean = true): GatewayJobCatalog {
+        val route = route(profileUid, useEngineeringGateway = useEngineeringGateway)
         val surfaceIdentity = GatewaySurfacePolicy.identity(route.config)
         synchronized(savedWorkRouteIdentities) {
             if (savedWorkRouteIdentities.size >= 128) savedWorkRouteIdentities.remove(savedWorkRouteIdentities.first())
@@ -72,14 +72,21 @@ class GatewayJobRepository internal constructor(
         val contract = savedWorkContracts.getOrLoad("$surfaceIdentity|${route.configurationRevision}") {
             client.verifySavedWorkContract(route.config, verifyHistorySurfaces = false, passive = true)
         } ?: throw GatewayHistoryUnsupported(GatewayAdmissionSurface.CAPABILITIES)
-        requireRouteUnchanged(profileUid, route)
-        val page = client.catalog(route.config, cursor)
+        requireRouteUnchanged(profileUid, route, useEngineeringGateway = useEngineeringGateway)
+        val readStarted = android.os.SystemClock.elapsedRealtime()
+        val received = client.catalog(route.config, cursor)
+        val roundTrip = (android.os.SystemClock.elapsedRealtime() - readStarted).coerceAtLeast(0)
+        val page = received.copy(
+            items = received.items.map { summary ->
+                summary.copy(serverNow = summary.serverNow ?: received.serverNow, queueObservation = summary.queueObservation?.copy(clientTransitMillis = roundTrip))
+            }
+        )
         if (page.gatewayId != contract.identity.gatewayId || page.principalId != contract.identity.principalId) {
             savedWorkContracts.invalidate()
             throw GatewayAdmissionException(GatewayAdmissionReason.IDENTITY_MISMATCH, 200, null, GatewayAdmissionSurface.JOB_CATALOG)
         }
         require(page.items.map { it.jobKind to it.jobId }.distinct().size == page.items.size)
-        requireRouteUnchanged(profileUid, route)
+        requireRouteUnchanged(profileUid, route, useEngineeringGateway = useEngineeringGateway)
         database.withTransaction {
             val rows = page.items.map { summary ->
                 require(summary.jobId.isNotBlank() && summary.jobKind in setOf("engineering", "generation", "ordinary"))
@@ -102,7 +109,7 @@ class GatewayJobRepository internal constructor(
             }
             dao.saveJobs(rows)
         }
-        requireRouteUnchanged(profileUid, route)
+        requireRouteUnchanged(profileUid, route, useEngineeringGateway = useEngineeringGateway)
         verifiedScopes.remember(route.profileUid, route.configurationRevision, page.gatewayId, page.principalId)
         return page
     }

@@ -2,6 +2,9 @@ package dev.chungjungsoo.gptmobile.data.github
 
 import kotlinx.serialization.Serializable
 
+@Serializable
+enum class GitHubToolAccess { AUTOMATIC, REVOKED }
+
 /** Frozen destination and explicit workspace tool policy; credentials are still checked remotely. */
 @Serializable
 data class GitHubConversationContext(
@@ -12,11 +15,16 @@ data class GitHubConversationContext(
     val commitSha: String,
     val mainProfileUid: String,
     val prepareIndex: Boolean = false,
-    val autoApproveTools: Boolean = false,
+    val autoApproveTools: Boolean = true,
     val stagedFileCount: Int? = null,
     val recentCommits: List<String> = emptyList(),
-    val observedAtMillis: Long? = null
+    val observedAtMillis: Long? = null,
+    val toolAccess: GitHubToolAccess = GitHubToolAccess.AUTOMATIC
 ) {
+    // Legacy false was the startup default, not an explicit revocation. The typed
+    // policy migrates old/restored conversations consistently; revocations remain explicit.
+    val toolsAutomaticallyAllowed: Boolean get() = toolAccess == GitHubToolAccess.AUTOMATIC
+
     init {
         require(connectionUid.isNotBlank() && mainProfileUid.isNotBlank())
         val normalized = normalizeGitHubRepository(owner, repo)

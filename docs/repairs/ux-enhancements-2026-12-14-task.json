@@ -1,0 +1,131 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "parent_pr": 2651,
+  "base_branch": "feature/windows-native-benchmark-kit",
+  "base_sha": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "working_branch": "work/ux-enhancements-20261214",
+  "intent": "Implement the user's thirteen UI and reliability enhancements, expanded into seventy-five accepted requirements, on the latest existing draft PR without overwriting concurrent work.",
+  "checkpoint_kind": "local_repository_checkpoint",
+  "runtime_task_store": "The Android Room task store is not running in this checkout; this record does not claim an Android execution receipt.",
+  "workstreams": {
+    "composer_choices": [
+      1,
+      2,
+      3,
+      5,
+      6,
+      13
+    ],
+    "gateway_queue": [
+      7,
+      9
+    ],
+    "onboarding_selection": [
+      8,
+      10,
+      11,
+      12
+    ],
+    "integration": [
+      4
+    ]
+  },
+  "state": "implementation_integrated_host_verified",
+  "validation": {
+    "executed": [
+      "Full authentication suite: 292 tests passed, zero skips",
+      "Nine scoped JVM batch/outbox/transport tests passed with verified dependencies and documented host ports",
+      "Kotlin-generated 12-incident wire accepted by the production Python receiver with 24 hashed run/job joins under 8192 bytes",
+      "Welcome/profile/voice/settings: 24 source-bound JVM tests passed, zero skips",
+      "Gateway: 137 Python tests passed and six source-bound JVM tests passed",
+      "Composer/GitHub policy/receipt history: 38 source-bound JVM tests passed",
+      "Selected actual composer/choice UI declarations compiled against verified Compose APIs; no rendering/device claim",
+      "Independent source reviews of first Gateway Send, permission admission, onboarding/Hilt/Compose signatures and report lifecycle completed",
+      "Android production memory admission observed UNKNOWN; required 8960 MiB; no full compile attempted and guard unchanged",
+      "Canonical fast gate passed:1670 script test cases reported,1660 passed and10 skipped; no failures/errors. Package, generated references, resource and regex preflight passed."
+    ],
+    "remaining": "Guarded upload to the existing draft branch and exact-commit CI observation. Full Android and device qualification remains pending.",
+    "integrated_formatting": {
+      "files": 134,
+      "status": "PASS",
+      "version": "ktlint1.3.1",
+      "evidence": "docs/repairs/evidence/ux-enhancements-2026-12-14/ktlint-current-receipt.json"
+    },
+    "source_binding": {
+      "status": "PASS",
+      "evidence": "docs/repairs/evidence/ux-enhancements-2026-12-14/integration-source-bindings.json",
+      "followup": "docs/repairs/evidence/ux-enhancements-2026-12-14/concurrent-rebase-verification.json"
+    },
+    "canonical_host": {
+      "status": "PASS",
+      "tests_reported": 1670,
+      "tests_passed": 1660,
+      "skipped": 10,
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/canonical-current-receipt.json"
+    }
+  },
+  "latest_remote_observation": "74f9989577c82c38d78bb56cf0e5a6bfc4f6398c",
+  "error_batching": {
+    "status": "implemented",
+    "requirements": [
+      "UX04.01",
+      "UX04.02",
+      "UX04.03",
+      "UX04.04",
+      "UX04.05",
+      "UX04.06",
+      "UX04.07",
+      "UX04.08",
+      "UX04.09"
+    ],
+    "collection": "2 second quiet window; 15 second maximum; frozen visible review",
+    "durability": "Batch ID, exact approved wire bytes, original redacted incidents and chosen route share one atomic outbox record; uncertain GitHub creates remain read-only reconciliation.",
+    "wire_limit": 8192,
+    "local_record_limit": 524288,
+    "max_incidents": 24,
+    "older_receiver": "A separate bounded incident-batch capability view preserves both existing readiness contracts; unsupported receivers keep one saved batch with an update-required receipt.",
+    "privacy": "Existing diagnostics/private-session capture gates, hashed causal IDs, crash spool and diagnostic export path are preserved.",
+    "integration_fix": "Aligned the existing crawlerSelectionInitialized profile field with native and receiver diagnostic vocabulary; full authentication validation exposed the missing field."
+  },
+  "integration_source_commit": "dff28fffdb7374d14c7e80f8399806f833a76135",
+  "workstream_checkpoints": [
+    "ux-composer-2026-12-14-task.json",
+    "ux-gateway-2026-12-14-task.json",
+    "ux-onboarding-2026-12-14-task.json"
+  ],
+  "coverage": {
+    "user_requests": 13,
+    "expanded_requirements": 75,
+    "implemented_with_qualification_limits": 75,
+    "acceptance_claim": "No claim that all Android/device acceptance gates passed. UX07.11 retains conservative shared admission; independent backend concurrency is unqualified."
+  },
+  "integration_repairs": [
+    {
+      "finding": "Startup CI acceptance did not include the new names-only/BETA instrumentation method.",
+      "action": "Registered selectedProfilesAreNamesOnlyAndBetaLabelsAreOwnedByTheirModes without weakening existing method coverage.",
+      "commit": "f512191c",
+      "validation": "Reproduced initial failure; focused strict CI method-coverage test passed."
+    },
+    {
+      "finding": "Three historical-integrity fixture setups could not read required immutable Git blobs in this shallow checkout.",
+      "action": "Recover exact hash- and size-verified blobs from matching-origin source object stores; preserve tests, pins, refs and index.",
+      "validation": "PASS:13 gitleaks method-label tests and17 recovery-public-declaration tests, zero failures/errors.68 exact missing blobs restored; refs/index/tests/pins unchanged. Full canonical rerun passed."
+    }
+  ],
+  "delivery_target": {
+    "branch": "feature/windows-native-benchmark-kit",
+    "pr": 2651,
+    "state": "existing_draft",
+    "scope": "Implementation push; Android/device qualification and release remain separate."
+  },
+  "concurrent_updates": {
+    "commits": [
+      "eab0bad1",
+      "74f99895"
+    ],
+    "preserved": "Benchmark transport contradiction guard and prior-review provenance for adaptive corrections.",
+    "conflicts": "Only generated audit inventories; regenerated from combined sources.",
+    "review": "Independent source/signature review found no blocking interaction with accepted-task authorization or diagnostic report contracts.",
+    "validation": "PASS: complete host gate and all134 changed Kotlin style checks; all scoped executed source inputs unchanged."
+  }
+}

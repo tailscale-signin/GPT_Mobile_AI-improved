@@ -1,0 +1,93 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.startscreen
+
+import dev.chungjungsoo.gptmobile.data.backup.CompleteBackupManager
+import dev.chungjungsoo.gptmobile.data.database.dao.ChatRoomV2Dao
+import dev.chungjungsoo.gptmobile.data.repository.SettingRepository
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnboardingViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val store = mockk<OnboardingStore>()
+    private val settings = mockk<SettingRepository>(relaxed = true)
+    private val chats = mockk<ChatRoomV2Dao>(relaxed = true)
+    private val backups = mockk<CompleteBackupManager>(relaxed = true)
+    private var progress = OnboardingProgress()
+
+    @Before fun setup() {
+        Dispatchers.setMain(dispatcher)
+        coEvery { store.read() } answers { progress }
+        coEvery { store.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>().invoke(progress).also { progress = it } }
+    }
+
+    @After fun cleanup() {
+        Dispatchers.resetMain()
+    }
+
+    @Test fun failedSaveNeverNavigatesAndRetryFinishesAfterTheDurableWrite() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        var exits = 0
+        coEvery { store.update(any()) } throws IllegalStateException("Storage unavailable")
+        model.finish { exits++ }
+        advanceUntilIdle()
+        assertEquals(0, exits)
+        assertFalse(progress.completed)
+        assertNotNull(model.state.value.error)
+        coEvery { store.update(any()) } answers { firstArg<(OnboardingProgress) -> OnboardingProgress>().invoke(progress).also { progress = it } }
+        model.finish { exits++ }
+        advanceUntilIdle()
+        assertEquals(1, exits)
+        assertEquals(true, progress.completed)
+    }
+
+    @Test fun competingFinishEventsCannotNavigateTwiceWhileProgressIsSaving() = runTest(dispatcher) {
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        val written = CompletableDeferred<Unit>()
+        coEvery { store.update(any()) } coAnswers {
+            written.await()
+            firstArg<(OnboardingProgress) -> OnboardingProgress>().invoke(progress).also { progress = it }
+        }
+        var exits = 0
+        model.finish { exits++ }
+        runCurrent()
+        model.finish { exits++ }
+        written.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, exits)
+    }
+
+    @Test fun openingRestoreOnlyRecordsItsBaselineAndSuccessfulSettingsOnlyRestoreRoutesToSetup() = runTest(dispatcher) {
+        coEvery { backups.lastCommittedRestoreIdentity() } returns "before"
+        val model = OnboardingViewModel(store, settings, chats, backups)
+        advanceUntilIdle()
+        var opened = 0
+        model.openBackupRestore { opened++ }
+        advanceUntilIdle()
+        assertEquals(1, opened)
+        assertFalse(progress.completed)
+        assertEquals("before", progress.restoreBaseline)
+        var destination: WelcomeDestination? = null
+        model.restored { destination = it }
+        advanceUntilIdle()
+        assertEquals(WelcomeDestination.SETUP, destination)
+        assertEquals(true, progress.completed)
+    }
+}

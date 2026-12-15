@@ -1,7 +1,6 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.voice
 
 import android.app.Application
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,16 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.test.core.app.ApplicationProvider
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
@@ -37,303 +35,152 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class VoiceLanguageSetupTest {
     @get:Rule val compose = createComposeRule()
+    private val missing = LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED)
+    private val installed = LocalVoiceModelState(LocalVoiceModelStatus.READY)
+    private val plans = VoiceSetupPreset.entries.associateWith { it.plan() }
 
-    @Test fun firstOpeningDescribesTheSupportedProcessorsAndOnlyClicksSelectTheExactPreset() {
-        val selections = mutableListOf<VoiceSetupPreset>()
-        var retries = 0
-        var cancellations = 0
-        render {
-            setup(select = selections::add, retry = { retries++ }, cancel = { cancellations++ })
-        }
-        compose.onNodeWithText("Choose your voice languages").assertIsDisplayed()
-        compose.onAllNodesWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertCountEquals(2)
-        compose.onNodeWithText("Only the selected processor pack is downloaded.", substring = true).performScrollTo().assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(emptyList<VoiceSetupPreset>(), selections)
-            assertEquals(0, retries)
-            assertEquals(0, cancellations)
-        }
-        compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf(VoiceSetupPreset.ENGLISH, VoiceSetupPreset.MULTILINGUAL), selections) }
+    @Test fun browsingCardsNeverStartsAJobAndContinueAcceptsTheExactPlanOnce() {
+        val selections = mutableListOf<VoiceSetupPlan>()
+        render { setup(select = selections::add) }
+        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selections) }
+        compose.onNodeWithTag("voice_setup_continue").performScrollTo().performClick()
+        compose.onNodeWithTag("voice_setup_continue").assertIsNotEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(plans.getValue(VoiceSetupPreset.MULTILINGUAL)), selections) }
     }
 
-    @Test fun aSupportedPhoneShowsAndSelectsTheExactNpuPlanAndItsSingleProcessorDownloadSize() {
-        val plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) }
-        val selected = mutableListOf<VoiceSetupPlan>()
-        render {
-            VoiceLanguageSetup(null, missing, missing, VoiceInstallState(), false, false, null, selected::add, {}, {}, {}, plans = plans)
-        }
-        compose.onAllNodesWithText("Nemotron 3.5 ASR Streaming 0.6B · Qualcomm NPU recognition").assertCountEquals(2)
-        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertDoesNotExist()
-        val english = plans.getValue(VoiceSetupPreset.ENGLISH)
-        val size = Formatter.formatShortFileSize(ApplicationProvider.getApplicationContext<Application>(), english.downloadBytes)
-        compose.onNodeWithText("Download · $size").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPlan>(), selected) }
+    @Test fun unavailableAndChangedProcessorPlansRequireAnExplicitNewSelection() {
+        var available by mutableStateOf<Map<VoiceSetupPreset, VoiceSetupPlan>?>(null)
+        val selections = mutableListOf<VoiceSetupPlan>()
+        render { setup(available = available, select = selections::add) }
+        compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled()
+        compose.runOnIdle { available = plans }
         compose.onNodeWithTag("voice_setup_english").performClick()
-        compose.runOnIdle { assertEquals(listOf(english), selected) }
+        compose.runOnIdle { available = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) } }
+        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Available packs changed.", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("voice_setup_english").performScrollTo().performClick()
+        compose.onNodeWithTag("voice_setup_continue").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU)), selections) }
     }
 
-    @Test fun anUnresolvedProcessorCannotSelectOrDownloadAndAClosedSetupIgnoresLatePlans() {
-        var plans by mutableStateOf<Map<VoiceSetupPreset, VoiceSetupPlan>?>(null)
-        var open by mutableStateOf(true)
-        var selected = 0
-        render {
-            if (open) VoiceLanguageSetup(null, missing, missing, VoiceInstallState(), false, false, null, { selected++ }, {}, {}, {}, plans = plans)
-        }
-        compose.onAllNodesWithText("Checking recognition processor…").assertCountEquals(2)
-        compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled().performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().assertIsNotEnabled().performClick()
-        compose.runOnIdle {
-            assertEquals(0, selected)
-            open = false
-        }
-        compose.waitForIdle()
-        compose.runOnIdle { plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.NPU) } }
-        compose.waitForIdle()
-        compose.runOnIdle { assertEquals(0, selected) }
+    @Test fun multilingualLocalesDistinguishPortugalAndBrazilWithoutClaimingRecognitionFlags() {
+        render { setup(selected = plans.getValue(VoiceSetupPreset.MULTILINGUAL)) }
+        compose.onNodeWithContentDescription(java.util.Locale.forLanguageTag("pt-PT").displayName).assertIsDisplayed()
+        compose.onNodeWithContentDescription(java.util.Locale.forLanguageTag("pt-BR").displayName).assertIsDisplayed()
+        compose.onNodeWithText("28 languages", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Download details").performScrollTo().performClick()
+        compose.onNodeWithText("Recognition: 28 languages").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun theAcceptedProcessorStaysVisibleWhenAvailablePlansChangeBeforeRetry() {
-        val accepted = VoiceSetupPreset.ENGLISH.plan(VoiceRecognitionCompute.NPU, forcedAlignment = false)
-        var retried: VoiceSetupPlan? = null
-        render {
-            VoiceLanguageSetup(
-                accepted, missing, missing, VoiceInstallState("CANCELLED"), false, false, null, {},
-                { retried = accepted }, {}, {}, plans = VoiceSetupPreset.entries.associateWith { it.plan(VoiceRecognitionCompute.CPU) }
-            )
-        }
-        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · Qualcomm NPU recognition").assertIsDisplayed()
-        compose.onNodeWithText("Nemotron 3.5 ASR Streaming 0.6B · CPU recognition").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_retry").performClick()
-        compose.runOnIdle { assertEquals(accepted, retried) }
-    }
-
-    @Test fun applyingASelectionDisablesOtherPresetAndAdvancedActions() {
-        var actions = 0
-        render {
-            setup(applying = true, select = { actions++ }, advanced = { actions++ })
-        }
-        compose.onNodeWithTag("voice_setup_english").assertIsNotEnabled().performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().assertIsNotEnabled().performClick()
-        compose.onNodeWithText("Voice settings").performScrollTo().assertIsNotEnabled().performClick()
-        compose.runOnIdle { assertEquals(0, actions) }
-    }
-
-    @Test fun waitingForNetworkCanBeCancelledAndOnlyAnExplicitResumeRestartsIt() {
+    @Test fun pendingDownloadCanBeCancelledAndOnlyExplicitResumeRestartsIt() {
         var installation by mutableStateOf(VoiceInstallState("WAITING_NETWORK", pendingReason = "CONNECTIVITY"))
-        var starts = 0
-        var cancellations = 0
-        render {
-            setup(selected = VoiceSetupPreset.MULTILINGUAL, installation = installation, retry = { starts++ }, cancel = { cancellations++ })
-        }
+        var resumed = 0
+        var cancelled = 0
+        render { setup(selected = plans.getValue(VoiceSetupPreset.MULTILINGUAL), installation = installation, retry = { resumed++ }, cancel = { cancelled++ }) }
         compose.onNodeWithText("Waiting for an internet connection…").assertIsDisplayed()
         compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
         compose.onNodeWithTag("voice_setup_cancel").performClick()
-        compose.runOnIdle {
-            assertEquals(0, starts)
-            assertEquals(1, cancellations)
-            installation = VoiceInstallState("CANCELLED")
-        }
+        compose.runOnIdle { installation = VoiceInstallState("CANCELLED") }
         compose.onNodeWithText("Download paused. Your verified files are kept.").assertIsDisplayed()
-        compose.onNodeWithTag("voice_setup_cancel").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, starts) }
+        compose.runOnIdle {
+            assertEquals(0, resumed)
+            assertEquals(1, cancelled)
+        }
         compose.onNodeWithTag("voice_setup_retry").performClick()
-        compose.runOnIdle { assertEquals(1, starts) }
+        compose.runOnIdle { assertEquals(1, resumed) }
     }
 
-    @Test fun savedDownloadFailureRemainsRecoverableWithoutReplacingTheSelectedPreset() {
-        var selections = 0
+    @Test fun portugalRemainsVisibleAndBlocksReadyUntilVerified() {
+        var portugal by mutableStateOf(missing)
+        render { setup(selected = plans.getValue(VoiceSetupPreset.MULTILINGUAL), recognition = installed, speech = installed, alignment = installed, portugal = portugal, ready = true) }
+        compose.onNodeWithText("3 of 4 packs verified").assertIsDisplayed()
+        compose.onNodeWithText("Portuguese (Portugal) still needs to be installed.").assertIsDisplayed()
+        compose.onNodeWithText("Voice is ready").assertDoesNotExist()
+        compose.runOnIdle { portugal = installed }
+        compose.onNodeWithText("4 of 4 packs verified").assertIsDisplayed()
+        compose.onNodeWithText("Voice is ready").assertIsDisplayed()
+    }
+
+    @Test fun portugalTransferParticipatesInCancellationAndUnknownStateCannotClaimReady() {
+        var portugal by mutableStateOf<LocalVoiceModelState?>(null)
+        var cancelled = 0
+        render { setup(selected = plans.getValue(VoiceSetupPreset.MULTILINGUAL), recognition = installed, speech = installed, alignment = installed, portugal = portugal, ready = true, cancel = { cancelled++ }) }
+        compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
+        compose.runOnIdle { portugal = LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, 123, 400, transferStage = VoiceTransferStage.VERIFYING) }
+        compose.onNodeWithTag("voice_setup_cancel").performClick()
+        compose.runOnIdle { assertEquals(1, cancelled) }
+        compose.onNodeWithText("Voice is ready").assertDoesNotExist()
+    }
+
+    @Test fun installedFilesCannotHideAnUnfinishedPreferenceSave() {
+        var retries = 0
+        render { setup(selected = plans.getValue(VoiceSetupPreset.ENGLISH), recognition = installed, speech = installed, alignment = installed, ready = true, error = "Voice settings could not be saved", retry = { retries++ }) }
+        compose.onNodeWithText("Voice is ready").assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_retry").performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
+    }
+
+    @Test fun readySetupOffersSampleButNeverPlaysItOnEntryOrRecomposition() {
+        var sampleState by mutableStateOf(VoiceSetupPreviewState())
+        var played = 0
+        var stopped = 0
+        render { setup(selected = plans.getValue(VoiceSetupPreset.ENGLISH), recognition = installed, speech = installed, alignment = installed, ready = true, preview = { played++ }, previewState = sampleState, stop = { stopped++ }) }
+        compose.runOnIdle {
+            assertEquals(0, played)
+            sampleState = VoiceSetupPreviewState(completed = true)
+        }
+        compose.runOnIdle { assertEquals(0, played) }
+        compose.onNodeWithTag("voice_setup_preview").performClick()
+        compose.runOnIdle {
+            assertEquals(1, played)
+            sampleState = VoiceSetupPreviewState(playing = true)
+        }
+        compose.onNodeWithTag("voice_setup_preview").performClick()
+        compose.runOnIdle { assertEquals(1, stopped) }
+    }
+
+    @Test fun alternateSupportAndApplyingStateCannotDuplicateInstallation() {
+        var applying by mutableStateOf(false)
+        var selected = 0
+        render { setup(selected = plans.getValue(VoiceSetupPreset.ENGLISH), applying = applying, select = { selected++ }) }
+        compose.onNodeWithText("Change language support").performScrollTo().performClick()
+        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(0, selected)
+            applying = true
+        }
+        compose.onNodeWithTag("voice_setup_continue").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Voice settings").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test fun legacyPlanDoesNotSilentlyAcquireNewPacks() {
+        val plan = plans.getValue(VoiceSetupPreset.MULTILINGUAL).let { it.copy(install = it.install.copy(portugal = false, forcedAlignment = false)) }
+        render { setup(selected = plan, recognition = installed, speech = installed, ready = true) }
+        compose.onNodeWithText("2 of 2 packs verified").assertIsDisplayed()
+        compose.onNodeWithText("Voice is ready").assertIsDisplayed()
+        compose.onNodeWithContentDescription(java.util.Locale.forLanguageTag("pt-PT").displayName).assertDoesNotExist()
+        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
+    }
+
+    @Test fun interruptedDownloadRetainsRetryAndReportingWithoutSelectingAnotherPlan() {
+        var selected = 0
         var retries = 0
         var reports = 0
         render {
-            setup(
-                selected = VoiceSetupPreset.MULTILINGUAL,
-                recognition = LocalVoiceModelState(LocalVoiceModelStatus.FAILED, message = "Connection interrupted. Resume to continue."),
-                installation = VoiceInstallState("FAILED", "NETWORK_IO"),
-                select = { selections++ },
-                retry = { retries++ },
-                report = { reports++ }
-            )
+            setup(selected = plans.getValue(VoiceSetupPreset.MULTILINGUAL), recognition = missing.copy(status = LocalVoiceModelStatus.FAILED, message = "Download interrupted"), installation = VoiceInstallState("FAILED", "NETWORK_IO"), select = { selected++ }, retry = { retries++ }, report = { reports++ })
         }
-        compose.onNodeWithText("Connection interrupted. Resume to continue.").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(0, retries) }
-        compose.onNodeWithText("Report download problem").performClick()
-        compose.onNodeWithTag("voice_setup_retry").performClick()
-        compose.runOnIdle {
-            assertEquals(0, selections)
-            assertEquals(1, reports)
-            assertEquals(1, retries)
-        }
-    }
-
-    @Test fun oneInstalledPackDoesNotHideTheMissingPackOrStartAnotherDownload() {
-        var retries = 0
-        render {
-            setup(selected = VoiceSetupPreset.ENGLISH, recognition = installed, retry = { retries++ })
-        }
-        compose.onNodeWithText("Verified and installed").assertIsDisplayed()
-        compose.onNodeWithText("Not installed").assertIsDisplayed()
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, retries) }
-        compose.onNodeWithTag("voice_setup_retry").performClick()
-        compose.runOnIdle { assertEquals(1, retries) }
-    }
-
-    @Test fun readyPacksNeedNoDownloadAndDoNotExposeStalePendingActions() {
-        var actions = 0
-        render {
-            setup(
-                selected = VoiceSetupPreset.ENGLISH,
-                recognition = installed,
-                speech = installed,
-                installation = VoiceInstallState("QUEUED"),
-                ready = true,
-                retry = { actions++ },
-                cancel = { actions++ }
-            )
-        }
-        compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
-        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_cancel").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, actions) }
-    }
-
-    @Test fun aStaleReadyFlagCannotDeclareAMissingSelectedPackInstalled() {
-        render { setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, ready = true) }
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.onNodeWithText("Not installed").assertIsDisplayed()
-        compose.onNodeWithTag("voice_setup_retry").assertIsDisplayed()
-    }
-
-    @Test fun installedPacksCannotHideAnUnfinishedPreferenceSave() {
-        var retries = 0
-        render {
-            setup(
-                selected = VoiceSetupPreset.ENGLISH,
-                recognition = installed,
-                speech = installed,
-                ready = true,
-                error = "The speech model choice could not be saved.",
-                retry = { retries++ }
-            )
-        }
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.onNodeWithText("The speech model choice could not be saved.").assertIsDisplayed()
-        compose.onNodeWithText("Retry voice setup").assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(1, retries) }
-    }
-
-    @Test fun transferProgressBelongsToTheActivePackAndRetainsCancellation() {
-        var cancellations = 0
-        render {
-            setup(
-                selected = VoiceSetupPreset.MULTILINGUAL,
-                recognition = installed,
-                speech = LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, 25, 100, transferStage = VoiceTransferStage.VERIFYING),
-                installation = VoiceInstallState("RUNNING"),
-                cancel = { cancellations++ }
-            )
-        }
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_cancel").assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(1, cancellations) }
-    }
-
-    @Test fun browsingAlternateLanguageSupportDoesNotReplaceAnExistingDownload() {
-        val selections = mutableListOf<VoiceSetupPreset>()
-        render { setup(selected = VoiceSetupPreset.ENGLISH, select = selections::add) }
-        compose.onNodeWithText("Change language support").performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPreset>(), selections) }
-        compose.onNodeWithText("Back to current download").performScrollTo().performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(emptyList<VoiceSetupPreset>(), selections) }
-        compose.onNodeWithText("Change language support").performScrollTo().performClick()
-        compose.onNodeWithTag("voice_setup_multilingual").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf(VoiceSetupPreset.MULTILINGUAL), selections) }
-    }
-
-    @Test fun anInterruptedPreferenceSaveShowsTheErrorAndAllowsTheExplicitRecoveryAction() {
-        var retries = 0
-        render {
-            setup(selected = VoiceSetupPreset.MULTILINGUAL, error = "Your voice setup could not be saved.", retry = { retries++ })
-        }
-        compose.onNodeWithText("Your voice setup could not be saved.").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(0, retries) }
-        compose.onNodeWithTag("voice_setup_retry").performClick()
-        compose.runOnIdle { assertEquals(1, retries) }
-    }
-
-    @Test fun legacyMultilingualSetupStaysReadyWithoutAddingAnUnselectedAlignmentPack() {
-        var retries = 0
-        render {
-            setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, forcedAlignment = missing, retry = { retries++ })
-        }
-        compose.onNodeWithText("Both voice packs are ready.").assertIsDisplayed()
-        compose.onNodeWithText("Pocket word timing").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, retries) }
-    }
-
-    @Test fun newMultilingualSetupShowsItsMissingThirdPackDespiteCoreVoiceReadiness() {
-        var retries = 0
-        render {
-            setup(selected = VoiceSetupPreset.MULTILINGUAL, recognition = installed, speech = installed, ready = true, includeForcedAlignment = true, forcedAlignment = missing, retry = { retries++ })
-        }
-        compose.onNodeWithText("Pocket word timing").assertIsDisplayed()
-        compose.onNodeWithText("Not installed").assertIsDisplayed()
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.onNodeWithText("All three model packs are installed.").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(0, retries) }
+        compose.onNodeWithText("Download interrupted").assertIsDisplayed()
+        compose.onNodeWithText("Report download problem").performScrollTo().performClick()
         compose.onNodeWithTag("voice_setup_retry").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1, retries) }
-    }
-
-    @Test fun thirdPackProgressCanBeCancelledAndCompletionRequiresItsVerifiedState() {
-        var alignment by mutableStateOf(LocalVoiceModelState(LocalVoiceModelStatus.DOWNLOADING, 25, 100, transferStage = VoiceTransferStage.TRANSFERRING))
-        var cancellations = 0
-        render {
-            setup(
-                selected = VoiceSetupPreset.MULTILINGUAL,
-                recognition = installed,
-                speech = installed,
-                ready = true,
-                includeForcedAlignment = true,
-                forcedAlignment = alignment,
-                installation = VoiceInstallState("RUNNING"),
-                cancel = { cancellations++ }
-            )
-        }
-        compose.onNodeWithText("All three model packs are installed.").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_cancel").performScrollTo().performClick()
         compose.runOnIdle {
-            assertEquals(1, cancellations)
-            alignment = installed
+            assertEquals(0, selected)
+            assertEquals(1, retries)
+            assertEquals(1, reports)
         }
-        compose.onNodeWithText("All three model packs are installed.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("voice_setup_cancel").assertDoesNotExist()
-        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
     }
-
-    @Test fun unknownAlignmentPackWaitsForVerificationForBothSelectedPresets() {
-        var preset by mutableStateOf(VoiceSetupPreset.MULTILINGUAL)
-        var actions = 0
-        render {
-            setup(selected = preset, recognition = installed, speech = installed, ready = true, includeForcedAlignment = true, forcedAlignment = null, retry = { actions++ })
-        }
-        compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
-        compose.onNodeWithTag("voice_setup_retry").assertDoesNotExist()
-        compose.runOnIdle { preset = VoiceSetupPreset.ENGLISH }
-        compose.onNodeWithText("Checking your selected voice packs…").assertIsDisplayed()
-        compose.onNodeWithText("Both voice packs are ready.").assertDoesNotExist()
-        compose.onNodeWithText("Pocket word timing").assertIsDisplayed()
-        compose.runOnIdle { assertEquals(0, actions) }
-    }
-
-    private val missing = LocalVoiceModelState(LocalVoiceModelStatus.NOT_INSTALLED, 0, 100)
-    private val installed = LocalVoiceModelState(LocalVoiceModelStatus.READY, 100, 100)
 
     private fun render(content: @Composable () -> Unit) {
         compose.setContent { MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) { content() } } }
@@ -341,25 +188,24 @@ class VoiceLanguageSetupTest {
 
     @Composable
     private fun setup(
-        selected: VoiceSetupPreset? = null,
+        selected: VoiceSetupPlan? = null,
         recognition: LocalVoiceModelState? = missing,
         speech: LocalVoiceModelState? = missing,
+        alignment: LocalVoiceModelState? = missing,
+        portugal: LocalVoiceModelState? = missing,
         installation: VoiceInstallState = VoiceInstallState(),
         applying: Boolean = false,
         ready: Boolean = false,
         error: String? = null,
-        select: (VoiceSetupPreset) -> Unit = {},
+        available: Map<VoiceSetupPreset, VoiceSetupPlan>? = plans,
+        select: (VoiceSetupPlan) -> Unit = {},
         retry: () -> Unit = {},
         cancel: () -> Unit = {},
-        advanced: () -> Unit = {},
         report: () -> Unit = {},
-        includeForcedAlignment: Boolean = false,
-        forcedAlignment: LocalVoiceModelState? = null
+        preview: (() -> Unit)? = null,
+        previewState: VoiceSetupPreviewState = VoiceSetupPreviewState(),
+        stop: () -> Unit = {}
     ) {
-        VoiceLanguageSetup(
-            selected?.plan(forcedAlignment = includeForcedAlignment), recognition, speech, installation, applying, ready, error,
-            { select(it.preset) }, retry, cancel, advanced, report, forcedAlignmentModel = forcedAlignment,
-            plans = VoiceSetupPreset.entries.associateWith { it.plan() }
-        )
+        VoiceLanguageSetup(selected, recognition, speech, installation, applying, ready, error, select, retry, cancel, {}, report, forcedAlignmentModel = alignment, plans = available, portugalModel = portugal, preview = preview, previewState = previewState, stopPreview = stop)
     }
 }

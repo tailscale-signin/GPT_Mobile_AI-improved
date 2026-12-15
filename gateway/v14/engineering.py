@@ -1005,17 +1005,9 @@ class EngineeringStore:
     def list(self, principal):
         return self.read(lambda db: [self.decode(row) for row in db.execute('SELECT data,state,revision FROM engineering_jobs WHERE principal=? ORDER BY next_at DESC LIMIT 100', (principal,))])
 
-    def due(self, *, exclude_branches=()):
-        from v14.workspace_board import MAINTENANCE_ACTIONS
-        placeholders = ','.join('?' for _ in MAINTENANCE_ACTIONS)
-        query = "SELECT id FROM engineering_jobs WHERE lease IS NULL AND next_at<=? AND state NOT IN ('COMPLETED','CANCELLED','FAILED','CANCELLING') AND NOT EXISTS (SELECT 1 FROM engineering_pause_controls WHERE job_id=engineering_jobs.id AND status='PAUSED') AND (state NOT IN ('MERGE_READY','NEEDS_INPUT') OR EXISTS (SELECT 1 FROM engineering_pause_controls WHERE job_id=engineering_jobs.id AND status='REQUESTED') OR EXISTS (SELECT 1 FROM engineering_validation_resources WHERE job_id=engineering_jobs.id AND state!='RETIRED') OR EXISTS (SELECT 1 FROM engineering_workspace_commands WHERE job_id=engineering_jobs.id AND status IN ('QUEUED','RUNNING') AND action IN (" + placeholders + ")))"
-        parameters = [self.now(), *sorted(MAINTENANCE_ACTIONS)]
-        # Filter occupied branches before the bounded window, otherwise their
-        # queued jobs can hide independent work while another worker is free.
-        for repository, branch in sorted(exclude_branches):
-            query += " AND NOT (LOWER(json_extract(data, '$.request.repository'))=? AND json_extract(data, '$.request.branch')=?)"
-            parameters.extend((repository.lower(), branch))
-        return self.read(lambda db: [row[0] for row in db.execute(query + ' ORDER BY next_at LIMIT 2', parameters)])
+    def due(self, *, exclude_branches=(), limit=2):
+        from v14.queue_observation import engineering_due
+        return self.read(lambda db: engineering_due(db, self.now(), exclude_branches=exclude_branches, limit=limit))
 
     def recover(self):
         # The composition root holds the process-wide state-directory lock.
@@ -1606,6 +1598,8 @@ class EngineeringService:
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.thread = None
+        self.scheduling_snapshot = (False, frozenset())
+        self.queue_resource_id = uuid.uuid4().hex
         self.authorized = lambda job: True
         from v14.copilot_tasks import CopilotTasks
         self.copilot = CopilotTasks(self)
@@ -1624,6 +1618,18 @@ class EngineeringService:
         self.agent_cleanup_pending = set()
         self.agent_cleanup_lock = threading.Lock()
         store.stop_agents = self.queue_agent_cleanup
+
+    def queue_observations(self, now):
+        from v14.queue_observation import observation, revision
+        snapshot = self.scheduling_snapshot
+        if not snapshot[0] or self.stop.is_set() or getattr(self.store.runtime, 'gateway_draining', False):
+            return {}
+        ordered = self.store.due(exclude_branches=snapshot[1], limit=None)
+        if snapshot != self.scheduling_snapshot:
+            return {}  # Worker ownership changed during the read; the next poll will qualify it.
+        stamp = revision(self.queue_resource_id, ordered)
+        return {job_id: observation(index + 1, 'engineering_workers', self.queue_resource_id, stamp, now, 'engineering')
+                for index, job_id in enumerate(ordered)}
 
     def queue_agent_cleanup(self, job_id):
         job = self.store.get(job_id)
@@ -2606,6 +2612,7 @@ class EngineeringService:
                             except Exception as error:
                                 logging.getLogger(__name__).warning('Engineering checkpoint unavailable: %s', type(error).__name__)
                                 recovery_pending = True
+                    self.scheduling_snapshot = (not recovery_pending, frozenset(key for _, key in pending.values()))
                     try:
                         # recover() clears leases, so never run it over another
                         # live worker's publication or validation stage.
@@ -2637,6 +2644,7 @@ class EngineeringService:
                                     self.agent_cleanup_pending.discard(job_id)
                                 pending[job_id] = (pool.submit(self.stop_agents, job_id), key)
                                 occupied.add(key)
+                                self.scheduling_snapshot = (True, frozenset(occupied))
                             for job_id in self.store.due(exclude_branches=occupied):
                                 if len(pending) >= workers or self.stop.is_set():
                                     break
@@ -2648,11 +2656,14 @@ class EngineeringService:
                                     continue
                                 pending[job_id] = (pool.submit(self.tick, job_id), key)
                                 occupied.add(key)
+                                self.scheduling_snapshot = (True, frozenset(occupied))
                     except Exception as error:
                         logging.getLogger(__name__).warning('Engineering scheduling unavailable: %s', type(error).__name__)
                         recovery_pending = True
+                        self.scheduling_snapshot = (False, frozenset(key for _, key in pending.values()))
                     self.wake.wait(.2 if pending else 2)
                     self.wake.clear()
+                self.scheduling_snapshot = (False, frozenset())
         self.thread = threading.Thread(target=work, name='engineering-supervisor', daemon=True)
         self.thread.start()
 

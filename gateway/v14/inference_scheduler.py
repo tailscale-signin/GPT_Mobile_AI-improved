@@ -35,6 +35,8 @@ class Ticket:
     memory_reservation: dict | None = None
     state: str = 'QUEUED'
     bypasses: int = 0
+    job_id: str | None = None
+    job_kind: str = 'generation'
 
 
 class FairInferenceScheduler:
@@ -52,6 +54,7 @@ class FairInferenceScheduler:
         self.active = {}
         self.burst = 0
         self.completed = self.cancelled = self.rejected = 0
+        self.resource_id = uuid.uuid4().hex
 
     def _next(self):
         heads = [self.queues[lane][0] for lane in LANES if self.queues[lane]]
@@ -153,13 +156,14 @@ class FairInferenceScheduler:
         return preferred, None, diagnostic
 
     def acquire(self, mode, *, byte_length=0, tokens=0, memory_bytes=0, memory_reservation=None, timeout=20,
-                cancelled=lambda: False, progress=lambda value: None, validate=lambda: None):
+                cancelled=lambda: False, progress=lambda value: None, validate=lambda: None, job_id=None, job_kind='generation'):
         lane = LANE_ALIASES.get(str(mode).lower(), 'interactive')
         if any(not integer(value) for value in (byte_length, tokens, memory_bytes)):
             raise ValueError('Invalid inference reservation')
         if memory_reservation is not None and (not isinstance(memory_reservation, dict) or memory_reservation.get('host_bytes') != memory_bytes):
             raise ValueError('Invalid inference memory reservation')
         ticket = Ticket(uuid.uuid4().hex, lane, self.clock(), byte_length, tokens, memory_bytes, copy.deepcopy(memory_reservation))
+        ticket.job_id, ticket.job_kind = job_id, job_kind
         deadline = ticket.created + timeout
         with self.condition:
             queued = self._queued()
@@ -293,6 +297,25 @@ class FairInferenceScheduler:
                                'unknown_backend_policy': 'SERIAL'},
                     'preemption_supported': False}
 
+    def queue_observations(self, now):
+        from v14.queue_observation import observation, revision
+        with self.condition:
+            # Position is within a lane. Aging, memory fitting and bounded
+            # bypasses deliberately prevent promising a single global order.
+            ordered = [(lane, ticket.id) for lane in LANES for ticket in self.queues[lane]]
+            stamp = revision(self.resource_id, ordered)
+            waiting = {}
+            active_owners = {(ticket.job_kind, ticket.job_id) for ticket in self.active.values() if ticket.job_id}
+            for lane in LANES:
+                for index, ticket in enumerate(self.queues[lane]):
+                    owner = (ticket.job_kind, ticket.job_id)
+                    if ticket.job_id and owner not in active_owners:
+                        waiting.setdefault(owner, []).append(observation(index + 1, 'inference_lane', self.resource_id, stamp, now, lane))
+            # Parallel roles can own several tickets. The task is queued, but
+            # those requests have no single honest task position or lane.
+            return {owner: values[0] if len(values) == 1 else observation(None, 'inference_lane', self.resource_id, stamp, now)
+                    for owner, values in waiting.items()}
+
 
 def install_scheduler(runtime):
     existing = getattr(runtime, 'selected_model_scheduler', None)
@@ -326,7 +349,8 @@ def install_scheduler(runtime):
                 progress_callback(dict(event, event='model_queue_wait', status='running', scheduling_state='queued', round=round_number))
         ticket = scheduler.acquire(mode, byte_length=metadata.get('byte_length', 0), tokens=metadata.get('tokens', 0),
                                    memory_bytes=metadata['memory_bytes'], memory_reservation=metadata['memory_reservation'], timeout=timeout, cancelled=cancelled,
-                                   progress=progress, validate=(invocation.validate_queue if invocation else lambda: None))
+                                   progress=progress, validate=(invocation.validate_queue if invocation else lambda: None),
+                                   job_id=getattr(invocation, 'job', {}).get('id') if invocation else job_id, job_kind='engineering' if invocation else 'generation')
         local.ticket = ticket
         try:
             if progress_callback:

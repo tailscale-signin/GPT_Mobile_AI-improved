@@ -98,6 +98,27 @@ class CompleteBackupManagerTest {
     }
 
     @Test
+    fun welcomeProgressStaysDeviceLocalAndOnlyCommittedRestoreIdentityAdvances() = runBlocking {
+        val welcome = context.getSharedPreferences("welcome_introduction", Context.MODE_PRIVATE)
+        welcome.edit().putInt("completed_version", 0).putBoolean("restore_pending", true).putString("restore_baseline", "previous").commit()
+        val selected = CompleteBackupSelection(setOf(CompleteBackupSection.SETTINGS))
+        val archive = File(context.cacheDir, "welcome-device-state.gptbackup")
+        assertTrue(manager.backup(Uri.fromFile(archive), selected, encrypt = false).success)
+        java.util.zip.ZipFile(archive).use { zip ->
+            val manifest = zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().readText()
+            assertFalse(manifest.contains("welcome_introduction"))
+        }
+        val baseline = manager.lastCommittedRestoreIdentity()
+        assertFalse(manager.restore(Uri.fromFile(File(context.cacheDir, "missing-backup.gptbackup")), selection = selected).success)
+        assertEquals(baseline, manager.lastCommittedRestoreIdentity())
+        assertTrue(manager.restore(Uri.fromFile(archive), selection = selected).success)
+        assertEquals(0, welcome.getInt("completed_version", -1))
+        assertTrue(welcome.getBoolean("restore_pending", false))
+        assertEquals("previous", welcome.getString("restore_baseline", null))
+        assertTrue(manager.lastCommittedRestoreIdentity() != baseline)
+    }
+
+    @Test
     fun conversationRestoreDoesNotReplaceProtectionAndExportsNeverContainSavedPassword() = runBlocking {
         val selected = CompleteBackupSelection(setOf(CompleteBackupSection.CONVERSATIONS))
         val protection = BackupProtection(true, "persistent-password")
@@ -111,6 +132,8 @@ class CompleteBackupManagerTest {
         manager.saveProtection(BackupProtection(false, "changed-password"))
         val restored = manager.restore(Uri.fromFile(encrypted), protection.password, selected)
         assertTrue(restored.message, restored.success)
+        val committedIdentity = manager.lastCommittedRestoreIdentity()
+        assertTrue(committedIdentity != null)
         assertEquals(BackupProtection(false, "changed-password"), recreated.savedProtection())
 
         val plain = File(context.cacheDir, "plain.gptbackup")
@@ -122,6 +145,7 @@ class CompleteBackupManagerTest {
         manager.saveProtection(BackupProtection())
         val plainRestored = manager.restore(Uri.fromFile(plain), selection = selected)
         assertTrue(plainRestored.message, plainRestored.success)
+        assertTrue(manager.lastCommittedRestoreIdentity() != committedIdentity)
         assertEquals(BackupProtection(), manager.savedProtection())
         java.util.zip.ZipFile(plain).use { archive ->
             val manifest = archive.getInputStream(archive.getEntry("manifest.json")).bufferedReader().readText()
@@ -352,6 +376,7 @@ class CompleteBackupManagerTest {
         benchmarkStore = BenchmarkStore(context)
         manager = CompleteBackupManager(context, database, preferences, vault, settings, legacy, benchmarkStore = benchmarkStore, researchBackup = researchBackup)
         manager.recoverAtStartup()
+        assertEquals(interrupted.transactionId, manager.lastCommittedRestoreIdentity())
         assertEquals(null, journal.read())
         assertEquals(null, committedRestoreId())
         assertEquals(listOf(retained), benchmarkStore.history.value)

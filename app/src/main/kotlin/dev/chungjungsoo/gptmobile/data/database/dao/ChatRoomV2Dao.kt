@@ -15,6 +15,9 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 @Dao
 interface ChatRoomV2Dao : RunPolicySnapshotAccess {
 
+    @Query("SELECT EXISTS(SELECT 1 FROM chats_v2 LIMIT 1)")
+    suspend fun hasSavedChats(): Boolean
+
     @Query("SELECT * FROM chats_v2 WHERE is_archived = 0 ORDER BY is_favorite DESC, updated_at DESC LIMIT 200")
     fun observeNavigationChats(): kotlinx.coroutines.flow.Flow<List<ChatRoomV2>>
 

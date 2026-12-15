@@ -38,11 +38,26 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PluginConfigurationViewModel @Inject constructor(private val settings: SettingRepository, private val connections: ToolConnectionRepository, private val trust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore) : ViewModel() {
     val grants = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val revokedGitHubAccess = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    private suspend fun refreshRevokedAccess() {
+        val revoked = dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.mutate { trust.revokedModeAccess() }
+        revokedGitHubAccess.value = revoked.mapNotNull { (key, label) ->
+            val connection = connections.getConnection(key.substringBefore(':'))
+                ?.takeIf(dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary::applies) ?: return@mapNotNull null
+            key to if (key.endsWith(":connection")) "${connection.name} · all tools" else label
+        }
+    }
+    fun restoreGitHubModeAccess(key: String) = launch {
+        if (revokedGitHubAccess.value.none { it.first == key }) return@launch
+        dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.mutate { trust.restoreModeAccess(key) }
+        refreshRevokedAccess()
+    }
     fun revoke(key: String): kotlinx.coroutines.Job {
         val revocation = dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareGrantRevocation(trust, null, key, false)
         return launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             revocation.commit()
             dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.mutate { grants.value = trust.grants() }
+            refreshRevokedAccess()
         }
     }
     val text = MutableStateFlow("")
@@ -51,6 +66,7 @@ class PluginConfigurationViewModel @Inject constructor(private val settings: Set
     init {
         launch {
             dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.mutate { grants.value = trust.grants() }
+            refreshRevokedAccess()
         }
     }
     fun export() = launch {
@@ -86,6 +102,7 @@ fun PluginConfigurationPanel(model: PluginConfigurationViewModel = hiltViewModel
     val notice by model.notice.collectAsState()
     val preview by model.preview.collectAsState()
     val grants by model.grants.collectAsState()
+    val revokedGitHubAccess by model.revokedGitHubAccess.collectAsState()
     var grantQuery by remember { mutableStateOf("") }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -114,6 +131,12 @@ fun PluginConfigurationPanel(model: PluginConfigurationViewModel = hiltViewModel
                     }
                 }
                 if (grants.isEmpty()) Text("No active remembered grants.")
+                revokedGitHubAccess.forEach { (key, label) ->
+                    Row {
+                        Text("$label · automatic GitHub access paused", Modifier.weight(1f))
+                        TextButton(onClick = { model.restoreGitHubModeAccess(key) }) { Text("Re-enable") }
+                    }
+                }
                 Text("One-hour grants are tied to a conversation, schema and supplied repository/action. Permanent grants stay active until revoked or the connection identity changes.", style = MaterialTheme.typography.bodySmall)
             }
         }

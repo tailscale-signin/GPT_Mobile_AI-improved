@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Shared readiness for the exact authenticated route and model. Active work/pickers use a
@@ -69,6 +71,9 @@ class GatewayAvailabilityRepository internal constructor(
         var retryNotBeforeMillis = 0L
         var lastScheduledProbeMillis: Long? = null
         var cadenceMillis = GATEWAY_AVAILABILITY_POLL_MILLIS
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        var requestedAfterMillis: Long? = null
+        var forcedProbe = false
     }
 
     private val lock = Any()
@@ -78,6 +83,23 @@ class GatewayAvailabilityRepository internal constructor(
     internal fun observe(targets: List<GatewayAvailabilityTarget>): Flow<Map<String, GatewayAvailability>> = observe(targets, background = false)
 
     internal fun observeBackground(targets: List<GatewayAvailabilityTarget>): Flow<Map<String, GatewayAvailability>> = observe(targets, background = true)
+
+    /** Coalesced accepted-Send refresh. A preparation completion never removes network backoff. */
+    internal fun requestRefresh(target: GatewayAvailabilityTarget, afterMillis: Long) {
+        if (target.config == null) return
+        synchronized(lock) {
+            val entry = entries[key(target)] ?: return
+            if (entry.state.value.observedAtElapsedMillis?.let { it >= afterMillis } == true ||
+                entry.requestedAfterMillis?.let { it >= afterMillis } == true
+            ) {
+                return
+            }
+            entry.requestedAfterMillis = afterMillis
+            entry.forcedProbe = true
+            entry.nextCheckMillis = minOf(entry.nextCheckMillis, now())
+            entry.wake.trySend(Unit)
+        }
+    }
 
     private fun observe(targets: List<GatewayAvailabilityTarget>, background: Boolean): Flow<Map<String, GatewayAvailability>> {
         if (targets.isEmpty()) return flowOf(emptyMap())
@@ -237,8 +259,9 @@ class GatewayAvailabilityRepository internal constructor(
             }
             if (now() >= nextCheck && running?.isActive != true) {
                 val generation = synchronized(lock) { entry.generation }
-                val requestRefresh = forceRefresh
-                val trigger = refreshTrigger
+                val demanded = synchronized(lock) { entry.forcedProbe.also { entry.forcedProbe = false } }
+                val requestRefresh = forceRefresh || demanded
+                val trigger = if (demanded) "accepted_send_prepared" else refreshTrigger
                 forceRefresh = false
                 refreshTrigger = "scheduled"
                 // Advance from the scheduled time, skipping missed ticks instead of bursting.
@@ -252,7 +275,7 @@ class GatewayAvailabilityRepository internal constructor(
                     probes.withPermit { refresh(entry, generation, requestRefresh, trigger) }
                 }
             }
-            delay(1_000)
+            withTimeoutOrNull(1_000) { entry.wake.receive() }
         }
     }
 

@@ -9,6 +9,7 @@ import android.util.AtomicFile
 import dev.chungjungsoo.gptmobile.data.research.researchHash
 import dev.chungjungsoo.gptmobile.data.voice.VoiceDiagnosticTrace
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,14 @@ internal object IssueReportIncidents {
         if (isPrivate) return emptyList()
         val index = correlationIndex()
         pending.value.forEach { index.retain(it, crashCausalEvidence(it)) }
-        return index.snapshot().takeUnless { isPrivate }.orEmpty()
+        val batches = context?.let { owner ->
+            withContext(Dispatchers.IO) {
+                IssueReportOutbox.forContext(owner).entries().mapNotNull { it.batchSnapshot }.map { snapshot ->
+                    JsonObject(mapOf("kind" to JsonPrimitive("issue_report_batch"), "snapshot" to IssueReport.json.encodeToJsonElement(IssueReportBatchSnapshot.serializer(), snapshot)))
+                }
+            }
+        }.orEmpty()
+        return (index.snapshot() + batches).takeUnless { isPrivate }.orEmpty()
     }
 
     fun privacyChanged(active: Boolean) = synchronized(lock) {
@@ -660,6 +668,23 @@ internal object IssueReportIncidents {
         withContext(Dispatchers.IO) { crashFile(reportId)?.delete() }
     }
 
+    suspend fun dismissExact(report: IssueReport) {
+        try {
+            retainCorrelation(report)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { /* Dismissal remains available if diagnostics cannot be retained. */ }
+        // A frozen approval must not discard a later grouped revision under the same ID.
+        val removed = synchronized(lock) {
+            if (mutablePending.value.none { it == report }) return@synchronized false
+            mutablePending.value = mutablePending.value.filterNot { it == report }
+            pendingPrechecks.remove(report.reportId)
+            pendingProviderOccurrences.remove(report.reportId)
+            true
+        }
+        if (removed) withContext(Dispatchers.IO) { crashFile(report.reportId)?.delete() }
+    }
+
     private fun addEvent(level: Char, feature: ReportFeature, code: String? = null) {
         val line = "$level ${feature.name.lowercase()}" + (code?.let { " $it" } ?: "")
         val now = System.nanoTime() / 1_000_000L
@@ -723,7 +748,8 @@ internal object IssueReportIncidents {
             diagnostic.copy(values = latest + (sampleField to JsonArray(prior.take(kept) + JsonPrimitive(call)))).validated()
         } ?: return false
         seen?.add(call)
-        val updated = first.copy(context = context.copy(diagnostics = updatedDiagnostic))
+        val updated = first.copy(reportId = UUID.randomUUID().toString(), context = context.copy(diagnostics = updatedDiagnostic))
+        pendingPrechecks.remove(first.reportId)?.let { pendingPrechecks[updated.reportId] = it }
         mutablePending.value = queued.toMutableList().also { it[index] = updated }
         ReportDiagnosticSnapshots.retain(updatedDiagnostic)
         pendingCorrelations.trySend(updated)

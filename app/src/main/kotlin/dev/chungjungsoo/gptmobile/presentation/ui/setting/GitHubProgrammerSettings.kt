@@ -41,6 +41,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubCopilotExecutionOwner
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel
 import dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
+import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -54,20 +56,22 @@ internal fun GitHubProfilePicker(profiles: List<PlatformV2>, selectedUid: String
     Column {
         Text(if (global) "Default GitHub AI profile" else "Engineering AI profile", style = MaterialTheme.typography.titleSmall)
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.testTag("github_main_profile")) {
-            Text(selected?.name?.take(120) ?: if (selectedUid == null) "Choose an AI profile" else "Selected profile unavailable", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(selected?.name?.let(::aiProfileDisplayName) ?: if (selectedUid == null) "Choose an AI profile" else "Selected profile unavailable", maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             profiles.filter { it.enabled }.forEach { profile ->
-                DropdownMenuItem(text = { Text(profile.name.take(120), maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick = {
+                DropdownMenuItem(text = { Text(aiProfileDisplayName(profile.name), maxLines = 2, overflow = TextOverflow.Ellipsis) }, onClick = {
                     expanded = false
                     onSelect(profile.uid)
                 })
             }
         }
         selected?.let { profile ->
-            Text("Requested model: ${profile.model.ifBlank { "Not configured" }}", style = MaterialTheme.typography.bodySmall)
-            val location = if (profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) "On this device" else "Observed when the selected endpoint responds"
-            Text("Execution location: $location", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DetailsSection("Profile details") {
+                Text("Requested model: ${profile.model.ifBlank { "Not configured" }}", style = MaterialTheme.typography.bodySmall)
+                val location = if (profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LITERT_LM) "On this device" else "Observed when the selected endpoint responds"
+                Text("Execution location: $location", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -81,9 +85,15 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
         ConnectionDoctorDialog(onDismiss = { inspection = null }, initialProfileUid = profileUid, engineeringGateway = engineering)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Connection & workspace", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(workspace.connection?.name ?: "Connect a GitHub account", style = MaterialTheme.typography.bodyMedium)
+        workspace.selection?.let { Text("${it.fullName} · ${it.ref}", style = MaterialTheme.typography.bodySmall) }
+        onManageConnections?.let { manage -> TextButton(onClick = manage) { Text("Manage connections") } }
         GitHubProfilePicker(state.profiles, state.selectedProfileUid ?: state.profileUid ?: state.profileOverrideUid, onProfile)
         OutlinedButton(onClick = { state.profileUid?.let { inspection = it to false } }, enabled = state.profileUid != null, modifier = Modifier.testTag("github_test_connection")) { Text("Test AI connection") }
-        state.profileUid?.takeIf { state.privacyModeLocked == false }?.let { ProfileToolIntelligencePanel(it, state.profileSettings, state.context, onSettings, onManageConnections) }
+        state.profileUid?.takeIf { state.privacyModeLocked == false }?.let {
+            DetailsSection("Advanced tool configuration") { ProfileToolIntelligencePanel(it, state.profileSettings, state.context, onSettings, onManageConnections) }
+        }
         onOpenInventory?.let { open ->
             OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("github_tools_features")) { Text("Tools and features") }
         }
@@ -457,7 +467,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
     var advanced by rememberSaveable { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("GitHub chat preferences", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Behavior", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text("Saved for this AI profile · ${engineeringLabel(value.engineeringMode)} budget", style = MaterialTheme.typography.bodySmall)
             Column {
                 Text("Intelligence level", style = MaterialTheme.typography.titleSmall)
@@ -473,12 +483,13 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                     }
                 }
                 Text(value.intelligenceLevel.description, style = MaterialTheme.typography.bodySmall)
+                Text("Recommended · Intelligent adapts inspection and planning to the task.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             GitHubOverrideSwitch("Web search", "Search the web and read source pages.", value.webSearch, enabled) { onChange(value.copy(webSearch = it)) }
-            GitHubOverrideSwitch("GitHub tools", "Use the connected repository and review changes before committing.", value.githubTools, enabled) { onChange(value.copy(githubTools = it)) }
+            GitHubProfileToolAccess(value, enabled, onChange)
             Column {
                 Text("Repository context", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(onClick = { contextMenu = true }, enabled = enabled && value.githubTools, modifier = Modifier.testTag("github_context_variant")) {
+                OutlinedButton(onClick = { contextMenu = true }, enabled = enabled, modifier = Modifier.testTag("github_context_variant")) {
                     Text(repositoryContextLabel(value.contextVariant))
                 }
                 DropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
@@ -489,7 +500,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
                         })
                     }
                 }
-                Text("Task context selects source ranges, repository guidance and test candidates for your request. Semantic context adds local similarity ranking. All choices keep the selected model, permissions and source revision.", style = MaterialTheme.typography.bodySmall)
+                Text("Recommended · Task context prepares relevant source, guidance and tests for your request.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             GitHubOverrideSwitch("Evidence-based progress summaries", "Show what changed and why it matters as verified findings arrive.", value.evidenceElaboration, enabled) { onChange(value.copy(evidenceElaboration = it)) }
             TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced settings" else "Advanced settings") }

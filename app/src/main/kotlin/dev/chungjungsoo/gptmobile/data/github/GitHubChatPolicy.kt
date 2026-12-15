@@ -164,7 +164,8 @@ internal object GitHubChatPolicy {
     fun features(original: AppFeatureSettings, uid: String, context: GitHubConversationContext?): AppFeatureSettings {
         val config = settings(original, uid, context) ?: return original
         val workspace = requireNotNull(context)
-        val preferences = mapOf(ToolPluginId.GITHUB to config.githubTools, ToolPluginId.connection(workspace.connectionUid) to config.githubTools, ToolPluginId.WEB_SEARCH to config.webSearch, ToolPluginId.READ_URL to config.webSearch)
+        val modeTools = config.githubTools && workspace.toolsAutomaticallyAllowed
+        val preferences = mapOf(ToolPluginId.GITHUB to modeTools, ToolPluginId.connection(workspace.connectionUid) to modeTools, ToolPluginId.WEB_SEARCH to config.webSearch, ToolPluginId.READ_URL to config.webSearch)
         // A workspace preference can restrict a capability; it cannot undo a
         // plugin or profile opt-out. General chat capabilities keep their grants.
         val states = preferences.mapValues { (id, enabled) -> enabled && original.isToolPluginEnabled(id) }
@@ -213,8 +214,10 @@ internal object GitHubChatPolicy {
         // Effort affects planning, not the saved eligibility and consent gates.
         val config = settings(features, uid, original?.github) ?: return original
         val request = requireNotNull(original)
-        val connection = requireNotNull(request.github).connectionUid
-        val delegationAllowed = config.githubTools &&
+        val workspace = requireNotNull(request.github)
+        val connection = workspace.connectionUid
+        val modeTools = config.githubTools && workspace.toolsAutomaticallyAllowed
+        val delegationAllowed = modeTools &&
             !request.allToolsDisabled &&
             request.delegation?.enabled != false &&
             connection !in request.disabledToolIds &&
@@ -230,7 +233,7 @@ internal object GitHubChatPolicy {
             if (delegationAllowed && config.intelligenceLevel == GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && config.engineeringTeamConsent != null) {
                 add("delegate_to_model")
             }
-            if (config.githubTools && features.isToolPluginEnabledForProfile(uid, ToolPluginId.GITHUB) && features.isToolPluginEnabledForProfile(uid, ToolPluginId.connection(connection))) add(connection)
+            if (modeTools && features.isToolPluginEnabledForProfile(uid, ToolPluginId.GITHUB) && features.isToolPluginEnabledForProfile(uid, ToolPluginId.connection(connection))) add(connection)
             if (config.webSearch && features.isToolPluginEnabledForProfile(uid, ToolPluginId.WEB_SEARCH)) add("web_search")
             if (config.webSearch && features.isToolPluginEnabledForProfile(uid, ToolPluginId.READ_URL)) add("read_url")
         }

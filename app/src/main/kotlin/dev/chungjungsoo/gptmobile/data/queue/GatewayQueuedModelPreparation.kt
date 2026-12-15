@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 internal class GatewayQueuedModelPreparation(
     private val repository: GatewayModelPreparationRepository,
     private val scope: CoroutineScope,
+    private val onPrepared: (Request, Long) -> Unit = { _, _ -> },
     private val now: () -> Long
 ) {
     internal data class Request(val owner: String, val profile: PlatformV2, val mode: ReasoningMode, val credentialRevision: String, val checkReadyModel: Boolean = false)
@@ -128,6 +129,7 @@ internal class GatewayQueuedModelPreparation(
                             entry.state = GatewayModelPreparationState(request.profile.uid, request.profile.model, GatewayModelPreparationPhase.BLOCKED, "Model preparation stopped before readiness was confirmed. The saved message and original load identity are kept.")
                         }
                         mutableChanges.update { it + 1 }
+                        if (entry.state?.phase == GatewayModelPreparationPhase.READY) onPrepared(request, requireNotNull(entry.finishedAt))
                     }
                 }
             }
@@ -136,7 +138,7 @@ internal class GatewayQueuedModelPreparation(
         job.start()
     }
 
-    private fun waiting(message: String) = GatewayQueuedChatState(GatewayQueuedState.WAITING_FOR_GATEWAY, message = message)
+    private fun waiting(message: String) = GatewayQueuedChatState(GatewayQueuedState.PREPARING, message = message)
 
     private companion object {
         val MODEL_LOAD_CODES = setOf("SELECTED_MODEL_NOT_LOADED", "SELECTED_MODEL_LOADING")

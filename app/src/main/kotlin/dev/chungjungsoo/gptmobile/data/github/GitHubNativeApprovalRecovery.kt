@@ -32,7 +32,8 @@ class GitHubNativeApprovalRecovery @Inject constructor(
     private val queue: DurablePromptQueue,
     private val decisions: GitHubChatDecisions,
     private val connections: ToolConnectionRepository,
-    private val auth: GitHubPublicAuthCoordinator
+    private val auth: GitHubPublicAuthCoordinator,
+    private val trust: dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore
 ) {
     internal suspend fun scheduleOutstanding(chatId: Int? = null) {
         engineering.recoveryTasks().forEach { task ->
@@ -172,11 +173,14 @@ class GitHubNativeApprovalRecovery @Inject constructor(
         if (GitHubTaskContinuity.control(request) || task.requiresHardwareVerification || frozen.approvalRevoked) return true
         if (!eligibleAutomaticEngineeringPatch(task.workingBranch, frozen.policyBranch, GitHubEngineeringAuthorization.files(frozen.patchJson))) return true
 
+        val permissionConnection = connections.getConnection(scope.connectionUid) ?: return false
+        val permissionAuthority = trust.captureApproval(permissionConnection, "github") ?: return false
         suspend fun authority(): Boolean {
             val features = settings.getFeatureSettings()
             val current = settings.fetchPlatformV2s().singleOrNull { it.uid == profile.uid } ?: return false
             val selected = features.conversationGitHub[chatId] ?: return false
-            val available = selected.sameWorkspace(scope) &&
+            val available = selected.toolsAutomaticallyAllowed &&
+                selected.sameWorkspace(scope) &&
                 GitHubChatPolicy.settings(features, profile.uid, scope)?.githubTools == true &&
                 current.enabled &&
                 !current.disableAllTools &&
@@ -194,7 +198,8 @@ class GitHubNativeApprovalRecovery @Inject constructor(
                 return false
             }
             val connection = connections.getConnection(scope.connectionUid) ?: return false
-            if (connection.type != "GITHUB" || connection.toolPolicy == "READ_ONLY" && !selected.autoApproveTools) return false
+            if (connection.type != "GITHUB" || !trust.isApprovalCurrent(permissionAuthority, connection) || trust.explicitlyRevoked(connection, "github")) return false
+            if (dev.chungjungsoo.gptmobile.data.permissions.GitHubModeToolPolicy.admission(selected, connection, "github", buildJsonObject { put("action", "commit_files") }) != dev.chungjungsoo.gptmobile.data.permissions.GitHubModeToolPolicy.Admission.AUTOMATIC) return false
             auth.accessToken(connection)
             val liveRun = engineering.run(taskId) ?: return false
             if (liveRun.approvalRevoked || liveRun.patchDigest != frozen.patchDigest || liveRun.patchJson != frozen.patchJson) return false

@@ -57,6 +57,7 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
 import dev.chungjungsoo.gptmobile.data.model.ResearchContentScope
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.data.model.collectReusableProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.parseProfileLabels
 import dev.chungjungsoo.gptmobile.data.model.researchStartBlockReason
@@ -227,7 +228,7 @@ internal fun NewChatProfileScreen(
     val blockers = viewModel.researchBlockers()
     val combined = kind.executionMode(currentSelection.size) == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.COMBINED
     val canStart = kind.isCountValid(currentSelection.size) && !creating && (kind != NewChatType.RESEARCH || blockers.isEmpty())
-    val selectedNames = currentSelection.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid }?.name }
+    val selectedNames = currentSelection.mapNotNull { uid -> profiles.firstOrNull { it.uid == uid }?.name?.let(::aiProfileDisplayName) }
     val selectedModeLabel = when {
         combined -> "Combined"
         kind == NewChatType.MULTI_CHAT -> "Independent"
@@ -449,8 +450,7 @@ internal fun NewChatProfileScreen(
                                 (!privacySelected || privacyDecisions[proposal.uid]?.eligible == true) &&
                                 (proposedChoice != ChatRouteChoice.QUALITY || evidence != null)
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${proposedChoice?.label.orEmpty()} suggestion: ${proposal.name}", style = MaterialTheme.typography.titleSmall)
-                                Text("${proposal.model} · ${proposal.compatibleType.name}", style = MaterialTheme.typography.bodySmall)
+                                Text("${proposedChoice?.label.orEmpty()} suggestion: ${aiProfileDisplayName(proposal.name)}", style = MaterialTheme.typography.titleSmall)
                                 if (evidence != null) {
                                     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                                     val score = java.lang.String.format(locale, "%.1f", evidence.score)
@@ -466,7 +466,7 @@ internal fun NewChatProfileScreen(
                                     },
                                     enabled = permitted && !creating,
                                     modifier = Modifier.testTag("use_profile_suggestion")
-                                ) { Text("Use ${proposal.name}") }
+                                ) { Text("Use ${aiProfileDisplayName(proposal.name)}") }
                             }
                         }
                     }
@@ -609,13 +609,13 @@ internal fun NewChatProfileScreen(
                 if (combined && currentSelection.size >= 2) {
                     Column {
                         TextButton(onClick = { primaryOpen = true }) {
-                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_final_writer) + ": " + (profiles.firstOrNull { it.uid == primary }?.name ?: selectedNames.firstOrNull().orEmpty()))
+                            Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_final_writer) + ": " + (profiles.firstOrNull { it.uid == primary }?.name?.let(::aiProfileDisplayName) ?: selectedNames.firstOrNull().orEmpty()))
                         }
                         DropdownMenu(expanded = primaryOpen, onDismissRequest = { primaryOpen = false }) {
                             currentSelection.forEach { uid ->
-                                val name = profiles.firstOrNull { it.uid == uid }?.name ?: uid
+                                val name = profiles.firstOrNull { it.uid == uid }?.name?.let(::aiProfileDisplayName) ?: "Unavailable profile"
                                 DropdownMenuItem(
-                                    text = { Text(name) },
+                                    text = { Text(name, color = if (uid == primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
                                     onClick = {
                                         viewModel.setPrimary(uid)
                                         primaryOpen = false

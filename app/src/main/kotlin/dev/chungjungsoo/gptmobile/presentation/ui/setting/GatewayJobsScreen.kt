@@ -183,7 +183,9 @@ internal fun GatewayJobsScreen(model: GatewayJobsViewModel, onOpenConversation: 
                                     else -> stringResource(R.string.gateway_jobs_retry_at, formatter.format(java.util.Date((retryAt * 1000).toLong())))
                                 }
                             }
-                            val queueText = waitLabel ?: job.queuePosition?.let { stringResource(R.string.gateway_jobs_queue_position, it) } ?: job.queueReason
+                            val queueText = waitLabel ?: job.queueObservation?.takeIf { rowFresh }
+                                ?.label(job.serverNow ?: state.serverNow, elapsedNow - row.observedAtElapsed)
+                                ?: listOfNotNull(dev.chungjungsoo.gptmobile.data.github.gatewayQueueReasonLabel(job.queueReason), "Position unavailable").joinToString(" · ")
                             queueText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                         job.retry?.let { retry ->

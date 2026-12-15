@@ -402,7 +402,7 @@ internal class PhoneRepositoryWarmupQueue(
         put("commit", context.commitSha)
         put("profile", context.mainProfileUid)
         put("prepare", context.prepareIndex)
-        put("auto_approve", context.autoApproveTools)
+        put("auto_approve", context.toolsAutomaticallyAllowed)
     }
 
     private fun decode(value: JsonObject?): GitHubConversationContext? = value?.let {

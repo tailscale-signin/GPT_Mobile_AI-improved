@@ -178,7 +178,7 @@ internal fun VoiceEntryScreen(
                         }
                     } else {
                         Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            VoiceChoice("AI profile", state.selected, state.profiles.map { it.uid to it.name.ifBlank { it.model } }, select)
+                            VoiceChoice("AI profile", state.selected, state.profiles.map { it.uid to dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName(it.name) }, select)
                         }
                         modelPreparation?.let { preparation ->
                             dev.chungjungsoo.gptmobile.presentation.ui.setting.GatewayModelPreparationContent(preparation, recheckModel)

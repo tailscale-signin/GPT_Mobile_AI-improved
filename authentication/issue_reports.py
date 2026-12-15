@@ -561,9 +561,77 @@ def _context_body(context):
     return body
 
 
+BATCH_FEATURE = "ISSUE_REPORT_BATCH_V1"
+BATCH_COMMON = ("version", "build", "commit", "android", "sdk", "device")
+BATCH_DETAIL = set(BATCH_COMMON) | {"errorType", "frames", "events", "context"}
+
+
+def _batch_issue(values):
+    """One manifest and one issue; child IDs are evidence, never independent creates."""
+    if set(values) - ({"reportId", "source", "batch"} | set(BATCH_COMMON)):
+        raise ReportError(422, "INVALID_REPORT")
+    batch = values.get("batch")
+    if (not isinstance(batch, dict) or set(batch) - {"schemaVersion", "firstObservedMillis", "lastObservedMillis", "incidents"}
+            or type(batch.get("schemaVersion", 1)) is not int or batch.get("schemaVersion", 1) != 1):
+        raise ReportError(422, "INVALID_REPORT")
+    first, last = batch.get("firstObservedMillis"), batch.get("lastObservedMillis")
+    members = batch.get("incidents")
+    if (type(first) is not int or type(last) is not int or not 0 < first <= last <= 9_223_372_036_854_775_807
+            or not isinstance(members, list) or not 2 <= len(members) <= 24):
+        raise ReportError(422, "INVALID_REPORT")
+    ids, sections, total = set(), [], 0
+    for member in members:
+        if (not isinstance(member, dict) or set(member) - {"reportId", "payloadSha256", "feature", "errorCode", "firstObservedMillis", "lastObservedMillis", "occurrences", "correlations", "detail", "complete"}):
+            raise ReportError(422, "INVALID_REPORT")
+        identity = _field(member, "reportId", REPORT_ID)
+        digest = _field(member, "payloadSha256", re.compile(r"[0-9a-f]{64}"))
+        start, end = member.get("firstObservedMillis"), member.get("lastObservedMillis", member.get("firstObservedMillis"))
+        count, complete = member.get("occurrences", 1), member.get("complete", False)
+        detail = member.get("detail", {})
+        correlations = member.get("correlations", {})
+        if (identity in ids or identity == values["reportId"] or type(start) is not int or type(end) is not int
+                or not first <= start <= end <= last or type(count) is not int or not 1 <= count <= 100_000
+                or type(complete) is not bool or not isinstance(detail, dict) or set(detail) - BATCH_DETAIL
+                or not isinstance(correlations, dict) or set(correlations) - {"runIdHash", "jobIdHash", "invocationIdHash", "callIdHash", "activeJobIdHash"}
+                or any(not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None for value in correlations.values())):
+            raise ReportError(422, "INVALID_REPORT")
+        ids.add(identity)
+        # Reconstruct only a debug projection. Recursion cannot accept another batch or
+        # arbitrary user text because the detail key set is closed above.
+        child = {"reportId": identity, "source": "debug"}
+        child.update({key: detail.get(key, values[key]) for key in BATCH_COMMON})
+        child.update({"feature": member.get("feature"), "errorCode": member.get("errorCode")})
+        child.update({key: detail[key] for key in ("errorType", "frames", "events", "context") if key in detail})
+        _, issue = issue_from_report(child)
+        if complete:
+            payload = json.dumps(child, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            if hashlib.sha256(payload).hexdigest() != digest:
+                raise ReportError(422, "INVALID_REPORT")
+        total += count
+        body = issue["body"].rsplit("\n\n" + marker(identity), 1)[0]
+        # Shared app/device metadata appears once in the enclosing report.
+        if not (set(detail) & set(BATCH_COMMON)):
+            body = re.sub(r"\n\n### App and device\n\n[^\n]*\n[^\n]*", "", body, count=1)
+        summary = (f"### Incident {len(ids)} · {count} occurrence(s)\n\n"
+                   f"- Report ID: `{identity}`\n- Original SHA-256: `{digest}`\n"
+                   f"- First / last observation (Unix milliseconds): {start} / {end}\n\n")
+        if not complete:
+            summary += "Full redacted evidence is retained in the app's local batch export; this public manifest is bounded.\n\n"
+        if correlations:
+            summary += "\n".join(f"- {key}: `{value}`" for key, value in correlations.items()) + "\n\n"
+        sections.append(summary + body)
+    metadata = (f"### App and device\n\n- App {values['version']} (build {values['build']}, commit `{values['commit']}`)"
+                f"\n- Android {values['android']} (API {values['sdk']}) · {values['device']}")
+    return values["reportId"], {
+        "title": f"[Debug] {len(members)} incidents · {total} occurrences",
+        "body": f"### Incident batch\n\n{len(members)} incidents · {total} occurrences. One reviewed snapshot.\n\n" +
+                "\n\n".join(sections) + "\n\n" + metadata + "\n\n" + marker(values["reportId"]),
+    }
+
+
 def issue_from_report(values):
     allowed = {"reportId", "source", "title", "description", "version", "build", "commit", "android", "sdk", "device",
-               "feature", "errorCode", "errorType", "frames", "events", "context", "attachment"}
+               "feature", "errorCode", "errorType", "frames", "events", "context", "attachment", "batch"}
     if not isinstance(values, dict) or set(values) - allowed:
         raise ReportError(422, "INVALID_REPORT")
     report_id = _field(values, "reportId", REPORT_ID)
@@ -579,6 +647,10 @@ def issue_from_report(values):
         raise ReportError(422, "INVALID_REPORT")
     context = _report_context(values["context"]) if "context" in values else None
     source = values.get("source")
+    if source == "batch":
+        return _batch_issue(values)
+    if "batch" in values:
+        raise ReportError(422, "INVALID_REPORT")
     if source == "manual" and not ({"feature", "errorCode", "errorType", "frames"} & values.keys()):
         title = " ".join(_text(values, "title", 120).split()).replace("@", "＠")
         description = _text(values, "description", 1200)

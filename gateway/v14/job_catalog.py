@@ -145,6 +145,8 @@ def catalog(conversations, engineering, principal, ownership, cursor=None, limit
     if not 1 <= limit <= 100 or kind not in {None, 'engineering', 'generation', 'copilot'} or state not in {None, 'running', 'queued', 'needs_attention', 'completed', 'failed', 'cancelled'}:
         raise ValueError('Invalid job catalog filter')
     now = conversations.now()
+    from v14.queue_observation import catalog_observations
+    queue_observations = catalog_observations(conversations.runtime, engineering, now)
     def read(db):
         gateway_id = conversations.identity(db)
         permissions = [principal.local_admin or 'jobs' in principal.scopes, principal.local_admin or 'engineering' in principal.scopes]
@@ -179,6 +181,9 @@ def catalog(conversations, engineering, principal, ownership, cursor=None, limit
                     bucket = engineering_state(phase, detail, retry, now)
                 else:
                     bucket = copilot_state(phase)
+                observed_queue = queue_observations.get((family, jid))
+                if bucket == 'running' and observed_queue and observed_queue['scope'] == 'inference_lane':
+                    bucket = 'queued'
                 counts[bucket if bucket in counts else 'recent'] += 1
                 state_counts[bucket if bucket in state_counts else 'other'] += 1
                 key = (seq, family, jid)
@@ -187,6 +192,11 @@ def catalog(conversations, engineering, principal, ownership, cursor=None, limit
         more = len(page_keys) > limit
         page = [catalog_row(db, family, jid, principal.id, now) for _, family, jid in page_keys[:limit]]
         for item in page:
+            queued = queue_observations.get((item['job_kind'], item['job_id']))
+            if queued and item['state'] in {'queued', 'running'}:
+                item.update(queue_position=queued['position'], queue_observation=queued)
+                if queued['scope'] == 'inference_lane':
+                    item.update(state='queued', scheduling_state='queued', queue_reason='model_capacity')
             conversation = db.execute('SELECT * FROM gateway_conversations WHERE id=? AND principal=?', (item.get('conversation_id'), principal.id)).fetchone()
             if conversation:
                 item.update(conversations.history_status(db, conversation))

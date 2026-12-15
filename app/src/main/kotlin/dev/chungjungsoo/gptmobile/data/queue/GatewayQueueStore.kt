@@ -68,6 +68,25 @@ class GatewayQueueStore @Inject constructor(
 
     private var lastCaptureNanos: Long? = null
     private var lastCaptureBlocker: String? = null
+    private val catalogRefreshAt = mutableMapOf<String, Long>()
+
+    /** Share a catalog projection with Jobs; a failed read cannot qualify or release a command. */
+    internal suspend fun refreshQueueObservation(lease: GatewaySubmissionRecord) {
+        if (lease.runId?.let { database.agentRunDao().getById(it)?.gatewayJobId } == null || problem(lease) != null) return
+        val key = "${lease.connectionProfileUid}|${lease.endpoint}"
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (catalogRefreshAt[key]?.let { now - it in 0 until 10_000 } == true) return
+        if (catalogRefreshAt.size > 128) catalogRefreshAt.clear()
+        catalogRefreshAt[key] = now
+        try {
+            jobs.refresh(lease.connectionProfileUid, useEngineeringGateway = false)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Cached rank expires independently. A lost read is never proof
+            // that the original mutation failed or may be replayed.
+        }
+    }
 
     internal suspend fun captureBlocker(blocker: String) {
         if (!dev.chungjungsoo.gptmobile.data.diagnostics.LocalDiagnosticsPolicy.enabled) return
@@ -247,6 +266,84 @@ class GatewayQueueStore @Inject constructor(
             receipt.principalId == original.principalId &&
             (receipt.profileId == null || receipt.profileId == record.executionProfileUid) &&
             (receipt.model == null || receipt.model == original.model)
+
+    internal suspend fun blocker(lease: GatewaySubmissionRecord, kind: GatewayQueueBlockerKind = GatewayQueueBlockerKind.ACTIVE_TASK): GatewayQueueBlocker {
+        val run = lease.runId?.let { database.agentRunDao().getById(it) }
+        return GatewayQueueBlocker(kind, lease.chatId, lease.runId, run?.gatewayJobId, lease.connectionProfileUid, dao.localChat(lease.chatId)?.title)
+    }
+
+    /** Attribute a retained fence after reconciliation; an unknown write always keeps its original owner. */
+    internal suspend fun externalBlockerIdentity(): GatewayQueueBlocker? {
+        dao.unsettledSubmissions().firstOrNull()?.let { command ->
+            val run = command.runId?.let { database.agentRunDao().getById(it) }
+            val engineeringJob = dao.binding(command.commandId)?.let { json.decodeFromString<GatewayEngineeringBinding>(it.binding).job }
+            val kind = when {
+                engineeringJob?.state in setOf("NEEDS_INPUT", "MERGE_READY", "AWAITING_APPROVAL") || run?.status == "WAITING_FOR_APPROVAL" -> GatewayQueueBlockerKind.DECISION
+                run?.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY") -> GatewayQueueBlockerKind.CAPACITY
+                run?.status == "RUNNING" -> GatewayQueueBlockerKind.ACTIVE_TASK
+                else -> GatewayQueueBlockerKind.RECONCILIATION
+            }
+            return blocker(command, kind).copy(jobId = run?.gatewayJobId ?: engineeringJob?.id)
+        }
+        dao.legacyUnsettledRuns().firstOrNull()?.let { run ->
+            return GatewayQueueBlocker(GatewayQueueBlockerKind.RECONCILIATION, run.chatId, run.runId, run.gatewayJobId, run.profileUid, dao.localChat(run.chatId)?.title)
+        }
+        for (record in dao.cachedJobs()) {
+            val summary = json.decodeFromString<GatewayJobSummary>(record.snapshot)
+            if (summary.group == GatewayJobGroup.RECENT) continue
+            val chatId = record.conversationKey?.let { dao.conversation(it)?.localChatId }
+            val kind = when (summary.group) {
+                GatewayJobGroup.NEEDS_ATTENTION -> GatewayQueueBlockerKind.DECISION
+                GatewayJobGroup.QUEUED -> GatewayQueueBlockerKind.CAPACITY
+                else -> GatewayQueueBlockerKind.ACTIVE_TASK
+            }
+            return GatewayQueueBlocker(kind, chatId, jobId = record.remoteJobId, connectionProfileUid = record.connectionProfileUid, title = summary.displayTitle)
+        }
+        return null
+    }
+
+    /** Reuse the same qualified catalog observation that Jobs displays. No rank comes from chat counts. */
+    internal suspend fun remotePresentation(lease: GatewaySubmissionRecord, connected: Boolean): GatewayQueuedChatState? {
+        val run = lease.runId?.let { database.agentRunDao().getById(it) } ?: return null
+        val jobId = run.gatewayJobId ?: return null
+        val command = dao.submissionsForRun(run.runId).lastOrNull() ?: return null
+        val authority = try {
+            ordinaryAuthority(command)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        val record = dao.cachedJobs().firstOrNull {
+            it.remoteJobId == jobId &&
+                it.endpoint == lease.endpoint &&
+                it.connectionProfileUid == lease.connectionProfileUid &&
+                it.gatewayId == authority.gatewayId &&
+                it.principalId == authority.principalId
+        } ?: return null
+        val summary = json.decodeFromString<GatewayJobSummary>(record.snapshot)
+        if (summary.group == GatewayJobGroup.RECENT) return null
+        val state = when (summary.group) {
+            GatewayJobGroup.QUEUED -> GatewayQueuedState.QUEUED
+            GatewayJobGroup.RUNNING -> GatewayQueuedState.RUNNING
+            else -> GatewayQueuedState.BLOCKED
+        }
+        val identity = blocker(
+            lease,
+            when (summary.group) {
+                GatewayJobGroup.QUEUED -> GatewayQueueBlockerKind.CAPACITY
+                GatewayJobGroup.NEEDS_ATTENTION -> GatewayQueueBlockerKind.DECISION
+                else -> GatewayQueueBlockerKind.ACTIVE_TASK
+            }
+        )
+        return GatewayQueuedChatState(
+            if (connected) state else GatewayQueuedState.RECONCILING,
+            message = if (!connected) "Connection unavailable. The original saved job will be checked without resubmitting it." else dev.chungjungsoo.gptmobile.data.github.gatewayQueueReasonLabel(summary.queueReason),
+            runId = run.runId,
+            position = summary.queueObservation?.takeIf { connected && state == GatewayQueuedState.QUEUED }?.position(summary.serverNow, record.observedAtMillis),
+            blocker = identity
+        )
+    }
 
     /** Existing server work participates in the same fence, including before this feature was enabled. */
     internal suspend fun externalWorkBlocker(): String? {

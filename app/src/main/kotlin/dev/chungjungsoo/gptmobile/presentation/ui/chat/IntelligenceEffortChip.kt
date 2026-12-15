@@ -1,7 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -34,10 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -74,7 +69,14 @@ internal fun ChatComposerActionRow(
     }
 }
 
-/** Both the selector and its range stay inside the input surface; only Apply changes future turns. */
+/** Editing visibility is independent of keyboard height, including floating soft keyboards. */
+internal data class ComposerEditingState(val focused: Boolean = false, val imeVisible: Boolean = false, val foreground: Boolean = true) {
+    val showEffort: Boolean get() = focused && imeVisible && foreground
+}
+
+internal val LocalComposerEditing = androidx.compose.runtime.staticCompositionLocalOf { ComposerEditingState() }
+
+/** A compact editing band; preferences commit on a completed gesture and affect future turns. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun IntelligenceEffortControls(
@@ -88,82 +90,95 @@ internal fun IntelligenceEffortControls(
     answerDetail: ResponseDetail = ResponseDetail.NORMAL,
     onApplySettings: ((IntelligenceEffort, ResponseDetail) -> Unit)? = null,
     appliedReasoningSummary: String? = null,
-    onOpenProfileSettings: (() -> Unit)? = null
+    onOpenProfileSettings: (() -> Unit)? = null,
+    onSelectAnswerDetail: ((ResponseDetail) -> Unit)? = null
 ) {
-    // Reopening, receiving a committed preference, or losing admission discards edits.
-    // The caller additionally keys this control to the conversation owner.
-    var open by rememberSaveable(effort, enabled) { mutableStateOf(false) }
-    var pending by rememberSaveable(open, effort, enabled) { mutableStateOf(effort ?: IntelligenceEffort.BALANCED) }
-    var pendingDetail by rememberSaveable(open, answerDetail, enabled) { mutableStateOf(answerDetail) }
-    val label = effort?.let { if (it == IntelligenceEffort.PRO) "PRO" else it.title }
+    val editing = LocalComposerEditing.current
+    val visible = editing.showEffort && enabled
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var pending by remember(effort, visible) { mutableStateOf(effort ?: IntelligenceEffort.BALANCED) }
+    var dragging by remember(visible) { mutableStateOf(false) }
+    val label = (if (dragging) pending else effort)?.let { if (it == IntelligenceEffort.PRO) "PRO" else it.title }
         ?: stringResource(R.string.composer_profile_default)
-    val controlDescription = stringResource(R.string.composer_effort_description, label)
-    val expansionDescription = stringResource(if (open) R.string.composer_expanded else R.string.composer_collapsed)
-    val rangeDescription = stringResource(R.string.composer_effort_range)
-    BackHandler(enabled = open) { open = false }
+    val primary = MaterialTheme.colorScheme.primary
+    val touchInput = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+    fun select(selected: IntelligenceEffort, detail: ResponseDetail = answerDetail) {
+        if (onApplySettings != null) onApplySettings(selected, detail) else onSelect(selected)
+    }
     Column(modifier.fillMaxWidth()) {
         ChatComposerActionRow(leadingActions, trailingActions) { controlModifier ->
-            Row(
-                modifier = controlModifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(enabled = enabled, role = Role.Button) { open = !open }
-                    .padding(horizontal = 8.dp)
-                    .testTag("chat_intelligence_effort")
-                    .semantics {
-                        contentDescription = controlDescription
-                        stateDescription = expansionDescription
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            TextButton(
+                onClick = { settingsOpen = true },
+                enabled = enabled,
+                modifier = controlModifier.heightIn(min = 48.dp).testTag("chat_intelligence_effort").semantics {
+                    contentDescription = "Message settings, $label"
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
-                val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
-                Text(label, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Rounded.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp))
             }
         }
-        if (open && enabled) {
-            Column(Modifier.fillMaxWidth().testTag("chat_intelligence_panel")) {
-                Column(
-                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(pending.title, style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = pending.ordinal.toFloat(),
-                        onValueChange = { pending = IntelligenceEffort.fromSlider(it.roundToInt()) },
-                        valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                        steps = IntelligenceEffort.entries.size - 2,
-                        modifier = Modifier.fillMaxWidth().testTag("chat_intelligence_slider").semantics {
-                            contentDescription = rangeDescription
-                            stateDescription = pending.title
+        // Compose honors the system motion duration scale; the field itself is never remounted.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(280)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp).testTag("chat_intelligence_panel"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Instant", style = MaterialTheme.typography.labelSmall, color = primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Slider(
+                    value = pending.ordinal.toFloat(),
+                    onValueChange = {
+                        dragging = true
+                        pending = IntelligenceEffort.fromSlider(it.roundToInt())
+                    },
+                    onValueChangeFinished = {
+                        dragging = false
+                        select(pending)
+                    },
+                    valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
+                    steps = IntelligenceEffort.entries.size - 2,
+                    enabled = visible,
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = primary, activeTrackColor = primary, activeTickColor = MaterialTheme.colorScheme.onPrimary, inactiveTrackColor = MaterialTheme.colorScheme.primaryContainer, inactiveTickColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusProperties { canFocus = !touchInput }.testTag("chat_intelligence_slider").semantics {
+                        contentDescription = "Intelligence effort"
+                        stateDescription = if (pending == IntelligenceEffort.PRO) "PRO" else pending.title
+                    }
+                )
+                Text("PRO", style = MaterialTheme.typography.labelSmall, color = primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+    }
+    if (settingsOpen) {
+        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text("Message settings") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Intelligence effort", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IntelligenceEffort.entries.forEach { level ->
+                            FilterChip(
+                                selected = effort == level,
+                                onClick = { select(level) },
+                                enabled = enabled,
+                                label = { Text(if (level == IntelligenceEffort.PRO) "PRO" else level.title, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                                modifier = Modifier.testTag("chat_effort_setting_${level.name.lowercase()}")
+                            )
                         }
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Instant", style = MaterialTheme.typography.labelMedium)
-                        Text("PRO", style = MaterialTheme.typography.labelMedium)
                     }
-                    Text(pending.description, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        when (pending) {
-                            IntelligenceEffort.INSTANT -> "Direct answer with minimum necessary lookup."
-                            IntelligenceEffort.FAST -> "Quick answer with focused checks."
-                            IntelligenceEffort.BALANCED -> "Task-sized search and evidence checks."
-                            IntelligenceEffort.DEEP -> "Read supporting sources; plan and check substantive work."
-                            IntelligenceEffort.PRO -> "Investigate evidence gaps and review substantive work within the accepted limits."
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    appliedReasoningSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    onOpenProfileSettings?.let { openSettings ->
-                        TextButton(onClick = openSettings, enabled = enabled) { Text("Profile settings") }
-                    }
-                    Text("Answer length", style = MaterialTheme.typography.labelMedium)
+                    Text("Answer length", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ResponseDetail.entries.forEach { detail ->
                             FilterChip(
-                                selected = pendingDetail == detail,
-                                onClick = { pendingDetail = detail },
+                                selected = answerDetail == detail,
+                                onClick = { if (onSelectAnswerDetail != null) onSelectAnswerDetail(detail) else effort?.let { select(it, detail) } },
+                                enabled = enabled && (onSelectAnswerDetail != null || effort != null),
                                 label = {
                                     Text(
                                         when (detail) {
@@ -177,31 +192,24 @@ internal fun IntelligenceEffortControls(
                             )
                         }
                     }
-                    Text("Checking depth and answer length are independent. Explicit instructions in your message take priority.", style = MaterialTheme.typography.bodySmall)
-                    if (effort == null) Text(stringResource(R.string.composer_effort_default_note), style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.composer_effort_next_messages), style = MaterialTheme.typography.bodySmall)
-                    if (onDeepenLastAnswer != null) {
+                    Text("Changes apply to your next messages.", style = MaterialTheme.typography.bodySmall)
+                    appliedReasoningSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    onOpenProfileSettings?.let { openSettings ->
                         TextButton(onClick = {
-                            open = false
-                            onDeepenLastAnswer()
+                            settingsOpen = false
+                            openSettings()
+                        }) { Text("Profile settings") }
+                    }
+                    onDeepenLastAnswer?.let { deepen ->
+                        TextButton(onClick = {
+                            settingsOpen = false
+                            deepen()
                         }) { Text(stringResource(R.string.composer_effort_deeper_follow_up)) }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { open = false }, modifier = Modifier.testTag("chat_intelligence_cancel")) { Text(stringResource(R.string.cancel)) }
-                    TextButton(
-                        onClick = {
-                            val selected = pending
-                            val selectedDetail = pendingDetail
-                            open = false
-                            if (onApplySettings != null) onApplySettings(selected, selectedDetail) else onSelect(selected)
-                        },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("chat_intelligence_apply")
-                    ) { Text(stringResource(R.string.composer_effort_apply)) }
-                }
-            }
-        }
+            },
+            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } }
+        )
     }
 }
 
@@ -268,7 +276,7 @@ internal fun intelligenceRunProgress(
     if (active.size > 1) {
         val stages = active.map(::stage).distinct()
         val summary = stages.singleOrNull() ?: "Mixed stages"
-        return IntelligenceRunProgress("$effort · ${active.size} active runs · $summary · ETA unavailable")
+        return IntelligenceRunProgress("$effort · ${active.size} active runs · $summary")
     }
 
     val run = active.single()
@@ -278,7 +286,7 @@ internal fun intelligenceRunProgress(
         run.intelligenceForecast != null &&
         run.intelligenceEstimateStartedNanos != null
     return IntelligenceRunProgress(
-        "$effort · ${stage(run)}" + if (mayEstimate) "" else " · ETA unavailable",
+        "$effort · ${stage(run)}",
         run.takeIf { mayEstimate }
     )
 }
@@ -287,7 +295,7 @@ internal fun intelligenceRunProgress(
 internal fun intelligenceRunEstimateText(progress: IntelligenceRunProgress, elapsedMillis: Long): String {
     val run = progress.estimateRun ?: return progress.headline
     val estimate = run.intelligenceForecast?.currentEstimate()
-    return progress.headline + " · " + (estimate?.liveLabel(elapsedMillis) ?: "ETA unavailable")
+    return estimate?.let { progress.headline + " · " + it.liveLabel(elapsedMillis) } ?: progress.headline
 }
 
 /** The optional display timer never delays or controls inference. */
@@ -310,7 +318,7 @@ internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, mod
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(run.runId, start, forecast, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) {
+            while (forecast.currentEstimate() != null) {
                 elapsed = elapsedMillis()
                 delay(1000L)
             }

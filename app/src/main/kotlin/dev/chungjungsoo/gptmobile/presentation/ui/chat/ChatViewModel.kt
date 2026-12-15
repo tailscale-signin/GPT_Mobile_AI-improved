@@ -139,9 +139,11 @@ class ChatViewModel @Inject constructor(
     private val diagnosticWorkspace: dev.chungjungsoo.gptmobile.data.workspace.WorkspaceRepository? = null,
     private val modelPreparationRepository: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
     private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null,
-    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null
+    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
+    private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
+    private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
     private val transcriptController = ConversationTranscriptController(
         viewModelScope,
         chatId = { _chatRoom.value.id },
@@ -177,6 +179,16 @@ class ChatViewModel @Inject constructor(
 
     val pendingMcpInput get() = mcpInteractions?.pending ?: MutableStateFlow(emptyList())
     val githubDecisions get() = gitHubDecisions?.decisions ?: MutableStateFlow(emptyList())
+    val githubDecisionHistory get() = gitHubDecisions?.history ?: MutableStateFlow(emptyList())
+    suspend fun loadGitHubDecisionHistory(chatId: Int, workspace: String, messageIds: Set<Int>) {
+        try {
+            gitHubDecisions?.loadHistory(chatId, workspace, featureSettings.value.conversationIdentities[chatId].orEmpty(), messageIds)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _attachmentNotice.value = "Saved choice details could not be loaded. Reopen this conversation to retry."
+        }
+    }
     val waitingGitHubDecisions get() = gitHubDecisions?.waiting ?: MutableStateFlow(emptySet())
     private val pendingGitHubDecisionResumes = GitHubDecisionResumeQueue()
     private val restoringGitHubDecisionTurns = mutableSetOf<String>()
@@ -1093,6 +1105,7 @@ class ChatViewModel @Inject constructor(
             features.lastChatProfileUids,
             savedStateHandle.get<String>("startupChatMode") ?: persistedMode?.name,
             savedStateHandle.get<List<String>>("startupProfileUids") ?: room.activePlatform.takeIf { room.id > 0 }
+                ?: initialPlatformUids.takeIf { requestedConversationMode == ConversationMode.GATEWAY }
         )
         _startupSelection.value = restored
         if (!_startupFirstTurnAccepted.value) applyStartupSelection(restored)
@@ -1218,6 +1231,7 @@ class ChatViewModel @Inject constructor(
                         val selected = (listOfNotNull(lastSelectedUid) + next.profileUids).distinct()
                         current.copy(
                             lastChatProfileUids = selected.ifEmpty { current.lastChatProfileUids },
+                            conversationGateway = if (previousRoom.id > 0) current.conversationGateway - previousRoom.id else current.conversationGateway,
                             conversationGitHub = if (previousRoom.id > 0 && !keepGitHub) current.conversationGitHub - previousRoom.id else current.conversationGitHub,
                             conversationResearch = if (previousRoom.id > 0) {
                                 nextResearch?.let { current.conversationResearch + (previousRoom.id to it) } ?: (current.conversationResearch - previousRoom.id)
@@ -1236,6 +1250,7 @@ class ChatViewModel @Inject constructor(
                     _indexStates.value = emptyList()
                     configuredRoom?.let { _chatRoom.value = it }
                     applyStartupSelection(next)
+                    startupGatewaySelection = null
                     _startupSelection.value = next.copy(updating = false)
                     rememberStartupSelection(next)
                     refreshStartupNotice(updatedFeatures)
@@ -1529,6 +1544,24 @@ class ChatViewModel @Inject constructor(
                             _chatRoom.value = chatRepository.configureEmptyChat(_chatRoom.value, _chatPlatformModels.value)
                             persistStartupDraftPreferences(_chatRoom.value)
                         }
+                        if (requestedConversationMode == ConversationMode.GATEWAY && selected.mode == NewChatType.SINGLE) {
+                            val profile = liveProfiles.getValue(selected.profileUids.single())
+                            if (dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)) {
+                                require(knownGatewayProfiles?.remembered(profile) == true) { "Check this Gateway profile's connection before starting. Your draft is kept." }
+                                val model = _chatPlatformModels.value[profile.uid] ?: profile.model
+                                val accepted = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(profile, model)
+                                // The common composer keeps its normal draft. Only
+                                // accepted Send installs the durable Gateway boundary.
+                                _chatRoom.value = chatRepository.configureEmptyChat(
+                                    _chatRoom.value.copy(conversationMode = ConversationMode.GATEWAY, combinedPrimaryUid = null),
+                                    _chatPlatformModels.value
+                                )
+                                settingRepository.mutateFeatureSettings { current ->
+                                    current.copy(conversationGateway = current.conversationGateway + (_chatRoom.value.id to accepted))
+                                }
+                                startupGatewaySelection = accepted
+                            }
+                        }
                         _platformsInApp.value = liveProfiles.values.toList()
                         _enabledPlatformsInApp.value = liveProfiles.values.toList()
                         // A rejected first persistence can leave a display-only optimistic row.
@@ -1617,7 +1650,7 @@ class ChatViewModel @Inject constructor(
         val acceptedProfiles = acceptedTools.combined?.requested?.participantUids ?: oneMessageUid?.let(::listOf) ?: _activePlatformUids.value
         val acceptedModels = acceptedTools.combined?.requested?.requestedModels ?: _chatPlatformModels.value
         val gatewayQueued = _chatRoom.value.conversationMode == ConversationMode.GATEWAY
-        val gatewaySelection = if (gatewayQueued) featureSettings.value.conversationGateway[_chatRoom.value.id] else null
+        val gatewaySelection = if (gatewayQueued) featureSettings.value.conversationGateway[_chatRoom.value.id] ?: startupGatewaySelection else null
         if (gatewayQueued) {
             val profile = gatewaySelection?.let { saved -> _platformsInApp.value.singleOrNull { it.uid == saved.profileUid } }
             val blocker = when {
@@ -1864,7 +1897,7 @@ class ChatViewModel @Inject constructor(
                         _selectedAttachments.update { current -> current.filterNot { it in snapshot } }
                         _attachmentNotice.value = when {
                             pendingGatewayHandoff != null -> "Saved. The original Gateway task will return its retained tool results first; your new instruction waits for that job to finish."
-                            gatewayQueued -> "Saved to the Gateway queue. It will start when the original Gateway is ready and the previous job has finished."
+                            gatewayQueued -> null
                             else -> "Queued. Use the buttons beside the message to edit or stop it."
                         }
                     } catch (cancellation: CancellationException) {
@@ -2697,6 +2730,10 @@ class ChatViewModel @Inject constructor(
         if (!composerIntelligenceOwnerMatches(owner)) return
         setConversationIntelligenceEffort(effort)
         answerDetail?.let(::setConversationAnswerDetail)
+    }
+
+    internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail) {
+        if (composerIntelligenceOwnerMatches(owner)) setConversationAnswerDetail(detail)
     }
 
     private fun composerIntelligenceOwnerMatches(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner): Boolean {

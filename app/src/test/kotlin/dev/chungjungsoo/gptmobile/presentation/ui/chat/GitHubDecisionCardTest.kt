@@ -39,6 +39,31 @@ class GitHubDecisionCardTest {
     @get:Rule val compose = createComposeRule()
     private val question = GitHubChatDecision("test", 1, 2, "profile", "repo", "Which layout?", "Choose how to present repository activity.", listOf(GitHubDecisionOption("Compact", "More results on screen"), GitHubDecisionOption("Spacious", "Larger previews")), 0)
 
+    @Test fun savedReceiptOpensItsExactQuestionAndAnswerWithoutContinuing() {
+        val first = question.copy(answer = "Spacious", selectedOption = 1, answeredAtMillis = 1234, expectedHeadSha = "a".repeat(40))
+        val second = first.copy(id = "second-head", answer = "Compact", selectedOption = 0, expectedHeadSha = "b".repeat(40))
+        var resumes = 0
+        var stops = 0
+        compose.setContent {
+            MaterialTheme {
+                GitHubTurnDecisions(listOf(requireNotNull(first.bubble()), requireNotNull(second.bubble())), onContinue = { resumes++ }, onStop = { stops++ })
+            }
+        }
+        compose.onNodeWithTag("github_choice_receipt_test").performClick()
+        compose.onNodeWithTag("github_choice_details_test").assertExists()
+        compose.onNodeWithText(question.question).assertExists()
+        compose.onNodeWithText("Source revision aaaaaaaaaaaa").performScrollTo().assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("github_choice_receipt_second-head").performClick()
+        compose.onNodeWithTag("github_choice_details_second-head").assertExists()
+        compose.onNodeWithText("Source revision bbbbbbbbbbbb").performScrollTo().assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle {
+            assertEquals(0, resumes)
+            assertEquals(0, stops)
+        }
+    }
+
     @Test fun acceptedChoiceRemovesTheQuestionAndRetainsAnExplicitRecoveryAction() {
         val decision = androidx.compose.runtime.mutableStateOf(question)
         var resumes = 0

@@ -1,0 +1,16 @@
+{
+  "command": "bash scripts/validate-local.sh fast",
+  "status": "PASS",
+  "exit_code": 0,
+  "source_commit": "f512191c5beeda9d4436d50694a724c29080709b",
+  "working_tree": "Integrated generated references and evidence; production/test inputs are bound by the workstream and integration receipts.",
+  "python_tests_reported": 1670,
+  "python_tests_passed": 1660,
+  "python_tests_skipped": 10,
+  "failures": 0,
+  "errors": 0,
+  "scope": "Host policy, source owners, generated references, package integrity, secrets, script unit tests, regex and Android resource preflight. Mock instrumentation/Gradle log lines emitted by script tests are fixture output, not Android execution.",
+  "log": "canonical-fast.log",
+  "log_sha256": "c20dbdc68688ec14c2923add278512b794383c31259fa50a79cc38bff557964b",
+  "android_build": "NOT_RUN; required8960MiB headroom not established; memory gate unchanged."
+}

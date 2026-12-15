@@ -140,12 +140,13 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
             val liveWorkspace = settings?.getFeatureSettings()?.conversationGitHub?.get(chatId) ?: return null
             if (!liveWorkspace.sameWorkspace(workspace) || liveWorkspace.commitSha != workspace.commitSha) return null
             if (!read && dao.previousMatchingAction(runId, connection.name, "github", argumentHash) != null) return null
+            if (GitHubModeToolPolicy.admission(liveWorkspace, connection, "github", native) == GitHubModeToolPolicy.Admission.DENIED || permissionStore.explicitlyRevoked(connection, "github", scope)) return null
             val policy = runCatching { ToolPolicy.valueOf(connection.toolPolicy) }.getOrDefault(ToolPolicy.ASK_WRITES)
             val readGrant = "github" in connection.approvedReadTools.lines().map(String::trim)
             val reason = when {
-                policy == ToolPolicy.READ_ONLY && !liveWorkspace.autoApproveTools && !readGrant -> null
+                policy == ToolPolicy.READ_ONLY && !liveWorkspace.toolsAutomaticallyAllowed && !readGrant -> null
                 readGrant -> "APPROVED_NATIVE_READ_SCOPE"
-                liveWorkspace.autoApproveTools -> "ACCEPTED_WORKSPACE_POLICY"
+                liveWorkspace.toolsAutomaticallyAllowed -> "ACCEPTED_WORKSPACE_POLICY"
                 policy == ToolPolicy.TRUSTED -> "TRUSTED_CONNECTION_POLICY"
                 permissionStore.allows(connection, "github") -> "SAVED_TOOL_GRANT"
                 permissionStore.allowsScoped(connection, "github", scope) -> "SAVED_SCOPED_GRANT"
@@ -302,19 +303,26 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
         // when a caller constructs a manager without the optional trust dependency.
         if ((lifecycle || issueManagementWrite) && trust == null) return false
         val lifecyclePreview = if (lifecycle) GitHubAuthorizationBoundary.repositoryLifecyclePreview(arguments) else ""
-        val workspace = if (connection.type == "GITHUB" && settings != null) {
-            database.agentRunDao().getById(runId)?.let { run -> settings.getFeatureSettings().conversationGitHub[run.chatId] }
-        } else {
-            null
+        val run = if (github && settings != null) database.agentRunDao().getById(runId) else null
+        val features = if (run != null) settings?.getFeatureSettings() else null
+        val workspace = run?.let { features?.conversationGitHub?.get(it.chatId) }
+        if (workspace != null && (run.profileUid != workspace.mainProfileUid || run.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal)) return false
+        if (workspace != null &&
+            features != null &&
+            (
+                features.githubProfileOverrides[workspace.mainProfileUid]?.githubTools == false ||
+                    !features.isToolPluginEnabledForProfile(workspace.mainProfileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB) ||
+                    !features.isToolPluginEnabledForProfile(workspace.mainProfileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(connectionId))
+                )
+        ) {
+            return false
         }
-        val workspaceApproved = !lifecycle &&
-            workspace?.let { selected ->
-                selected.autoApproveTools &&
-                    selected.connectionUid == connectionId &&
-                    listOf("owner" to selected.owner, "repo" to selected.repo).all { (key, expected) ->
-                        (arguments[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.equals(expected, true) != false
-                    }
-            } == true
+        val readScope = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryReadScope.current()
+        val authorizedRead = workspace != null && readScope?.permits(workspace, connection, tool, arguments, schema) == true
+        val modeAdmission = GitHubModeToolPolicy.admission(workspace, connection, tool, arguments, authorizedRead)
+        if (modeAdmission == GitHubModeToolPolicy.Admission.DENIED) return false
+        val workspaceApproved = !lifecycle && modeAdmission == GitHubModeToolPolicy.Admission.AUTOMATIC
+        if (workspaceApproved && dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope.currentRejection(tool, arguments, officialMcp = connection.type == "MCP") != null) return false
         if (github && GitHubAuthorizationBoundary.requiresElevatedAuthorization(tool, arguments) && !lifecycle) {
             throw ToolAuthorizationRejected("ELEVATED_AUTH_REQUIRED", "This GitHub administrative operation requires a separate elevated authorization and explicit confirmation. Ordinary repository permissions and remembered tool grants cannot authorize it. No request was sent.")
         }
@@ -324,15 +332,17 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
             GitHubAuthorizationBoundary.isReplayableRead(tool, arguments) ||
             GitHubAuthorizationBoundary.isLocalGraphIndexing(tool, arguments) ||
             GitHubAuthorizationBoundary.isLocalPatchStaging(tool, arguments)
-        val replayableRead = connection.type == "GITHUB" && GitHubAuthorizationBoundary.isReplayableRead(tool, arguments)
+        val replayableRead = if (connection.type == "GITHUB") GitHubAuthorizationBoundary.isReplayableRead(tool, arguments) else github && connection.type == "MCP" && dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool.isReadOnlyOperation(tool, authorizedRead)
         val branchSelection = github && GitHubAuthorizationBoundary.isBranchSelection(tool, arguments)
         // A stale or mistaken read grant must not silently authorize paid cloud work.
         val copilotWrite = github && connection.type == "MCP" && dev.chungjungsoo.gptmobile.data.github.GitHubMcpRepositoryTool.requiresCopilotConsent(tool, arguments)
         val readOnly = !lifecycle && !copilotWrite && githubRead && tool in connection.approvedReadTools.lines().map(String::trim)
-        if (policy == ToolPolicy.READ_ONLY && (issueManagementWrite || !workspaceApproved && !readOnly)) return false
-        if (readOnly && !branchSelection) return true
-        val exactApproval = lifecycle || collaborationWrite || github && !workspaceApproved && (branchSelection || !(if (tool == "github") githubRead else readOnly))
+        if (policy == ToolPolicy.READ_ONLY && !workspaceApproved && (issueManagementWrite || !readOnly)) return false
+        if (workspaceApproved && trust?.explicitlyRevoked(connection, tool) == true) return false
+        if (readOnly && !branchSelection && !workspaceApproved) return true
+        val exactApproval = lifecycle || collaborationWrite && !workspaceApproved || github && !workspaceApproved && (branchSelection || !(if (tool == "github") githubRead else readOnly))
         val scope = schema?.let { definition -> database.agentRunDao().getById(runId)?.let { ScopedToolGrant.from(it.chatId, definition, arguments) } }
+        if (workspaceApproved && trust?.explicitlyRevoked(connection, tool, scope) == true) return false
         val authority = trust?.captureApproval(connection, tool, scope)
         if (trust != null && authority == null) return false
         val id = "$runId:$callId"
@@ -379,6 +389,21 @@ class ToolApprovalManager @Inject constructor(private val database: ChatDatabase
             suspend fun authorityCurrent(): Boolean {
                 if (executionAllowed?.invoke() == false) return false
                 val live = connections.getConnection(connectionId) ?: return false
+                if (workspaceApproved && trust?.explicitlyRevoked(live, tool, scope) == true) return false
+                if (workspaceApproved) {
+                    if (dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope.currentRejection(tool, arguments, officialMcp = live.type == "MCP") != null) return false
+                    val currentRun = database.agentRunDao().getById(runId) ?: return false
+                    val currentFeatures = settings?.getFeatureSettings() ?: return false
+                    val currentWorkspace = currentFeatures.conversationGitHub[currentRun.chatId] ?: return false
+                    if (currentRun.chatId != run?.chatId || currentRun.userMessageId != run.userMessageId || currentFeatures.conversationIdentities[currentRun.chatId] != features?.conversationIdentities[currentRun.chatId] || currentRun.profileUid != workspace?.mainProfileUid || currentRun.status in dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus.terminal || !currentWorkspace.sameWorkspace(requireNotNull(workspace))) return false
+                    if (GitHubModeToolPolicy.admission(currentWorkspace, live, tool, arguments, readScope?.permits(currentWorkspace, live, tool, arguments, schema) == true) != GitHubModeToolPolicy.Admission.AUTOMATIC ||
+                        currentFeatures.githubProfileOverrides[currentWorkspace.mainProfileUid]?.githubTools == false ||
+                        !currentFeatures.isToolPluginEnabledForProfile(currentWorkspace.mainProfileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.GITHUB) ||
+                        !currentFeatures.isToolPluginEnabledForProfile(currentWorkspace.mainProfileUid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.connection(connectionId))
+                    ) {
+                        return false
+                    }
+                }
                 return if (authority == null) live == connection else trust.isApprovalCurrent(authority, live)
             }
             if (decision?.state != "APPROVED") {

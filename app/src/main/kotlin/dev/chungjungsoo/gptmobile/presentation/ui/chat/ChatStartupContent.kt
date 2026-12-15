@@ -61,7 +61,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -79,6 +78,8 @@ import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.model.NewChatType
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
+import dev.chungjungsoo.gptmobile.presentation.common.FeatureMaturityBadge
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import dev.chungjungsoo.gptmobile.presentation.common.ThemedAppIcon
 import dev.chungjungsoo.gptmobile.presentation.ui.home.conversationTypeIcon
@@ -267,7 +268,7 @@ internal fun startupModeAccent(mode: NewChatType): Color {
         NewChatType.SINGLE -> colors.primary
         NewChatType.MULTI_CHAT -> colors.secondary
         NewChatType.COMBINED -> colors.tertiary
-        NewChatType.GITHUB -> colors.onSurfaceVariant
+        NewChatType.GITHUB -> colors.primary
         NewChatType.RESEARCH -> lerp(colors.primary, colors.tertiary, 0.65f)
     }
 }
@@ -302,7 +303,7 @@ internal fun ChatStartupProfileToken(profileName: String, mode: NewChatType, mod
             Text(
                 profileName,
                 modifier = Modifier.weight(1f, fill = false),
-                color = colors.onSurface,
+                color = startupModeAccent(mode),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -364,9 +365,10 @@ private fun StartupModeCard(
                     startupModeLabel(mode),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = colors.onSurface,
+                    color = if (selected) accent else colors.onSurface,
                     textAlign = TextAlign.Center
                 )
+                FeatureMaturityBadge(mode.maturity, accent = accent)
             }
             if (selected) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(7.dp).size(16.dp), color = accent, shape = CircleShape) {
@@ -394,13 +396,14 @@ private fun StartupProfileDropdown(
     val primary = selectedProfiles.firstOrNull()
     val multiple = mode in setOf(NewChatType.MULTI_CHAT, NewChatType.COMBINED, NewChatType.RESEARCH)
     val unavailable = selectedProfileUids.any { uid -> profiles.none { it.uid == uid && it.enabled } }
-    val name = primary?.name?.takeIf(String::isNotBlank) ?: stringResource(if (unavailable) R.string.chat_startup_profile_unavailable else R.string.chat_startup_choose_profile)
+    val selectedNames = selectedProfiles.joinToString { aiProfileDisplayName(it.name) }
     val summary = when {
         unavailable -> stringResource(R.string.chat_startup_profile_unavailable)
-        selectedProfiles.size > 1 -> pluralStringResource(R.plurals.chat_startup_profile_count, selectedProfiles.size, selectedProfiles.size)
-        else -> name
+        selectedProfiles.isNotEmpty() -> selectedNames
+        else -> stringResource(R.string.chat_startup_choose_profile)
     }
-    val state = if (unavailable) stringResource(R.string.chat_startup_profile_unavailable) else selectedProfiles.joinToString { it.name }
+    val state = if (unavailable) stringResource(R.string.chat_startup_profile_unavailable) else selectedNames
+    val accent = startupModeAccent(mode)
     // Persisting one participant briefly locks edits. Keep the same popup and scroll position.
     val canShowMenu = enabled || multiple && savingSelection
     LaunchedEffect(canShowMenu) { if (!canShowMenu) expanded = false }
@@ -421,16 +424,14 @@ private fun StartupProfileDropdown(
                 StartupProfileIcon(primary)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.chat_startup_profile_label), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    Text(summary, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (primary != null) {
-                        Text(
-                            if (multiple && selectedProfiles.size > 1) selectedProfiles.joinToString { it.name } else profileSubtitle(primary),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        summary,
+                        color = if (selectedProfiles.isNotEmpty() && !unavailable) accent else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (selectedProfiles.isNotEmpty()) FontWeight.SemiBold else FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Icon(Icons.Rounded.ExpandMore, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -455,21 +456,26 @@ private fun StartupProfileDropdown(
                 val checked = profile.uid in selectedProfileUids
                 DropdownMenuItem(
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(profile.name, fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)
-                            Text(profileSubtitle(profile), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text(
+                            aiProfileDisplayName(profile.name),
+                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (checked) accent else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
                     leadingIcon = { StartupProfileIcon(profile) },
-                    trailingIcon = if (checked) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                    trailingIcon = if (checked) ({ Icon(Icons.Rounded.Check, null, tint = accent) }) else null,
                     onClick = {
                         onProfileSelected(profile.uid)
                         if (!multiple) expanded = false
                     },
                     enabled = enabled && profile.enabled,
-                    modifier = Modifier.heightIn(min = 56.dp).testTag("chat_startup_profile_${profile.uid}").semantics {
-                        selected = checked
-                    }
+                    modifier = Modifier.heightIn(min = 56.dp)
+                        .background(if (checked) accent.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(12.dp))
+                        .testTag("chat_startup_profile_${profile.uid}").semantics {
+                            selected = checked
+                        }
                 )
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -501,21 +507,4 @@ private fun StartupProfileIcon(profile: PlatformV2?) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)) {
         Icon(if (local) Icons.Rounded.Memory else Icons.Rounded.CloudQueue, null, Modifier.padding(8.dp).size(20.dp))
     }
-}
-
-private fun profileSubtitle(profile: PlatformV2): String {
-    val provider = when (profile.compatibleType) {
-        ClientType.OPENAI -> "OpenAI"
-        ClientType.ANTHROPIC -> "Anthropic"
-        ClientType.GOOGLE -> "Google"
-        ClientType.GROQ -> "Groq"
-        ClientType.OPENROUTER -> "OpenRouter"
-        ClientType.OLLAMA -> "Ollama"
-        ClientType.CUSTOM -> "Custom"
-        ClientType.LITERT_LM -> "LiteRT"
-        ClientType.LLAMA -> "llama.cpp"
-        ClientType.FREE -> "Free AI"
-        ClientType.NVIDIA -> "NVIDIA"
-    }
-    return listOf(provider, profile.model).filter(String::isNotBlank).joinToString(" · ")
 }

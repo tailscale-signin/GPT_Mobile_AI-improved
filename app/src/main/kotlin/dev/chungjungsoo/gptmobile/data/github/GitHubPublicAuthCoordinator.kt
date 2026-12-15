@@ -38,7 +38,7 @@ class GitHubPublicAuthCoordinator internal constructor(
         connections,
         vault,
         GitHubPublicAuthConfiguration.project(),
-        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareConnectionRevocation(trust, consent, uid).activate(activate) }
+        activateWithRevokedGrants = { uid, activate -> dev.chungjungsoo.gptmobile.data.permissions.ToolGrantPersistence.prepareCredentialActivation(trust, consent, uid).activate(activate) }
     )
 
     @Serializable

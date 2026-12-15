@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,7 @@ import dev.chungjungsoo.gptmobile.BuildConfig
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReport
+import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportBatch
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportManualCapture
@@ -75,12 +78,25 @@ import kotlinx.serialization.json.jsonObject
 
 private const val ISSUE_TRACKER = "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boolean, onOpenGitHubSettings: () -> Unit = {}, content: @Composable (openReport: () -> Unit) -> Unit) {
+    DisposableEffect(viewModel, showPrompts) {
+        viewModel.setPromptsVisible(showPrompts)
+        onDispose { viewModel.setPromptsVisible(false) }
+    }
     val manual by viewModel.manual.collectAsStateWithLifecycle()
     val manualPreview by viewModel.manualPreview.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val savingNow by rememberUpdatedState(saving)
     val incident by viewModel.currentIncident.collectAsStateWithLifecycle(initialValue = null)
+    var exportReportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportSnapshotDigest by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportBatch = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        viewModel.exportIncident(exportReportId, exportSnapshotDigest, uri)
+        exportReportId = null
+        exportSnapshotDigest = null
+    }
     val error by viewModel.error.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val submission by viewModel.submission.collectAsStateWithLifecycle()
@@ -124,36 +140,45 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
                 report.issueNumber?.let { number -> runCatching { uriHandler.openUri("$ISSUE_TRACKER/$number") } }
             }
         }
-        showPrompts -> incident?.let { report ->
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissIncident(report) },
-                title = { Text(stringResource(R.string.issue_report_debug_question)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        showPrompts -> incident?.let { snapshot ->
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.dismissIncident(snapshot) },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !savingNow })
+            ) {
+                Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).padding(horizontal = 24.dp).navigationBarsPadding()) {
+                    Text(stringResource(R.string.issue_report_batch_review), style = MaterialTheme.typography.titleLarge)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.issue_report_debug_public))
                         ReportDestination(routes, route, saving, viewModel::selectRoute, openGitHub)
-                        ReportPreview(report)
+                        ReportPreview(snapshot.report)
+                        TextButton(onClick = {
+                            exportReportId = snapshot.report.reportId
+                            exportSnapshotDigest = IssueReportBatch.sha256(snapshot.exportPayload())
+                            exportBatch.launch("incident-batch-${snapshot.report.reportId}.json")
+                        }, enabled = !saving) {
+                            Text(stringResource(R.string.issue_report_batch_export))
+                        }
                         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                         SubmissionError(error)
                     }
-                },
-                dismissButton = { TextButton(onClick = { viewModel.dismissIncident(report) }) { Text(stringResource(R.string.issue_report_no)) } },
-                confirmButton = {
-                    Button(onClick = { viewModel.submitIncident(report, route) }, enabled = !saving) {
-                        Text(
-                            stringResource(
-                                if (saving) {
-                                    R.string.issue_report_saving
-                                } else if (route == null) {
-                                    R.string.issue_report_save_later
-                                } else {
-                                    R.string.issue_report_submit
-                                }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                        TextButton(onClick = { viewModel.dismissIncident(snapshot) }, enabled = !saving) { Text(stringResource(R.string.issue_report_no)) }
+                        Button(onClick = { viewModel.submitIncident(snapshot, route) }, enabled = !saving) {
+                            Text(
+                                stringResource(
+                                    if (saving) {
+                                        R.string.issue_report_saving
+                                    } else if (route == null) {
+                                        R.string.issue_report_save_later
+                                    } else {
+                                        R.string.issue_report_submit
+                                    }
+                                )
                             )
-                        )
+                        }
                     }
                 }
-            )
+            }
         }
     }
 }
@@ -519,6 +544,26 @@ private fun routeLabel(route: IssueReportRoute): String = when (route.kind) {
 
 @Composable
 private fun ReportPreview(report: IssueReport) {
+    report.batch?.let { batch ->
+        Text(stringResource(R.string.issue_report_batch_summary, batch.incidents.size, batch.occurrenceCount), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.issue_report_batch_frozen), style = MaterialTheme.typography.bodySmall)
+        batch.incidents.groupBy { it.feature to it.errorCode }.forEach { (cause, members) ->
+            var groupExpanded by rememberSaveable(report.reportId, cause.first, cause.second) { mutableStateOf(false) }
+            TextButton(onClick = { groupExpanded = !groupExpanded }) {
+                Text("${cause.first} · ${cause.second} · ${members.sumOf { it.occurrences }}", style = MaterialTheme.typography.labelLarge)
+            }
+            if (groupExpanded) {
+                members.forEach { member ->
+                    Text(stringResource(R.string.issue_report_id, member.reportId), style = MaterialTheme.typography.bodySmall)
+                    Text("${DateFormat.getDateTimeInstance().format(Date(member.firstObservedMillis))} – ${DateFormat.getDateTimeInstance().format(Date(member.lastObservedMillis))}", style = MaterialTheme.typography.bodySmall)
+                    Text("SHA-256: ${member.payloadSha256}", style = MaterialTheme.typography.bodySmall)
+                    member.correlations.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
+                    member.detail?.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
+                    if (!member.complete) Text(stringResource(R.string.issue_report_batch_local_evidence), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
     var expanded by rememberSaveable(report.reportId) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) { Text(stringResource(if (expanded) R.string.issue_report_hide_details else R.string.issue_report_review_details)) }
     if (expanded) {
@@ -533,7 +578,7 @@ private fun ReportPreview(report: IssueReport) {
         report.context?.let { context ->
             if (context.source == "MANUAL_REPORT") Text(stringResource(R.string.issue_report_manual_time), style = MaterialTheme.typography.bodySmall)
             IssueReport.json.encodeToJsonElement(IssueReportContext.serializer(), context).jsonObject.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) }
-        } ?: Text(stringResource(R.string.issue_report_context_unavailable), style = MaterialTheme.typography.bodySmall)
+        } ?: run { if (report.batch == null) Text(stringResource(R.string.issue_report_context_unavailable), style = MaterialTheme.typography.bodySmall) }
         report.frames.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         report.events.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         report.attachment?.let { attachment ->

@@ -51,7 +51,7 @@ internal class GitHubBoundRepositoryTool(
 
     override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult = try {
         val bounded = boundSourceArguments(arguments)
-        observeBoundCall(callId, arguments, bounded) { retainBinding(delegate.execute(callId, bounded), arguments, bounded) }
+        withReadScope(bounded) { observeBoundCall(callId, arguments, bounded) { retainBinding(delegate.execute(callId, bounded), arguments, bounded) } }
     } catch (rejected: Rejected) {
         rejected.result(callId)
     } catch (rejected: GitHubTaskSourceRejected) {
@@ -66,14 +66,16 @@ internal class GitHubBoundRepositoryTool(
         } catch (rejected: GitHubTaskSourceRejected) {
             return { Rejected(rejected.errorCode, rejected.message.orEmpty(), null).result(callId) }
         }
-        val prepared = (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded)
-            ?: { delegate.execute(callId, bounded) }
+        val prepared = withReadScope(bounded) {
+            (delegate as? PreparableAgentTool)?.prepareExecution(callId, bounded)
+                ?: { delegate.execute(callId, bounded) }
+        }
         return {
             try {
                 if (sourceArguments != null && boundSourceArguments(arguments) != bounded) {
                     throw Rejected("GITHUB_TASK_SOURCE_MISMATCH", "The accepted PR source changed after preparation. Reconcile its current head before preparing the operation again. No operation was dispatched.", null)
                 }
-                observeBoundCall(callId, arguments, bounded) { retainBinding(prepared(), arguments, bounded) }
+                withReadScope(bounded) { observeBoundCall(callId, arguments, bounded) { retainBinding(prepared(), arguments, bounded) } }
             } catch (rejected: Rejected) {
                 rejected.result(callId)
             } catch (rejected: GitHubTaskSourceRejected) {
@@ -81,6 +83,10 @@ internal class GitHubBoundRepositoryTool(
             }
         }
     }
+
+    private suspend fun <T> withReadScope(arguments: JsonObject, block: suspend () -> T): T = withContext(
+        GitHubRepositoryReadScope(repository, readSources.takeIf { readReference == null }.orEmpty(), definition.name, definition.inputSchema, arguments, native = true, connectionMatches = connectionMatches)
+    ) { block() }
 
     private suspend fun boundSourceArguments(arguments: JsonObject): JsonObject {
         val bounded = boundArguments(arguments)

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,6 +74,33 @@ class ChatStartupContentInstrumentedTest {
         }
         compose.onNodeWithTag("chat_startup_profile_picker").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("Last used profile").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedProfilesAreNamesOnlyAndBetaLabelsAreOwnedByTheirModes() {
+        val unnamed = PlatformV2(uid = "unnamed", name = "", model = "technical-model-must-not-appear")
+        compose.setContent {
+            MaterialTheme {
+                ChatStartupContent(
+                    mode = NewChatType.COMBINED,
+                    modes = modes,
+                    profiles = profiles + unnamed,
+                    selectedProfileUids = listOf("last", "unnamed"),
+                    onModeSelected = {},
+                    onProfileSelected = {},
+                    onManageProfiles = {},
+                    modifier = Modifier.fillMaxSize(),
+                    animate = false
+                )
+            }
+        }
+        compose.onAllNodesWithText("BETA", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("Last used profile, Unnamed profile").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("saved-model", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("chat_startup_profile_picker").performScrollTo().performClick()
+        compose.onNodeWithTag("chat_startup_profile_unnamed").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("technical-model-must-not-appear", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("local-model", substring = true).assertDoesNotExist()
     }
 
     @Test

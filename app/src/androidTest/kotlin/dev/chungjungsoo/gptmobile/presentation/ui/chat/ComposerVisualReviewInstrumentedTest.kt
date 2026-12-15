@@ -72,7 +72,7 @@ class ComposerVisualReviewInstrumentedTest {
         compose.onNodeWithTag("chat_send").assertIsDisplayed()
         compose.onNodeWithTag("chat_intelligence_effort").assertIsDisplayed()
         saveReviewImage(name)
-        compose.onNodeWithTag("chat_intelligence_effort").performClick()
+        compose.onNodeWithTag("chat_message_input").performClick()
         compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed()
         compose.onNodeWithTag("chat_stop").assertIsDisplayed()
         compose.onNodeWithTag("chat_send").assertIsDisplayed()

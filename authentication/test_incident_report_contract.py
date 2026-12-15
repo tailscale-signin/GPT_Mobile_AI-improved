@@ -3342,12 +3342,13 @@ class IncidentReportContractTest(unittest.TestCase):
         self.assertEqual(19, len(override_keys))
         behavior_source = (base / "data/model/ProfileBehaviorSettings.kt").read_text(encoding="utf-8").split("data class ProfileBehaviorSettings(", 1)[1].split(") {", 1)[0]
         behavior_keys = {"profileBehavior." + name for name in re.findall(r"\bval (\w+):", behavior_source)}
-        self.assertEqual(11, len(behavior_keys))
+        self.assertEqual(12, len(behavior_keys))
+        self.assertIn("profileBehavior.crawlerSelectionInitialized", behavior_keys)
         private_turn = (base / "data/privacy/PrivateTurn.kt").read_text(encoding="utf-8")
         privacy_keys = set(re.findall(r'DispatchPolicyChangedException\(listOf\("([A-Za-z]+)"\)\)', private_turn))
         self.assertEqual({"devicePrivacy"}, privacy_keys)
         self.assertEqual(policy_keys | profile_keys | override_keys | behavior_keys | privacy_keys | {"profile.removed", "tool_inventory", "providerPermissions"}, capsule.POLICY_FIELD_NAMES)
-        self.assertEqual(87, len(capsule.POLICY_FIELD_NAMES))
+        self.assertEqual(88, len(capsule.POLICY_FIELD_NAMES))
 
     def test_replay_capacity_reason_and_estimates_are_bounded_incident_fields(self):
         code = "REPLAY_EVIDENCE_REQUIRED"

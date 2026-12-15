@@ -211,12 +211,21 @@ class MainActivity : dev.chungjungsoo.gptmobile.presentation.ui.main.ProtectedAc
                         MainViewModel.SplashEvent.OpenIntro -> {
                             navigate(Route.GET_STARTED) {
                                 popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
 
                         MainViewModel.SplashEvent.OpenMigrate -> {
                             navigate(Route.MIGRATE_V2) {
                                 popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+
+                        MainViewModel.SplashEvent.OpenSetup -> {
+                            navigate(Route.SETUP_ROUTE) {
+                                popUpTo(Route.CHAT_LIST) { inclusive = true }
+                                launchSingleTop = true
                             }
                         }
 

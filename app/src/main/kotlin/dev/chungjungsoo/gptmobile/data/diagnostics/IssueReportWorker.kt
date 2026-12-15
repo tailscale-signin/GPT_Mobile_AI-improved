@@ -71,10 +71,10 @@ class IssueReportWorker(context: Context, parameters: WorkerParameters) : Corout
         internal val configured: Boolean get() = IssueReportSubmission.configured(BuildConfig.ISSUE_REPORT_ORIGIN) || BuildConfig.ISSUE_REPORT_GITHUB_ENABLED
         internal fun routing(context: Context): IssueReportRouting = IssueReportRouting.forContext(context)
 
-        internal suspend fun enqueue(context: Context, report: IssueReport, route: IssueReportRoute? = null): IssueReportOutbox.Entry = withContext(Dispatchers.IO) {
+        internal suspend fun enqueue(context: Context, report: IssueReport, route: IssueReportRoute? = null, batchSnapshot: IssueReportBatchSnapshot? = null): IssueReportOutbox.Entry = withContext(Dispatchers.IO) {
             val payload = report.approvedPayload()
             IssueReportIncidents.retainCorrelation(report)
-            val approved = IssueReportOutbox.forContext(context).approve(report, payload)
+            val approved = IssueReportOutbox.forContext(context).approve(report, payload, route, batchSnapshot)
             enqueueApproved(context, approved.reportId, manualRetry = false, route = route)
         }
 

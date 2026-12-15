@@ -39,14 +39,3 @@ data class GatewayQueuedSelection(
         }
     }
 }
-
-enum class GatewayQueuedState { QUEUED, WAITING_FOR_GATEWAY, RUNNING, RECONCILING, BLOCKED }
-
-data class GatewayQueuedChatState(
-    val state: GatewayQueuedState,
-    val queuedCount: Int = 0,
-    val message: String? = null,
-    val runId: String? = null,
-    val canCancelUnsubmitted: Boolean = false,
-    val canRetryModelPreparation: Boolean = false
-)

@@ -269,7 +269,17 @@ class GitHubChatPolicyTest {
         assertTrue(withPersonalMemory.isToolEnabled("memory"))
         assertTrue(withPersonalMemory.isToolEnabled("memory_recall"))
         assertTrue(withPersonalMemory.isToolEnabled("memory_read_document"))
-        assertFalse(context.autoApproveTools)
+        assertTrue(context.toolsAutomaticallyAllowed)
+    }
+
+    @Test fun revokedModeNeverAdvertisesRepositoryToolsOrDelegatesThem() {
+        val revoked = context.copy(toolAccess = GitHubToolAccess.REVOKED)
+        val effective = GitHubChatPolicy.features(features, "p", revoked)
+        assertFalse(effective.isToolPluginEnabledForProfile("p", ToolPluginId.GITHUB))
+        val tools = requireNotNull(GitHubChatPolicy.tools(ChatMcpToolConfig(github = revoked), features, "p"))
+        assertFalse(tools.isToolEnabled(revoked.connectionUid))
+        assertFalse(tools.githubPatchReviewAllowed)
+        assertFalse(tools.githubRecoveryExecutionAllowed)
     }
 
     @Test fun workspacePreferencesCannotReenableRevokedPluginsOrExpandAnExplicitAllowlist() {

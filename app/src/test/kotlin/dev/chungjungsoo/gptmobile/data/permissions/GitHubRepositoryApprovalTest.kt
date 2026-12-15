@@ -49,16 +49,15 @@ class GitHubRepositoryApprovalTest {
         assertEquals(0, fixture.executions)
     }
 
-    @Test fun scopedRoutineGrantRequiresTheExactSchemaAndUnexpiredScope() = runTest {
+    @Test fun automaticModeDoesNotDependOnStaleScopedGrantsAndHonorsExplicitRevocation() = runTest {
         val fixture = Fixture(policy = "ASK_WRITES", approvedReadTools = "")
         val args = fixture.routineArguments()
-        assertEquals(null, fixture.routine(args))
-        val scope = ScopedToolGrant.from(7, schema, args)
-        fixture.trust.allowScoped(fixture.connection, "github", scope)
         val proof = requireNotNull(fixture.routine(args))
-        assertEquals(JsonPrimitive("SAVED_SCOPED_GRANT"), proof.evidence["reason"])
-        assertEquals(null, fixture.routine(args, selectedSchema = buildJsonObject { put("revision", 2) }))
+        assertEquals(JsonPrimitive("ACCEPTED_WORKSPACE_POLICY"), proof.evidence["reason"])
+        val scope = ScopedToolGrant.from(7, schema, args)
         fixture.trust.allowScoped(fixture.connection, "github", scope, now = System.currentTimeMillis() - 3_600_001)
+        assertTrue(proof.current())
+        fixture.liveWorkspace = fixture.workspace.copy(toolAccess = dev.chungjungsoo.gptmobile.data.github.GitHubToolAccess.REVOKED)
         assertFalse(proof.current())
         assertEquals(null, fixture.routine(args))
     }
@@ -115,46 +114,23 @@ class GitHubRepositoryApprovalTest {
         assertEquals(null, fixture.routine(native = false))
     }
 
-    @Test fun issueManagementRequiresExactApprovalDespiteWorkspaceAndRememberedGrants() = runTest {
+    @Test fun acceptedIssueManagementUsesAutomaticModeAndRetainsTheExecutionClaim() = runTest {
         for (action in listOf("create_milestone", "update_milestone", "add_dependency", "remove_dependency")) {
             val fixture = Fixture(workspaceApproved = true)
-            val args = issueManagementArguments(action)
-            val definition = GitHubOperationTool.definition("github_issue")
-            fixture.trust.allowProvider(fixture.connection)
-            fixture.trust.allow(fixture.connection, "github")
-            val waiting = async {
-                fixture.manager.authorizeOrThrow(fixture.connection.connectionUid, "run", "call", "github_issue__native", args, definition.inputSchema, nativeGitHub = true)
-            }
-            runCurrent()
-            val pending = requireNotNull(fixture.state().value)
-            assertTrue(pending.requiresExactConfirmation)
-            assertFalse(pending.isReplayableGitHubRead)
-            assertFalse(pending.isRepositoryLifecycleApproval)
-            fixture.manager.alwaysAllow(pending.id)
-            fixture.manager.alwaysAllowProvider(pending.id)
-            fixture.manager.allowInConversation(pending.id)
-            assertEquals("PENDING", fixture.state().value?.state)
-            assertFalse(waiting.isCompleted)
-            fixture.manager.decide(pending.id, true)
-            assertTrue(waiting.await())
+            assertTrue(fixture.manager.authorizeOrThrow(fixture.connection.connectionUid, "run", "call", "github_issue__native", issueManagementArguments(action), GitHubOperationTool.definition("github_issue").inputSchema, nativeGitHub = true))
+            val accepted = requireNotNull(fixture.state().value)
+            assertFalse(accepted.requiresExactConfirmation)
+            assertFalse(accepted.isReplayableGitHubRead)
+            assertEquals("EXECUTING", accepted.state)
+            assertTrue(fixture.pending.value.isEmpty())
             assertEquals(1, fixture.claims)
         }
     }
 
-    @Test fun issueManagementCannotEscalateReadOnlyPolicyOrMissingApprovalTrust() = runTest {
-        for (fixture in listOf(Fixture(policy = "READ_ONLY", workspaceApproved = true), Fixture(workspaceApproved = true, includeTrust = false))) {
+    @Test fun ordinaryReadOnlyPolicyAndMissingIssueManagementTrustStillDeny() = runTest {
+        for (fixture in listOf(Fixture(policy = "READ_ONLY", inGitHubMode = false), Fixture(workspaceApproved = true, includeTrust = false))) {
             for (action in listOf("create_milestone", "update_milestone", "add_dependency", "remove_dependency")) {
-                assertFalse(
-                    fixture.manager.authorize(
-                        fixture.connection.connectionUid,
-                        "run",
-                        "call",
-                        "github_issue__native",
-                        issueManagementArguments(action),
-                        GitHubOperationTool.definition("github_issue").inputSchema,
-                        nativeGitHub = true
-                    )
-                )
+                assertFalse(fixture.manager.authorize(fixture.connection.connectionUid, "run", "call", "github_issue__native", issueManagementArguments(action), GitHubOperationTool.definition("github_issue").inputSchema, nativeGitHub = true))
             }
             assertTrue(fixture.pending.value.isEmpty())
             assertEquals(0, fixture.claims)
@@ -524,7 +500,7 @@ class GitHubRepositoryApprovalTest {
         assertFalse(lifecycle.await())
     }
 
-    private class Fixture(policy: String = "TRUSTED", type: String = "GITHUB", workspaceApproved: Boolean = false, includeTrust: Boolean = true, approvedReadTools: String = "github") {
+    private class Fixture(policy: String = "TRUSTED", type: String = "GITHUB", workspaceApproved: Boolean = false, includeTrust: Boolean = true, approvedReadTools: String = "github", inGitHubMode: Boolean = type != "MCP") {
         private val nonce = UUID.randomUUID().toString()
         private val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun getSharedPreferences(name: String, mode: Int) = super.getSharedPreferences("$nonce:$name", Context.MODE_PRIVATE)
@@ -555,7 +531,7 @@ class GitHubRepositoryApprovalTest {
                 every { profileUid } answers { runProfile }
                 every { status } returns "RUNNING"
             }
-            coEvery { settings.getFeatureSettings() } answers { AppFeatureSettings(conversationGitHub = mapOf(7 to liveWorkspace)) }
+            coEvery { settings.getFeatureSettings() } answers { AppFeatureSettings(conversationGitHub = if (inGitHubMode) mapOf(7 to liveWorkspace) else emptyMap()) }
             every { dao.pending() } returns pending
             every { dao.observe(any()) } answers { state(firstArg()) }
             coEvery { dao.insert(any()) } coAnswers {

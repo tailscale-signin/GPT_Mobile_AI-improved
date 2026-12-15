@@ -50,7 +50,8 @@ internal data class IssueReport(
     val frames: List<String> = emptyList(),
     val events: List<String> = emptyList(),
     val context: IssueReportContext? = null,
-    val attachment: IssueReportAttachment? = null
+    val attachment: IssueReportAttachment? = null,
+    val batch: IssueReportBatch? = null
 ) {
     /** Preserve safe catch-site frames when a Flow error crosses the UI boundary without its throwable. */
     fun withCapturedException(fields: Map<String, Any?>): IssueReport {
@@ -71,6 +72,7 @@ internal data class IssueReport(
     /** Validate the exact approved bytes before durable delivery; retries keep these bytes and this ID. */
     fun approvedPayload(): String = json.encodeToString(serializer(), this).also {
         require(attachment?.valid() != false) { "Invalid report attachment." }
+        require((source == "batch") == (batch != null) && batch?.valid(this) != false) { "Invalid incident batch." }
         require(IssueReportContext.validDiagnosticsIn(json.parseToJsonElement(it).jsonObject["context"])) { "Invalid report diagnostics." }
         require(it.encodeToByteArray().size <= MAX_PAYLOAD_BYTES) { "The report exceeds the supported size. Shorten the description before sending." }
     }

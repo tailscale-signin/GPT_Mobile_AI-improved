@@ -18,6 +18,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubToolBudgetTest {
+    @Test fun officialMcpPermissionCallbackReceivesAcceptedTaskBeforeDispatchOrBudgetSpend() = runTest {
+        var dispatches = 0
+        var rejection: String? = null
+        val budget = ToolExecutionBudget(AgentRunLimits(githubTask = true, githubTaskRequest = "Implement the repair. Do not merge pull request #7.", maxToolCalls = 8))
+        val remote = object : AgentTool {
+            override val definition = AgentToolDefinition("mcp__github__merge_pull_request", "Official GitHub operation", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("dispatched"), false)
+            }
+        }
+        val tool = budget.bind(remote, authorize = { _, arguments ->
+            rejection = dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope.currentRejection("merge_pull_request", arguments, officialMcp = true)
+            rejection == null
+        })
+        val result = tool.execute("restricted-mcp", buildJsonObject { put("pullNumber", 7) })
+        assertEquals("TASK_INTENT_PROHIBITED", rejection)
+        assertTrue(result.isError)
+        assertFalse(result.dispatched)
+        assertEquals(0, dispatches)
+        assertEquals(0, budget.usedCalls())
+    }
+
     @Test fun originalTaskProhibitionRejectsBeforeAuthorizationDispatchAndBudgetSpend() = runTest {
         var authorizations = 0
         var dispatches = 0

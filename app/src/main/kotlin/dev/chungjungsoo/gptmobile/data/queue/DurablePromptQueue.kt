@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -63,7 +64,13 @@ class DurablePromptQueue @Inject constructor(
 ) {
     private val dao get() = database.pendingPromptDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val modelPreparations = GatewayQueuedModelPreparation(modelPreparation, scope, android.os.SystemClock::elapsedRealtime)
+    private val modelPreparations = GatewayQueuedModelPreparation(modelPreparation, scope, onPrepared = { prepared, finishedAt ->
+        val profile = prepared.profile
+        gatewayAvailability.requestRefresh(
+            GatewayAvailabilityTarget("prepared", profile.uid, profile.name, profile.model, profile.engineeringConfig().copy(profileRevision = prepared.credentialRevision), false),
+            finishedAt
+        )
+    }, now = android.os.SystemClock::elapsedRealtime)
     private val started = AtomicBoolean()
     private val preferences = context.getSharedPreferences("prompt_queue", Context.MODE_PRIVATE)
     private val wake = MutableStateFlow(0)
@@ -93,6 +100,7 @@ class DurablePromptQueue @Inject constructor(
     private val _gatewayStates = MutableStateFlow<Map<Int, GatewayQueuedChatState>>(emptyMap())
     val gatewayStates = _gatewayStates.asStateFlow()
     private val submittedRuns = mutableSetOf<String>()
+    private var queueRevision = 0L
 
     private data class QueueSource(val prompts: List<PendingPrompt>, val leases: List<GatewaySubmissionRecord>, val profiles: List<PlatformV2>, val features: AppFeatureSettings)
 
@@ -129,7 +137,7 @@ class DurablePromptQueue @Inject constructor(
                 .stateIn(scope, SharingStarted.Eagerly, QueueSource(emptyList(), emptyList(), emptyList(), AppFeatureSettings()))
             val availability = source.map(::targets).distinctUntilChanged().flatMapLatest(gatewayAvailability::observe)
                 .stateIn(scope, SharingStarted.Eagerly, emptyMap())
-            val preparationWake = combine(wake, modelPreparations.changes) { requested, prepared -> requested to prepared }
+            val preparationWake = combine(wake, modelPreparations.changes, database.gatewayJobDao().observeCachedJobs()) { requested, prepared, jobs -> Triple(requested, prepared, jobs) }
             combine(source, database.agentRunDao().observeActive(), coordinator.activeRuns, availability, preparationWake) { snapshot, active, live, ready, _ ->
                 Triple(snapshot, active.map { it.chatId }.toSet() + live.values.map { it.chatId }, ready)
             }.collect { (snapshot, busyChats, ready) ->
@@ -156,6 +164,7 @@ class DurablePromptQueue @Inject constructor(
         }.toSet()
         modelPreparations.retain(preparationOwners)
         val states = mutableMapOf<Int, GatewayQueuedChatState>()
+        val eligibleHeads = mutableSetOf<String>()
         val counts = prompts.filter { runCatching { it.details().gateway != null }.getOrDefault(false) }.groupingBy { it.chatId }.eachCount()
         for (lease in snapshot.leases) {
             states[lease.chatId] = reconcile(lease, profiles, ready).copy(queuedCount = counts[lease.chatId] ?: 0)
@@ -171,16 +180,37 @@ class DurablePromptQueue @Inject constructor(
         } else {
             null
         }
+        val externalIdentity = if (externalBlocker != null) {
+            try {
+                gatewayStore.externalBlockerIdentity()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                GatewayQueueBlocker(GatewayQueueBlockerKind.RECONCILIATION)
+            }
+        } else {
+            null
+        }
         prompts.groupBy { it.chatId }.forEach { (chatId, entries) ->
             val prompt = entries.first()
             try {
-                dispatchPrompt(prompt, snapshot, busyChats, ready, counts, states, externalBlocker)
+                dispatchPrompt(prompt, snapshot, busyChats, ready, counts, states, externalBlocker, externalIdentity, eligibleHeads)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 // Preserve failed submissions for user inspection and an explicit resume.
                 dao.pause(prompt.id, true)
                 if (runCatching { prompt.details().let { it.gateway != null || it.gatewayHandoff != null } }.getOrDefault(false)) states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.BLOCKED, counts[chatId] ?: 1, "The queued Gateway message could not start. Its input is saved; review the original profile and resume it."))
+            }
+        }
+        val ranks = GatewayLocalQueueOrder.positions(prompts.map { GatewayLocalQueueEntry(it.id, it.chatId, it.position) }, eligibleHeads)
+        val revision = "local:${++queueRevision}"
+        val observedAt = System.currentTimeMillis()
+        prompts.forEach { prompt ->
+            val state = states[prompt.chatId]
+            val rank = ranks[prompt.id]
+            if (rank != null && state?.state == GatewayQueuedState.QUEUED && state.runId == null && dao.get(prompt.id)?.userMessageId == null) {
+                states[prompt.chatId] = state.copy(position = GatewayQueuePosition(rank, "local_dispatcher", GatewayLocalQueueOrder.RESOURCE, revision = revision, observedAtMillis = observedAt))
             }
         }
         _gatewayStates.value = states
@@ -193,7 +223,9 @@ class DurablePromptQueue @Inject constructor(
         ready: Map<String, GatewayAvailability>,
         counts: Map<Int, Int>,
         states: MutableMap<Int, GatewayQueuedChatState>,
-        externalBlocker: String?
+        externalBlocker: String?,
+        externalIdentity: GatewayQueueBlocker?,
+        eligibleHeads: MutableSet<String>
     ) {
         val chatId = prompt.chatId
         // A wake-up can retain this snapshot while the previous attempt pauses, edits, or consumes the row.
@@ -238,32 +270,21 @@ class DurablePromptQueue @Inject constructor(
         if (selected != null) {
             val profile = profiles.singleOrNull { it.uid == selected.profileUid }
             val blocker = when {
-                prompt.paused -> "This Gateway message is paused."
+                prompt.paused || selected.profileUid in pausedProfiles(chatId) -> "This Gateway message is paused."
                 profile == null -> "The original Gateway profile is unavailable."
                 snapshot.features.conversationGateway[chatId] != selected -> "The Gateway chat selection changed. Restore its accepted profile and model or remove this queued message."
                 else -> selected.validate(profile)
             }
             if (blocker != null) {
                 gatewayStore.captureBlocker("CONFIGURATION")
-                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.BLOCKED, counts[chatId] ?: 1, blocker))
-                return
-            }
-            if (database.gatewayJobDao().queuedDispatches().isNotEmpty() || chatId in busyChats) {
-                gatewayStore.captureBlocker(if (chatId in busyChats) "CHAT_BUSY" else "ACTIVE_LEASE")
-                cancelPreparation(prompt)
-                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.QUEUED, counts[chatId] ?: 1, "Waiting for the current Gateway job to finish."))
+                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.BLOCKED, counts[chatId] ?: 1, blocker, blocker = GatewayQueueBlocker(if (prompt.paused || selected.profileUid in pausedProfiles(chatId)) GatewayQueueBlockerKind.PAUSED else GatewayQueueBlockerKind.CONFIGURATION, chatId = chatId, connectionProfileUid = selected.profileUid)))
                 return
             }
             if (database.gatewayJobDao().queuedDeliveries(chatId).isNotEmpty()) {
                 gatewayStore.captureBlocker("DELIVERY_PENDING")
                 cancelPreparation(prompt)
-                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.RECONCILING, counts[chatId] ?: 1, "The previous job has ended. Waiting for its saved reply before continuing this chat."))
-                return
-            }
-            if (externalBlocker != null) {
-                gatewayStore.captureBlocker("EXTERNAL_WORK")
-                cancelPreparation(prompt)
-                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.RECONCILING, counts[chatId] ?: 1, externalBlocker))
+                val delivery = database.gatewayJobDao().queuedDeliveries(chatId).first()
+                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.RECONCILING, counts[chatId] ?: 1, "The previous job has ended. Waiting for its saved reply before continuing this chat.", blocker = gatewayStore.blocker(delivery, GatewayQueueBlockerKind.DELIVERY)))
                 return
             }
             val observation = ready[targetKey(selected)]
@@ -273,7 +294,13 @@ class DurablePromptQueue @Inject constructor(
                 return
             }
         }
-        if (chatId in busyChats || prompt.paused) return
+        if (chatId in busyChats || prompt.paused) {
+            if (selected != null && !prompt.paused) {
+                val run = database.agentRunDao().rawGetByChatId(chatId).firstOrNull { it.status in setOf("QUEUED", "RUNNING", "WAITING_MEMORY", "WAITING_PROVIDER_LIMIT") }
+                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.QUEUED, counts[chatId] ?: 1, "Waiting for this chat's current task.", blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.ACTIVE_TASK, chatId, run?.runId, run?.gatewayJobId, selected.profileUid)))
+            }
+            return
+        }
         val pausedProfiles = preferences.getStringSet("paused_$chatId", emptySet()).orEmpty()
         if (payload.profileUids.any { it in pausedProfiles }) return
         if (!database.agentPersistenceDao().queuedTurnReady(chatId, pausedProfiles)) return
@@ -299,6 +326,32 @@ class DurablePromptQueue @Inject constructor(
         if (payload.githubCiWatch != null && !githubWatches.get().validateQueuedContinuation(prompt)) {
             dao.pause(prompt.id, true)
             return
+        }
+        if (selected != null) {
+            // Eligibility is established before ranking. A paused/offline head,
+            // decision or this chat's undelivered reply cannot occupy a fake rank.
+            val lease = database.gatewayJobDao().queuedDispatches().firstOrNull()
+            if (lease != null) {
+                eligibleHeads += prompt.id
+                gatewayStore.captureBlocker("ACTIVE_LEASE")
+                cancelPreparation(prompt)
+                val identity = gatewayStore.blocker(lease)
+                val title = identity.title?.takeIf(String::isNotBlank) ?: "another Gateway task"
+                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.QUEUED, counts[chatId] ?: 1, "Waiting for $title in this device's Gateway queue.", blocker = identity))
+                return
+            }
+            if (externalBlocker != null) {
+                gatewayStore.captureBlocker("EXTERNAL_WORK")
+                cancelPreparation(prompt)
+                val state = when (externalIdentity?.kind) {
+                    GatewayQueueBlockerKind.CAPACITY, GatewayQueueBlockerKind.ACTIVE_TASK -> GatewayQueuedState.QUEUED
+                    GatewayQueueBlockerKind.DECISION -> GatewayQueuedState.BLOCKED
+                    else -> GatewayQueuedState.RECONCILING
+                }
+                if (state == GatewayQueuedState.QUEUED) eligibleHeads += prompt.id
+                states.putIfAbsent(chatId, GatewayQueuedChatState(state, counts[chatId] ?: 1, externalBlocker, blocker = externalIdentity))
+                return
+            }
         }
         persistAndDispatchPrompt(prompt, payload, room, targets, pausedProfiles, ready, counts, states)
     }
@@ -349,7 +402,14 @@ class DurablePromptQueue @Inject constructor(
             queuedPromptId = prompt.id,
             queuedPausedProfiles = pausedProfiles
         )
-        val result = if (selected == null) chats.persistAgentTurn(turn) else gatewayStore.persist(prompt, before, turn) ?: return
+        val result = if (selected == null) {
+            chats.persistAgentTurn(turn)
+        } else {
+            gatewayStore.persist(prompt, before, turn) ?: run {
+                states.putIfAbsent(chatId, GatewayQueuedChatState(GatewayQueuedState.RECONCILING, counts[chatId] ?: 1, "Checking the current Gateway admission owner. Your message is saved."))
+                return
+            }
+        }
         result.runs.forEach { run ->
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Send", "QUEUED_SEND_ACCEPTED · requestId=${payload.requestId ?: prompt.id} · queueId=${prompt.id} · runId=${run.runId} · chatId=$chatId · dispatched=false")
         }
@@ -384,11 +444,18 @@ class DurablePromptQueue @Inject constructor(
 
     private fun waitingState(observation: GatewayAvailability?, count: Int = 0, runId: String? = null): GatewayQueuedChatState {
         val unsupported = observation?.isOnline == true && !observation.conversationSyncSupported
+        val configuration = unsupported || observation?.status in setOf(dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.ACCESS_DENIED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.CONFIGURATION_REQUIRED, dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.INCOMPATIBLE)
         return GatewayQueuedChatState(
-            if (unsupported) GatewayQueuedState.BLOCKED else GatewayQueuedState.WAITING_FOR_GATEWAY,
+            if (configuration) GatewayQueuedState.BLOCKED else GatewayQueuedState.WAITING_FOR_GATEWAY,
             count,
-            if (unsupported) "This Gateway must support saved conversations before queued work can start." else "Saved on this device. Waiting for the original Gateway and model to be ready.",
-            runId
+            when {
+                unsupported -> "This Gateway must support saved conversations before queued work can start."
+                configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
+                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Gateway is offline. Your message is saved on this device and will resume after reconnecting."
+                else -> "Checking the original Gateway and exact model. Your message is saved on this device."
+            },
+            runId,
+            blocker = GatewayQueueBlocker(if (configuration) GatewayQueueBlockerKind.CONFIGURATION else GatewayQueueBlockerKind.CONNECTION)
         )
     }
 
@@ -396,7 +463,7 @@ class DurablePromptQueue @Inject constructor(
     internal suspend fun startGatewayTurn(lease: GatewaySubmissionRecord, request: AgentRunRequest, observation: GatewayAvailability?): GatewayQueuedChatState {
         val runId = requireNotNull(lease.runId)
         if (lease.receipt == GatewayQueueStore.MODEL_PREPARATION_BLOCKED) return modelPreparationBlocked(runId)
-        if (runId in submittedRuns) return GatewayQueuedChatState(GatewayQueuedState.QUEUED, runId = runId, canCancelUnsubmitted = true)
+        if (runId in submittedRuns) return GatewayQueuedChatState(GatewayQueuedState.SENDING, runId = runId)
         return try {
             val original = gatewayStore.turn(lease)
             val selected = requireNotNull(original.accepted.gateway)
@@ -457,7 +524,7 @@ class DurablePromptQueue @Inject constructor(
             coordinator.start(listOf(request))
             submittedRuns += runId
             modelPreparations.cancel(preparationOwner(lease))
-            GatewayQueuedChatState(GatewayQueuedState.QUEUED, runId = runId, canCancelUnsubmitted = true)
+            GatewayQueuedChatState(GatewayQueuedState.SENDING, runId = runId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -489,10 +556,6 @@ class DurablePromptQueue @Inject constructor(
     private suspend fun reconcile(lease: GatewaySubmissionRecord, profiles: List<PlatformV2>, ready: Map<String, GatewayAvailability>): GatewayQueuedChatState {
         val runId = requireNotNull(lease.runId)
         if (lease.state == "LOCAL_QUEUE_DELIVERY_PENDING") return reconcileDelivery(lease)
-        if (runId in coordinator.activeRuns.value) {
-            modelPreparations.cancel(preparationOwner(lease))
-            return GatewayQueuedChatState(GatewayQueuedState.RUNNING, runId = runId)
-        }
         return try {
             val run = database.agentRunDao().getById(runId)
             if (lease.receipt == "BACKUP_RESTORED" || run?.terminalError == "BACKUP_RESTORED") return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "This Gateway job was restored from a backup. Review its original saved job before allowing new work.", runId = runId)
@@ -500,13 +563,26 @@ class DurablePromptQueue @Inject constructor(
             val original = gatewayStore.turn(lease)
             val selected = requireNotNull(original.accepted.gateway)
             val remote = database.gatewayJobDao().submissionsForRun(runId)
+            val observation = ready[targetKey(selected)]
+            val connected = observation?.isConnected == true && observation.freshnessRemainingMillis(android.os.SystemClock.elapsedRealtime()) > 0
+            if (connected) gatewayStore.refreshQueueObservation(lease)
+            if (runId in coordinator.activeRuns.value) {
+                modelPreparations.cancel(preparationOwner(lease))
+                gatewayStore.remotePresentation(lease, connected)?.let { return it }
+                val live = coordinator.activeRuns.value[runId]
+                val state = when {
+                    run?.status in setOf("WAITING_PROVIDER_LIMIT", "WAITING_MEMORY") || live?.gatewayStage == "model_queue" -> GatewayQueuedState.QUEUED
+                    run?.gatewayJobId == null -> GatewayQueuedState.SENDING
+                    else -> GatewayQueuedState.RUNNING
+                }
+                return GatewayQueuedChatState(state, runId = runId, blocker = gatewayStore.blocker(lease, if (state == GatewayQueuedState.QUEUED) GatewayQueueBlockerKind.CAPACITY else GatewayQueueBlockerKind.ACTIVE_TASK))
+            }
             if (run != null && (run.status == "QUEUED" || run.status == "INTERRUPTED" && run.startedAt == null) && remote.isEmpty() && run.gatewayJobId == null) {
                 val blocker = gatewayStore.problem(lease)
                 if (blocker != null) {
                     modelPreparations.cancel(preparationOwner(lease))
                     return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = blocker, runId = runId, canCancelUnsubmitted = true)
                 }
-                val observation = ready[targetKey(selected)]
                 if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
                 if (runId !in submittedRuns) {
                     val profile = profiles.singleOrNull { it.uid == selected.profileUid } ?: return GatewayQueuedChatState(GatewayQueuedState.BLOCKED, message = "The original Gateway profile is unavailable.", runId = runId)
@@ -514,9 +590,12 @@ class DurablePromptQueue @Inject constructor(
                         return startGatewayTurn(lease, it, observation)
                     }
                 }
-                return GatewayQueuedChatState(GatewayQueuedState.QUEUED, message = "Saved for execution. Open the app if Android has paused background execution.", runId = runId, canCancelUnsubmitted = true)
+                return GatewayQueuedChatState(GatewayQueuedState.SENDING, message = "Starting the saved message on its original Gateway.", runId = runId)
             }
-            if (run?.status in setOf("RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) return GatewayQueuedChatState(GatewayQueuedState.RUNNING, runId = runId)
+            if (run?.status in setOf("RUNNING", "WAITING_PROVIDER_LIMIT", "WAITING_MEMORY")) {
+                gatewayStore.remotePresentation(lease, connected)?.let { return it }
+                return GatewayQueuedChatState(if (run?.status == "RUNNING") GatewayQueuedState.RUNNING else GatewayQueuedState.QUEUED, runId = runId)
+            }
             if (gatewayStore.remoteSettled(lease)) {
                 // Terminal execution proof releases the global fence independently
                 // of transcript delivery, which may need a later read-only sync.
@@ -573,7 +652,8 @@ class DurablePromptQueue @Inject constructor(
             require(payload.gateway == null) { "Gateway work requires its own saved conversation." }
             payload
         }
-        val promptId = deduplicationKey?.let { UUID.nameUUIDFromBytes("$chatId:$it".toByteArray(Charsets.UTF_8)).toString() } ?: UUID.randomUUID().toString()
+        val durableKey = deduplicationKey ?: acceptedPayload.requestId
+        val promptId = durableKey?.let { UUID.nameUUIDFromBytes("$chatId:$it".toByteArray(Charsets.UTF_8)).toString() } ?: UUID.randomUUID().toString()
         val requestedHandoff = acceptedPayload.gatewayHandoff
         val recoveryAction = dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.fromText(text)
         require(requestedHandoff == null || recoveryAction == null || recoveryAction == dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction.CONTINUE_RUN && dev.chungjungsoo.gptmobile.data.github.GitHubExecutionLimits.renewedDuration(text) == null) {
@@ -607,7 +687,7 @@ class DurablePromptQueue @Inject constructor(
             }
             val accepted = if (continueOnly) {
                 dao.enqueueHandoffRecovery(pending, resumePaused = true)
-            } else if (deduplicationKey == null) {
+            } else if (durableKey == null) {
                 dao.enqueue(pending)
                 true
             } else {
@@ -623,12 +703,17 @@ class DurablePromptQueue @Inject constructor(
             accepted
         }
         if (!inserted) {
-            start()
+            wake()
             return
         }
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Send", "SEND_QUEUE_PERSISTED · requestId=${payload.requestId ?: promptId} · queueId=$promptId · chatId=$chatId")
         if (acceptedPayload.gateway != null || acceptedPayload.gatewayHandoff != null) scheduleWake()
-        start()
+        if (acceptedPayload.gateway != null) {
+            _gatewayStates.update { current ->
+                if (chatId in current) current else current + (chatId to GatewayQueuedChatState(GatewayQueuedState.SENDING))
+            }
+        }
+        wake()
     }
 
     private fun scheduleWake() {

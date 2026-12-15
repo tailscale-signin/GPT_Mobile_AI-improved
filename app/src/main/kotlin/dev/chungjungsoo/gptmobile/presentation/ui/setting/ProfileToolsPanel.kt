@@ -120,7 +120,7 @@ internal fun ProfileToolsPanel(
                     required = service.requiredFields(installations),
                     toggleEnabled = toolsAllowed && active && mcpAllowed && (localAllowed || onlineAllowed)
                 ) {
-                    dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(service.id, service.definition.name, active, profileUid = platform.uid)
+                    dev.chungjungsoo.gptmobile.presentation.ui.setting.toolstatistics.ToolStatisticsPanel(service.id, service.definition.displayName, active, profileUid = platform.uid)
                     if (service.id == ToolPluginId.WEB_SEARCH) {
                         OutlinedButton(onClick = viewModel::openSearchBackendDialog, enabled = toolsAllowed) {
                             Icon(Icons.Rounded.Language, null, Modifier.size(18.dp))

@@ -1,0 +1,77 @@
+{
+  "schema": "ux-composer-task.v1",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_commit": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "branch": "work/ux-composer-20261214",
+  "scope": [
+    "UX01.01",
+    "UX01.02",
+    "UX01.03",
+    "UX01.04",
+    "UX01.05",
+    "UX02.01",
+    "UX02.02",
+    "UX02.03",
+    "UX02.04",
+    "UX02.05",
+    "UX02.06",
+    "UX03.01",
+    "UX03.02",
+    "UX03.03",
+    "UX05.01",
+    "UX05.02",
+    "UX05.03",
+    "UX05.04",
+    "UX06.01",
+    "UX06.02",
+    "UX06.03",
+    "UX06.04",
+    "UX06.05",
+    "UX06.06",
+    "UX13.01",
+    "UX13.02",
+    "UX13.03"
+  ],
+  "intent": "Implement immutable archived choice receipts, shared task-scoped GitHub tool policy, compact themed focus/IME composer controls, remove persistent status strip and startup plus. Preserve credential/revocation/idempotency guards and source revision identities.",
+  "status": "IMPLEMENTED_HOST_VERIFIED_ANDROID_QUALIFICATION_PENDING",
+  "validation": {
+    "android_memory_guard_mib": 8960,
+    "android_build": "NOT_RUN: check_android_unit_compile_memory.py reported UNKNOWN; required headroom was not established. Guard unchanged.",
+    "tests_run": [
+      {
+        "runner": "scripts/validation/ux_composer_host.py",
+        "status": "PASSED",
+        "tests": 38,
+        "receipt": "docs/repairs/ux-composer-2026-12-14-host.json",
+        "junit_log_sha256": "c363d60250746f42911ccd84140f512c07df8a1d3f2d832c093ab6665e390f96",
+        "input_binding": "Exact whole-source and declaration hashes; dependencies verified against pinned hashes and Gradle verification metadata."
+      }
+    ],
+    "ui_api_compile": {
+      "status": "PASSED",
+      "receipt": "/workspace/scratch/4247bb0f2d63/ux-composer-validation/ui-api-final/receipt.json",
+      "scope": "Actual ChatInputBox, IntelligenceEffortControls and GitHubChoiceReceipt compile against cached verified Compose APIs with declared application ports. No rendering, device, or whole Android build claim."
+    },
+    "lint": "Changed Kotlin files formatted by ktlint 1.3.1; no formatter errors. git diff --check passed.",
+    "not_executed": [
+      "Full Android build and Room/Hilt integration",
+      "Robolectric Compose tests",
+      "Instrumented device/IME, floating keyboard, accessibility, rotation, screenshot and dark/light review",
+      "Full native fixture recovery integration suite and complete ToolExecutionBudget suite",
+      "Android keystore persistence and live GitHub credentials/network"
+    ]
+  },
+  "integration": "Parent integrates commit and regenerates shared maps. ChatScreen queue presentation depends on gateway_queue commit: queued.label, queued.queuePositionLabel(now), blocker. No remote push from worker.",
+  "implementation": {
+    "UX01": "Inline receipt plus complete question/options/answer popup; source/revision/conversation identity preserved; per-chat archive independent of 48 live decisions, disk restart/pruning and privacy lifecycle covered.",
+    "UX02": "Typed automatic/revoked mode shared by admission, recovery and policy; verified native/official MCP paths; durable explicit revoke distinct from credential reset; accepted read sources/custom saved schema grants; MCP original-task restrictions before authorization; duplicate/unknown action fences retained.",
+    "UX03": "Persistent effort/stage/ETA strip removed from ChatScreen; actual active controls retained.",
+    "UX05": "Composer fill/outline/text/cursor/selection/action colors themed; effort labels bold; stable input state and large font layout retained.",
+    "UX06": "Focus group plus real IME and foreground gate, 280ms reveal; touch slider preserves editor focus; gesture commits, profile-default answer-length edits preserved, secondary hardware settings remain available.",
+    "UX13": "Only startup top-right plus removed, including semantics/hit target; intentional New chat menu and attachment action preserved."
+  },
+  "review": {
+    "agent": "onboarding_selection",
+    "status": "No remaining blocking issue found in read-only re-review of five authority findings and pre-authorization scope propagation."
+  }
+}

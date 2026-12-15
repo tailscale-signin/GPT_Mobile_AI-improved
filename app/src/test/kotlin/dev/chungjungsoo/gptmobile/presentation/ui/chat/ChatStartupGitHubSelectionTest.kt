@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatStartupGitHubSelectionTest {
@@ -42,9 +43,9 @@ class ChatStartupGitHubSelectionTest {
         assertEquals(1234L, context.observedAtMillis)
     }
 
-    @Test fun choosingWorkspaceDoesNotGrantAutomaticApprovalOrIndexPreparation() {
+    @Test fun choosingWorkspaceEnablesTaskScopedToolsWithoutPreparingTheIndex() {
         val context = requireNotNull(startupGitHubContext(ready.copy(canWrite = true), "selected-account", "profile"))
-        assertFalse(context.autoApproveTools)
+        assertTrue(context.toolsAutomaticallyAllowed)
         assertFalse(context.prepareIndex)
     }
 

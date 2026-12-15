@@ -1,0 +1,96 @@
+{
+  "scope": "Execute incident batching and durable delivery owners with verified JVM dependencies.\n\nWhole IssueReport, Batch, Outbox, Route, Context, Codes and report code\ncontract execute. The diagnostic capsule/extended diagnostic owner, Android Build,\nContext and AtomicFile are explicit host ports. Submission executes its exact send,\nreadiness and receipt logic; unrelated diagnostic capability families are omitted\nfrom this narrowly scoped compilation. No Compose, WorkManager, device lifecycle,\nAndroid fsync/power-loss, OS export picker or live GitHub is qualified by this run.\n",
+  "production_sha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReport.kt": "961359144e114596a06ce6692d330e2cb8ebe923696998d60bb11cc50b2584af",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatch.kt": "e4e3eee7bac7b5751410e96621d85189a592cf4f8b61315c0701658b5507abe1",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportOutbox.kt": "8eb9ffc79a74158f6bea7f05e8922828db971792987b402176e94779a163a3b8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportRoute.kt": "feee9917086dae83bfad36a74645b614c5f073126404f7543a68345f529ffb6f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportContext.kt": "8280a8c0b359f4459a1f801a43c4b8cde10aee7466a460156a76aa4c0127ddfb",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportCodes.kt": "acba15dee5abeb8bc55ca2ffa938b8f7eddbdf69bd9f6187a90495002902f8f8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RepositoryOperationReportContract.kt": "31c93689e04403949cf3659c26ef9b259b6f19bd268cab19c1eb99a8100e3984",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt": "615b4ef67968b749236c890dec77d7e8c5851c93e7806a1a272295a63401a4eb"
+  },
+  "test_sha256": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatchTest.kt": "0e2b41d5765b8bac11ff65ebb3985ecbb7c10ed22bec41c6b070722c89518491",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatchSubmissionTest.kt": "dcacef45cf107cf7160c58728f91a0acc928fa3399b221945bb37ad2c3b99583"
+  },
+  "ports": {
+    "AndroidBuild.kt": "c006fe2f76a4e2369ba128fcfa15a679817a11747376df30badf79a57d6a79ff",
+    "BuildConfig.kt": "c4296ede86758f06c27b33211cb870d0cd7888eb3c4d716fb37e7beb5cc93037",
+    "Context.kt": "930a94c1c4ed1f79944aa088068e517a794af8734689efc6950034591aaef492",
+    "AtomicFile.kt": "8a789e145dd360839bdba70292c851e2bd02738c03f549cbfc237ff61cd750ed",
+    "DiagnosticPorts.kt": "4627ff15994b59b41620421e910b3e9d303db2850c553a66a73fb1d5853c271e",
+    "ContextPolicyPorts.kt": "e296ebe312f7a61cc410d6d3507ec445dd431c697c76c3b91bbcc7e34bb6819a",
+    "RecoveryCodes.kt": "5ca1506a80fe35808d5c6722c1612c3c7670f84a0724e52288257a39fe739d67",
+    "BatchWireFixture.kt": "1a33d20e23b998e795a4fd7303df907251e224063c260f228ef5b43c838496c4"
+  },
+  "slices": {
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatchDeliveryTest.kt": {
+      "source_sha256": "e365d6e6c69e90ceebe9f61acb91b45731865a057cec7967277872ad6f61cbed",
+      "compiled_sha256": "20bdb5de98c36ed6f34c6dd5e6d49cad8da5e2040c73cea9797c0fff3a17ba11",
+      "scope": "Exact tests and assertions; Robolectric runner annotations/imports removed for explicit file-system port."
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt": {
+      "source_sha256": "2bb702108428c8b1311221d97db6ecd358c08bf9f097ecf40d7aa7f37b72e3a5",
+      "compiled_sha256": "ed002edc89f19e493c3ebd74f8df97b2106e1bbe4e9e4b706b3815dade5a2861",
+      "scope": "Exact transport, batch negotiation, readiness, receipt and origin code. Other capability families are a named empty port; fixtures contain no such diagnostics."
+    }
+  },
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "okhttp-jvm-5.5.0.jar": "234194a04aac54858df0a750d243af7b2e39df5e4eb86e9912043ad33a9f9a52",
+    "okio-jvm-3.17.0.jar": "3b13dcc3e1573047c2d507fc4f7fcb0bb0cbcd9d395da21d20e09406e2cd6a73"
+  },
+  "wire_fixture_exit": 0,
+  "compile_exit": 0,
+  "test_exit": 0,
+  "compile_command": [
+    "java",
+    "-Xmx512m",
+    "-cp",
+    "/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/annotations-23.0.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/junit-4.13.2.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/hamcrest-core-1.3.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/okio-jvm-3.17.0.jar",
+    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+    "-no-stdlib",
+    "-no-reflect",
+    "-jvm-target",
+    "17",
+    "-classpath",
+    "/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/annotations-23.0.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/junit-4.13.2.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/hamcrest-core-1.3.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/okhttp-jvm-5.5.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/okio-jvm-3.17.0.jar",
+    "-Xplugin=/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar",
+    "-d",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/tests.jar",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReport.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportSubmission.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/RecoveryCodes.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/DiagnosticPorts.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportRoute.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportBatchDeliveryTest.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportGitHubSubmission.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportCodes.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportBatchSubmissionTest.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportBatch.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportBatchTest.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/BuildConfig.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportContext.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/RepositoryOperationReportContract.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/BatchWireFixture.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/IssueReportOutbox.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/AndroidBuild.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/ContextPolicyPorts.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/Context.kt",
+    "/workspace/scratch/4247bb0f2d63/validation/issue-batch/source/AtomicFile.kt"
+  ],
+  "source_mismatches": [],
+  "harness_sha256": "ca2a59e750c2bb4b10470e8c9505bad8c11d5cd61ef2222540c70f6b2885da25",
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157"
+}

@@ -348,6 +348,17 @@ class ConversationHTTPTests(unittest.TestCase):
                 queued = next(row for row in rows if row['job_id'] == receipt['job_id'])
                 self.assertEqual('queued', queued['state'])
                 self.assertIsNone(queued['started_at'])
+                # The admission receipt may precede entry into the physical
+                # worker queue; only that owner's observation grants a rank.
+                for _ in range(100):
+                    rows = (await client.get('/gateway/job-catalog')).json()['items']
+                    queued = next(row for row in rows if row['job_id'] == receipt['job_id'])
+                    if queued.get('queue_observation'):
+                        break
+                    await asyncio.sleep(.01)
+                self.assertEqual(1, queued['queue_position'])
+                self.assertEqual('generation_workers', queued['queue_observation']['scope'])
+                self.assertEqual(capacity.instance_id, queued['queue_observation']['resource_id'])
                 second.cancel()
                 with self.assertRaises(asyncio.CancelledError):
                     await second
@@ -365,7 +376,7 @@ class ConversationHTTPTests(unittest.TestCase):
             self.runtime.process_chat_payload = model
             capacity = ServiceState(max_workers=1)
             capacity.install(self.runtime)
-            with self.client():
+            with patch.object(self.runtime, 'gateway_service', capacity), self.client():
                 asyncio.run(run())
         finally:
             release.set()

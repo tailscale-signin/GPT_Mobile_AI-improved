@@ -113,6 +113,82 @@ class GitHubChatDecisionsTest {
         }
     }
 
+    @Test fun archivedChoicesRemainBoundAndInspectableBeyondLiveRetentionAfterRestart() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory("github-choice-archive").toFile()
+        try {
+            val first = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            val offered = (0..GitHubChatDecisions.MAX_HISTORY + 12).map { index ->
+                question("choice-$index", persistent = true).copy(sourceMessageId = index + 10, conversationIdentity = "original", expectedHeadSha = if (index % 2 == 0) "a".repeat(40) else "b".repeat(40))
+            }
+            offered.forEach { choice ->
+                first.request(choice, waitForAnswer = false)
+                assertTrue(first.respond(choice.id, 1, "workspace", option = 1).accepted)
+                first.delivered(choice.id)
+            }
+            assertFalse(first.decisions.value.any { it.id == offered.first().id })
+            val restored = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            restored.loadHistory(1, "workspace", "original", setOf(10, 11))
+            assertEquals(listOf("choice-0", "choice-1"), restored.history.value.map { it.id })
+            assertEquals(listOf("a".repeat(40), "b".repeat(40)), restored.history.value.map { it.expectedHeadSha })
+            assertTrue(restored.history.value.all { it.answer == "Spacious" && it.options == offered.first().options && it.delivered })
+            assertTrue(restored.waiting.value.isEmpty())
+            val replay = restored.request(offered.first(), waitForAnswer = false)
+            assertEquals("Spacious", replay.answer)
+            assertTrue(replay.delivered)
+            restored.loadHistory(1, "workspace", "replacement", setOf(10))
+            assertTrue(restored.history.value.isEmpty())
+            restored.loadHistory(1, "different-workspace", "original", setOf(10))
+            assertTrue(restored.history.value.isEmpty())
+            restored.deleteChat(1)
+            val deleted = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            deleted.loadHistory(1, "workspace", "original", setOf(10))
+            assertTrue(deleted.history.value.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun stoppingAfterSavingPreservesTheOriginalAnswerAndTimestamp() = runBlocking {
+        val decisions = GitHubChatDecisions(GitHubRepositoryStateStore())
+        decisions.request(question(), waitForAnswer = false)
+        decisions.respond("choice", 1, "workspace", 1)
+        val saved = decisions.decisions.value.single()
+        decisions.dismiss("choice", 1)
+        decisions.loadHistory(1, "workspace", "", setOf(2))
+        val stopped = decisions.history.value.single()
+        assertTrue(stopped.cancelled)
+        assertEquals(saved.answer, stopped.answer)
+        assertEquals(saved.answeredAtMillis, stopped.answeredAtMillis)
+        assertEquals(1, stopped.selectedOption)
+        assertFalse(stopped.awaitingDelivery)
+    }
+
+    @Test fun receiptArchiveRespectsTemporaryPrivacyAndRestoreCleanup() = runBlocking {
+        val directory = kotlin.io.path.createTempDirectory("github-choice-privacy").toFile()
+        try {
+            val decisions = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            decisions.request(question(persistent = true), waitForAnswer = false)
+            decisions.respond("choice", 1, "workspace", customAnswer = "My saved answer")
+            decisions.delivered("choice")
+            decisions.setPersistent(1, false)
+            decisions.loadHistory(1, "workspace", "", setOf(2))
+            assertEquals("My saved answer", decisions.history.value.single().answer)
+            val reopened = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            reopened.loadHistory(1, "workspace", "", setOf(2))
+            assertTrue(reopened.history.value.isEmpty())
+            decisions.setPersistent(1, true)
+            val persisted = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            persisted.loadHistory(1, "workspace", "", setOf(2))
+            assertEquals("My saved answer", persisted.history.value.single().answer)
+            persisted.resetAfterRestore()
+            val reset = GitHubChatDecisions(GitHubRepositoryStateStore(directory))
+            reset.loadHistory(1, "workspace", "", setOf(2))
+            assertTrue(reset.history.value.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun question(id: String = "choice", persistent: Boolean = false) = GitHubChatDecision(id, 1, 2, "primary", "workspace", "Which layout?", "Choose before changing the screen.", listOf(GitHubDecisionOption("Compact", "Fits small displays"), GitHubDecisionOption("Spacious", "More room for details")), 0, persistent)
 
     @Test fun requestWaitsForOneValidatedChoiceAndNeverUsesItsRecommendationAutomatically() = runBlocking {

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -45,6 +47,8 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         }
         val voiceSettings: VoicePreferencesViewModel = hiltViewModel()
         val backendOwner: VoiceBackendViewModel = hiltViewModel()
+        val previewOwner: VoiceSetupPreviewViewModel = hiltViewModel()
+        val preview by previewOwner.state.collectAsStateWithLifecycle()
         val backend by backendOwner.state.collectAsStateWithLifecycle()
         val preferences by voiceSettings.preferences.collectAsStateWithLifecycle()
         val setupApplying by voiceSettings.setupApplying.collectAsStateWithLifecycle()
@@ -74,6 +78,14 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
         val context = LocalContext.current
         val androidRecognition = preferences?.recognitionBackend == VoiceRecognitionBackend.ANDROID_SPEECH_SERVICE
         val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(lifecycle, previewOwner) {
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) previewOwner.stop() }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                previewOwner.stop()
+            }
+        }
         val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
         val offlineService = androidRecognition &&
             androidx.compose.runtime.remember(context, lifecycleState) {
@@ -84,6 +96,8 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             preferences?.setupOperationId == null &&
             !setupApplying &&
             setupError == null &&
+            backend.loaded &&
+            (acceptedSetupPlan?.progress(setupRecognition, backend.streamingModels[acceptedSetupPlan.preset.engine], backend.pocketForcedAlignmentModel, backend.pocketPortugalModel)?.ready != false) &&
             (setupTargetPlan == null || (preferences?.setupSelection == setupTargetPlan?.preset?.selection && setupTargetPlan?.matchesRecognition(recognitionConfiguration) == true && backend.backend == setupTargetPlan?.preset?.speechBackend)) &&
             (androidRecognition || recognitionConfiguration.model.supportsLanguage(preferences?.language.orEmpty())) &&
             voiceEntryModelsReady(recognition, kokoro, backend, preferences?.spokenReplies != false, if (androidRecognition) offlineService else null)
@@ -105,7 +119,12 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
             state,
             origin(),
             model::select,
-            { if (modelsReady) model.start(enable = true) },
+            {
+                if (modelsReady) {
+                    previewOwner.stop()
+                    model.start(enable = true)
+                }
+            },
             { navController.navigateUp() },
             { navController.navigate(Route.AI_PLATFORMS) },
             modelPreparation = modelPreparation[state.selected],
@@ -137,6 +156,12 @@ internal fun NavGraphBuilder.voiceNavigation(navController: NavHostController, o
                         replyLanguage = if (backend.backend == preset?.speechBackend) backend.synthesisProfile(savedSetup.synthesis).tag else null,
                         preparationMessage = backend.status,
                         forcedAlignmentModel = backend.pocketForcedAlignmentModel,
+                        portugalModel = backend.pocketPortugalModel,
+                        previewState = preview,
+                        preview = {
+                            stores?.kokoro?.let { store -> if (modelsReady) previewOwner.play(store, backend, savedSetup) }
+                        },
+                        stopPreview = previewOwner::stop,
                         plans = setupPlans,
                         select = { selected ->
                             choosePreset = false

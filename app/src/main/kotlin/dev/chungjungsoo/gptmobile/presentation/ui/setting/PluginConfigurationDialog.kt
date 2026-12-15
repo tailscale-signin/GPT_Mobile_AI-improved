@@ -30,7 +30,10 @@ import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.AppFeature
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.PluginExecutionSettings
+import dev.chungjungsoo.gptmobile.data.model.PluginRecommendationGroup
+import dev.chungjungsoo.gptmobile.data.model.PluginRecommendations
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
+import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu as DropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
@@ -54,6 +57,11 @@ internal fun PluginConfigurationDialog(
     var validCrawlerBudget by remember(id) { mutableStateOf(true) }
     var retrievalValid by remember(id) { mutableStateOf(true) }
     var resetGeneration by remember(id) { mutableStateOf(0) }
+    val recommendationId = if (isAmazon) ToolPluginId.AMAZON_SEARCH else id
+    val recommendationGroups = PluginRecommendations.groups(recommendationId)
+    var recommendationGroup by remember(id) { mutableStateOf(recommendationGroups.first()) }
+    var recommendationMenu by remember(id) { mutableStateOf(false) }
+    var undo by remember(id) { mutableStateOf<Triple<PluginRecommendationGroup, PluginExecutionSettings, AppFeatureSettings>?>(null) }
     val nativeAmazon = id == ToolPluginId.AMAZON_FREE
     val validZone = config.timeZone.isBlank() || runCatching { java.time.ZoneId.of(config.timeZone) }.isSuccess
     AlertDialog(
@@ -108,31 +116,26 @@ internal fun PluginConfigurationDialog(
                     }
                 }
                 if (id == ToolPluginId.GITHUB) {
-                    SettingsPanel("GitHub Copilot · Cloud work") {
-                        Text(
-                            "Enable Copilot cloud tasks, review requests, and Agent Merge repairs. Direct app access works without a Gateway; the selected Gateway can supervise cloud tasks. An eligible Copilot account and GitHub permissions are required. MCP cloud tools use their configured GitHub connection.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        PluginSwitch("Allow Copilot tools", config.githubCopilotEnabled) {
-                            config = config.copy(githubCopilotEnabled = it)
-                        }
-                        PluginSwitch("Fix failing CI checks", config.githubCopilotFixCi) {
-                            config = config.copy(githubCopilotFixCi = it)
-                        }
-                        PluginSwitch("Resolve merge conflicts", config.githubCopilotResolveConflicts) {
-                            config = config.copy(githubCopilotResolveConflicts = it)
-                        }
-                        Text(
-                            "On by default for saved GitHub conversations. Progress identifies when a request is being prepared, accepted or run by Copilot. This switch alone starts no work. Turning it off blocks new Copilot work; accepted tasks continue on GitHub. Use agent_merge_disable on a watched PR to end its enrollment.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    SettingsPanel("Connection & workspace") {
+                        Text("Use your GitHub account and the repository selected in chat.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = onConnection) { Text("Account, token & permissions") }
                     }
-                    SettingsPanel("Speed & efficiency") {
+                    SettingsPanel("Behavior") {
+                        Text("GitHub tools are available for this conversation’s task.", style = MaterialTheme.typography.bodySmall)
+                        Text("Recommended · Keep file caching on to reuse unchanged source.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         PluginSwitch("Conditional requests", options.githubConditionalReads) { options = options.copy(githubConditionalReads = it) }
                         PluginSwitch("Cache files by content hash", options.githubBlobCache) { options = options.copy(githubBlobCache = it) }
-                        PluginSlider("Repository list freshness", config.githubCacheSeconds, 0..120, "s") { config = config.copy(githubCacheSeconds = it) }
-                        TextButton(onClick = onConnection) { Text("Account, token & permissions") }
+                    }
+                    DetailsSection("Copilot cloud work") {
+                        Text("Requires an eligible GitHub account. This setting starts no work.", style = MaterialTheme.typography.bodySmall)
+                        PluginSwitch("Copilot cloud work", config.githubCopilotEnabled) {
+                            config = config.copy(githubCopilotEnabled = it)
+                        }
+                        if (config.githubCopilotEnabled) {
+                            PluginSwitch("Fix failing CI checks", config.githubCopilotFixCi) { config = config.copy(githubCopilotFixCi = it) }
+                            PluginSwitch("Resolve merge conflicts", config.githubCopilotResolveConflicts) { config = config.copy(githubCopilotResolveConflicts = it) }
+                        }
+                        Text("Turning it off blocks new work. Accepted tasks continue on GitHub; end Agent Merge enrollment from the watched pull request.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (id == ToolPluginId.WEB_SEARCH) {
@@ -218,26 +221,52 @@ internal fun PluginConfigurationDialog(
                 if (id == ToolPluginId.READ_FILES) {
                     PluginSlider("Maximum lines per excerpt", config.fileExcerptLines, 10..2000) { config = config.copy(fileExcerptLines = it) }
                 }
-                SettingsPanel(
-                    if (id == ToolPluginId.READ_FILES) {
-                        "File excerpts"
-                    } else if (id == ToolPluginId.READ_URL) {
-                        "Page reading"
-                    } else {
-                        "Execution limits"
+                DetailsSection("Advanced") {
+                    if (id == ToolPluginId.GITHUB) PluginSlider("Repository list freshness", config.githubCacheSeconds, 0..120, "s") { config = config.copy(githubCacheSeconds = it) }
+                    SettingsPanel(
+                        if (id == ToolPluginId.READ_FILES) {
+                            "File excerpts"
+                        } else if (id == ToolPluginId.READ_URL) {
+                            "Page reading"
+                        } else {
+                            "Execution limits"
+                        }
+                    ) {
+                        PluginSlider("Timeout", config.timeoutSeconds, 5..120, "s") { config = config.copy(timeoutSeconds = it) }
+                        PluginSlider("Maximum result characters", config.maxOutputCharacters, 1000..128000) { config = config.copy(maxOutputCharacters = it) }
                     }
-                ) {
-                    PluginSlider("Timeout", config.timeoutSeconds, 5..120, "s") { config = config.copy(timeoutSeconds = it) }
-                    PluginSlider("Maximum result characters", config.maxOutputCharacters, 1000..128000) { config = config.copy(maxOutputCharacters = it) }
+                    TextButton(onClick = onRevokePermissions) { Text("Revoke saved permissions · all models") }
                 }
-                TextButton(onClick = onRevokePermissions) { Text("Revoke saved permissions · all models") }
+                TextButton(onClick = { recommendationMenu = true }, enabled = recommendationGroups.size > 1) { Text("Apply to · ${recommendationGroup.title}") }
+                DropdownMenu(recommendationMenu, { recommendationMenu = false }) {
+                    recommendationGroups.forEach { group ->
+                        DropdownMenuItem(text = { Text(group.title) }, onClick = {
+                            recommendationGroup = group
+                            recommendationMenu = false
+                        })
+                    }
+                }
                 TextButton(onClick = {
-                    config = PluginExecutionSettings()
-                    options = AppFeatureSettings()
-                    retrievalValid = true
-                    validCrawlerBudget = true
+                    undo = Triple(recommendationGroup, config, options)
+                    config = PluginRecommendations.apply(recommendationId, recommendationGroup, config)
+                    if (recommendationGroup == PluginRecommendationGroup.BEHAVIOR) {
+                        if (id == ToolPluginId.GITHUB) options = options.copy(githubConditionalReads = true, githubBlobCache = true)
+                        if (id == ToolPluginId.WEB_SEARCH) options = options.copy(reuseSearchRequests = true, deduplicateSearch = true, deduplicateSearchContent = false)
+                    }
                     resetGeneration++
                 }) { Text("Recommended defaults") }
+                Text("Only ${recommendationGroup.title.lowercase()} changes. Account, region, custom processing and other settings are kept. Save to apply.", style = MaterialTheme.typography.bodySmall)
+                undo?.let { (group, before, beforeOptions) ->
+                    TextButton(onClick = {
+                        config = PluginRecommendations.restore(recommendationId, group, config, before)
+                        if (group == PluginRecommendationGroup.BEHAVIOR) {
+                            if (id == ToolPluginId.GITHUB) options = options.copy(githubConditionalReads = beforeOptions.githubConditionalReads, githubBlobCache = beforeOptions.githubBlobCache)
+                            if (id == ToolPluginId.WEB_SEARCH) options = options.copy(reuseSearchRequests = beforeOptions.reuseSearchRequests, deduplicateSearch = beforeOptions.deduplicateSearch, deduplicateSearchContent = beforeOptions.deduplicateSearchContent)
+                        }
+                        undo = null
+                        resetGeneration++
+                    }) { Text("Undo recommended defaults") }
+                }
             }
         },
         confirmButton = {

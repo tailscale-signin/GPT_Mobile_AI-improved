@@ -78,18 +78,18 @@ class TaskProgressPresentationTest {
         val progress = requireNotNull(intelligenceRunProgress(listOf(run), statuses, emptySet()))
         assertEquals("Pro · Running · Recent comparable runs: 2–2s (5) · Elapsed: 0s · Indicative remaining: 2–2s", intelligenceRunEstimateText(progress, 0L))
         history.discard(history.begin("cohort"))
-        assertEquals("Pro · Running · ETA unavailable", intelligenceRunEstimateText(progress, 1000L))
+        assertEquals("Pro · Running", intelligenceRunEstimateText(progress, 1000L))
         repeat(5) { history.record("cohort", 2000L) }
-        assertEquals("Pro · Running · ETA unavailable", intelligenceRunEstimateText(progress, 1000L))
+        assertEquals("Pro · Running", intelligenceRunEstimateText(progress, 1000L))
         val snapshotOnly = run.copy(intelligenceForecast = null)
-        assertEquals("Pro · Running · ETA unavailable", intelligenceRunProgress(listOf(snapshotOnly), statuses, emptySet())?.headline)
+        assertEquals("Pro · Running", intelligenceRunProgress(listOf(snapshotOnly), statuses, emptySet())?.headline)
     }
 
-    @Test fun acceptedEffortRemainsVisibleWhenNoComparableTimingExists() {
+    @Test fun taskProgressKeepsObservedStateWithoutUnknownEstimatePlaceholder() {
         for (effort in IntelligenceEffort.entries) {
             val run = ActiveAgentRun("run", 1, "profile", acceptedIntelligenceEffort = effort)
             val progress = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to AgentRunStatus.RUNNING), emptySet()))
-            assertEquals("${effort.title} · Running · ETA unavailable", progress.headline)
+            assertEquals("${effort.title} · Running", progress.headline)
             assertNull(progress.estimateRun)
             assertNull(intelligenceRunProgress(listOf(run.copy(acceptedIntelligenceEffort = null)), emptyMap(), emptySet()))
         }
@@ -106,7 +106,7 @@ class TaskProgressPresentationTest {
         )
         for ((status, expected) in waits) {
             val progress = requireNotNull(intelligenceRunProgress(listOf(run), mapOf("run" to status), setOf("run")))
-            assertEquals("Pro · $expected · ETA unavailable", progress.headline)
+            assertEquals("Pro · $expected", progress.headline)
             assertNull(progress.estimateRun)
         }
         for (status in AgentRunStatus.terminal - AgentRunStatus.WAITING_FOR_APPROVAL) {
@@ -117,7 +117,7 @@ class TaskProgressPresentationTest {
         assertEquals(run, running.estimateRun)
         val unknown = requireNotNull(intelligenceRunProgress(listOf(run), emptyMap(), emptySet()))
         assertNull(unknown.estimateRun)
-        assertEquals("Pro · Awaiting run status · ETA unavailable", unknown.headline)
+        assertEquals("Pro · Awaiting run status", unknown.headline)
     }
 
     @Test fun liveNativeAndCombinedStagesAndConcurrentRunsNeverInventAGroupEta() {
@@ -125,17 +125,17 @@ class TaskProgressPresentationTest {
         val running = mapOf("run" to AgentRunStatus.RUNNING)
         assertEquals("Deep · Using tools", intelligenceRunProgress(listOf(run), running, setOf("run"))?.headline)
         val native = intelligenceRunProgress(listOf(run.copy(phase = LocalInferencePhase.QUEUED)), running, emptySet())
-        assertEquals("Deep · Waiting for local inference · ETA unavailable", native?.headline)
+        assertEquals("Deep · Waiting for local inference", native?.headline)
         assertNull(native?.estimateRun)
         val combined = intelligenceRunProgress(listOf(run.copy(combinedStage = CombinedDeliveryPhase.CHECKING)), running, emptySet())
-        assertEquals("Deep · Checking Combined coverage · ETA unavailable", combined?.headline)
+        assertEquals("Deep · Checking Combined coverage", combined?.headline)
         assertNull(combined?.estimateRun)
         val other = run.copy(runId = "other", acceptedIntelligenceEffort = IntelligenceEffort.FAST)
         val group = requireNotNull(intelligenceRunProgress(listOf(run, other), running + ("other" to AgentRunStatus.QUEUED), emptySet()))
-        assertEquals("Mixed intelligence settings · 2 active runs · Mixed stages · ETA unavailable", group.headline)
+        assertEquals("Mixed intelligence settings · 2 active runs · Mixed stages", group.headline)
         assertNull(group.estimateRun)
         val sameEffort = requireNotNull(intelligenceRunProgress(listOf(run, other.copy(acceptedIntelligenceEffort = IntelligenceEffort.DEEP)), running + ("other" to AgentRunStatus.RUNNING), emptySet()))
-        assertEquals("Deep · 2 active runs · Running · ETA unavailable", sameEffort.headline)
+        assertEquals("Deep · 2 active runs · Running", sameEffort.headline)
         assertNull(sameEffort.estimateRun)
     }
 

@@ -27,6 +27,7 @@ internal class IssueReportGitHubSubmission(
             ?: return IssueReportSubmission.Failure("REPORT_DESTINATION_REQUIRED", retryable = true, automaticRetry = false)
         val report = runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), entry.payload) }.getOrNull()
             ?: return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
+        if (runCatching { report.approvedPayload() }.isFailure) return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         if (report.reportId != entry.reportId || entry.payload.encodeToByteArray().size > IssueReport.MAX_PAYLOAD_BYTES) return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         val context = (IssueReport.json.parseToJsonElement(entry.payload) as? JsonObject)?.get("context")
         if (!IssueReportContext.validDiagnosticsIn(context)) return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
@@ -135,12 +136,19 @@ internal class IssueReportGitHubSubmission(
                 "review_comparison_state", "pending_tool_receipt_state", "tool_budget_kind",
                 "tool_protocol_recovery_outcome", "catalog_selector_state", "tool_reason_code", "incident_phase"
             ).firstNotNullOfOrNull { key -> (observations[key] as? JsonPrimitive)?.contentOrNull }
-            val debugTitle = listOfNotNull("[Debug] ${report.feature}", report.errorCode, detail).joinToString(" · ")
+            val debugTitle = report.batch?.let { "[Debug] ${it.incidents.size} incidents · ${it.occurrenceCount} occurrences" }
+                ?: listOfNotNull("[Debug] ${report.feature}", report.errorCode, detail).joinToString(" · ")
             val title = (report.title?.takeIf(String::isNotBlank) ?: debugTitle)
                 .replace(Regex("\\s+"), " ").replace('@', '＠').take(160)
             // Indented JSON makes all user text, HTML, mentions and forged markers inert.
             // Its exact bytes are the approved report; the marker is added outside it.
-            val body = "### Approved app report\n\n" + approvedPayload.lines().joinToString("\n") { "    $it" } +
+            val summary = report.batch?.let { batch ->
+                "### Incident batch\n\n${batch.incidents.size} incidents · ${batch.occurrenceCount} occurrences.\n\n" +
+                    batch.incidents.groupBy { it.feature to it.errorCode }.entries.joinToString("\n") { (cause, members) ->
+                        "- ${cause.first} · `${cause.second}` · ${members.sumOf { it.occurrences }} occurrences"
+                    } + "\n\nOriginal incident IDs and evidence hashes are retained below. Omitted detail remains in the app's local diagnostic export.\n\n"
+            }.orEmpty()
+            val body = summary + "### Approved app report\n\n" + approvedPayload.lines().joinToString("\n") { "    $it" } +
                 "\n\n<!-- gpt-mobile-report:${report.reportId} -->\n<!-- approved-payload-sha256:$digest -->"
             return buildJsonObject {
                 put("title", title)

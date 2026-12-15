@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -1369,18 +1368,14 @@ private fun ConversationModeSymbol(
     hasUnreadResponse: Boolean,
     isGitHub: Boolean
 ) {
-    val type = conversationType(chatRoom, isResearch, isGitHub)
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        Icon(
-            conversationTypeIcon(type, hasUnreadResponse),
-            "${type.title} · ${if (hasUnreadResponse) "unread reply" else "read"}",
-            Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
-        if (chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled) {
-            ConversationPrivacyBadge(Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp), locked = chatRoom.privacyModeLocked)
-        }
-    }
+    ConversationIcon(
+        conversationType(chatRoom, isResearch, isGitHub),
+        gateway = false,
+        working = false,
+        unread = hasUnreadResponse,
+        privacyEnabled = chatRoom.privacyModeLocked || chatRoom.privacyModeEnabled,
+        privacyLocked = chatRoom.privacyModeLocked
+    )
 }
 
 @Composable

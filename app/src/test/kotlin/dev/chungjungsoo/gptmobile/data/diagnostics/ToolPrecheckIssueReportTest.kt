@@ -121,7 +121,7 @@ class ToolPrecheckIssueReportTest {
         reject("two", attempt = 2)
         reject("two", attempt = 2)
         val grouped = IssueReportIncidents.pending.value.single()
-        assertEquals(original.reportId, grouped.reportId)
+        assertTrue(original.reportId != grouped.reportId) // A retained approval identity never changes evidence.
         val fields = checkNotNull(grouped.context?.diagnostics).values
         assertEquals(JsonPrimitive(2), fields["precheck_rejection_count"])
         assertEquals(JsonPrimitive(2), fields["argument_repair_attempt"])
@@ -129,6 +129,8 @@ class ToolPrecheckIssueReportTest {
         assertEquals(calls, fields["precheck_call_hashes"])
         assertFalse("precheck_rejection_count" in checkNotNull(original.context?.diagnostics).values)
         assertFalse(grouped.toString().contains("private-a"))
+        IssueReportIncidents.dismissExact(original)
+        assertEquals(grouped, IssueReportIncidents.pending.value.single())
         reject("other-target", path = "private-b")
         reject("other-grant", grant = "grant-b")
         assertEquals(3, IssueReportIncidents.pending.value.size)

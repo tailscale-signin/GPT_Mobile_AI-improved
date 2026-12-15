@@ -39,7 +39,8 @@ import kotlinx.coroutines.launch
 fun AboutScreen(
     onNavigationClick: () -> Unit,
     onNavigationToLicense: () -> Unit,
-    onReportIssue: () -> Unit
+    onReportIssue: () -> Unit,
+    onReplayIntroduction: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -68,6 +69,12 @@ fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(scrollState)
         ) {
+            SettingItem(
+                title = "App introduction",
+                description = "Replay the welcome tour or restore a backup.",
+                onItemClick = onReplayIntroduction,
+                showTrailingIcon = true
+            )
             SettingItem(
                 modifier = Modifier.height(64.dp),
                 title = stringResource(R.string.version),
@@ -180,7 +187,7 @@ fun AboutTopAppBar(
         title = {
             Text(
                 modifier = Modifier.padding(4.dp),
-                text = stringResource(R.string.about),
+                text = "Help & About",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

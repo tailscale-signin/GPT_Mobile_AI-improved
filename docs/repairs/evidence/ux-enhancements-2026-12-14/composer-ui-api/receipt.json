@@ -1,0 +1,98 @@
+{
+  "scope": "Compile actual composer editing controls, ChatInputBox, choice popup and focus diagnostics against cached Android Compose APIs. No Android production build, rendering, emulator or IME execution is claimed. Resource IDs, app helper composables and file picking are explicit compile-only ports.",
+  "sources": {
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt": {
+      "whole_sha256": "fce556658c2154cd1ccd1aa9d10504f34ebcaf602293b0826ce083886a37b022"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerInputDiagnostics.kt": {
+      "whole_sha256": "4811596d8b088ebf335904bc1b1576b201363090b7a7999f5481964486afc7d8"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": {
+      "whole_sha256": "65bd875ea7dd6a99f5a861a7208c8d905a47f1c8de7488be9c2df0c4fb6f5ef4"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResponseDetail.kt": {
+      "whole_sha256": "865b140fe2d8efe78f73583c45a78163b10e090f2ecdfc0ac669f2e4e902a023"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": {
+      "whole_sha256": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt": {
+      "whole_sha256": "6235eb19acd7fc4fcd0bd8d40857d094f86d33430d890ea0ef12ae15f90da298",
+      "fragment_sha256": "01116cc5ff63ce21c56c9b79310eb6ef68274d92b328dbebb762e9a14aaf0de1"
+    },
+    "/workspace/scratch/4247bb0f2d63/ux-composer/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": {
+      "whole_sha256": "eb8aa11fe583e404cc10490efdc2f100e0637e5b36708dc04866bb2ec61fb571",
+      "fragment_sha256": "6a4d634c50447521c0275071b809bd27147c1b5756a8651a91b86255cfba45be"
+    }
+  },
+  "ports": {
+    "ResourcePort.kt": "59e9a86178ac2b2356f884c37d192c93c69e19b5378a9412b52b681eb679c563",
+    "CommonPorts.kt": "fd9faf07dd9d77842cfc58dea0b7f0aad18dc6302857afb89ed48236a991fdf6",
+    "ChatPorts.kt": "510f95b46ab16f948b47cebb28a433ca3f50de7cb1ce870c0abb475197e1b58d",
+    "WorkflowPort.kt": "5357aa0e0d033e85630513899c40df448c65848c5d5d694b6c4786dc8b2593f5",
+    "ModelPort.kt": "1f4878ed9e5dac2cad0a1e7becd7742a731c284bcdbc648be64e9aeb24bbd967",
+    "ReasoningPort.kt": "a36ae74ffa7b16d4f33a64ee29dc4ae77143507a3b311cf7c118137ec5ac6f29"
+  },
+  "dependencies": {
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.animation/animation-core-android/1.12.1/da9e6d1072e99f4d9d6667840b4da029fafb647c/animation-core.aar": "29e26959b2c5645c53a42aa8302570bf8cc3644755d6ca97bf1028d08a665b97",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.animation/animation-android/1.12.1/8372b7758ebbb83b0524823aecc5fa07e0110b45/animation.aar": "4a619ca869b9724e9cf6127ead53d8fb7dd8601a931c4006b15caf5bb3bf19f8",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.foundation/foundation-layout-android/1.12.1/9f9f636406670a10694e93b3b2096431d2f76a27/foundation-layout.aar": "274370a88621e001417e76c2d862ffad61ebc8ca2d9f151c7b60dd02d65ebe51",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.foundation/foundation-android/1.12.1/782d83fdb0f27e1fd723099da6ef33c45a69711c/foundation.aar": "444749ea7b5a563e530504b9035c87e47ed0fb62b9f7ba00e90af8aa81e6bfb8",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.material/material-icons-core-android/1.7.8/e7c6d6e090689228ba336dae014ce884c5f71436/material-icons-core-release.aar": "332c06b25e662cc417fb087e76b8faa5cb249f4992ffa3360084a3d4ab882284",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.material/material-ripple-android/1.12.1/e37be16b3e6af5ffe5570f3222b1068e456c40ff/material-ripple.aar": "795d8742165875ee96383ca64ff4cd8bc12b83efb0918f68472e7c2f9d5826df",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.material/material-icons-extended-android/1.7.8/7499b6142a798c77a178b1098319c0b90595ab84/material-icons-extended-release.aar": "64e86269f1106848981dd76f0046f81b46f3bd92efb22645de8fd044c0402b61",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.runtime/runtime-retain-android/1.12.1/d24af7d8bf33f1d29645a71f5aa11b92adf6c428/runtime-retain.aar": "6e32111eed0f67ef2ae70c2d9c83cb6bfb54095fe2fb2fdc800febd14d0d7a61",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.runtime/runtime-annotation-android/1.12.1/b3b290da41f89f33ac97c1880a6c5b44660971f4/runtime-annotation.aar": "071d6200f5f34ffb5ce69cc19ee8db577c188832bb472779213d4633eca26565",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.runtime/runtime-saveable-android/1.12.1/7a5ddf612079125bf07e31743a17aaf6ff9cd5c4/runtime-saveable.aar": "0c83d47820fbc8ffb6e3e49311ccd4755676d6f94bb8c6d8564ab4c799df8779",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.runtime/runtime-android/1.12.1/ba1fb5d45b4fe4d6a64bade2ed260438e38eba95/runtime.aar": "1701a61d06d2f6144f2cd8b015abbc5ad6952eacb70c24c208cdfd2bb188dde7",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-tooling-data-android/1.12.1/3938b34b1ee9224389c6e16f7370d83a330c4e48/ui-tooling-data.aar": "2b664eb063aedc3c07af2bdd912c8afa097abe323d4b43ee7f03657cd1ca5d22",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-util-android/1.12.1/bc47747ffec23978ed0877a81389a99fd7e2a0c4/ui-util.aar": "cd47f06626c19a06086e16823a32e49e0a0c7d903451668da2f777d063507aa5",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-unit-android/1.12.1/eb2a07d9fdb78160915bdf745a1c4eaab575cb0b/ui-unit.aar": "97d2bf062395d981435bc8d571b1d5d75587a7f26f3444671b2287f233e18ae7",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-geometry-android/1.12.1/96da08446336091b5fc670d1b2898fb341adb211/ui-geometry.aar": "09a23c76f5d52ea5ec61d4a78d4876940f0f033c975e5c604246f89a63532754",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-text-android/1.12.1/c56eda7f2fe00c23d56729fbf14ae83b2e346b22/ui-text.aar": "e710a5776966537df09a2e5c4ca1dacc14ca11d7b20a6af16c0e992ddd3aecd3",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-tooling-preview-android/1.12.1/859445fd8ceabdba8bda5e4bb5ffe17a4a9fdf2c/ui-tooling-preview.aar": "e5d8e697fcfda732734e01168296682682d31e085b77ec8245e72badbc673686",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-tooling-android/1.12.1/e1a0fb62de5932e29134db78008af8f4780399c2/ui-tooling.aar": "49584245c4dcba25b0edad0b770c193a6e8fe79da15c2f5be653db5552969bc5",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-graphics-android/1.12.1/4845c4ce1160556550774c554ede96f4e6999f3f/ui-graphics.aar": "1e6451f05ad569e306e7022b3c41d16aa75080bb2c99b59c4d67e7dbf6f428e7",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-android/1.12.1/95600d9aea586baa1493db8a2c0ab48507cc4ecf/ui.aar": "3f1ae17e237d9dc0a2a0f42cb04b85b8de6e12f67adc5f5c12173fe31e501cb2",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.ui/ui-test-manifest/1.12.1/61a6c0bc3c49f0e0bbfa13fc30e2f4dc3571bce7/ui-test-manifest-1.12.1.aar": "9566508e7d2c8d90ada9b9e2c37e84ce035affab77a0b7678851e0de9054e3da",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.compose.material3/material3-android/1.4.0/6064b108969ab5557a0c19c7e026554f377cecf5/material3.aar": "3a37e8b36df3822fe1e6059f0f9fafda8800388860477624ac1b9422c418a36e",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.activity/activity-ktx/1.13.0/2ec3f205b0552ddfc8e87fab6acd8d5e7bb5e6dd/activity-ktx-1.13.0.aar": "b5541dc5f74e35389f1e9fdca8b5770c49d2c1360de16f398ce5c1e07a003244",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.activity/activity/1.13.0/722e241a3182b6f135b6cc2eb16e37dc9e422339/activity-1.13.0.aar": "bd4f19a5f00effed0eecad0a310b1f2169b9fc66236a3ba743a222eb77747ee1",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.activity/activity-compose/1.13.0/6febbf42ee1a80d0586856e136a0d74f92b16b1d/activity-compose-1.13.0.aar": "2b5da3033d4924e833868e140c3edfc0c03208710b6b9fb2c9d9a47560ba55fa",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-service/2.11.0/7311cf2f35f62ccd1bb38cf097e1e28eb285b173/lifecycle-service-2.11.0.aar": "262c24e5218c19610c12a07465cf34e2e45b9cf63eb10471013f6ba01ff18522",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-viewmodel-ktx/2.11.0/1a0332270b7e29c37a1b3c5712248f9f451df667/lifecycle-viewmodel-ktx-2.11.0.aar": "230af6c866076d320d92c22c7c44bb52afca97f6892ddf987e2906ef2919998f",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-livedata-core-ktx/2.11.0/75597dce15d7448d06a23cc7e3e3692616618ceb/lifecycle-livedata-core-ktx-2.11.0.aar": "408fac99b61a7ca9d0620f4f24891f85c14ee007cfd027abc3df759a31b0086a",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-livedata-core/2.11.0/eee2966766006333a2c90ad1e24e5fbce746ef30/lifecycle-livedata-core-2.11.0.aar": "39b26ef1e081fc88d7054ff1a63d0a5d71876373c33a711ab789c8228d025ad1",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-livedata/2.11.0/19c601364962a0a1e0a74a218b00445e7c46403e/lifecycle-livedata-2.11.0.aar": "1bc28e40e06ff5e0478b9276ca6287ce6993415b70910745ac916b14dec9b72f",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-viewmodel-savedstate-android/2.11.0/fb3904b4ca214d822d10abfe741e48db718c971d/lifecycle-viewmodel-savedstate.aar": "1761707c1ddee002bd97e1a0889a5016f7cd6bd8e0b6b069bcba8b2523d63723",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-viewmodel-android/2.11.0/1ac7d4172a592c7b416f9bcd2b3724cdb0f4b0b3/lifecycle-viewmodel.aar": "509aa5c0711e61a1571024b4f8431dc9aa20960d23cbadb01f21a33fd864352a",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-common-jvm/2.11.0/2c4f7d92f1fd723121d394c93455f50158403ad9/lifecycle-common-jvm-2.11.0.jar": "e6a66e67b9f63a0fb6344f165c1d872376e5fe6d235bffb138af45122cf452a9",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-runtime-android/2.11.0/4db234395dbd79ab62ab80840421c858d9b65b21/lifecycle-runtime.aar": "8711865f8d3603bc05decc03bb42aab2faa8d8bc55b3b12a0a8e516b562b60ca",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-viewmodel-compose-android/2.11.0/6ab16b288a3d93a91d3612b68b9968c135edf089/lifecycle-viewmodel-compose.aar": "2bafd402807bd4af05c06cf58c48cbdad09521e2145273faae90908b7712f689",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-viewmodel/2.11.0/b96d5a503c79113267ed4b20c100c7d0de00c5b6/lifecycle-viewmodel-2.11.0.aar": "4b809cf9eb7323d200504e95921feb777ff080215cadb8237742d5ed0ba5b792",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-runtime-ktx-android/2.11.0/135c1ac37592967a109d5290409534d206bc6696/lifecycle-runtime-ktx.aar": "1fead96607f8b4ebd2bc5840c6fcf08b09fc47ceb1665e4b381dce80b19f32a0",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-process/2.11.0/b4e7d3efe9cedb0165c48cbc7ac041176c6b1e77/lifecycle-process-2.11.0.aar": "9743f0c7baf27d34497b7e9a1cd497d8260251b03124507963abfaad66c3f552",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-runtime-compose-android/2.11.0/b9d808a818766c46aa49f09e88d04d965c9cc65d/lifecycle-runtime-compose.aar": "7b31489e6e162143c481f14e1ae5a4dc089f8ec58e65976a0502b910c641987f",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.savedstate/savedstate-ktx/1.5.0/9d121ed5d0da6781457b7c28cdce9a5a1988447b/savedstate-ktx-1.5.0.aar": "1de99f31e90d55828e1f00f856274410e6e3e997605a40d478e7065c38b3252e",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.savedstate/savedstate-android/1.5.0/86c4c3bade7543ca23f30dda63a3908350d9ca93/savedstate.aar": "c191b2b0d3ed2f765743e634f213c0e8150825547810789fc13487332bfc9cd3",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.savedstate/savedstate-compose-android/1.5.0/8b779f82fcc4b210ad37a27d903d6ee37e3c7a4e/savedstate-compose.aar": "01682c0de6796d31f9c7863bb18e65443e512e4dc95a13cc8c3d0d4931c2c10b",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.collection/collection-jvm/1.5.0/7ba2c69414d46ebc2dd76598bdd0a75c54281a57/collection-jvm-1.5.0.jar": "70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.annotation/annotation-jvm/1.9.1/b17951747e38bf3986a24431b9ba0d039958aa5f/annotation-jvm-1.9.1.jar": "1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.annotation/annotation-jvm/1.10.0/388cfaa79001d0f024d28f6a13d5a3dfc2f0e18f/annotation-jvm-1.10.0.jar": "ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.annotation/annotation-experimental/1.5.0/32dbc530366c901bf5638ab2dcea5ba8a009b3d9/annotation-experimental-1.5.0.aar": "02b0a4256618f85386c92e5cec166dc7f300820888a290227a3c0c65b82cbb36",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.annotation/annotation-experimental/1.4.1/7851235e2a16ce50270a74b555edaf9209b42864/annotation-experimental-1.4.1.aar": "6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.core/core-ktx/1.19.1/bf28cc50f072715001f4dc3c4f7409501f437b1b/core-ktx-1.19.1.aar": "9a3e2919e64026ad18b42bf9931e8fea90a6a70e95e13a26519841e926fe5913",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.core/core-ktx/1.18.0/d3e73ac068e614ed84893958bded6b0724717f2/core-ktx-1.18.0.aar": "c7c511e3df838fcbcb61ace36944de6bb7c10eb597be546974f001119939c85d",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.core/core-viewtree/1.0.0/449ba4f495b4d10d18edd01f32f9328be40d5749/core-viewtree-1.0.0.aar": "dc1b678d58ebcf2bfa1587be68ff826694ce3d221251b9ef30d4d4b36297e6de",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.core/core/1.19.1/9f58cde6b5660496ad3380c38a385b6a12c21a9a/core-1.19.1.aar": "08108ea780205bd54603088a62a6dd5378f63bd25542674be24cd4cdb8191a09",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.core/core-splashscreen/1.2.0/b7dc7bed429d377b7674f18a58bf687b58005d3a/core-splashscreen-1.2.0.aar": "5ace865c4eb7e0f24369790d2c76eddafd0dbb1ebea3288f55c18d9605ea0ee0",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.navigationevent/navigationevent-android/1.1.2/3fdcf2b396b8ec003f51b7c274ee0ce7f4f50d0/navigationevent.aar": "40a357103ab703762bf434f424a8486be18652b4aa25110f0d635a4cef5dcd63",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.navigationevent/navigationevent-android/1.0.0/8171ee9b6046346e0c0aad9b767a99726a81c6dc/navigationevent.aar": "cda4bb83d1c892a208732e99c2d59e4f247ab5c23a1d2524fc004db2e4e9a780",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.navigationevent/navigationevent-compose-android/1.1.2/2c04fa533fde27ae1ca7668e53f476243c4be0b3/navigationevent-compose.aar": "ac9773dc9076d3b035ccf5494316d78a5f9abc18a8fa73fb211f92957286e1aa",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/androidx.navigationevent/navigationevent-compose-android/1.0.0/b6c1a5f3174a1d9fdbf8b8244e817ca25d5c773c/navigationevent-compose.aar": "5cee018dbe130b538d2c43cc6f383a109a98f19ba9c8d7a6dda8ca90a2034671",
+    "/workspace/scratch/d3f8f6a481d5/android-sdk/platforms/android-37/android.jar": "bf1b4387cc7ca94fc6ef684f040d9d16fbf16248e181819f020736ea2053f177",
+    "/home/agent/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-compose-compiler-plugin-embeddable/2.4.20/5c08de3ae7176d3da7959cbff9dcfd0e196c39b2/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar": "e6fc101fd0b8592911de57f96a75b09e0b6158eaccbc71ddd6ca82e05e0386a2"
+  },
+  "exit_code": 0,
+  "compile_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

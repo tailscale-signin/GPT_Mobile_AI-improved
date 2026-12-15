@@ -146,4 +146,4 @@ internal val DEVICE_LOCAL_CONSENT_PREFERENCES = setOf("free_model_tool_consent_v
 internal const val PROFILE_STATISTICS_PREFERENCES = "profile_statistics"
 
 // Personal authority is never imported; pending provider writes stay on this device until reconciled.
-internal val SECTION_OWNED_SHARED_PREFERENCES = DEVICE_LOCAL_CONSENT_PREFERENCES + setOf("privacy_authority", "privacy_setup_mutations_v1", "complete_backup_ui_v1", "profile_benchmarks_v1", "generation_completion_inbox_v1", "conversation_read_state_v1", PROFILE_STATISTICS_PREFERENCES)
+internal val SECTION_OWNED_SHARED_PREFERENCES = DEVICE_LOCAL_CONSENT_PREFERENCES + setOf("privacy_authority", "privacy_setup_mutations_v1", "complete_backup_ui_v1", "welcome_introduction", "profile_benchmarks_v1", "generation_completion_inbox_v1", "conversation_read_state_v1", PROFILE_STATISTICS_PREFERENCES)

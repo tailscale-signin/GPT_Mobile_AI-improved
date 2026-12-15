@@ -74,6 +74,9 @@ interface GatewayJobDao {
     @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
     suspend fun cachedJobs(): List<GatewayJobRecord>
 
+    @Query("SELECT * FROM gateway_jobs ORDER BY observedAtMillis, `key`")
+    fun observeCachedJobs(): Flow<List<GatewayJobRecord>>
+
     @Query("SELECT r.* FROM agent_runs r WHERE r.gateway_job_id IS NOT NULL AND r.status IN ('QUEUED','RUNNING','WAITING_PROVIDER_LIMIT','WAITING_MEMORY','WAITING_REMOTE_JOB','INTERRUPTED','CANCELED','FAILED','PARTIAL','EVIDENCE_MISSING','BLOCKED') AND NOT EXISTS (SELECT 1 FROM gateway_submissions s WHERE s.runId=r.run_id AND s.state NOT LIKE 'LOCAL_%') AND NOT EXISTS (SELECT 1 FROM gateway_submissions proof WHERE proof.runId=r.run_id AND proof.state='LOCAL_REMOTE_TERMINAL' AND proof.payload=r.gateway_job_id) ORDER BY r.created_at, r.run_id")
     suspend fun legacyUnsettledRuns(): List<AgentRun>
 

@@ -71,7 +71,7 @@ internal object SettingsSearchRegistry {
         SettingsSearchEntry("benchmarks", "Benchmarks", "Diagnostics › Benchmarks", SettingsSearchDestination.BENCHMARKS, keywords = "scores ranking cohort local remote throughput speed delegation history"),
         SettingsSearchEntry("smart-readiness", "Smart Readiness", "Advanced › Performance", SettingsSearchDestination.ADVANCED, "smart-readiness", "preload cache memory typing latency warmup"),
         SettingsSearchEntry("backup", "Backup & Restore", "Data › Backup & Restore", SettingsSearchDestination.BACKUP, keywords = "encryption recovery password statistics plugins export import"),
-        SettingsSearchEntry("about", "About", "Settings › About", SettingsSearchDestination.ABOUT, keywords = "version licence license")
+        SettingsSearchEntry("about", "Help & About", "Settings › Help & About", SettingsSearchDestination.ABOUT, keywords = "version licence license welcome introduction tour replay")
     )
 
     fun search(query: String, candidates: List<SettingsSearchEntry> = entries): List<SettingsSearchEntry> {

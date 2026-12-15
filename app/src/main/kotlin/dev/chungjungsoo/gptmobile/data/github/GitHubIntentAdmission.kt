@@ -8,7 +8,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /** Additional original-task restrictions at the existing tool admission boundary. */
 internal object GitHubIntentAdmission {
-    fun rejection(contract: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean = false): String? {
+    fun rejection(contract: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean = false, nativeMergeGuarded: Boolean = true): String? {
         val family = tool.substringBefore("__")
         val native = if (family == "github") arguments else GitHubOperationTool.nativeArguments(tool, arguments)
         val action = (native?.get("action") as? JsonPrimitive)?.contentOrNull
@@ -68,7 +68,7 @@ internal object GitHubIntentAdmission {
             } else {
                 // Native merge independently requires a complete successful CI
                 // inventory at its exact head/base immediately before dispatch.
-                val guarded = if (action == "merge_pull_request") setOf("CI_PASSED") else emptySet()
+                val guarded = if (nativeMergeGuarded && action == "merge_pull_request") setOf("CI_PASSED") else emptySet()
                 val checked = if (deferredStage && operation == "SOURCE_CHANGE") GitHubTaskIntent.withoutPathRestrictions(contract) else contract
                 GitHubTaskIntent.rejection(checked, operation, selected, guarded)?.let { return it }
             }

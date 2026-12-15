@@ -1,0 +1,38 @@
+{
+  "remote_base": "74f9989577c82c38d78bb56cf0e5a6bfc4f6398c",
+  "local_source_commit": "dff28fffdb7374d14c7e80f8399806f833a76135",
+  "status": "PASS",
+  "scope": "Scoped executed production/test inputs remain byte-identical after preserving both concurrent commits; generated audit inventory rebuilt from combined sources.",
+  "checks": [
+    {
+      "workstream": "reporting",
+      "source_files": 12,
+      "mismatches": []
+    },
+    {
+      "workstream": "onboarding",
+      "source_files": 31,
+      "mismatches": []
+    },
+    {
+      "workstream": "gateway-jvm",
+      "source_files": 9,
+      "mismatches": []
+    },
+    {
+      "workstream": "gateway-python",
+      "source_files": 8,
+      "mismatches": []
+    },
+    {
+      "workstream": "composer",
+      "source_files": 43,
+      "mismatches": []
+    },
+    {
+      "workstream": "composer-ui",
+      "source_files": 7,
+      "mismatches": []
+    }
+  ]
+}

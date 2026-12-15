@@ -173,7 +173,7 @@ FIELD_NAMES = {
 # Counts cover supplied array entries; omitted counts distinct known names beyond the retained eight.
 POLICY_FIELD_NAMES = {
     'devicePrivacy',
-    'profileBehavior.delegationEnabled', 'profileBehavior.delegationCloudPermission', 'profileBehavior.crawlersEnabled', 'profileBehavior.crawlerToolIds', 'profileBehavior.maxCrawlPages', 'profileBehavior.crawlerSettingsVersion', 'profileBehavior.crawlerIntelligence', 'profileBehavior.toolPluginStates', 'profileBehavior.researchDepthOverride', 'profileBehavior.researchEnabledOverride', 'profileBehavior.academicSourcesAllowed',
+    'profileBehavior.delegationEnabled', 'profileBehavior.delegationCloudPermission', 'profileBehavior.crawlersEnabled', 'profileBehavior.crawlerToolIds', 'profileBehavior.crawlerSelectionInitialized', 'profileBehavior.maxCrawlPages', 'profileBehavior.crawlerSettingsVersion', 'profileBehavior.crawlerIntelligence', 'profileBehavior.toolPluginStates', 'profileBehavior.researchDepthOverride', 'profileBehavior.researchEnabledOverride', 'profileBehavior.academicSourcesAllowed',
     'assist',
     'assistPolicy',
     'budget',

@@ -1,0 +1,51 @@
+{
+  "result": "PASS",
+  "tests": 137,
+  "duration_seconds": 22.886,
+  "source_base": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "source_state": "Working-tree hashes identify executed source; the isolated copy manifest was regenerated for normal package validation. Integration regenerates the production manifest.",
+  "command": [
+    "/workspace/scratch/332f52a7820b/analysis/gateway-qualification-venv/bin/python",
+    "-m",
+    "unittest",
+    "test_gateway_queue_observation",
+    "test_gateway_scheduler_recovery",
+    "test_gateway_queue_controls",
+    "test_gateway_saved_work_admission",
+    "test_gateway_scalability_admission",
+    "test_gateway_admission_diagnostics",
+    "test_gateway_conversations",
+    "test_gateway_engineering_pause",
+    "test_gateway_ci_wake",
+    "test_gateway_v14_engineering.DurableEngineeringTests.test_queued_occupied_branch_does_not_hide_independent_work",
+    "-q"
+  ],
+  "environment": {
+    "PYTHONPATH": "gateway:gateway/tests"
+  },
+  "dependency_versions": {
+    "requests": "2.34.2",
+    "fastapi": "0.142.2",
+    "httpx": "0.28.1",
+    "starlette": "1.7.0",
+    "pydantic": "2.13.5",
+    "cryptography": "50.0.2",
+    "uvicorn": "0.53.0"
+  },
+  "executed_changed_sources_sha256": {
+    "gateway/tests/test_gateway_conversations.py": "0e423f138bbb75f86518bb37c51c9076480f552238a73b22e0f26f351e80c2f0",
+    "gateway/tests/test_gateway_queue_observation.py": "7126ef41d3a84ba465042631614fbce6c073d906c4aaac289bf333bb18867366",
+    "gateway/v14/engineering.py": "260eae655586acd3dec739cbfdad04d8e79888a364671ebec4b07b679eb271aa",
+    "gateway/v14/inference_scheduler.py": "b8f47331789b2d86036f7b9953c12940bee62e1073d0b51b565d64e73375ca33",
+    "gateway/v14/job_catalog.py": "886c17790885c09fa33dbae27aa79cc1b2fc357a3671ecd872b3fe16680c3be4",
+    "gateway/v14/package.py": "1ab8bb4ab306a11b99d2018116f49fd0f62d1bc2bca9989738e93729f1a8b313",
+    "gateway/v14/queue_observation.py": "f0a9439c32fde3691ab9751e698e4c86bca15289635ca93c85f92bb6eef2e7b8",
+    "gateway/v14/service.py": "433e6ab116c2ba02a17770b8d9f11dda897e7e3c143edbce027847a76d3f3194"
+  },
+  "snapshot_manifest_sha256": "a71b92ab65a07084d847bfc8f25f13ce0ce7a3cc0711a1e467564c7f295bc70f",
+  "complete_test_log_sha256": "304a801f6b93d1e974cfec05c24620a6c77387798a9a21821a400af80244d96a",
+  "limitations": [
+    "In-process mocked Gateway/provider test transport; no physical Android or deployed Gateway qualification",
+    "The production worktree manifest and generated inventories remain for integration"
+  ]
+}

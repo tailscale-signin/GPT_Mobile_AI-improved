@@ -509,7 +509,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoicePluginInstall.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlan.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentation.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/readiness/VoiceProfilePreparationTest.kt",
@@ -522,7 +523,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceDiagnosticTraceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/voice/VoiceSessionAdmissionRecoveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPlanPreferencesTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentationTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -1061,7 +1063,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AnswerDatasetProjection.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetCard.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AnswerDatasetVisuals.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatExportContent.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubChoiceReceipt.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParserTest.kt",
@@ -1139,7 +1142,8 @@
         "authentication/issue_report_app.py",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/voice/AndroidVoiceAudio.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/ChatDebugRedactor.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticClassification.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatch.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/FrameTimingWindowTest.kt",
@@ -1155,13 +1159,15 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/WorkspaceDiagnosticReuseTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/workspace/DiagnosticContinuationRequestTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticDatabaseSourceTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/DiagnosticJsonFragmentsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportBatchTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/contracts/repository-operation-report-v1.json",
         "docs/architecture/intelligence-engine-8.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/ux-enhancements-2026-12-14.md"
       ],
       "invariants": [
         "Closed vocabularies exclude raw source/provider text. New fields/codes need distinct receiver support; retain legacy compatibility.",
@@ -2235,7 +2241,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomy.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt",
@@ -2923,7 +2930,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledge.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileOperationalQualification.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpDiscoveryRequestScope.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDeclarations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendations.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicy.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpToolMapperTest.kt",
@@ -2940,7 +2949,9 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ProfileToolFailureKnowledgeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpCatalogueDeadlineTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/LegacyMcpDiscoveryOwnerTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/McpSdkMetadataOwnerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicyTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -2988,7 +2999,9 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortable.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycle.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/AppFeatureSettings.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureSettingsJson.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgress.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStore.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupSelectionTest.kt",
@@ -2997,7 +3010,8 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationDeletionReceiptTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/privacy/ConversationInvocationDeletionSqlTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/ConversationCombinedPortableTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycleTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ConversationCombinedLifecycleTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgressTest.kt"
       ],
       "commands": [],
       "documents": [
@@ -3500,7 +3514,11 @@
         "gateway/v14/engineering_backend.py",
         "gateway/v14/engineering_routes.py",
         "gateway/v14/workspace_intelligence.py",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcome.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentation.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayLocalQueueOrder.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayQueueObservation.kt",
+        "gateway/v14/queue_observation.py"
       ],
       "tests": [
         "gateway/tests/test_gateway_checkpoint_capacity.py",
@@ -3515,7 +3533,9 @@
         "gateway/tests/test_gateway_queue_controls.py",
         "gateway/tests/test_gateway_streaming_history.py",
         "gateway/tests/test_gateway_admission_diagnostics.py",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentationTest.kt",
+        "gateway/tests/test_gateway_queue_observation.py"
       ],
       "commands": [],
       "documents": [

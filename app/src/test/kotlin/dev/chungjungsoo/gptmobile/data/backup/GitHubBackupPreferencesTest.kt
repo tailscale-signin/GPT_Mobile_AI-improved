@@ -26,7 +26,7 @@ class GitHubBackupPreferencesTest {
         val root = Json.parseToJsonElement(restored.getValue(ConversationCombinedPortable.FEATURE_KEY).value).jsonObject
         val contexts = root.getValue("conversationGitHub").jsonObject
         assertEquals(setOf("24"), contexts.keys)
-        assertFalse(contexts.getValue("24").jsonObject.getValue("autoApproveTools").toString().toBoolean())
+        assertTrue(contexts.getValue("24").jsonObject.getValue("autoApproveTools").toString().toBoolean())
         assertEquals("null", contexts.getValue("24").jsonObject.getValue("observedAtMillis").toString())
         assertTrue(root.getValue("githubMainProfiles").toString().contains("model"))
         assertEquals("\"model\"", root.getValue("githubDefaultProfileUid").toString())

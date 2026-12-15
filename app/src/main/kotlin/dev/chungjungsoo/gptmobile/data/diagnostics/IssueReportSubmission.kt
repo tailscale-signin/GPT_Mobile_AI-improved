@@ -42,24 +42,38 @@ internal class IssueReportSubmission(
             ?: return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         if (parsed["reportId"] != JsonPrimitive(reportId)) return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
         if (!IssueReportContext.validDiagnosticsIn(parsed["context"])) return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
-        val context = parsed["context"] as? JsonObject
-        val requiredVersions = if (context != null) {
-            val version = (context["schemaVersion"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return Failure("INVALID_REPORT", retryable = false)
-            val stage = (context["stage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val action = (context["recoveryAction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            IssueReportContext.requiredServiceVersions(version, stage, action)
-        } else {
-            emptySet()
+        val decoded = runCatching { IssueReport.json.decodeFromJsonElement(IssueReport.serializer(), parsed).also { it.approvedPayload() } }.getOrNull()
+            ?: return Failure("REPORT_PAYLOAD_INVALID", retryable = false)
+        val records = listOf(parsed) + decoded.batch?.incidents.orEmpty().map { member ->
+            IssueReport.json.encodeToJsonElement(IssueReport.serializer(), IssueReportBatch.reconstruct(decoded, member)) as JsonObject
         }
-        val diagnostics = IssueReportDiagnostics.fromJson(context?.get("diagnostics"))
-        val diagnosticFeatures = diagnostics?.requiredServiceFeatures().orEmpty()
-        val extendedFrames = (parsed["frames"] as? JsonArray).orEmpty().any { value ->
-            (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(IssueReport::requiresExtendedFrameSupport) == true
+        val requiredVersions = mutableSetOf<Int>()
+        val requiredFeatures = mutableSetOf<String>()
+        var minimumReporterVersion = 0
+        if (decoded.batch != null) {
+            contextSupport(emptySet(), setOf(IssueReportBatch.FEATURE), 2)?.let { return it }
+            minimumReporterVersion = 2
         }
-        val requiredFeatures = diagnosticFeatures + requiredCodeFeatures(parsed, context, diagnostics) +
-            if (extendedFrames) setOf(IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE) else emptySet()
-        if (context != null || requiredFeatures.isNotEmpty()) {
-            val minimumReporterVersion = maxOf(diagnostics?.requiredReporterVersion() ?: 0, if (extendedFrames) 2 else 0)
+        for (record in records) {
+            val childContext = record["context"] as? JsonObject
+            if (childContext != null) {
+                val version = (childContext["schemaVersion"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: return Failure("INVALID_REPORT", retryable = false)
+                val stage = (childContext["stage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val action = (childContext["recoveryAction"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                requiredVersions += IssueReportContext.requiredServiceVersions(version, stage, action)
+            }
+            val diagnostics = IssueReportDiagnostics.fromJson(childContext?.get("diagnostics"))
+            requiredFeatures += diagnostics?.requiredServiceFeatures().orEmpty() + requiredCodeFeatures(record, childContext, diagnostics)
+            minimumReporterVersion = maxOf(minimumReporterVersion, diagnostics?.requiredReporterVersion() ?: 0)
+            val extendedFrames = (record["frames"] as? JsonArray).orEmpty().any { value ->
+                (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(IssueReport::requiresExtendedFrameSupport) == true
+            }
+            if (extendedFrames) {
+                requiredFeatures += IssueReport.FRAMEWORK_EXCEPTION_FRAMES_FEATURE
+                minimumReporterVersion = maxOf(2, minimumReporterVersion)
+            }
+        }
+        if (requiredVersions.isNotEmpty() || requiredFeatures.isNotEmpty()) {
             contextSupport(requiredVersions, requiredFeatures, minimumReporterVersion)?.let { return it }
         }
         val request = Request.Builder().url("${origin.trimEnd('/')}/v1/issue-reports")
@@ -82,7 +96,7 @@ internal class IssueReportSubmission(
                 val receipt = IssueReport.json.parseToJsonElement(text) as? JsonObject ?: return@use Failure("REPORT_RECEIPT_INVALID", retryable = true, httpStatus = response.code)
                 val identity = receipt["reportId"] as? JsonPrimitive
                 val number = (receipt["number"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
-                val requiresBoundReceipt = context != null || "reportId" in receipt
+                val requiresBoundReceipt = records.any { "context" in it } || decoded.batch != null || "reportId" in receipt
                 when {
                     requiresBoundReceipt && (identity?.isString != true || identity.content != reportId) -> Failure("REPORT_RECEIPT_MISMATCH", retryable = true, httpStatus = response.code)
                     number == null || number <= 0 -> Failure("REPORT_RECEIPT_INVALID", retryable = true, httpStatus = response.code)
@@ -99,7 +113,13 @@ internal class IssueReportSubmission(
     private fun contextSupport(requiredVersions: Set<Int>, requiredFeatures: Set<String>, minimumReporterVersion: Int): Failure? = try {
         val extended = requiredFeatures.any { it in EXTENDED_READINESS_FEATURES }
         val readinessLimit = if (extended) MAX_READINESS_BYTES else MAX_LEGACY_READINESS_BYTES
-        val readinessQuery = if (extended) "?capabilities=extended" else ""
+        val readinessQuery = if (requiredFeatures == setOf(IssueReportBatch.FEATURE)) {
+            "?capabilities=incident-batch"
+        } else if (extended) {
+            "?capabilities=extended"
+        } else {
+            ""
+        }
         client.newCall(Request.Builder().url("${origin.trimEnd('/')}/health/ready$readinessQuery").get().build()).execute().use { response ->
             if (!response.isSuccessful) {
                 val retry = response.code in 500..599 || response.code in setOf(408, 425, 429)
@@ -128,6 +148,7 @@ internal class IssueReportSubmission(
         private const val PROVIDER_TERMINAL_CAUSES_FEATURE = "PROVIDER_TERMINAL_CAUSES_V1"
         private const val TERMINAL_DELIVERY_CODES_FEATURE = "TERMINAL_DELIVERY_CODES_V1"
         private val EXTENDED_READINESS_FEATURES = setOf(
+            IssueReportBatch.FEATURE,
             IssueReportCodes.CAUSAL_IDENTITY_FEATURE,
             IssueReportIncidentCapsule.ACCEPTANCE_PROOF_FEATURE,
             "ACCEPTANCE_SCOPE_EVIDENCE_V2",

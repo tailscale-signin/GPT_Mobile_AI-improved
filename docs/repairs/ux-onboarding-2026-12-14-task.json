@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "baseBranch": "feature/windows-native-benchmark-kit",
+  "baseSha": "42aec14f5b24277463490b40c4347a298992ecb7",
+  "workingBranch": "work/ux-onboarding-20261214",
+  "parentPullRequest": 2651,
+  "intent": "Implement UX08, UX10, UX11 and UX12: names-only profiles, restore-first onboarding, minimal voice setup and themed beta/settings presentation.",
+  "requirements": [
+    "UX08.01",
+    "UX08.02",
+    "UX08.03",
+    "UX08.04",
+    "UX08.05",
+    "UX10.01",
+    "UX10.02",
+    "UX10.03",
+    "UX10.04",
+    "UX10.05",
+    "UX10.06",
+    "UX11.01",
+    "UX11.02",
+    "UX11.03",
+    "UX11.04",
+    "UX11.05",
+    "UX11.06",
+    "UX11.07",
+    "UX12.01",
+    "UX12.02",
+    "UX12.03",
+    "UX12.04",
+    "UX12.05",
+    "UX12.06"
+  ],
+  "state": "implemented_locally_awaiting_integrated_android_and_device_qualification",
+  "validation": [
+    {
+      "command": "python scripts/validation/ux_onboarding_host.py --dependencies /workspace/scratch/d3f8f6a481d5/jvm-deps --out /workspace/scratch/4247bb0f2d63/ux-onboarding-host",
+      "result": "PASS",
+      "testsExecuted": 24,
+      "testsSkipped": 0,
+      "receiptPath": "/workspace/scratch/4247bb0f2d63/ux-onboarding-host/receipt.json",
+      "receiptSha256": "e328f10322d75780e38fc4a5c8ff6e87c7d7015247e102ccbf346a5240c9adbf",
+      "scope": "Unchanged production policy owners and documented exact source slices of immutable voice catalogs. Compiler/plugin/test dependency SHA-256 values verified against gradle/verification-metadata.xml. Does not execute Android, Compose, backup storage, durable installer or audio."
+    },
+    {
+      "command": "java -Xmx512m -jar /workspace/scratch/d3f8f6a481d5/ktlint-1.3.1.jar <all Kotlin files changed from 42aec14f5b24277463490b40c4347a298992ecb7>",
+      "result": "PASS",
+      "files": 48,
+      "note": "Full production/test set passed. All six Kotlin files in the later one-time-migration follow-up were formatted and independently passed ktlint again."
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "python -m py_compile scripts/validation/ux_onboarding_host.py",
+      "result": "PASS"
+    }
+  ],
+  "limitations": [
+    "No remote publish or merge was performed in this isolated worktree. Parent owns the combined candidate and generated indexes/inventory.",
+    "Full Gradle/Android compilation was not attempted by this agent per parent instruction; parent reports the required Android compile is blocked by the repository memory gate. No guard was bypassed.",
+    "No reusable Compose/Robolectric runtime bundle was available locally. Android-dependent tests were added but not represented as executed.",
+    "Real device qualification remains required for layout, TalkBack, process recreation/navigation, actual file-picker and backup transactions, installer progress and verified audio playback. Source-bound JVM qualification does not certify those integrations.",
+    "ChatScreen.kt and startup plus removal remain owned by the composer agent; this scope does not edit that owner."
+  ],
+  "productionCommits": [
+    {
+      "sha": "54eafe4023d6cc5fc743b0970b201383f8d5f755",
+      "purpose": "Names-only profiles, themed selections, shared beta display metadata and scoped settings defaults with Undo"
+    },
+    {
+      "sha": "dcc2babd1e5c62a90d933827b6785f1cc818f9a4",
+      "purpose": "Restore-first introduction, versioned journal, committed restore reconciliation and Help replay"
+    },
+    {
+      "sha": "2a0d6f37b7285b4303f27b4c22592721e536fd85",
+      "purpose": "Two voice choices, exact accepted plan, catalog locales, all required packs including Portugal and explicit sample playback"
+    },
+    {
+      "sha": "436984a2fc71c67a0bb3993009cb44419d5c3bb4",
+      "purpose": "One-time existing-install migration; saved incomplete onboarding takes priority over profile presence"
+    }
+  ],
+  "requirementCoverage": {
+    "UX08.01-UX08.05": "Names-only collapsed and expanded selectors; Unnamed profile fallback; themed selected names, row tint and checkmarks; UID selection and readiness preserved; management remains the technical detail owner.",
+    "UX10.01-UX10.06": "Backup/restore before tour; existing importer/exporter; optional short stages and Skip; completion only after durable tour commit or committed restore identity; independent versioned journal with one-time legacy migration; Help replay retains choices.",
+    "UX11.01-UX11.07": "English/Multi language preview followed by one Continue; catalog-derived synthesis locale flags separate from recognition; progress/bytes/readiness includes Portugal and optional alignment; saved exact installer plan preserved; explicit ready-only sample, no automatic playback or microphone permission; current capability copy.",
+    "UX12.01-UX12.06": "Shared themed beta badges and GitHub (BETA) display name; connections first, behavior and appearance, advanced limits; existing Recommended defaults scoped by behavior or execution limits with Undo; dependent optional controls hidden while connection repair and permission choices remain."
+  },
+  "testsAddedButNotExecutedHere": [
+    "ChatStartupContentInstrumentedTest: names-only menu, empty-name fallback, beta labels and UID-backed multiple selection",
+    "PluginRecommendationsDialogTest: explicit scoped reset, Undo and connection repair",
+    "OnboardingStoreTest: preference recreation, journal presence and one-time migration, pending restore baseline and unrelated preference retention",
+    "OnboardingViewModelTest: save failure, duplicate finish and committed restore navigation",
+    "WelcomeIntroductionContentTest: restore landing, replay/backup and busy state",
+    "StartupAndNavigationTest: incomplete saved journal with existing profile remains introduction",
+    "CompleteBackupManagerTest: onboarding journal excluded from settings archive, preserved on restore, committed identity does not advance on failure and is published during recovery",
+    "VoiceLanguageSetupTest: no install until Continue; exact processor identity, language accessibility, accepted-plan progress including Portugal, waiting/retry/cancel, legacy plan and explicit-only sample callbacks",
+    "GitHubProfileToolAccessTest: explicit-only restoration preserving the complete profile, disabled touch rejection and no extra control/callback in the normal state"
+  ],
+  "portableTestClasses": {
+    "dev.chungjungsoo.gptmobile.presentation.ui.startscreen.OnboardingProgressTest": 9,
+    "dev.chungjungsoo.gptmobile.presentation.ui.voice.VoiceSetupPresentationTest": 7,
+    "dev.chungjungsoo.gptmobile.data.model.PluginRecommendationsTest": 6,
+    "dev.chungjungsoo.gptmobile.data.model.ProfileDisplayNameTest": 2
+  },
+  "spokenLocales": {
+    "English": [
+      "en-US"
+    ],
+    "Multi language": [
+      "en-US",
+      "fr-FR",
+      "de-DE",
+      "es-ES",
+      "it-IT",
+      "pt-BR",
+      "nl-NL",
+      "pt-PT"
+    ],
+    "source": "MediaPipeSpeechVoices.profiles for the accepted engine; pt-PT appears only when the accepted install plan includes the Portugal pack."
+  },
+  "changedFiles": [
+    "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupContentInstrumentedTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManager.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupPreferences.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/ChatRoomV2Dao.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/FeatureMaturity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/NewChatType.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendations.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ToolServiceCatalog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/FeatureMaturityBadge.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/NavigationGraph.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/Route.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupContent.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatProfileScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/NewChatTypeScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/SelectPlatformProfileCard.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainActivity.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/MainViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/AboutScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProgrammerSettings.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/McpToolsSelectionScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginConfigurationDialog.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ProfileToolsPanel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingsSearchRegistry.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolConnectionsScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/ToolServiceComponents.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgress.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStore.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModel.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/StartScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetup.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceNavigation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentation.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreset.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPreviewViewModel.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/CompleteBackupManagerTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/PluginRecommendationsTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayNameTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/main/StartupAndNavigationTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PluginRecommendationsDialogTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingProgressTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingStoreTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/OnboardingViewModelTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/startscreen/WelcomeIntroductionContentTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceLanguageSetupTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSetupPresentationTest.kt",
+    "scripts/validation/ux_onboarding_host.py",
+    "docs/repairs/ux-onboarding-2026-12-14-task.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProfileToolAccess.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubProfileToolAccessTest.kt"
+  ],
+  "followUps": [
+    {
+      "intent": "Preserve explicit GitHub profile revocation and make its recovery action testable.",
+      "requirements": [
+        "UX12.06"
+      ],
+      "production": "Extract the parent's exact conditional into GitHubProfileToolAccess; reuse it from GitHubProgrammerSettings. Only an explicit enabled Restore GitHub access press copies githubTools=true via the existing callback.",
+      "testsAdded": [
+        "restoringAccessRequiresAnExplicitActionAndPreservesEveryOtherProfileChoice",
+        "aDisabledRecoveryActionCannotChangeTheSavedProfile",
+        "normalAutomaticAccessHasNoExtraControlOrCallbackWhenEditabilityChanges"
+      ],
+      "executedChecks": [
+        {
+          "check": "ktlint 1.3.1 on the two production Kotlin files and one new test file",
+          "result": "PASS"
+        },
+        {
+          "check": "Exact source comparison against parent recovery conditional after indentation normalization",
+          "result": "PASS"
+        },
+        {
+          "check": "git diff --check",
+          "result": "PASS"
+        }
+      ],
+      "uiTestExecution": "NOT_RUN: Android/Compose runtime unavailable in this isolated host; integrated Android/device gate remains required. No full Android compile or broad testing attempted."
+    }
+  ]
+}

@@ -76,7 +76,7 @@ class GitHubApprovalBindingTest {
         assertNull(restored(repository = "other"))
         assertNull(restored(head = "d".repeat(40)))
         assertNull(restored(digest = "d".repeat(64)))
-        assertFalse(requireNotNull(restored()).autoApproveTools)
+        assertTrue(requireNotNull(restored()).toolsAutomaticallyAllowed)
     }
 
     @Test fun legacyApprovalUsesTheFrozenPatchButNeverChangesItsBoundSourceOrProfile() = runBlocking {

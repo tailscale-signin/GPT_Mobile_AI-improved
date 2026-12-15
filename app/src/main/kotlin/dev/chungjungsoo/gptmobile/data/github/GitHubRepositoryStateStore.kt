@@ -410,10 +410,28 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
     }
 
     private fun isSavedViewKey(key: String): Boolean =
-        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:")
+        key.startsWith("saved-view-body:") || key.startsWith("saved-view-access:") || key.startsWith("user-input:") || key.startsWith("choice-receipts:")
 
     private fun savedViewFile(identity: String, key: String): File? =
-        if (isSavedViewKey(key)) directory?.let { File(File(it, if (key.startsWith("user-input:")) "user-input" else "saved-results"), digest(identity) + ".record") } else null
+        if (isSavedViewKey(key)) {
+            directory?.let {
+                File(
+                    File(
+                        it,
+                        if (key.startsWith("user-input:")) {
+                            "user-input"
+                        } else if (key.startsWith("choice-receipts:")) {
+                            "choice-receipts"
+                        } else {
+                            "saved-results"
+                        }
+                    ),
+                    digest(identity) + ".record"
+                )
+            }
+        } else {
+            null
+        }
 
     /** Durable reads and user inputs have separate quotas; LRU pruning cannot discard either. */
     private suspend fun writeSavedViewLocked(identity: String, key: String, value: JsonObject) {
@@ -436,13 +454,20 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         val storedBytes = entries.sumOf { it.length() }
         val nextBytes = plainBytes + 28L
         val input = key.startsWith("user-input:")
-        val capacity = if (input) MAX_USER_INPUT_BYTES else MAX_SAVED_VIEW_BYTES
+        val choices = key.startsWith("choice-receipts:")
+        val capacity = if (input) {
+            MAX_USER_INPUT_BYTES
+        } else if (choices) {
+            MAX_CHOICE_RECEIPT_BYTES
+        } else {
+            MAX_SAVED_VIEW_BYTES
+        }
         val records = if (input) 64 else MAX_SAVED_VIEW_RECORDS
         check(
             storedBytes - previousBytes + nextBytes <= capacity &&
                 (previousBytes > 0 || entries.size < records)
         ) {
-            if (input) {
+            if (input || choices) {
                 "GITHUB_USER_INPUT_CAPACITY: the choice could not be saved. Existing answers remain retained; retry after freeing application storage."
             } else {
                 "GITHUB_SAVED_RESULT_CAPACITY: durable saved result quota reached. " +
@@ -732,6 +757,7 @@ class GitHubRepositoryStateStore private constructor(private val directoryProvid
         const val MAX_SAVED_VIEW_BYTES = 48L * 1024 * 1024
         const val MAX_SAVED_VIEW_RECORDS = 1024
         const val MAX_USER_INPUT_BYTES = 2L * 1024 * 1024
+        const val MAX_CHOICE_RECEIPT_BYTES = 16L * 1024 * 1024
         internal const val MAX_MEMORY_BYTES = 8 * 1024 * 1024
         private const val MAX_MEMORY_ENTRY_BYTES = 1024 * 1024
         private const val MAX_SESSION_MEMORY_BYTES = 32 * 1024 * 1024

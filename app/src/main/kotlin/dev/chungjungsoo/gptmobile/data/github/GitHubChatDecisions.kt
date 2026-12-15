@@ -78,7 +78,15 @@ data class GitHubDecisionResponse(val accepted: Boolean, val waiting: Boolean)
 /** Durable user input never replaces live connection authority or mutation receipts. */
 @Singleton
 class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositoryStateStore) {
-    @Serializable private data class Snapshot(val decisions: List<GitHubChatDecision> = emptyList())
+    @Serializable private data class Snapshot(val decisions: List<GitHubChatDecision> = emptyList(), val archivedChats: Set<Int> = emptySet())
+
+    @Serializable private data class ReceiptArchive(val receipts: List<GitHubChatDecision> = emptyList())
+    private data class HistorySelection(val chatId: Int, val workspace: String, val conversationIdentity: String, val messageIds: Set<Int>)
+    private val archivedChats = mutableSetOf<Int>()
+    private val temporaryReceipts = mutableMapOf<Int, List<GitHubChatDecision>>()
+    private val historyMutable = MutableStateFlow<List<GitHubChatDecision>>(emptyList())
+    val history = historyMutable.asStateFlow()
+    private var historySelection: HistorySelection? = null
     private val mutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     private val mutable = MutableStateFlow<List<GitHubChatDecision>>(emptyList())
@@ -94,7 +102,19 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         if (loaded) return
         val current = store.read(SCOPE, KEY)
         val saved = current ?: store.read(SCOPE, LEGACY_KEY)
-        val restored = saved?.let { json.decodeFromJsonElement(Snapshot.serializer(), it).decisions }.orEmpty()
+        val snapshot = saved?.let { json.decodeFromJsonElement(Snapshot.serializer(), it) } ?: Snapshot()
+        archivedChats += snapshot.archivedChats
+        val restored = snapshot.decisions.map { decision ->
+            // An archive rename can succeed before the active snapshot is acknowledged.
+            // Recover that exact saved answer; never offer a second answer for its ID.
+            if (decision.answer != null) {
+                decision
+            } else {
+                archive(decision.chatId).firstOrNull { it.id == decision.id }?.also {
+                    require(it.questionIdentity() == decision.questionIdentity()) { "Archived choice identity changed." }
+                }?.copy(delivered = decision.delivered, persistent = decision.persistent) ?: decision
+            }
+        }
         // Reloading after a failed disk acknowledgment must not erase live
         // temporary-chat inputs; those intentionally have no on-disk copy.
         mutable.value = restored + mutable.value.filter { !it.persistent && restored.none { savedDecision -> savedDecision.id == it.id } }
@@ -103,14 +123,17 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
             store.write(SCOPE, KEY, saved)
             store.remove(SCOPE, LEGACY_KEY)
         }
+        retainReceipts(mutable.value)
         loaded = true
     }
 
     private suspend fun save(items: List<GitHubChatDecision>) {
         withContext(NonCancellable) {
             try {
-                store.write(SCOPE, KEY, json.encodeToJsonElement(Snapshot(items.filter { it.persistent })).jsonObject)
+                retainReceipts(items)
+                store.write(SCOPE, KEY, json.encodeToJsonElement(Snapshot(items.filter { it.persistent }, archivedChats)).jsonObject)
                 mutable.value = items
+                refreshHistory()
             } catch (failure: Exception) {
                 // An interrupted filesystem acknowledgment may follow a successful
                 // rename. Reload authoritative input before accepting another answer.
@@ -120,11 +143,65 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         }
     }
 
+    /** Load only this transcript's visible turns. Receipts never re-enter the execution queue. */
+    suspend fun loadHistory(chatId: Int, workspace: String, conversationIdentity: String, messageIds: Set<Int>) = mutex.withLock {
+        loadLocked()
+        historySelection = HistorySelection(chatId, workspace, conversationIdentity, messageIds)
+        refreshHistory()
+    }
+
+    private suspend fun archive(chatId: Int): List<GitHubChatDecision> =
+        store.read(SCOPE, archiveKey(chatId))?.let { json.decodeFromJsonElement(ReceiptArchive.serializer(), it).receipts }.orEmpty()
+
+    private suspend fun retainReceipts(items: List<GitHubChatDecision>) {
+        for ((chatId, answered) in items.filter { it.answer != null }.groupBy { it.chatId }) {
+            val persistent = answered.any { it.persistent }
+            val prior = if (persistent) archive(chatId) else temporaryReceipts[chatId].orEmpty()
+            val additions = answered.filter { decision ->
+                prior.firstOrNull { it.id == decision.id }?.also { saved ->
+                    require(saved.questionIdentity() == decision.questionIdentity() && saved.answer == decision.answer && saved.selectedOption == decision.selectedOption) { "Saved choice receipts are immutable." }
+                } == null
+            }.map { it.copy(delivered = true) }
+            if (additions.isNotEmpty()) {
+                val receipts = prior + additions
+                if (persistent) {
+                    // Register cleanup ownership before the first archive rename. A failed
+                    // active-snapshot acknowledgment cannot orphan private choice content.
+                    if (chatId !in archivedChats) {
+                        store.write(SCOPE, KEY, json.encodeToJsonElement(Snapshot(mutable.value.filter { it.persistent }, archivedChats + chatId)).jsonObject)
+                        archivedChats += chatId
+                    }
+                    store.write(SCOPE, archiveKey(chatId), json.encodeToJsonElement(ReceiptArchive(receipts)).jsonObject)
+                    archivedChats += chatId
+                } else {
+                    temporaryReceipts[chatId] = receipts
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshHistory() {
+        val selection = historySelection ?: return
+        val archived = archive(selection.chatId) + temporaryReceipts[selection.chatId].orEmpty()
+        historyMutable.value = (archived + mutable.value.filter { it.answer != null }).associateBy { it.id }.values.filter {
+            it.chatId == selection.chatId &&
+                it.workspace == selection.workspace &&
+                it.conversationIdentity == selection.conversationIdentity &&
+                it.sourceMessageId in selection.messageIds
+        }
+    }
+
+    // Delivery and attempt ownership can change; the asked question and its source cannot.
+    private fun GitHubChatDecision.questionIdentity() = copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = false, runId = null, offeredAtMillis = null, answeredAtMillis = null, selectedOption = null)
+
     suspend fun request(proposal: GitHubChatDecision, useSuggestion: Boolean = false, waitForAnswer: Boolean = true, offered: suspend (GitHubChatDecision) -> Unit = {}): GitHubChatDecision {
         var created = false
         val current = mutex.withLock {
             loadLocked()
             val existing = mutable.value.firstOrNull { it.id == proposal.id }
+                ?: (archive(proposal.chatId) + temporaryReceipts[proposal.chatId].orEmpty()).firstOrNull { it.id == proposal.id }?.also { saved ->
+                    save(mutable.value.filter { !it.delivered } + mutable.value.filter { it.delivered }.takeLast(MAX_HISTORY) + saved)
+                }
             require(existing == null || existing.copy(answer = null, delivered = false, cancelled = false, automatic = false, persistent = proposal.persistent, offeredAtMillis = proposal.offeredAtMillis, answeredAtMillis = proposal.answeredAtMillis, runId = proposal.runId, selectedOption = proposal.selectedOption) == proposal) { "Decision identity or revision changed." }
             // A resumed task may own the same question under a new run. Rebind
             // unanswered choices before issuing replacement notification actions.
@@ -216,17 +293,28 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
     suspend fun dismiss(id: String, chatId: Int) = mutex.withLock {
         loadLocked()
         // A live run must receive an explicit stop instruction, never a vanished form.
-        save(mutable.value.map { if (it.id == id && it.chatId == chatId && !it.delivered) it.copy(answer = "Stop this task. Do not implement the proposed choice.", delivered = it.id !in waiters, cancelled = true, answeredAtMillis = System.currentTimeMillis()) else it })
+        save(mutable.value.map { if (it.id == id && it.chatId == chatId && !it.delivered) it.copy(answer = it.answer ?: "Stop this task. Do not implement the proposed choice.", delivered = it.id !in waiters, cancelled = true, answeredAtMillis = it.answeredAtMillis ?: System.currentTimeMillis()) else it })
     }
 
     suspend fun setPersistent(chatId: Int, persistent: Boolean) = mutex.withLock {
         loadLocked()
+        if (persistent) {
+            retainReceipts(temporaryReceipts[chatId].orEmpty().map { it.copy(persistent = true) })
+            temporaryReceipts.remove(chatId)
+        } else {
+            temporaryReceipts[chatId] = archive(chatId).map { it.copy(persistent = false) }
+            store.remove(SCOPE, archiveKey(chatId))
+            archivedChats.remove(chatId)
+        }
         save(mutable.value.map { if (it.chatId == chatId) it.copy(persistent = persistent) else it })
     }
 
     suspend fun deleteChat(chatId: Int): List<String> = mutex.withLock {
         loadLocked()
-        val removed = mutable.value.filter { it.chatId == chatId }.map { it.id }
+        val removed = (mutable.value.filter { it.chatId == chatId } + archive(chatId)).map { it.id }.distinct()
+        store.remove(SCOPE, archiveKey(chatId))
+        temporaryReceipts.remove(chatId)
+        archivedChats.remove(chatId)
         save(mutable.value.filterNot { it.chatId == chatId })
         removed
     }
@@ -235,8 +323,13 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
     suspend fun resetAfterRestore(): List<String> = mutex.withLock {
         loadLocked()
         val removed = mutable.value.map { it.id }
+        (archivedChats + mutable.value.map { it.chatId }).forEach { store.remove(SCOPE, archiveKey(it)) }
         store.remove(SCOPE, KEY)
         store.remove(SCOPE, LEGACY_KEY)
+        archivedChats.clear()
+        temporaryReceipts.clear()
+        historyMutable.value = emptyList()
+        historySelection = null
         mutable.value = emptyList()
         loaded = true
         removed
@@ -246,6 +339,7 @@ class GitHubChatDecisions @Inject constructor(private val store: GitHubRepositor
         private const val SCOPE = "github-chat-decisions"
         private const val KEY = "user-input:decisions-v2"
         private const val LEGACY_KEY = "decisions-v1"
+        private fun archiveKey(chatId: Int) = "choice-receipts:$chatId"
         const val MAX_PENDING = 16
         const val MAX_HISTORY = 48
         fun workspaceKey(context: GitHubConversationContext): String = GitHubRepositoryStateStore.digest(listOf(context.connectionUid, context.owner.lowercase(java.util.Locale.ROOT), context.repo.lowercase(java.util.Locale.ROOT), context.ref, context.mainProfileUid).joinToString("\u0000"))

@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,10 +48,10 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
+import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
 import dev.chungjungsoo.gptmobile.data.privacy.PrivacyProfileEligibility
@@ -92,10 +91,9 @@ internal fun SelectPlatformProfileCard(
         null -> null
     }
     val favoriteLabel = stringResource(if (profile.isFavorite) R.string.picker_remove_favorite else R.string.picker_add_favorite)
-    val lines = if (LocalDensity.current.fontScale >= 1.3f) 3 else 1
     val surface = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     val online = gatewayAvailability?.isOnline == true
-    val nameColor = if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val nameColor = if (selected || online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val treatment = remember(online, nameColor, surface) {
         if (online) gatewayNameTreatment(nameColor.toArgb(), surface.toArgb()) else GatewayNameTreatment(surface.toArgb(), 1f)
     }
@@ -130,7 +128,7 @@ internal fun SelectPlatformProfileCard(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                profile.name,
+                                aiProfileDisplayName(profile.name),
                                 Modifier.weight(1f).background(Color(treatment.backgroundArgb), MaterialTheme.shapes.extraSmall).alpha(nameAlpha)
                                     .testTag("gateway_name_${profile.uid}").semantics { gatewayNameOpacity = nameAlpha },
                                 color = nameColor,
@@ -154,8 +152,6 @@ internal fun SelectPlatformProfileCard(
                         privacyLabel?.let { label ->
                             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("privacy_profile_status_${profile.uid}"))
                         }
-                        Text(profile.model, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.primary, maxLines = lines, overflow = TextOverflow.Ellipsis)
-                        Text(route.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("profile_route_${profile.uid}"))
                     }
                 }
                 insight?.compact()?.let { compact ->

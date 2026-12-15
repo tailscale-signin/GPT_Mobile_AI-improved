@@ -96,7 +96,7 @@ internal fun GitHubSavedDecisionActions(decisions: List<GitHubChatDecision>, bus
     decisions.forEach { decision ->
         key(decision.id) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("github_saved_decision_${decision.id}"), verticalAlignment = Alignment.CenterVertically) {
-                Text("Choice saved", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                Text(if (busy) "Continuing" else "Ready to continue", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { onContinue(decision.id) }, enabled = !busy) { Text("Continue") }
                 TextButton(onClick = { onStop(decision.id) }) { Text("Stop task") }
             }

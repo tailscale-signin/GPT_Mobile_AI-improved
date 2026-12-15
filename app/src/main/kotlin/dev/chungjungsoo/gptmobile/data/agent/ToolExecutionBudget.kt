@@ -386,7 +386,9 @@ class ToolExecutionBudget(
                 return { withBudgetState(failure(toolCallBudgetMessage()).copy(toolCallBudgetExhausted = true)) }
             }
             val authorized = try {
-                authorize(callId, arguments)
+                dev.chungjungsoo.gptmobile.data.github.GitHubTaskIntentScope.withAccepted(taskIntent) {
+                    authorize(callId, arguments)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (rejected: dev.chungjungsoo.gptmobile.data.permissions.ToolAuthorizationRejected) {

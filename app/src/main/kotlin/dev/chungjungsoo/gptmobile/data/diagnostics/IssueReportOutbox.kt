@@ -31,7 +31,8 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
         val storedAtMillis: Long,
         val updatedAtMillis: Long,
         val route: IssueReportRoute? = null,
-        val deliveryEvidence: DeliveryEvidence? = null
+        val deliveryEvidence: DeliveryEvidence? = null,
+        val batchSnapshot: IssueReportBatchSnapshot? = null
     ) {
         val receiptKey: String get() = "$reportId:$updatedAtMillis:${state.name}"
 
@@ -44,20 +45,26 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
         }
     }
 
-    fun approve(report: IssueReport, payload: String = report.approvedPayload()): Entry = synchronized(lock) {
+    fun approve(report: IssueReport, payload: String = report.approvedPayload(), route: IssueReportRoute? = null, batchSnapshot: IssueReportBatchSnapshot? = null): Entry = synchronized(lock) {
+        report.approvedPayload()
+        require(route == null || route.valid())
+        require(report.batch == null || batchSnapshot != null) { "A batch must retain its original incidents." }
+        require(batchSnapshot == null || batchSnapshot.report == report && batchSnapshot.valid())
         require(payload.encodeToByteArray().size <= IssueReport.MAX_PAYLOAD_BYTES) { "Report exceeds the submission limit" }
         require(IssueReportContext.validDiagnosticsIn(IssueReport.json.parseToJsonElement(payload).jsonObject["context"])) { "Invalid report diagnostics." }
         require(IssueReport.json.decodeFromString(IssueReport.serializer(), payload) == report) { "Approved report identity changed" }
         val existing = load(report.reportId)
         if (existing != null) {
             check(existing.payload == payload) { "Approved report payload changed" }
+            check(batchSnapshot == null || existing.batchSnapshot == batchSnapshot) { "Approved incident evidence changed" }
             return@synchronized existing
         }
         val known = entries()
         // An unreadable entry is still retained approved work and consumes capacity.
         check(reportIds().size - known.count { it.state == State.SENT } < MAX_PENDING_REPORTS) { CAPACITY_MESSAGE }
         val time = now()
-        Entry(report.reportId, payload, report.title, report.feature, report.errorCode, storedAtMillis = time, updatedAtMillis = time, deliveryEvidence = DeliveryEvidence.NOT_DISPATCHED).also(::save)
+        val title = report.title ?: report.batch?.let { "${it.incidents.size} incidents · ${it.occurrenceCount} occurrences" }
+        Entry(report.reportId, payload, title, report.feature, report.errorCode, storedAtMillis = time, updatedAtMillis = time, route = route, deliveryEvidence = DeliveryEvidence.NOT_DISPATCHED, batchSnapshot = batchSnapshot).also(::save)
     }
 
     fun load(reportId: String): Entry? = synchronized(lock) {
@@ -70,7 +77,9 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
             IssueReport.json.decodeFromString(Entry.serializer(), bytes.decodeToString()).also {
                 check(it.reportId == reportId && it.payload.encodeToByteArray().size <= IssueReport.MAX_PAYLOAD_BYTES) { "Saved report identity changed" }
                 val report = IssueReport.json.decodeFromString(IssueReport.serializer(), it.payload)
+                report.approvedPayload()
                 check(report.reportId == reportId) { "Saved payload identity changed" }
+                check((report.batch == null || it.batchSnapshot != null) && (it.batchSnapshot == null || it.batchSnapshot.report == report && it.batchSnapshot.valid())) { "Saved incident evidence changed" }
                 check(it.state != State.SENT || (it.issueNumber ?: 0) > 0) { "Saved report receipt is invalid" }
                 check(it.route == null || it.route.valid()) { "Saved report destination is invalid" }
             }
@@ -158,7 +167,10 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
     companion object {
         private val lock = Any()
         private val REPORT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-        private const val MAX_STORED_BYTES = 32 * 1024
+
+        // Public wire payloads remain limited to 8192 bytes. The single atomic local
+        // record additionally retains up to 24 original redacted incident payloads.
+        private const val MAX_STORED_BYTES = 512 * 1024
         internal const val MAX_PENDING_REPORTS = 24
         internal const val MAX_CONFIRMED_REPORTS = 24
         internal const val CAPACITY_MESSAGE = "Report storage is full. Review or remove saved reports before sending another."

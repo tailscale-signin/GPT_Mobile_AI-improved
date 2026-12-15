@@ -40,14 +40,14 @@ internal enum class VoiceSetupPreset(
     val voiceId: String
 ) {
     ENGLISH(
-        "English only",
+        "English",
         VoiceRecognitionConfiguration(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.CPU, automaticCompute = true),
         VoiceSpeechBackend.POCKET_CPU,
         MediaPipeSpeechEngine.POCKET,
         "alba"
     ),
     MULTILINGUAL(
-        "Multiple languages",
+        "Multi language",
         VoiceRecognitionConfiguration(VoiceRecognitionModel.DEFAULT, VoiceRecognitionCompute.CPU, automaticCompute = true),
         VoiceSpeechBackend.POCKET_MULTILINGUAL_CPU,
         MediaPipeSpeechEngine.POCKET_MULTILINGUAL,

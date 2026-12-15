@@ -154,6 +154,16 @@ class ServiceState:
                     pass
         return result
 
+    def queue_observations(self, now):
+        from v14.queue_observation import observation, revision
+        with self.capacity:
+            if self.draining:
+                return {}
+            ordered = [value[1] for _, value in sorted(self.pending.items(), key=lambda item: item[1])]
+            stamp = revision(self.instance_id, ordered)
+            return {job_id: observation(index + 1, 'generation_workers', self.instance_id, stamp, now, 'generation')
+                    for index, job_id in enumerate(ordered) if ordered.count(job_id) == 1}
+
     def install(self, runtime):
         self.runtime = runtime
         runtime.gateway_draining = False

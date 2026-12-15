@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -29,12 +28,13 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
@@ -57,7 +57,7 @@ class ComposerControlsInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun inlineIntelligenceRangeRequiresApplyAndPreservesTheDraft() {
+    fun editingIntelligenceRangeCommitsGestureAndPreservesTheDraft() {
         val draft = "  Keep this exact draft\nwith Unicode \uD83D\uDCAC  "
         val input = TextFieldState(draft)
         val effort = mutableStateOf<IntelligenceEffort?>(null)
@@ -86,28 +86,28 @@ class ComposerControlsInstrumentedTest {
         val toolbar = composeRule.onNodeWithTag("chat_composer_actions").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("The message editor must be above the composer actions", editor.bottom <= toolbar.top + 1.dp)
         composeRule.onNodeWithText("Profile default").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_message_input").performClick()
+        composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
-        composeRule.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        composeRule.onNodeWithTag("chat_intelligence_slider").performTouchInput { click(centerRight) }
+        composeRule.onNodeWithTag("chat_message_input").assertIsFocused()
+        composeRule.onNodeWithTag("chat_intelligence_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_intelligence_apply").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_intelligence_cancel").assertDoesNotExist()
         composeRule.runOnIdle {
-            assertEquals(null, effort.value)
-            assertTrue(selections.isEmpty())
+            assertEquals(IntelligenceEffort.PRO, effort.value)
+            assertEquals(listOf(IntelligenceEffort.PRO), selections)
             assertEquals(0, sent)
             assertEquals(draft, input.text.toString())
         }
-        composeRule.onNodeWithTag("chat_intelligence_cancel").performClick()
-        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
-        composeRule.onNodeWithText("Profile default").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
-        val reopenedRange = composeRule.onNodeWithTag("chat_intelligence_slider").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
-        assertEquals(IntelligenceEffort.BALANCED.ordinal.toFloat(), reopenedRange.current, 0f)
-        composeRule.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
-        composeRule.onNodeWithTag("chat_intelligence_apply").performClick()
-        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_effort_setting_instant").performClick()
+        composeRule.onNodeWithText("Done").performClick()
         composeRule.runOnIdle {
             assertEquals(IntelligenceEffort.INSTANT, effort.value)
-            assertEquals(listOf(IntelligenceEffort.INSTANT), selections)
+            assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT), selections)
             assertEquals(0, sent)
             assertEquals(draft, input.text.toString())
         }
@@ -144,14 +144,14 @@ class ComposerControlsInstrumentedTest {
             composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertInsideComposer(tag)
         }
-        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        composeRule.onNodeWithTag("chat_message_input").performClick()
+        composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
-        for (tag in listOf("chat_intelligence_cancel", "chat_intelligence_apply", "chat_stop", "chat_send")) {
+        for (tag in listOf("chat_stop", "chat_send")) {
             composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertInsideComposer(tag)
         }
-        composeRule.onNodeWithTag("chat_intelligence_cancel").performClick()
         composeRule.onNodeWithTag("chat_send").assertIsEnabled().performClick()
         composeRule.onNodeWithTag("chat_stop").assertIsEnabled().performClick()
         composeRule.runOnIdle {

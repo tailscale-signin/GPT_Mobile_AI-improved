@@ -62,6 +62,7 @@ data class GatewayJobSummary(
     @SerialName("server_now") val serverNow: Double? = null,
     @SerialName("queue_reason") val queueReason: String? = null,
     @SerialName("queue_position") val queuePosition: Int? = null,
+    @SerialName("queue_observation") val queueObservation: GatewayQueueObservation? = null,
     @SerialName("result_available") val resultAvailable: Boolean = false,
     @SerialName("allowed_actions") val allowedActions: List<String> = emptyList(),
     @SerialName("cancellation_requested") val cancellationRequested: Boolean = false,

@@ -355,18 +355,28 @@ class GitHubFixturePatchConsentTest {
     }
 
     @Test fun nativeRecoveryRechecksCurrentWorkspaceWritePreferenceInsidePublicationCallback() = runBlocking {
-        val revoked = nativeRecovery("exact", revokeDuringExecution = true)
-        assertEquals(1, revoked.first)
-        assertEquals(0, revoked.second)
+        for (policy in listOf("READ_ONLY", "ASK_WRITES", "TRUSTED")) {
+            val revoked = nativeRecovery("exact", revokeDuringExecution = true, toolPolicy = policy)
+            assertEquals(policy, 1, revoked.first)
+            assertEquals(policy, 0, revoked.second)
+        }
+    }
+
+    @Test fun nativeRecoveryCannotApproveAfterExplicitModeRevocationUnderAnyConnectionPolicy() = runBlocking {
+        for (policy in listOf("READ_ONLY", "ASK_WRITES", "TRUSTED")) {
+            val revoked = nativeRecovery("exact", initiallyRevoked = true, toolPolicy = policy)
+            assertEquals(policy, 0, revoked.first)
+            assertEquals(policy, 0, revoked.second)
+        }
     }
 
     /** Exercise the real worker reconciliation with mocked Android/remote service boundaries. */
-    private suspend fun nativeRecovery(kind: String, revokeDuringExecution: Boolean = false): Pair<Int, Int> {
+    private suspend fun nativeRecovery(kind: String, revokeDuringExecution: Boolean = false, initiallyRevoked: Boolean = false, toolPolicy: String = "ASK_WRITES"): Pair<Int, Int> {
         val store = GitHubRepositoryStateStore()
         val decisions = GitHubChatDecisions(store)
         val request = "Implement the requested fix and test all GitHub tools\n${GitHubIntegrationTestMode.FIXTURE.marker}"
-        val connection = ToolConnection("account", "Account", "account", "GITHUB", null, "BEARER", "credential", null, toolPolicy = if (revokeDuringExecution) "READ_ONLY" else "ASK_WRITES")
-        var selected = context.copy(autoApproveTools = revokeDuringExecution)
+        val connection = ToolConnection("account", "Account", "account", "GITHUB", null, "BEARER", "credential", null, toolPolicy = toolPolicy)
+        var selected = context.copy(autoApproveTools = false)
         val nativeAuthority = authority.copy(
             workspace = selected,
             permissionRevision = GitHubAuthorizationIdentity.permission(connection.authType, connection.toolPolicy, connection.approvedReadTools, connection.endpointUrl),
@@ -445,13 +455,20 @@ class GitHubFixturePatchConsentTest {
         coEvery { engineering.execute(any(), any()) } coAnswers {
             val checkAuthority = secondArg<suspend () -> Boolean>()
             check(checkAuthority())
-            if (revokeDuringExecution) selected = selected.copy(autoApproveTools = false)
+            if (revokeDuringExecution) selected = selected.copy(toolAccess = GitHubToolAccess.REVOKED)
             if (checkAuthority()) publications++
             "retained-native-operation"
         }
-        GitHubNativeApprovalRecovery(engineering, store, database, settings, queue, decisions, connections, auth).resume(patch().taskId)
-        if (kind != "exact") coVerify(exactly = 0) { engineering.approve(any(), any(), any()) }
-        if (kind == "exact") coVerify(exactly = 1) { engineering.execute(any(), any()) }
+        val permissionAuthority = mockk<dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore.Approval>()
+        val trust = mockk<dev.chungjungsoo.gptmobile.data.permissions.ToolTrustStore> {
+            every { captureApproval(connection, "github", any()) } returns permissionAuthority
+            every { isApprovalCurrent(permissionAuthority, connection) } returns true
+            every { explicitlyRevoked(connection, "github", any()) } returns false
+        }
+        if (initiallyRevoked) selected = selected.copy(toolAccess = GitHubToolAccess.REVOKED)
+        GitHubNativeApprovalRecovery(engineering, store, database, settings, queue, decisions, connections, auth, trust).resume(patch().taskId)
+        if (kind != "exact" || initiallyRevoked) coVerify(exactly = 0) { engineering.approve(any(), any(), any()) }
+        if (kind == "exact" && !initiallyRevoked) coVerify(exactly = 1) { engineering.execute(any(), any()) }
         return approvals to publications
     }
 }

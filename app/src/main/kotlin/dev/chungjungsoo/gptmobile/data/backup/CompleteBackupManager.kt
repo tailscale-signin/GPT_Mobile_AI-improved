@@ -1296,7 +1296,24 @@ class CompleteBackupManager @Inject constructor(
     }
 
     private fun clearRestoreMarker() {
+        val committed = database.openHelper.readableDatabase.query("SELECT transaction_id FROM $RESTORE_MARKER_TABLE WHERE singleton = 1").use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        if (committed != null) {
+            // Publish only the database commit, including recovery after process death.
+            // Keep the marker until this tiny journal is durable, so recovery can retry it.
+            check(context.getSharedPreferences(BACKUP_UI_PREFS, Context.MODE_PRIVATE).edit().putString("last_committed_restore", committed).commit())
+        }
         database.openHelper.writableDatabase.execSQL("DELETE FROM $RESTORE_MARKER_TABLE")
+    }
+
+    internal suspend fun lastCommittedRestoreIdentity(): String? = withContext(Dispatchers.IO) {
+        context.getSharedPreferences(BACKUP_UI_PREFS, Context.MODE_PRIVATE).getString("last_committed_restore", null)
+    }
+
+    /** Welcome only offers export when it has actual settings to preserve, not just tour state. */
+    internal suspend fun hasSavedSettings(): Boolean = withContext(Dispatchers.IO) {
+        preferences.read().isNotEmpty() || preferences.readShared().values.any { it.isNotEmpty() }
     }
 
     private companion object {

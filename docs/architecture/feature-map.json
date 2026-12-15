@@ -1155,7 +1155,7 @@
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/PrivacyChatPresentationTest.kt":"6a9507d22b4f5f3b0b54f392f470d93945a8655e",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SettledMarkdownRendererTest.kt":"e42d607db8a129e5b4d914b4a12295fd70a6c92c",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt":"e77bc4b5c9f936e1157b7cbcefb9924992c2a440",
-"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt":"85dd2d88a17456fdf5e2091995ce7b85ed056e3d",
+"app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt":"54693fc163f6526efd258d872d1cfbd27ceff023",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/ConversationSearchControllerTest.kt":"d3d3431468120631818586edd5553d5c90cdfda7",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/GatewayConversationsViewModelTest.kt":"14a16ad1a2a0dd86e13f621c39328eaae4354aed",
 "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/home/HomeSearchRefreshTest.kt":"8949ee49537155a20d054a2ae151ffbf71a726af",

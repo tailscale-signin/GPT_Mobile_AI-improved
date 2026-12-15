@@ -786,22 +786,23 @@
     "file": "docs/repairs/evidence/ux-enhancements-2026-12-14/issue-batch/junit.log",
     "original_sha256": "ab2f5c332d0995918e9243467e39cae9c3a0d0288715702af409d950dae79cb6",
     "normalized_sha256": "8bd3e58d85875220658637eebbf328d4b99d716fa481ca0a99113dd895b32bd0",
-    "change": "Remove only trailing empty line; retained JUnit test outcome unchanged.",
+    "change": "Exact original JUnit bytes retained in upstream gzip with encoding metadata; preliminary whitespace-only commit was dropped.",
     "superseded_by": "15e16259d603c1ec0415336f823388663e29fa7c",
-    "final_change": "Preserve the incoming removal of the text JUnit log plus exact-original-byte gzip and encoding receipt. Drop the local trailing-newline-only commit during rebase."
+    "final_change": "Preserve the incoming removal of the text JUnit log plus exact-original-byte gzip and encoding receipt. Drop the local trailing-newline-only commit during rebase.",
+    "preliminary_change": "Remove only trailing empty line; retained JUnit test outcome unchanged."
   },
   "preserved_concurrent_commits": [
     "20a2cfdbe2a8ffb0b7e71622084bf8747eb3d68a",
     "a8ef4b58b1e93ec67a39aa600dfdd6b124f2642c",
-    "15e16259d603c1ec0415336f823388663e29fa7c"
+    "15e16259d603c1ec0415336f823388663e29fa7c",
+    "53fcc82ee69ff3f38eef27a654defcf797af9c40"
   ],
   "local_repair_commits": [
-    "947573d092a277aa316a7ddd57650bfb90d68d0d",
-    "1ab362463974002448297034fd9b4597a2dbea05",
-    "863dacc552ff13ecd0060f869e93f4fe88567c00",
-    "9be9e44a2048b8d8550872e8179a44219d540c30",
-    "f0afa14ee87e3ba3886334a901c7801e7b4dfc7b",
-    "c79f35fad183f4a16f25659615b2600840b7a043"
+    "816b54764a5139a1cf607264d9625d59b417e671",
+    "e5c05155666d4de1d57efa41e37a6cdf56e87779",
+    "283bc4d4ec6725861c93df566e52cbddd2e7fa5c",
+    "3839754eb7e567f81bd608d697c2c9d7bd1aaf3c",
+    "aa3675f47db0e40e91a62096a4262e776bfe07f6"
   ],
   "ci_review_fixture_repair": {
     "test": "IntelligenceWorkflowSessionTest.consistentReviewCannotOverruleExplicitOutputContractAcrossRestore",
@@ -820,7 +821,7 @@
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
         "7e770790e968351ce8fee070af3dc25b16f91718",
-        "863dacc552ff13ecd0060f869e93f4fe88567c00"
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
@@ -880,7 +881,7 @@
       "action": "Reviewed current adaptive context planning and the caller-owned GitHub prompt floor. Fresh regression qualification verifies that the captured aggregate can fit by reducing only adaptive output/result reserves while retaining mandatory request/schema input and estimated safety; an explicit output limit still rejects instead of being silently reduced.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "863dacc552ff13ecd0060f869e93f4fe88567c00"
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
@@ -908,7 +909,7 @@
       "action": "Audited the current adaptive planner and GitHub optional-boilerplate prompt floor and added the exact larger-aggregate negative regression. The allocator must retain mandatory user/project/schema input and safety; a truly mandatory oversized request requires the owned prompt floor to remove optional boilerplate or confirmed larger capacity, not silent clipping or a fabricated route cap.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "863dacc552ff13ecd0060f869e93f4fe88567c00"
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
@@ -936,7 +937,7 @@
       "observed_cause": "The historical CHAT_FAILED report contained no producer code, invocation identity or causal failure details. Its upstream provider cause cannot be recovered from that record. Current bare ProviderEvent.Failed events could still reach terminal publication without a useful boundary code.",
       "action": "Added a terminal-only observed-invocation fallback after all existing connection, protocol and output-limit recovery decisions. Otherwise bare failures now retain their original message/invocation identity and report PROVIDER_INVOCATION_FAILED at model_invocation with original provider code ABSENT. The fallback invents no dispatch, acceptance, HTTP status, exception or reconciliation facts and grants no replay. Typed evidence, waits/progress, and declared complete/partial outcomes bypass it unchanged.",
       "implementation_commits": [
-        "9be9e44a2048b8d8550872e8179a44219d540c30"
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
@@ -978,7 +979,7 @@
       "action": "Audited the retained acceptance outcome and freshly qualified the existing selected-profile, no-tools explanation and answer-delivery owners. Failed or incomplete generation does not become a successful explanation; selected invocation/usage identity and durable completion are checked before publication. The new terminal failure fallback improves bare-event provenance where applicable. Required fixtures and acceptance criteria remain visible rather than being marked successful.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "9be9e44a2048b8d8550872e8179a44219d540c30"
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationGeneration.kt",
@@ -1058,7 +1059,7 @@
         3808
       ],
       "observed_cause": "Native GitHub reads exhausted three attempts with zero HTTP responses and typed DNS failure. Reported operations included PR reviews/status, CI jobs/runs, repository context/commit, and issue listing.",
-      "action": "Reviewed and executed the existing bounded native read recovery, scheduler and circuit behavior. Three read attempts stay one logical circuit observation; recovery is limited to proven nonmutation reads and retains authority and retry allowance. Validated no response is treated as evidence, and one failing endpoint does not poison unrelated endpoint lanes.",
+      "action": "Reviewed and executed the existing bounded native read recovery, scheduler and circuit behavior. Three read attempts stay one logical circuit observation; recovery is limited to proven nonmutation reads and retains authority and retry allowance. Unanswered reads are not promoted to evidence, and one failing endpoint does not poison unrelated endpoint lanes.",
       "implementation_commits": [],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRetry.kt",
@@ -1231,7 +1232,7 @@
       "observed_cause": "Older chat reports at 866c2ab record SOURCE_UNAVAILABLE for web_search and omit dispatch, retry/reconciliation and causal tool identity, so they do not establish the remote engine failure mechanism.",
       "action": "Added causal tool identity, original bounded failure tag, actual dispatch and receipt-derived reconciliation/retry data at the app-assisted chat boundary. Preserved authoritative source acquisition and existing multi-engine fallback, distinguished successful empty results from transport failure, and validated healthy fallback without unbounded retries. Unresolved previews remain retained but cannot open optional work or the answer writer.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1419,7 +1420,7 @@
       "observed_cause": "Paired old tool/chat NETWORK_TIMEOUT reports from the same run. The tool report was dispatched and its original-code hash matches the bounded native TIMEOUT tag; recovery/dispatch detail was lost at the chat boundary.",
       "action": "Preserved timeout identity and actual dispatch through the chat boundary. Existing native recovery vetoes now also govern user-facing retry guidance; report stages use accepted tool_execution/tool_precheck enums. Regression tests cover six veto/unknown-outcome forms, exact cause/call propagation, and no extra replay.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1540,20 +1541,22 @@
       "observed_cause": "A read-only CI task retained a generic CHAT_FAILED original failure without causal evidence; CI_OBSERVATION remained blocked and no draft was extracted.",
       "action": "Reviewed the causal fallback and incomplete-acceptance boundary, and executed tests proving original typed identity survives a generic/missing classifier while obligations remain retained. Flagged the generic provider classification to the provider-fallback owner for the concurrent #3760 repair. The new terminal diagnostic fallback additionally identifies a wholly untyped model-invocation failure after existing recovery decisions; typed acceptance details and unknown historical causes remain unchanged.",
       "implementation_commits": [
-        "9be9e44a2048b8d8550872e8179a44219d540c30"
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpoint.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnostics.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerificationCheckpointTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnosticsTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunTerminalDiagnosticsTest.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt"
       ],
       "tests": [
         "github-verification-checkpoint/receipt.json: 28 tests passed, including originalCausalIdentitySurvivesGenericAndMissingProviderClassification and terminal cause preservation.",
         "Integrated intelligence: 145 passing tests, including the new terminal fallback helper; full native AgentRunner integration remains hosted qualification."
       ],
-      "limitation": "The report explicitly says causal evidence unavailable. No provider failure subtype or connection to #3760 can be proven; root may add the separate provider-fallback commit after integration.",
+      "limitation": "The report explicitly says causal evidence unavailable. No provider failure subtype or connection to #3760 can be proven",
       "id": "issues_3795"
     },
     {
@@ -1611,7 +1614,7 @@
       "observed_cause": "Both pre-dispatch web_search APP_ERROR reports have retryable=false, requiresReconciliation=false, and the domain-separated original-code hash for SEARCH_EFFORT_EXHAUSTED. A legitimate local search cap was missing its public diagnostic alias. A related focused-search path also mislabeled an already-spent allowance as missing engines.",
       "action": "Added the exact reporting alias SEARCH_EFFORT_EXHAUSTED -> TOOL_BUDGET_EXHAUSTED while retaining the authoritative original tool result/receipt. Added exact same-call native precheck recognition with zero dispatch and no backoff advice. Focused acquisition now reports the spent allowance without dispatching, resetting, or increasing its cap. App guidance names the search allowance and retains the original bounded cause instead of suggesting a network retry.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1679,9 +1682,9 @@
         3804
       ],
       "observed_cause": "One tracked dispatched call retained an identified unresolved outcome and RECONCILIATION_REQUIRED; its original operation identity is hashed in the report.",
-      "action": "Reviewed retained-debt precedence and executed current reconciliation/checkpoint tests. Explicit unresolved outcomes remain stronger than static read traits or later generic failures; mutation replay is blocked until a trusted receipt resolves the original call. Coordinated with source recovery: #3802/#3803 were pre-dispatch effort stops and are not themselves proof that this earlier debt was settled. The current app-assisted search repair also carries unresolved child outcomes through aggregate caching, later verification and page reads, stopping further acquisition and writer completion without erasing earlier evidence.",
+      "action": "Reviewed retained-debt precedence and executed current reconciliation/checkpoint tests. Explicit unresolved outcomes remain stronger than static read traits or later generic failures; mutation replay is blocked until a trusted receipt resolves the original call. Coordinated with source recovery: #3802/#3803 were pre-dispatch effort stops and are not themselves proof that this earlier debt was settled. The current app-assisted search repair also excludes unsettled child results from reusable caches, later verification and page reads, stopping further acquisition and writer completion without erasing earlier evidence.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt",
@@ -1706,7 +1709,7 @@
       "observed_cause": "IllegalArgumentException at ToolBatchCheckpoint.execute identity comparison. ProviderEvent.ToolCall.localReadReason was omitted from the serialized checkpoint Call; reconstruction changed a valid native saved-read call before dispatch.",
       "action": "Added nullable localReadReason to the checkpoint representation, persisted it at enqueue and restored it when rebuilding the ToolCall. Kept the strict identity equality fence, with a useful failure message. Added regressions for all seven native read reasons across queue/reopen/execute/compaction/reopen, exact result reuse without redispatch, and rejection of a changed reason before dispatch or budget charging.",
       "implementation_commits": [
-        "1ab362463974002448297034fd9b4597a2dbea05"
+        "816b54764a5139a1cf607264d9625d59b417e671"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -1717,7 +1720,7 @@
         "After repair: github-checkpoint-after/receipt.json, 103 tests passed.",
         "ktlint 1.3.1 on both edited Kotlin files and git diff --check passed."
       ],
-      "limitation": "Nullable default preserves old journal compatibility and existing unknown-write fences; old journals cannot recover metadata that was never saved. Tests use the complete persistence/checkpoint owners with explicit host AtomicFile/compaction/backend ports; no Android power-loss/DEX/full AgentRunner qualification. Root integrated this commit as 8eb91b585.",
+      "limitation": "Nullable default preserves old journal compatibility and existing unknown-write fences; old journals cannot recover metadata that was never saved. Tests use the complete persistence/checkpoint owners with explicit host AtomicFile/compaction/backend ports; no Android power-loss/DEX/full AgentRunner qualification.",
       "id": "issues_3806"
     },
     {
@@ -1728,7 +1731,7 @@
       "observed_cause": "Paired reports at 52e7f7f: tool TIMEOUT is dispatched=true, retryable=false, requiresReconciliation=true, while chat incorrectly advertises retryable=true and drops the unresolved receipt and dispatch state.",
       "action": "Propagated conservative receipt vetoes to app-assisted delivery. An unresolved timeout now produces RECONCILIATION_REQUIRED with retryable=false, actual dispatch, exact causal tool call and accepted tool_reconciliation phase. The same barrier covers later verification and page-reading children; partial previews cannot erase debt, become reusable Instant evidence, or enter the answer writer.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1794,7 +1797,7 @@
       "observed_cause": "Newer tool/chat SOURCE_UNAVAILABLE pairs at 52e7f7f. Tool receipts report NO_ENGINE_SUCCEEDED, original code SEARCH_PROVIDERS_UNAVAILABLE, one dispatched attempt out of four or two attempts, retryable=false and requiresReconciliation=true. Chat advertises retryable=true and loses reconciliation/dispatch evidence.",
       "action": "Preserved actual aggregate outcome and conservative recovery evidence at the chat boundary, stopped optional verification/page work and final synthesis when any initial or later child remains unresolved, retained already acquired previews/pages, and excluded unresolved results from both aggregate and Instant evidence caches. Successful settled empty searches continue to explain that no matching sources were found.",
       "implementation_commits": [
-        "c79f35fad183f4a16f25659615b2600840b7a043"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1896,6 +1899,17 @@
       "scope": "Terminal provider fallback and source/context regressions",
       "reviewer": "independent sibling agent",
       "result": "approved; existing recovery decisions and unknown dispatch facts retained"
+    },
+    {
+      "scope": "All 27 GitHub issue action mappings and closure limitations",
+      "reviewer": "independent sibling agent",
+      "result": "approved after removing stale integration notes and clarifying unresolved-cache and DNS wording"
     }
-  ]
+  ],
+  "concurrent_search_integration": {
+    "base": "53fcc82ee69ff3f38eef27a654defcf797af9c40",
+    "preserved": "Five effort budgets, provider-health preflight, physical-dispatch accounting, preview deduplication, cross-turn qualified evidence reuse and provider-control receipts.",
+    "repair": "Unresolved verification/page debt bypasses optional follow-up admission, evicts the current shared-cache key, and suppresses completedEvidence cache augmentation. A later Instant turn must acquire fresh evidence.",
+    "tests": "Canonical test wrapper and shared host cases cover verification and page-read variants; final integration receipts are recorded separately."
+  }
 }

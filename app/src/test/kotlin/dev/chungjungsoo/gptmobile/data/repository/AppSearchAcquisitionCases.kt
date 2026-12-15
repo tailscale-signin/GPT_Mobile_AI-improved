@@ -462,26 +462,28 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
 
     suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
         for (effort in IntelligenceEffort.entries) {
-            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
-            repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
-            var calls = 0
-            val engine = tool("spent-$effort", "web_search") { _, _ ->
-                calls++
-                error("An exhausted allowance must reject before engine dispatch")
+            for (query in listOf("Is Orion Example dead?", "Search the web and compare battery technologies")) {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+                repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
+                var calls = 0
+                val engine = tool("spent-$effort", "web_search") { _, _ ->
+                    calls++
+                    error("An exhausted allowance must reject before engine dispatch")
+                }
+                val aggregate = MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false))
+                val result = withContext(policy) {
+                    aggregate.execute("spent-$effort", buildJsonObject { put("query", query) })
+                }
+                assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+                assertEquals(0, calls)
+                assertEquals(policy.dispatches, policy.usedSearches)
+                assertFalse(result.dispatched)
+                assertEquals(JsonPrimitive("PRECHECK_REJECTED"), result.executionReceipt?.get("state"))
+                assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
+                assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+                assertFalse(result.toolCallBudgetExhausted)
+                assertFalse(result.outputBudgetExhausted)
             }
-            val aggregate = MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false))
-            val result = withContext(policy) {
-                aggregate.execute("spent-$effort", buildJsonObject { put("query", "Is Orion Example dead?") })
-            }
-            assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
-            assertEquals(0, calls)
-            assertEquals(policy.dispatches, policy.usedSearches)
-            assertFalse(result.dispatched)
-            assertEquals(JsonPrimitive("PRECHECK_REJECTED"), result.executionReceipt?.get("state"))
-            assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
-            assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
-            assertFalse(result.toolCallBudgetExhausted)
-            assertFalse(result.outputBudgetExhausted)
         }
     }
 

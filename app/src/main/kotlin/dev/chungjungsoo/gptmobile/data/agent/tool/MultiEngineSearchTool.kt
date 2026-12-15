@@ -534,17 +534,15 @@ class MultiEngineSearchTool(
                 if (acquired) permits.release()
             }
         }
-        fun skipped(index: Int) = failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
+        val allowanceExhausted = effort != null && effort.usedSearches >= effort.dispatches
+        fun skipped(index: Int) = if (allowanceExhausted) {
+            failure("$callId:engine:$index", "effort_exhausted", "Selected intelligence search allowance reached.")
+        } else {
+            failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
+        }
         val initial = (
             if (focused) {
-                val allowanceExhausted = effort != null && effort.usedSearches >= effort.dispatches
-                val responses = MutableList(selected.size) { index ->
-                    if (allowanceExhausted) {
-                        failure("$callId:engine:$index", "effort_exhausted", "Selected intelligence search allowance reached.")
-                    } else {
-                        skipped(index)
-                    }
-                }
+                val responses = MutableList(selected.size, ::skipped)
                 // A focused question can finish on the first sufficient source at every
                 // level. Failed/empty sources must not collapse Deep/Pro to two attempts.
                 val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)

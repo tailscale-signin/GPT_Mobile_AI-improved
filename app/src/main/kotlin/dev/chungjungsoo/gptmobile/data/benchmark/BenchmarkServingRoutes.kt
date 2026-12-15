@@ -62,19 +62,22 @@ internal fun benchmarkServingRoutes(sample: BenchmarkSample): BenchmarkServingRo
             observedPhysical += requireNotNull(timing.physicalAttemptIdHash)
             observedInvocations += requireNotNull(timing.invocationIdHash)
         }
-        // Initial header snapshots may precede the body ID. Every invocation and
-        // every positively identified physical response still needs a route receipt.
-        fun attempt(timing: BenchmarkProviderTimingReceipt): Pair<String?, String?> =
-            timing.physicalAttemptIdHash to (timing.requestIdHash ?: timing.generationIdHash ?: timing.servingRoute?.responseIdHash)
-        val expected = observations.filter { attempt(it).second != null }.map(::attempt).toSet()
+        // Headers may precede the body ID, but every physical/invocation owner
+        // and every identified response must have its own positive route receipt.
+        fun owner(timing: BenchmarkProviderTimingReceipt) = timing.physicalAttemptIdHash to timing.invocationIdHash
+        fun attempt(timing: BenchmarkProviderTimingReceipt): Triple<String?, String?, String?> = Triple(
+            timing.physicalAttemptIdHash,
+            timing.invocationIdHash,
+            timing.requestIdHash ?: timing.generationIdHash ?: timing.servingRoute?.responseIdHash
+        )
+        val expected = observations.filter { attempt(it).third != null }.map(::attempt).toSet()
         val observed = positive.map(::attempt).toSet()
-        val invocations = observations.mapNotNull { it.invocationIdHash }.toSet()
+        val owners = observations.map(::owner).toSet()
         val complete = !round.providerTimingTruncated &&
             !invalid &&
             positive.isNotEmpty() &&
             observations.all { it.invocationIdHash.boundHash() && it.physicalAttemptIdHash.boundHash() && (it.httpStatus == null || it.httpStatus in 200..299) } &&
-            invocations == positive.mapNotNull { it.invocationIdHash }.toSet() &&
-            observations.mapNotNull { it.physicalAttemptIdHash }.toSet() == positive.mapNotNull { it.physicalAttemptIdHash }.toSet() &&
+            owners == positive.map(::owner).toSet() &&
             observed.containsAll(expected)
         if (complete) observedRounds++
     }

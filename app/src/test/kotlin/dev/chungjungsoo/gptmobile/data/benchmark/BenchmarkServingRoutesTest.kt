@@ -72,6 +72,39 @@ class BenchmarkServingRoutesTest {
         assertEquals(0, benchmarkServingRoutes(sameInvocation).observedRounds)
     }
 
+    @Test fun pairedPhysicalAndInvocationOwnersRequireTheirOwnPositiveResponse() {
+        val first = timing()
+        val second = timing().copy(
+            physicalAttemptIdHash = benchmarkHash("physical-two"),
+            invocationIdHash = benchmarkHash("invocation-two"),
+            requestIdHash = "d".repeat(64),
+            generationIdHash = "e".repeat(64),
+            servingRoute = first.servingRoute?.copy(responseIdHash = "e".repeat(64))
+        )
+        val positive = listOf(first, second)
+        val base = sample(listOf(round().copy(providerTimingObservations = positive))).copy(
+            physicalRequestIds = listOf("physical-one", "physical-two"),
+            invocationIds = listOf("invocation-one", "invocation-two")
+        )
+        assertTrue(benchmarkServingRoutes(base).complete)
+        for (physical in positive) {
+            for (invocation in positive) {
+                for (identified in listOf(false, true)) {
+                    val header = physical.copy(
+                        invocationIdHash = invocation.invocationIdHash,
+                        requestIdHash = if (identified) physical.requestIdHash else null,
+                        generationIdHash = if (identified) physical.generationIdHash else null,
+                        servingRoute = null
+                    )
+                    val changed = base.copy(rounds = listOf(round().copy(providerTimingObservations = listOf(header) + positive)))
+                    val expected = physical.invocationIdHash == invocation.invocationIdHash
+                    assertEquals(expected, benchmarkServingRoutes(changed).complete)
+                    assertEquals(expected, benchmarkServingRouteFields(changed).containsKey("observedProviderRoute"))
+                }
+            }
+        }
+    }
+
     @Test fun freshCanaryRouteChangesAndContradictionsInvalidateSetupReuse() {
         val original = benchmarkObservedSetupIdentity(listOf(sample()))
         val same = benchmarkObservedSetupIdentity(listOf(sample()))

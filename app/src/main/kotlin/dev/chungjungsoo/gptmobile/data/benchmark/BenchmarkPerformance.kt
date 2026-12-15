@@ -235,14 +235,14 @@ internal fun benchmarkPerformanceContext(run: BenchmarkRun, sample: BenchmarkSam
         }
         val cap = config.effectiveOutputTokens ?: return null
         val template = config.templateIdentity ?: load.templateIdentity ?: return null
-        val runtime = load.runtimeRevision.takeIf { it.isNotBlank() } ?: return null
-        val backend = benchmarkBackendKind(load.actualBackend) ?: return null
+        if (benchmarkBackendKind(load.actualBackend) == null) return null
+        val runtimeContext = benchmarkNativeRuntimeContext(load.runtimeRevision, load.actualBackend, load.backendRegistry, load.driverIdentity) ?: return null
         val fixture = sample.fixtureContentHash ?: return null
         val renderedPrompt = config.renderedPromptDigest?.takeIf { it.isNotBlank() } ?: return null
         if ("renderedPromptDigest" !in config.nativeAcknowledgedFields) return null
         val policy = run.executionPolicy ?: return null
         val deviceBuild = run.deviceBuild ?: return null
-        listOf("native-metrics-requested-v2", run.measurementVersion, run.deadlinePolicy, sample.deadlineReceipt?.totalRequestMs, sample.validatorVersion, run.fixtureSetVersion, run.mode, artifact, context, samplerIdentity, cap, template, renderedPrompt, fixture, policy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), deviceBuild, observedCache, sample.performanceTrial?.requestedLoadRegime ?: sample.loadRegime) + if (includeBackend) listOf(runtime, backend, load.driverIdentity ?: "unknown_driver") else emptyList()
+        listOf("native-metrics-requested-v3", run.measurementVersion, run.deadlinePolicy, sample.deadlineReceipt?.totalRequestMs, sample.validatorVersion, run.fixtureSetVersion, run.mode, artifact, context, samplerIdentity, cap, template, renderedPrompt, fixture, policy, run.structuredOutputMode, run.structuredSchemaModes.toSortedMap(), deviceBuild, observedCache, sample.performanceTrial?.requestedLoadRegime ?: sample.loadRegime) + if (includeBackend) listOf(benchmarkHash(runtimeContext)) else emptyList()
     }.map { it.joinToString("\u0000") }.distinct()
     return identities.singleOrNull()?.let(::benchmarkHash)
 }

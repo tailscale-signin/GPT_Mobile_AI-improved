@@ -143,6 +143,15 @@ internal fun benchmarkNativeGenerationDuration(receipts: List<RuntimeExecutionRe
     return total
 }
 
+/** Length-prefixed nullable fields preserve exact observed driver and registry identities. */
+internal fun benchmarkNativeRuntimeContext(runtimeRevision: String?, actualBackend: String?, backendRegistry: String?, driverIdentity: String?): String? {
+    if (runtimeRevision.isNullOrBlank() || actualBackend.isNullOrBlank()) return null
+    if (backendRegistry?.isBlank() == true || driverIdentity?.isBlank() == true) return null
+    return listOf(runtimeRevision, actualBackend, backendRegistry, driverIdentity).joinToString("") { value ->
+        value?.let { "${it.length}:$it" } ?: "-1:"
+    }
+}
+
 /** Runtime/backend cohorts use observed load receipts, never a profile's requested label. */
 internal fun benchmarkTimingRuntimeContexts(run: BenchmarkRun): Set<String> = run.samples.filter { it.category == "speed" && !it.warmup && it.knownExecuted() }.flatMap { sample ->
     val entered = sample.runtimeExecutions.filter { it.knownDispatched }
@@ -151,7 +160,9 @@ internal fun benchmarkTimingRuntimeContexts(run: BenchmarkRun): Set<String> = ru
     } else {
         entered.map { receipt ->
             val load = receipt.engineLoad
-            if (load == null || load.runtimeRevision.isBlank() || load.actualBackend.isNullOrBlank()) "unknown" else listOf(load.runtimeRevision, load.actualBackend, load.backendRegistry ?: "registry-unknown", load.driverIdentity ?: "driver-unknown").joinToString(":")
+            load?.let {
+                benchmarkNativeRuntimeContext(it.runtimeRevision, it.actualBackend, it.backendRegistry, it.driverIdentity)
+            } ?: "unknown"
         }
     }
 }.toSortedSet()

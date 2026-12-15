@@ -32,6 +32,44 @@ class BenchmarkPerformanceEvidenceTest {
         samples = (0 until repeats).map { sample(it, backend, if (benchmarkBackendKind(backend) in setOf("gpu", "opencl")) 8 else 0, first) }, plannedTrials = repeats
     )
 
+    @Test fun nativeTimingContextCannotAliasMissingOrDelimitedContext() {
+        assertFalse(
+            benchmarkNativeRuntimeContext("r:a", "b", null, null) ==
+                benchmarkNativeRuntimeContext("r", "a:b", null, null)
+        )
+        assertFalse(
+            benchmarkNativeRuntimeContext("r", "b", null, null) ==
+                benchmarkNativeRuntimeContext("r", "b", "registry-unknown", "driver-unknown")
+        )
+        assertNull(benchmarkNativeRuntimeContext("r", "cpu", " ", null))
+        assertNull(benchmarkNativeRuntimeContext("r", "cpu", null, ""))
+
+        val original = run("runtime-context")
+        val first = original.samples.first()
+        val receipt = first.runtimeExecutions.single()
+        val load = requireNotNull(receipt.engineLoad)
+        fun withContext(registry: String?, driver: String?) = first.copy(
+            runtimeExecutions = listOf(receipt.copy(engineLoad = load.copy(backendRegistry = registry, driverIdentity = driver)))
+        )
+        val absent = withContext(null, null)
+        val literal = withContext("registry-unknown", "driver-unknown")
+        val changed = withContext("registry-v2", null)
+        val invalid = withContext(" ", null)
+        val originalContext = benchmarkPerformanceContext(original, absent)
+        assertNotNull(originalContext)
+        assertFalse(originalContext == benchmarkPerformanceContext(original, literal))
+        assertFalse(originalContext == benchmarkPerformanceContext(original, changed))
+        assertNull(benchmarkPerformanceContext(original, invalid))
+
+        fun speedRun(vararg samples: BenchmarkSample) = original.copy(
+            samples = samples.map { it.copy(category = "speed") }
+        )
+        assertNull(benchmarkTimingExecutionExclusion(speedRun(absent, absent)))
+        assertEquals("MIXED_ACTUAL_EXECUTION_CONTEXTS", benchmarkTimingExecutionExclusion(speedRun(absent, literal)))
+        assertEquals("MIXED_ACTUAL_EXECUTION_CONTEXTS", benchmarkTimingExecutionExclusion(speedRun(absent, changed)))
+        assertEquals("ACTUAL_EXECUTION_CONTEXT_UNKNOWN", benchmarkTimingExecutionExclusion(speedRun(absent, invalid)))
+    }
+
     @Test fun repeatedClientHeapObservationsRemainSeparateFromPssAndUnknownLegacyHeap() {
         val original = run("heap")
         val resources = listOf(

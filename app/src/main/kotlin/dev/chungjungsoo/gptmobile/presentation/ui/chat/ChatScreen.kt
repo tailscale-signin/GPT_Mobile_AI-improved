@@ -1548,6 +1548,7 @@ private fun ChatScreenContent(
                             emptyList()
                         }
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
+                            val combinedFailures by chatViewModel.combinedFailures.collectAsStateWithLifecycle()
                             ChatProfileDock(
                                 enabled = enabled,
                                 profileUids = if (combined) activePlatformUids else chatViewModel.enabledPlatformsInChat,

@@ -123,20 +123,39 @@ class TaskProgressPresentationTest {
     @Test fun liveNativeAndCombinedStagesAndConcurrentRunsNeverInventAGroupEta() {
         val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = IntelligenceLatencyEstimate(1000, 2000, 5), intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = IntelligenceEffort.DEEP, intelligenceForecast = qualifiedForecast())
         val running = mapOf("run" to AgentRunStatus.RUNNING)
-        assertEquals("Deep · Using tools", intelligenceRunProgress(listOf(run), running, setOf("run"))?.headline)
+        assertEquals("Extra High · Using tools", intelligenceRunProgress(listOf(run), running, setOf("run"))?.headline)
         val native = intelligenceRunProgress(listOf(run.copy(phase = LocalInferencePhase.QUEUED)), running, emptySet())
-        assertEquals("Deep · Waiting for local inference", native?.headline)
+        assertEquals("Extra High · Waiting for local inference", native?.headline)
         assertNull(native?.estimateRun)
         val combined = intelligenceRunProgress(listOf(run.copy(combinedStage = CombinedDeliveryPhase.CHECKING)), running, emptySet())
-        assertEquals("Deep · Checking Combined coverage", combined?.headline)
+        assertEquals("Extra High · Checking Combined coverage", combined?.headline)
         assertNull(combined?.estimateRun)
         val other = run.copy(runId = "other", acceptedIntelligenceEffort = IntelligenceEffort.FAST)
         val group = requireNotNull(intelligenceRunProgress(listOf(run, other), running + ("other" to AgentRunStatus.QUEUED), emptySet()))
         assertEquals("Mixed intelligence settings · 2 active runs · Mixed stages", group.headline)
         assertNull(group.estimateRun)
         val sameEffort = requireNotNull(intelligenceRunProgress(listOf(run, other.copy(acceptedIntelligenceEffort = IntelligenceEffort.DEEP)), running + ("other" to AgentRunStatus.RUNNING), emptySet()))
-        assertEquals("Deep · 2 active runs · Running", sameEffort.headline)
+        assertEquals("Extra High · 2 active runs · Running", sameEffort.headline)
         assertNull(sameEffort.estimateRun)
+    }
+
+    @Test fun observedToolOwnershipSuppressesOnlyTheActiveRunsForecastAtEveryEffort() {
+        val statuses = mapOf("run" to AgentRunStatus.RUNNING)
+        for (effort in IntelligenceEffort.entries) {
+            val forecast = qualifiedForecast()
+            val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = forecast.initialEstimate, intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = effort, intelligenceForecast = forecast)
+            val activeTool = requireNotNull(intelligenceRunProgress(listOf(run), statuses, setOf("run")))
+            assertEquals("${effort.title} · Using tools", activeTool.headline)
+            assertNull(activeTool.estimateRun)
+            assertEquals(activeTool.headline, intelligenceRunEstimateText(activeTool, 1000L))
+            val unrelatedTool = requireNotNull(intelligenceRunProgress(listOf(run), statuses, setOf("other")))
+            assertEquals(run, unrelatedTool.estimateRun)
+            val settledTool = requireNotNull(intelligenceRunProgress(listOf(run), statuses, emptySet()))
+            assertEquals(run, settledTool.estimateRun)
+            assertTrue(intelligenceRunEstimateText(settledTool, 1000L).contains("Recent comparable runs"))
+            val withoutForecast = requireNotNull(intelligenceRunProgress(listOf(run.copy(intelligenceForecast = null)), statuses, emptySet()))
+            assertNull(withoutForecast.estimateRun)
+        }
     }
 
     @Test fun transportWaitHasReadSpecificTextAndDoesNotClaimAProviderQuota() {

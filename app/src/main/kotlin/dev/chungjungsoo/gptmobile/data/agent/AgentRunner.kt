@@ -2298,7 +2298,9 @@ class AgentRunner(
             kotlinx.coroutines.delay(1000)
             return RoundRecovery(exposedDefinitions, limits.githubTask, finalize)
         }
-        val failure = ProviderEvent.Failed(roundFailure, round.progressDeadline, round.errorCode, round.failureTransportComplete, round.providerLimit, round.taskOutcome, round.failureDetails, round.invocationId)
+        // Recovery consumes the producer's original event. Only an otherwise
+        // untyped terminal failure receives the observed invocation boundary.
+        val failure = ProviderEvent.Failed(roundFailure, round.progressDeadline, round.errorCode, round.failureTransportComplete, round.providerLimit, round.taskOutcome, round.failureDetails, round.invocationId).withObservedInvocationFailure()
         if (limits.githubTask && round.calls.isEmpty()) {
             session.retainedFailureResponse(failure).collect { event ->
                 if (event is ProviderEvent.Completed) checkpoint?.finish()

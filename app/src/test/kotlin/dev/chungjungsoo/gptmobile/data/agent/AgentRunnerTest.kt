@@ -1539,10 +1539,12 @@ class AgentRunnerTest {
         val events = AgentRunner().run(session, emptyList()).toList()
 
         assertEquals(1, providerCalls.get())
-        assertEquals(
-            listOf(AgentRunEvent.Provider(ProviderEvent.Failed("provider failed"))),
-            events
-        )
+        val failure = (events.single() as AgentRunEvent.Provider).event as ProviderEvent.Failed
+        assertEquals("provider failed", failure.message)
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(JsonPrimitive("model_invocation"), failure.failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertFalse(requireNotNull(failure.failureDetails).containsKey("dispatched"))
     }
 
     @Test

@@ -19,6 +19,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentRunnerFailureBoundaryTest {
+    @Test fun legacyWaitAndProgressEvidenceKeepTheirOriginalOwner() {
+        val wait = dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision("TEST", "p", "model", 1000L, "scope", "PROVIDER_RATE_LIMITED", true)
+        val progress = ProgressDeadlineOutcome("GENERATION_STALLED", ObservedProgressStage.REASONING, 1000L, 900L, false, 0)
+        for (failure in listOf(
+            ProviderEvent.Failed("Wait for the original provider", providerLimit = wait),
+            ProviderEvent.Failed("The progress owner stopped this request", progressDeadline = progress)
+        )) {
+            assertSame(failure, failure.withObservedInvocationFailure())
+        }
+    }
+
     @Test fun planningMemoryRefusalReachesTheWaitOwnerBeforeAnyProviderDispatch() = runBlocking {
         val gate = dev.chungjungsoo.gptmobile.data.diagnostics.JavaHeapWorkGate
         val before = gate.reservedBytes
@@ -229,7 +240,14 @@ class AgentRunnerFailureBoundaryTest {
         }
         val events = AgentRunner().run(session, listOf(unusedTool)).toList().providerEvents()
         assertEquals(1, requests)
-        assertEquals(listOf(ProviderEvent.Failed("The provider rejected this request.")), events.filterIsInstance<ProviderEvent.Failed>())
+        val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("The provider rejected this request.", failure.message)
+        assertEquals("PROVIDER_INVOCATION_FAILED", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("model_invocation"), failure.failureDetails?.get("failed_stage"))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals("PROVIDER_INVOCATION_FAILED", dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportCodes.select(failure.errorCode, "CHAT_FAILED"))
+        assertEquals("model_invocation", ProfileFailureRecord.fromProvider(failure.message, failure.errorCode, failure.failureDetails).phase)
+        assertFalse(requireNotNull(failure.failureDetails).containsKey("dispatched"))
         assertEquals(12, events.filterIsInstance<ProviderEvent.Usage>().single().totalTokens)
         assertTrue(events.filterIsInstance<ProviderEvent.TextDelta>().isEmpty())
         assertTrue(events.filterIsInstance<ProviderEvent.ToolCall>().isEmpty())

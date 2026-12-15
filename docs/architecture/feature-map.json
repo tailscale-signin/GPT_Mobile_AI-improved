@@ -578,7 +578,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdown.kt":"be5ac3faa1c8de8d3b6acf6b3e32d2bdb35199ac",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatMarkdownParser.kt":"61a660662ed8bb2c46687d55448caa5ab7cf6b68",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractions.kt":"c76927e1f550b0e4be758332bd8cb8dbdd7c60f8",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt":"af7a410b80d8f06e47076093f09994e6583a0188",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt":"2e3e0ffda5ea47a3a4c44bf8d540a8a39eb42776",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt":"abf12f1925813043a8c1a096048b4dce0536d3ab",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupContent.kt":"a7e921f3f328db6157726a7f42b42150d4fc883a",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt":"5575c5bde5df9d3b00a6cf79849c8550ffe5debe",

@@ -311,5 +311,64 @@
     "failures": 0,
     "durationSeconds": 100.522,
     "logSha256": "4d4e27a36d2d2379331dd25a671742959ef1a7602d19b0dbea5f0b36a6d38e79"
+  },
+  "instrumentationFollowup": {
+    "sourceParent": "890d21a537e685ca3411d284ef46a50d919bfe3f",
+    "failureHead": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "workflowRun": 49466090135,
+    "android14Job": 152274960673,
+    "android16Job": 152274960947,
+    "glassFailuresPerAndroidVersion": 4,
+    "glassTestsPerAndroidVersion": 5,
+    "observedTransmission": [
+      0.08453128138568294,
+      0.08451675705743318
+    ],
+    "expectedTransmission": 0.15,
+    "instrumentationArtifactSha256": "47bc762f973c1d60e5e3ce2741479a3701ceb631c1406f4014da3bb6540d710a",
+    "glassRepair": "One tint owner while glass is active; matching requested opacity in the no-blur fallback. Existing instrumented assertions unchanged.",
+    "gestureRepair": "Wait for observed window focus before a physical editor tap. Start the real slider drag inside the physical track before moving to its endpoint. Exact selection sequence, focus, no-send and draft assertions retained.",
+    "productionSliderChanged": false,
+    "windowTimingCause": "Inference from Android 14 panel-opening timeout; requires hosted rerun.",
+    "freshInstrumentation": "NOT_RUN_LOCALLY",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "d526c7abe35a4798c8cd689b578faf2e88f8d497123baa153c2e4176399f24a9",
+      "app/src/androidTest/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerControlsInstrumentedTest.kt": "3b725d553429d24f802276091797c77a3456b6a79af721cd5023290e5ee5be7e"
+    },
+    "composerBoundedApiTypecheck": {
+      "scope": "Typecheck the verbatim changed instrumentation method and its layout helper against checksum-verified Compose 1.12.1 test APIs and Material3 1.4.0. App composables are compile-only ports; no rendering, gesture, IME, emulator or Android production build is executed.",
+      "instrumentation_source_sha256": "3b725d553429d24f802276091797c77a3456b6a79af721cd5023290e5ee5be7e",
+      "probe_sha256": "ca7287d215bf94cca548cf6a2c32b18e42a50763900ec0d11fb008f78ec44f14",
+      "app_composable_ports_sha256": "0a2efcf2238e506d7744bc993f707d1049f239d994fbf8b31422d3e545674529",
+      "exit_code": 0,
+      "compile_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "new_test_dependencies": {
+        "ui-test-android": {
+          "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-android/1.12.1/ui-test-android-1.12.1.aar",
+          "sha256": "2beafe8ba6c4ac2335159a7bdc08ac3eaac205f183d5d6b29b2eb87a2458b7ff",
+          "verified_against_existing_repository_metadata": true
+        },
+        "ui-test-junit4-android": {
+          "url": "https://dl.google.com/dl/android/maven2/androidx/compose/ui/ui-test-junit4-android/1.12.1/ui-test-junit4-android-1.12.1.aar",
+          "sha256": "bc01fda8b36dd259055e2768f7ba753f9ee9d95e9ce6feda284c913ad7bd8a4d",
+          "verified_against_existing_repository_metadata": true
+        }
+      }
+    },
+    "changedKotlinFormatting": {
+      "ktlintVersion": "1.3.1",
+      "sourceFiles": 3,
+      "exitCode": 0
+    },
+    "canonicalFast": {
+      "command": "bash scripts/validate-local.sh fast",
+      "exitCode": 0,
+      "testsRun": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "failures": 0,
+      "durationSeconds": 102.076,
+      "logSha256": "d4e917947b7a08e2b2ecbbcf6fd2f01a3491316e565f750e0285c9c5ebfcb7e7"
+    }
   }
 }

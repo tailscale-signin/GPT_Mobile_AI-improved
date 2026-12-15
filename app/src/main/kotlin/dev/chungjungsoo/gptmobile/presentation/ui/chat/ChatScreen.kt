@@ -3625,7 +3625,8 @@ fun ChatInputBox(
         Surface(
             modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }.glassBackdrop(inputShape, opacity = CHAT_INPUT_OPACITY, force = true).testTag("chat_input_glass"),
             shape = inputShape,
-            color = if (hasGlassBackdrop(force = true)) composerColors.primaryContainer.copy(alpha = 0.42f) else composerColors.primaryContainer,
+            // Haze owns the tinted plate while active; the fallback retains the same opacity.
+            color = if (hasGlassBackdrop(force = true)) Color.Transparent else composerColors.primaryContainer.copy(alpha = CHAT_INPUT_OPACITY),
             contentColor = composerColors.onPrimaryContainer,
             tonalElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(if (composerFocused) 1.5.dp else 1.dp, composerColors.primary.copy(alpha = if (composerFocused) 1f else 0.5f)),

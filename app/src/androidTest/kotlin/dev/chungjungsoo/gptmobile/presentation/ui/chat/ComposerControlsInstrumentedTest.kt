@@ -18,6 +18,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
@@ -65,8 +68,10 @@ class ComposerControlsInstrumentedTest {
         val input = TextFieldState(draft)
         val effort = mutableStateOf<IntelligenceEffort?>(null)
         val selections = mutableListOf<IntelligenceEffort>()
+        val window = AtomicReference<WindowInfo>()
         var sent = 0
         composeRule.setContent {
+            window.set(LocalWindowInfo.current)
             MaterialTheme {
                 ChatInputBox(
                     inputState = input,
@@ -90,11 +95,15 @@ class ComposerControlsInstrumentedTest {
         assertTrue("The message editor must be above the composer actions", editor.bottom <= toolbar.top + 1.dp)
         composeRule.onNodeWithText("Profile default").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
-        composeRule.onNodeWithTag("chat_message_input").performClick()
+        // A semantic click can request the IME before a newly launched window owns input.
+        composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
+        composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
-        composeRule.onNodeWithTag("chat_intelligence_slider").performTouchInput { click(centerRight) }
+        // Material expands slider semantics beyond its touch track. Start on the thumb,
+        // then drag to Pro so the gesture is owned by the slider from pointer-down.
+        composeRule.onNodeWithTag("chat_intelligence_slider").assertIsEnabled().performTouchInput { swipe(center, centerRight) }
         composeRule.onNodeWithTag("chat_message_input").assertIsFocused()
         composeRule.onNodeWithTag("chat_intelligence_panel").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_intelligence_apply").assertDoesNotExist()

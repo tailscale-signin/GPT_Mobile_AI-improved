@@ -125,6 +125,29 @@ stops before the scanner. The full local scan was interrupted while hydrating
 historical blobs in the partial clone. Its hosted, final-commit history scan
 remains a required qualification; no full local history pass is claimed.
 
+### Hosted composer and glass regressions
+
+The same compiled candidate subsequently reached real instrumentation on
+[Android 14](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49466090135/job/152274960673)
+and [Android 16](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49466090135/job/152274960947).
+Both exposed the same four glass-test failures. The composer applied a second
+0.42-alpha surface over the glass effect's 0.85-alpha tint, reducing ideal
+backdrop transmission from 0.15 to 0.087; observed transmission was about 0.0845.
+Its no-blur fallback was fully opaque. The glass effect now owns the active
+tint, and the fallback applies the same requested 0.85 opacity. Existing pixel,
+restoration, blur-detail and pressure-recovery assertions remain unchanged.
+
+The slider test also tapped the right edge of Material3's expanded accessibility
+bounds, which extends beyond its physical touch track. It now starts a real
+drag inside the slider and moves to the Pro endpoint. The editor tap waits for
+observed window focus and uses physical touch; the Android 14 panel-opening
+timeout's relationship to early focus/IME delivery remains an inference until
+the device rerun. Production slider logic is unchanged. Assertions still require
+the exact Pro/Instant callback sequence, retained editor focus, no message send,
+and byte-for-byte preservation of the Unicode draft. These repairs require
+fresh hosted instrumentation; source review and formatting do not establish
+rendered-pixel or touch-input qualification.
+
 The staged release inventory also omitted 118 exact paths already present in the
 inspected branch: the accepted OpenRouter host-routing/search-failure changes,
 their tests and qualification scripts, and retained repair evidence. Those exact

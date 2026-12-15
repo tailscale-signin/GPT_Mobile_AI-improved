@@ -149,6 +149,27 @@ class BenchmarkDecemberContractsTest {
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, withObservation(BenchmarkQuestionAnswerObservation(true, null, null))))
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(answerTruncated = true)))
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(terminalReceived = false)))
+        for (status in listOf(null, 200, 201, 299)) {
+            assertEquals(0, benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(providerHttpStatus = status)))
+        }
+        for (status in listOf(0, 199, 300, 401, 429, 503, 600)) {
+            assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(providerHttpStatus = status)))
+        }
+        for (marker in listOf("length", " MAX_TOKENS ", "output_limit", "", " ")) {
+            assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(finishReason = marker)))
+            val first = BenchmarkRoundMetrics(0, 10, 768, false, marker, true)
+            val second = BenchmarkRoundMetrics(1, 10, 768, false, "stop", true)
+            assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(rounds = listOf(first, second))))
+        }
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(failureCategory = BENCHMARK_OUTPUT_BUDGET_EXHAUSTED)))
+        assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(failureCategory = " OTHER ")))
+        assertEquals(
+            0,
+            benchmarkAcceptanceUnexpectedUnits(
+                fixture,
+                withObservation(BenchmarkQuestionAnswerObservation(false, false, "INCORRECT_VALUE")).copy(outcome = BenchmarkOutcome.FAILED)
+            )
+        )
         assertNull(benchmarkAcceptanceUnexpectedUnits(fixture, sample.copy(intelligenceSemantics = evidence.copy(answerObservations = emptyMap()))))
     }
 

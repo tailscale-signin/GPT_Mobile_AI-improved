@@ -1726,7 +1726,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v3",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v4",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v6",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1766,8 +1766,7 @@ def observed_provider_route(fields, sample):
            for row in rounds):
         return None
     typed = (any(key in fields for key in ("servingRouteSource", "servingRouteEvidence")) or
-             any(isinstance(item.get("servingRoute"), dict) and
-                 any(key in item["servingRoute"] for key in ("status", "source", "servingProvider"))
+             any(item.get("servingRoute") is not None
                  for row in rounds for item in row.get("providerTimingObservations") or []))
     if not typed:
         values = [fields[key] for key in aliases if fields.get(key) is not None]
@@ -1806,6 +1805,7 @@ def observed_provider_route(fields, sample):
         if row.get("providerTimingTruncated", False) is not False:
             return None
         positive, expected = set(), set()
+        round_owners, positive_owners = set(), set()
         round_physical, round_invocations = set(), set()
         positive_physical, positive_invocations = set(), set()
         for item in row.get("providerTimingObservations") or []:
@@ -1814,6 +1814,7 @@ def observed_provider_route(fields, sample):
             if (not bound_hash(p) or p not in physical or not bound_hash(i) or i not in invocations
                     or (http is not None and (type(http) is not int or not 200 <= http <= 299))):
                 return None
+            round_owners.add((p, i))
             round_physical.add(p)
             round_invocations.add(i)
             route = item.get("servingRoute")
@@ -1824,8 +1825,8 @@ def observed_provider_route(fields, sample):
             request, generation = item.get("requestIdHash"), item.get("generationIdHash")
             if any(value is not None and not bound_hash(value) for value in (request, generation, response)):
                 return None
-            attempt = (p, request or generation or response)
-            if attempt[1] is not None:
+            attempt = (p, i, request or generation or response)
+            if attempt[2] is not None:
                 expected.add(attempt)
             if route and route.get("status") == "OBSERVED":
                 if (route.get("servingProvider") != provider or not bound_hash(response)
@@ -1833,9 +1834,11 @@ def observed_provider_route(fields, sample):
                     return None
                 if type(http) is int and 200 <= http <= 299:
                     positive.add(attempt)
+                    positive_owners.add((p, i))
                     positive_physical.add(p)
                     positive_invocations.add(i)
-        if (not positive or not expected <= positive or round_physical != positive_physical
+        if (not positive or not expected <= positive or round_owners != positive_owners
+                or round_physical != positive_physical
                 or round_invocations != positive_invocations):
             return None
         seen_physical.update(positive_physical)

@@ -962,6 +962,52 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [reports[2]])
 
+    def test_typed_route_ownership_cannot_be_replaced_by_independent_id_sets(self):
+        source = "openrouter.chat.response.provider.v1"
+        provider = "Example Provider"
+        identity = source + ":" + provider
+        fields = dict(servingRouteEvidence="OBSERVED", servingRouteSource=source,
+                      servingProvider=provider, observedProviderRoute=identity)
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+        def receipt(p, i, r):
+            return dict(physicalAttemptIdHash=sha(p), invocationIdHash=sha(i),
+                        generationIdHash=sha(r), httpStatus=200,
+                        servingRoute=dict(source=source, status="OBSERVED", servingProvider=provider,
+                                          responseIdHash=sha(r)))
+        first, second = receipt("p1", "i1", "r1"), receipt("p2", "i2", "r2")
+        sample = dict(physicalRequestIds=["p1", "p2"], invocationIds=["i1", "i2"],
+                      rounds=[dict(providerTimingObservations=[first, second])])
+        self.assertEqual(identity, qualification.observed_provider_route(fields, sample))
+        for p, i, r in (("p1", "i2", None), ("p2", "i1", None),
+                        ("p1", "i2", "r1"), ("p2", "i1", "r2")):
+            with self.subTest(p=p, i=i, r=r):
+                changed = copy.deepcopy(sample)
+                pending = dict(physicalAttemptIdHash=sha(p), invocationIdHash=sha(i), httpStatus=200)
+                if r is not None:
+                    pending["generationIdHash"] = sha(r)
+                changed["rounds"][0]["providerTimingObservations"].insert(0, pending)
+                self.assertIsNone(qualification.observed_provider_route(fields, changed))
+        for p, i, r in (("p1", "i1", None), ("p2", "i2", "r2")):
+            with self.subTest(p=p, i=i, r=r):
+                changed = copy.deepcopy(sample)
+                pending = dict(physicalAttemptIdHash=sha(p), invocationIdHash=sha(i), httpStatus=200)
+                if r is not None:
+                    pending["generationIdHash"] = sha(r)
+                changed["rounds"][0]["providerTimingObservations"].insert(0, pending)
+                self.assertEqual(identity, qualification.observed_provider_route(fields, changed))
+
+    def test_malformed_typed_route_cannot_fall_back_to_legacy_alias(self):
+        fields = dict(servingProvider="legacy")
+        for malformed in ({}, [], "", False, 0, {"responseIdHash": "bad"}):
+            with self.subTest(malformed=malformed):
+                sample = dict(rounds=[dict(providerTimingObservations=[dict(servingRoute=malformed)])])
+                self.assertIsNone(qualification.observed_provider_route(fields, sample))
+        for historical in ({}, {"providerTimingObservations": [{}]},
+                           {"providerTimingObservations": [{"servingRoute": None}]}):
+            with self.subTest(historical=historical):
+                self.assertEqual("legacy", qualification.observed_provider_route(fields, dict(rounds=[historical])))
+
     def test_transport_owned_openrouter_route_requires_complete_receipts(self):
         source = "openrouter.chat.response.provider.v1"
         provider = "Example Provider"

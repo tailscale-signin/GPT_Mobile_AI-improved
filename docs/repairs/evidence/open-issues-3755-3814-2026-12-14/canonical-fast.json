@@ -1,0 +1,17 @@
+{
+  "command": "bash -x scripts/validate-local.sh fast",
+  "head": "2b3246cfc4b8d74f5518decda9606533a2c49164",
+  "tree": "f39e22cf348546004561bf967a97f36beb17970f",
+  "started_at": "2026-12-15T01:36:46.958102+00:00",
+  "scope": "Unchanged canonical host-only gate with shell tracing for progress; no Android compile or device validation.",
+  "exit_code": 0,
+  "elapsed_seconds": 127.267,
+  "finished_at": "2026-12-15T01:38:54.211154+00:00",
+  "tests_reported": 1677,
+  "tests_passed": 1667,
+  "tests_skipped": 10,
+  "log_encoding": "gzip",
+  "uncompressed_log_sha256": "1ba823a8108b22675406da935558f2acf50fde1229b06e14aaa8f2fc16939a5b",
+  "uncompressed_log_bytes": 25995,
+  "note": "Download, signing, Gradle and memory fixture messages inside the unit-test log are synthetic scenarios; they do not establish an APK build or real provider execution."
+}

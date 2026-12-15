@@ -68,7 +68,7 @@
     3814
   ],
   "intent": "Inspect every open issue, implement remaining repairs on the latest draft branch, verify prior fixes, and close each issue after concrete action with explicit validation limits, as requested by the maintainer.",
-  "status": "repairs_integrated_final_validation_running",
+  "status": "repairs_verified_ready_for_publication_and_issue_closure",
   "closure_policy": "Action-based closure authorized by maintainer; closure does not claim handset, external-network, Android CI, merge or publication qualification.",
   "workstreams": {
     "budget_gateway": [
@@ -152,21 +152,21 @@
     },
     {
       "command": "python3 scripts/validation/intelligence_execution_host.py",
-      "result": "passed",
+      "result": "passed_before_final_concurrent_integration",
       "tests": 145,
       "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/integrated-intelligence/receipt.json",
       "scope": "Complete declared workflow/helper owners with explicit host provider/storage ports; not full AgentRunner/Android execution."
     },
     {
       "command": "python3 scripts/validation/tool_recovery_host.py",
-      "result": "passed",
+      "result": "passed_before_final_concurrent_integration",
       "tests": 104,
       "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/integrated-recovery/receipt.json",
       "scope": "Integrated checkpoint, budget, multi-engine recovery and bounded tool-owner host scope."
     },
     {
       "command": "ktlint 1.3.1",
-      "result": "passed",
+      "result": "passed_before_final_concurrent_integration",
       "files": 20,
       "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/integrated-ktlint.json"
     },
@@ -174,6 +174,75 @@
       "command": "bash scripts/validate-local.sh fast",
       "result": "interrupted_before_completion",
       "reason": "Partial clone required slow historical pinned-blob acquisition; rerun unchanged full gate after adding read-only local object alternates and integrating the concurrent CI update. No checks disabled."
+    },
+    {
+      "command": "python3 scripts/validation/intelligence_execution_host.py",
+      "result": "passed",
+      "tests": 145,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-intelligence/receipt.json",
+      "scope": "Final merged workflow, context-independent policy, and terminal fallback owners with explicit provider/storage ports."
+    },
+    {
+      "command": "python3 scripts/validation/app_search_reservation_host.py --diagnostic-budget-regressions",
+      "result": "passed",
+      "tests": 13,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-context/receipt.json",
+      "scope": "Complete finite-context planning and exact incident reservation regressions."
+    },
+    {
+      "command": "python3 scripts/validation/instant_pro_search_host.py",
+      "result": "passed",
+      "tests": 61,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-search/receipt.json",
+      "scope": "Final five-effort search acquisition, debt preservation, cache exclusion and focused/broad budget regressions."
+    },
+    {
+      "command": "python3 scripts/validation/tool_recovery_host.py",
+      "result": "passed",
+      "tests": 104,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-recovery/receipt.json",
+      "scope": "Final checkpoint, budget, reconciliation and multi-engine recovery owners."
+    },
+    {
+      "command": "python3 scripts/validation/app_search_dispatch_host.py",
+      "result": "passed",
+      "tests": 8,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/receipt.json",
+      "scope": "Eight original native test methods with explicit host ports; eight context reservation tests also passed."
+    },
+    {
+      "command": "ktlint 1.3.1",
+      "result": "passed",
+      "files": 47,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-ktlint.json",
+      "scope": "All Kotlin changes since intake; inputs unchanged during lint."
+    },
+    {
+      "command": "git diff --check 6435462ac6f306d63b720205a9f2aafc33de1e4d HEAD",
+      "result": "passed",
+      "scope": "Full PR base through pre-publication repair commits; local alternates contain verified same-repository history."
+    },
+    {
+      "command": "python3 scripts/check_ci_policy.py; targeted early Android selector policy test",
+      "result": "passed",
+      "tests": 1,
+      "scope": "Concurrent startup method selectors and separate report/failure preservation."
+    },
+    {
+      "command": "bash scripts/validate-local.sh fast",
+      "result": "interrupted_before_completion",
+      "reason": "Stopped to integrate the concrete broad-query exhausted-budget follow-up; final unchanged gate rerun on frozen source2b3246cfc4."
+    },
+    {
+      "command": "bash -x scripts/validate-local.sh fast",
+      "result": "passed",
+      "tests_reported": 1677,
+      "tests_passed": 1667,
+      "tests_skipped": 10,
+      "elapsed_seconds": 127.267,
+      "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/canonical-fast.json",
+      "scope": "Unchanged canonical host-only gate with shell tracing for progress; no Android compile or device validation.",
+      "source_head": "2b3246cfc4b8d74f5518decda9606533a2c49164"
     }
   ],
   "issue_actions": [
@@ -802,7 +871,8 @@
     "e5c05155666d4de1d57efa41e37a6cdf56e87779",
     "283bc4d4ec6725861c93df566e52cbddd2e7fa5c",
     "3839754eb7e567f81bd608d697c2c9d7bd1aaf3c",
-    "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+    "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+    "2b3246cfc4b8d74f5518decda9606533a2c49164"
   ],
   "ci_review_fixture_repair": {
     "test": "IntelligenceWorkflowSessionTest.consistentReviewCannotOverruleExplicitOutputContractAcrossRestore",
@@ -956,11 +1026,12 @@
           "log": "budget-validation/failure-fallback-final/junit.log"
         },
         {
-          "status": "PASS_REPORTED_BY_PARENT",
+          "status": "PASS",
           "suite": "current integrated intelligence_execution_host.py",
           "passed": 145,
-          "revision": "f0afa14ee",
-          "note": "Parent independently ran the complete suite after cherry-picking the helper and correcting the unrelated preexisting workflow fixture."
+          "revision": "2b3246cfc4b8d74f5518decda9606533a2c49164",
+          "note": "Final merged input hashes match; whole intelligence host scope passed145 tests.",
+          "receipt": "final-intelligence/receipt.json"
         },
         {
           "status": "ADDED_NOT_RUN_LOCALLY",
@@ -1152,7 +1223,7 @@
         "scripts/validation/retrieval_intelligence_host.py"
       ],
       "tests": [
-        "152 retrieval tests passed: /workspace/scratch/2afac79dda80/source-retrieval-tests/receipt.json",
+        "152 retrieval tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-retrieval-tests/receipt.json",
         "All factory source/test hashes match the new commit. The only later changed file in this receipt is a ported MultiEngineSearchTool signature, whose compiled declaration remains byte-identical (SHA256 2e71e1411adccdad356d093917a934a824c9c6f32d2c8c0f7df7df9ab4a33683)."
       ],
       "limitation": "Existing implementation repair independently revalidated; no new serialization patch was necessary. Host runs cover exact factory behavior with named platform ports, not handset/provider transport. The receipt predates the new full MultiEngineSearchTool implementation, which it explicitly does not qualify; current whole multi-engine behavior is covered separately by the 53/101-test suites.",
@@ -1232,7 +1303,8 @@
       "observed_cause": "Older chat reports at 866c2ab record SOURCE_UNAVAILABLE for web_search and omit dispatch, retry/reconciliation and causal tool identity, so they do not establish the remote engine failure mechanism.",
       "action": "Added causal tool identity, original bounded failure tag, actual dispatch and receipt-derived reconciliation/retry data at the app-assisted chat boundary. Preserved authoritative source acquisition and existing multi-engine fallback, distinguished successful empty results from transport failure, and validated healthy fallback without unbounded retries. Unresolved previews remain retained but cannot open optional work or the answer writer.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1242,11 +1314,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt"
       ],
       "tests": [
-        "53 tests passed: /workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
-        "101 tool recovery tests passed: /workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
-        "8 original app-search dispatch methods and 8 context reservation tests passed: /workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+        "53 tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-search-reviewed/receipt.json",
+        "101 tool recovery tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-recovery-tests/receipt.json",
+        "8 original app-search dispatch methods and 8 context reservation tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json",
         "ktlint 1.3.1 on all changed Kotlin files and git diff --check passed.",
-        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added."
+        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "Scoped JVM regressions with explicit Android/persistence/provider ports. This work does not establish restoration of an external search provider or reproduce the reported handset session; live provider and device verification remain unclaimed. Recovery vetoes and selected-profile/permission/budget guards remain enforced. The original reports do not contain enough child evidence to claim a specific provider outage was repaired.",
       "observed_evidence": [
@@ -1420,7 +1493,8 @@
       "observed_cause": "Paired old tool/chat NETWORK_TIMEOUT reports from the same run. The tool report was dispatched and its original-code hash matches the bounded native TIMEOUT tag; recovery/dispatch detail was lost at the chat boundary.",
       "action": "Preserved timeout identity and actual dispatch through the chat boundary. Existing native recovery vetoes now also govern user-facing retry guidance; report stages use accepted tool_execution/tool_precheck enums. Regression tests cover six veto/unknown-outcome forms, exact cause/call propagation, and no extra replay.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1430,11 +1504,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt"
       ],
       "tests": [
-        "53 tests passed: /workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
-        "101 tool recovery tests passed: /workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
-        "8 original app-search dispatch methods and 8 context reservation tests passed: /workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+        "53 tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-search-reviewed/receipt.json",
+        "101 tool recovery tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-recovery-tests/receipt.json",
+        "8 original app-search dispatch methods and 8 context reservation tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json",
         "ktlint 1.3.1 on all changed Kotlin files and git diff --check passed.",
-        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added."
+        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "Scoped JVM regressions with explicit Android/persistence/provider ports. This work does not establish restoration of an external search provider or reproduce the reported handset session; live provider and device verification remain unclaimed. Recovery vetoes and selected-profile/permission/budget guards remain enforced.",
       "observed_evidence": [
@@ -1556,7 +1631,7 @@
         "github-verification-checkpoint/receipt.json: 28 tests passed, including originalCausalIdentitySurvivesGenericAndMissingProviderClassification and terminal cause preservation.",
         "Integrated intelligence: 145 passing tests, including the new terminal fallback helper; full native AgentRunner integration remains hosted qualification."
       ],
-      "limitation": "The report explicitly says causal evidence unavailable. No provider failure subtype or connection to #3760 can be proven",
+      "limitation": "The report explicitly says causal evidence unavailable. No provider failure subtype or connection to #3760 can be proven.",
       "id": "issues_3795"
     },
     {
@@ -1611,10 +1686,11 @@
         3802,
         3803
       ],
-      "observed_cause": "Both pre-dispatch web_search APP_ERROR reports have retryable=false, requiresReconciliation=false, and the domain-separated original-code hash for SEARCH_EFFORT_EXHAUSTED. A legitimate local search cap was missing its public diagnostic alias. A related focused-search path also mislabeled an already-spent allowance as missing engines.",
-      "action": "Added the exact reporting alias SEARCH_EFFORT_EXHAUSTED -> TOOL_BUDGET_EXHAUSTED while retaining the authoritative original tool result/receipt. Added exact same-call native precheck recognition with zero dispatch and no backoff advice. Focused acquisition now reports the spent allowance without dispatching, resetting, or increasing its cap. App guidance names the search allowance and retains the original bounded cause instead of suggesting a network retry.",
+      "observed_cause": "Both pre-dispatch web_search APP_ERROR reports have retryable=false, requiresReconciliation=false, and the domain-separated original-code hash for SEARCH_EFFORT_EXHAUSTED. A legitimate local search cap was missing its public diagnostic alias. Related focused and broad search paths also mislabeled an already-spent allowance as missing engines.",
+      "action": "Added the exact reporting alias SEARCH_EFFORT_EXHAUSTED -> TOOL_BUDGET_EXHAUSTED while retaining the authoritative original tool result/receipt. Added exact same-call native precheck recognition with zero dispatch and no backoff advice. Focused and broad acquisition now report the spent allowance without dispatching, resetting, or increasing its cap. App guidance names the search allowance and retains the original bounded cause instead of suggesting a network retry.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1628,13 +1704,14 @@
         "scripts/validation/issue_batch_host.py"
       ],
       "tests": [
-        "53 tests passed: /workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
-        "101 tool recovery tests passed: /workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
-        "8 original app-search dispatch methods and 8 context reservation tests passed: /workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+        "53 tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-search-reviewed/receipt.json",
+        "101 tool recovery tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-recovery-tests/receipt.json",
+        "8 original app-search dispatch methods and 8 context reservation tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json",
         "ktlint 1.3.1 on all changed Kotlin files and git diff --check passed.",
         "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added.",
-        "14 diagnostic/batch tests passed using whole reporting owners and exact tool result declarations: /workspace/scratch/2afac79dda80/source-diagnostic-tests/receipt.json",
-        "All intelligence levels tested at a spent cap: zero new engine callbacks, unchanged used allowance, precise SEARCH_EFFORT_EXHAUSTED result, no false tool-result-byte or combined budget flag. Public context retains tool_precheck, dispatched=false, retryable=false and no recovery action."
+        "14 diagnostic/batch tests passed using whole reporting owners and exact tool result declarations: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-diagnostic-tests/receipt.json",
+        "All intelligence levels tested at a spent cap: zero new engine callbacks, unchanged used allowance, precise SEARCH_EFFORT_EXHAUSTED result, no false tool-result-byte or combined budget flag. Public context retains tool_precheck, dispatched=false, retryable=false and no recovery action.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "Scoped JVM regressions with explicit Android/persistence/provider ports. This work does not establish restoration of an external search provider or reproduce the reported handset session; live provider and device verification remain unclaimed. Recovery vetoes and selected-profile/permission/budget guards remain enforced. This corrects classification and handling of a valid enforced cap; it does not grant extra search work. The reported cap is separate from the downstream #3804 unknown-operation incident.",
       "observed_evidence": [
@@ -1682,7 +1759,7 @@
         3804
       ],
       "observed_cause": "One tracked dispatched call retained an identified unresolved outcome and RECONCILIATION_REQUIRED; its original operation identity is hashed in the report.",
-      "action": "Reviewed retained-debt precedence and executed current reconciliation/checkpoint tests. Explicit unresolved outcomes remain stronger than static read traits or later generic failures; mutation replay is blocked until a trusted receipt resolves the original call. Coordinated with source recovery: #3802/#3803 were pre-dispatch effort stops and are not themselves proof that this earlier debt was settled. The current app-assisted search repair also excludes unsettled child results from reusable caches, later verification and page reads, stopping further acquisition and writer completion without erasing earlier evidence.",
+      "action": "Reviewed retained-debt precedence and executed current reconciliation/checkpoint tests. Explicit unresolved outcomes remain stronger than static read traits or later generic failures; mutation replay is blocked until a trusted receipt resolves the original call. Coordinated with source recovery: #3802/#3803 were pre-dispatch effort stops and are not themselves proof that this earlier debt was settled. The current app-assisted search repair excludes unsettled child results from reusable caches. Debt from later verification or page reads stops further acquisition and writer completion, evicts the preview cache, and preserves earlier evidence in the retained trace.",
       "implementation_commits": [
         "aa3675f47db0e40e91a62096a4262e776bfe07f6"
       ],
@@ -1697,7 +1774,8 @@
       "tests": [
         "github-checkpoint-after/receipt.json: 103 tests passed including full reconciliation and recovery ownership classes.",
         "github-verification-checkpoint/receipt.json: 28 tests passed, including authorityApprovalAndUnknownOutcomeBlockersRemainStrongerThanUsefulSavedInput and unknownOutcomeCannotBeReclassifiedAsAnInternalVerifierFailure.",
-        "Integrated recovery: 104 passing tests; search acquisition: 53 passing tests. Ticket closure does not settle any retained runtime outcome."
+        "Integrated recovery: 104 passing tests; search acquisition: 53 passing tests. Ticket closure does not settle any retained runtime outcome.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "The report cannot establish whether the tracked operation was a write or a read. No live outcome reconciliation was performed; its retained debt must not be cleared merely because a ticket is closed. The separate search-child reconciliation repair may improve future read failures without proving this original call settled.",
       "id": "issues_3804"
@@ -1731,7 +1809,8 @@
       "observed_cause": "Paired reports at 52e7f7f: tool TIMEOUT is dispatched=true, retryable=false, requiresReconciliation=true, while chat incorrectly advertises retryable=true and drops the unresolved receipt and dispatch state.",
       "action": "Propagated conservative receipt vetoes to app-assisted delivery. An unresolved timeout now produces RECONCILIATION_REQUIRED with retryable=false, actual dispatch, exact causal tool call and accepted tool_reconciliation phase. The same barrier covers later verification and page-reading children; partial previews cannot erase debt, become reusable Instant evidence, or enter the answer writer.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1741,11 +1820,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt"
       ],
       "tests": [
-        "53 tests passed: /workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
-        "101 tool recovery tests passed: /workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
-        "8 original app-search dispatch methods and 8 context reservation tests passed: /workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+        "53 tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-search-reviewed/receipt.json",
+        "101 tool recovery tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-recovery-tests/receipt.json",
+        "8 original app-search dispatch methods and 8 context reservation tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json",
         "ktlint 1.3.1 on all changed Kotlin files and git diff --check passed.",
-        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added."
+        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "Scoped JVM regressions with explicit Android/persistence/provider ports. This work does not establish restoration of an external search provider or reproduce the reported handset session; live provider and device verification remain unclaimed. Recovery vetoes and selected-profile/permission/budget guards remain enforced.",
       "observed_evidence": [
@@ -1797,7 +1877,8 @@
       "observed_cause": "Newer tool/chat SOURCE_UNAVAILABLE pairs at 52e7f7f. Tool receipts report NO_ENGINE_SUCCEEDED, original code SEARCH_PROVIDERS_UNAVAILABLE, one dispatched attempt out of four or two attempts, retryable=false and requiresReconciliation=true. Chat advertises retryable=true and loses reconciliation/dispatch evidence.",
       "action": "Preserved actual aggregate outcome and conservative recovery evidence at the chat boundary, stopped optional verification/page work and final synthesis when any initial or later child remains unresolved, retained already acquired previews/pages, and excluded unresolved results from both aggregate and Instant evidence caches. Successful settled empty searches continue to explain that no matching sources were found.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1807,11 +1888,12 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt"
       ],
       "tests": [
-        "53 tests passed: /workspace/scratch/2afac79dda80/source-search-reviewed/receipt.json",
-        "101 tool recovery tests passed: /workspace/scratch/2afac79dda80/source-recovery-tests/receipt.json",
-        "8 original app-search dispatch methods and 8 context reservation tests passed: /workspace/scratch/2afac79dda80/source-dispatch-tests/receipt.json",
+        "53 tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-search-reviewed/receipt.json",
+        "101 tool recovery tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-recovery-tests/receipt.json",
+        "8 original app-search dispatch methods and 8 context reservation tests passed: docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json",
         "ktlint 1.3.1 on all changed Kotlin files and git diff --check passed.",
-        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added."
+        "Peer review by github_execution found no remaining material findings after verification/page-debt and successful-empty-result regressions were added.",
+        "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "Scoped JVM regressions with explicit Android/persistence/provider ports. This work does not establish restoration of an external search provider or reproduce the reported handset session; live provider and device verification remain unclaimed. Recovery vetoes and selected-profile/permission/budget guards remain enforced.",
       "observed_evidence": [
@@ -1904,12 +1986,18 @@
       "scope": "All 27 GitHub issue action mappings and closure limitations",
       "reviewer": "independent sibling agent",
       "result": "approved after removing stale integration notes and clarifying unresolved-cache and DNS wording"
+    },
+    {
+      "scope": "Final merged cache reconciliation and focused/broad exhausted-allowance handling at2b3246cfc4",
+      "reviewer": "independent sibling agent",
+      "result": "approved; current regression wrappers and causal/retry boundaries retained"
     }
   ],
   "concurrent_search_integration": {
     "base": "53fcc82ee69ff3f38eef27a654defcf797af9c40",
     "preserved": "Five effort budgets, provider-health preflight, physical-dispatch accounting, preview deduplication, cross-turn qualified evidence reuse and provider-control receipts.",
     "repair": "Unresolved verification/page debt bypasses optional follow-up admission, evicts the current shared-cache key, and suppresses completedEvidence cache augmentation. A later Instant turn must acquire fresh evidence.",
-    "tests": "Canonical test wrapper and shared host cases cover verification and page-read variants; final integration receipts are recorded separately."
-  }
+    "tests": "All final source hashes verified:61 acquisition tests,104 recovery tests,8 original dispatch methods and8 context tests passed; final-search, final-recovery and final-dispatch receipts."
+  },
+  "frozen_source_head": "2b3246cfc4b8d74f5518decda9606533a2c49164"
 }

@@ -310,5 +310,137 @@
     "captured_sha256": "7e76463930b035b3fe375b4ce294fe1b962e27bc6c675ec211f9c807b13ece8d",
     "stored_sha256": "7e76463930b035b3fe375b4ce294fe1b962e27bc6c675ec211f9c807b13ece8d",
     "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-intelligence/receipt.json",
+    "captured_sha256": "09eeb5be376416f836f7c55702e35fcedcba0acd2c7e2b6b6595b73bff61af15",
+    "stored_sha256": "09eeb5be376416f836f7c55702e35fcedcba0acd2c7e2b6b6595b73bff61af15",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-intelligence/junit.log",
+    "captured_sha256": "1924931648ab1340f3d84ad51d69dd000695733da0868056f0e9dd07a17b3ac4",
+    "stored_sha256": "d5a8823f57275b0d01003015095d366822decb2c0ac915814eca234da31ee811",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-intelligence/compile.log",
+    "captured_sha256": "cceb3f28d23d32ec7c44e429fa8029985151abca7e432b0b28e2e9ff0629e71a",
+    "stored_sha256": "cceb3f28d23d32ec7c44e429fa8029985151abca7e432b0b28e2e9ff0629e71a",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-context/receipt.json",
+    "captured_sha256": "525f2b4b25a050716b17d7ee6b20b0c7477d6fefee5973c3132e860230c03f09",
+    "stored_sha256": "525f2b4b25a050716b17d7ee6b20b0c7477d6fefee5973c3132e860230c03f09",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-context/junit.log",
+    "captured_sha256": "f683c428b8c276e5a57524e8139399ded3a0e2ca38ffb3ab405ca5bfa6b974df",
+    "stored_sha256": "d37aca447d03fbeadbc5dc6bca58adda417a34327ee15278d8fdd70f970bbe9f",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-context/compile.log",
+    "captured_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stored_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-search/receipt.json",
+    "captured_sha256": "844612b7ef1f976ecb173e8b3f5913b11dde66329c1dc7194d1fc1c75e93c4ff",
+    "stored_sha256": "844612b7ef1f976ecb173e8b3f5913b11dde66329c1dc7194d1fc1c75e93c4ff",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-search/junit.log",
+    "captured_sha256": "da8ea89daaea886c047af9098b9f01ca56d32ded79fc7905b558e84297c7d7ae",
+    "stored_sha256": "d52fc7fc90b4392df91171b5416492cdb999f83eb6618a05a7ecd50046abfdcd",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-search/compile.log",
+    "captured_sha256": "8ca0ac62542423cf70fda16f1bb76e6524cccf5b96f1133b681b95e3f4450745",
+    "stored_sha256": "8ca0ac62542423cf70fda16f1bb76e6524cccf5b96f1133b681b95e3f4450745",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-recovery/receipt.json",
+    "captured_sha256": "06239fdcc8c4697b82a3e960ce9627722c47004469aa9383ff27e63db770c255",
+    "stored_sha256": "06239fdcc8c4697b82a3e960ce9627722c47004469aa9383ff27e63db770c255",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-recovery/junit.log",
+    "captured_sha256": "f4df1d186cedb99fc6a818d318c9b5506b971518cdafc706effecbc6f3e5ec08",
+    "stored_sha256": "a533bdc325df1d4ed2d82eb90b10a4db490964d6d5fc6b3ad75beff39a0a5ef5",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-recovery/compile.log",
+    "captured_sha256": "713c744c922db0199fc02bcf6290f5122bccb64f39087edc1d14f53deababe4c",
+    "stored_sha256": "713c744c922db0199fc02bcf6290f5122bccb64f39087edc1d14f53deababe4c",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/receipt.json",
+    "captured_sha256": "ef29d4d512ac6647bbf77ab84eeb0b9933b81edd1f4b7b15571e7d0ecd11265c",
+    "stored_sha256": "ef29d4d512ac6647bbf77ab84eeb0b9933b81edd1f4b7b15571e7d0ecd11265c",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/junit.log",
+    "captured_sha256": "6d537dda278c329ad2533648a8abef570831f38bbb80512b469fa46e25cde54a",
+    "stored_sha256": "6d537dda278c329ad2533648a8abef570831f38bbb80512b469fa46e25cde54a",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/compile.log",
+    "captured_sha256": "5c18f8a0914795298817a66ae04626162a83ae87c260e31a862c3c6b6e5baf03",
+    "stored_sha256": "5c18f8a0914795298817a66ae04626162a83ae87c260e31a862c3c6b6e5baf03",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/context-planning/receipt.json",
+    "captured_sha256": "2ef2aedba573144b86f34d9e178903ac1d5c817aec3eba87688c147df9954a04",
+    "stored_sha256": "2ef2aedba573144b86f34d9e178903ac1d5c817aec3eba87688c147df9954a04",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/context-planning/junit.log",
+    "captured_sha256": "a2c22c8077653be8d1c5640c75809788c69c4e2cdcc5f47515a4145580bb9598",
+    "stored_sha256": "576354c422ebeb94d6d21bd26b9eb6caef083b9163359066ee6d8df363f29d98",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/context-planning/compile.log",
+    "captured_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stored_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-merged-validation-index.json",
+    "captured_sha256": "793e1543aadecd35bdfe4d2a4a3dee0be28193159ba96296f21d2100b8d31ccc",
+    "stored_sha256": "793e1543aadecd35bdfe4d2a4a3dee0be28193159ba96296f21d2100b8d31ccc",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-ktlint.json",
+    "captured_sha256": "15ed8f820e5c8a949e14f08cba36d7fadfaa51e561d923e0688f0ef449221811",
+    "stored_sha256": "15ed8f820e5c8a949e14f08cba36d7fadfaa51e561d923e0688f0ef449221811",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-ktlint.log",
+    "captured_sha256": "df16f6240e1d700609715eb7ca4003e1b19a1a6a21b7c68312bb7f104fc0542c",
+    "stored_sha256": "df16f6240e1d700609715eb7ca4003e1b19a1a6a21b7c68312bb7f104fc0542c",
+    "normalization": "trailing newline only"
+  },
+  {
+    "path": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-budget-validation.json",
+    "captured_sha256": "9fa8b35ce6b695a0ebf4685ef5c7b27079bd3ac9506f41f703a287e8a7fc9c0a",
+    "stored_sha256": "9fa8b35ce6b695a0ebf4685ef5c7b27079bd3ac9506f41f703a287e8a7fc9c0a",
+    "normalization": "trailing newline only"
   }
 ]

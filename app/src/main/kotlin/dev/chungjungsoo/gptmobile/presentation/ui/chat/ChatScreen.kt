@@ -290,51 +290,15 @@ private fun ChatScreenContent(
     }
     val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
     ChatScreenLifecycleEffects(chatViewModel, snackbarHost, onOpenConversation)
-    val delegationRecoveryRequests by chatViewModel.pendingDelegationRecovery.collectAsStateWithLifecycle()
-    delegationRecoveryRequests.firstOrNull { it.chatId == chatRoom.id }?.takeIf { chatToolConfig.github == null }?.let { request ->
-        DelegationRecoveryDialog(
-            request = request,
-            onSwitch = { profileUid -> chatViewModel.respondDelegationRecovery(request.id, profileUid) },
-            onCancelDelegation = { chatViewModel.respondDelegationRecovery(request.id, null) }
-        )
-    }
-    ChatReasoningAdmissionDialog(chatViewModel, gatewayModelPreparation, onProfileSettings)
-    val combinedFailures by chatViewModel.combinedFailures.collectAsStateWithLifecycle()
-    val reasoningRecoveries by chatViewModel.reasoningRecoveries.collectAsStateWithLifecycle()
-    val billingUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val openProfileBilling: (String) -> Unit = { uid -> chatViewModel.billingUrlForProfile(uid)?.let { url -> runCatching { billingUriHandler.openUri(url) } } }
-
-    ChatCombinedFailuresDialog(
-        chatViewModel,
-        combinedFailures,
-        reasoningRecoveries,
-        featureSettings.profileAttributionColors,
-        onProfileSettings,
-        openProfileBilling
+    ChatPendingDialogs(
+        chatViewModel = chatViewModel,
+        chatId = chatRoom.id,
+        githubEnabled = chatToolConfig.github != null,
+        agentRunsById = agentRunsById,
+        gatewayModelPreparation = gatewayModelPreparation,
+        profileAttributionColors = featureSettings.profileAttributionColors,
+        onProfileSettings = onProfileSettings
     )
-    val allInputRequests by chatViewModel.pendingMcpInput.collectAsStateWithLifecycle()
-    val inputRequests = allInputRequests.filter { request -> request.runId?.let { agentRunsById[it]?.chatId } == chatRoom.id }
-    inputRequests.firstOrNull()?.takeIf { chatToolConfig.github == null }?.let { McpInputDialog(it, respond = chatViewModel::respondMcpInput) }
-    val allApprovals by chatViewModel.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
-    val approvals = allApprovals.filter { approval -> agentRunsById[approval.runId]?.chatId == chatRoom.id }
-    approvals.firstOrNull()?.takeIf { chatToolConfig.github == null }?.let { approval ->
-        ToolApprovalDialog(
-            approval = approval,
-            onDeny = { chatViewModel.decideToolApproval(approval.id, false) },
-            onAllowOnce = { chatViewModel.decideToolApproval(approval.id, true) },
-            onAllowInConversation = { chatViewModel.allowToolInConversation(approval.id) },
-            onAlwaysAllowTool = { chatViewModel.alwaysAllowTool(approval.id) },
-            onAlwaysAllowProvider = { chatViewModel.alwaysAllowToolProvider(approval.id) }
-        )
-    }
-    val freeToolConsent by chatViewModel.pendingFreeToolConsent.collectAsStateWithLifecycle()
-    freeToolConsent?.takeIf { chatToolConfig.github == null }?.let { request ->
-        FreeToolConsentDialog(
-            request = request,
-            onAccept = chatViewModel::confirmFreeToolConsent,
-            onDismiss = chatViewModel::dismissFreeToolConsent
-        )
-    }
     val focusManager = LocalFocusManager.current
     val systemChatMargin = 16.dp
     val maximumUserChatBubbleWidth = (viewportWidth - systemChatMargin).coerceAtLeast(0.dp) * 0.8F
@@ -1841,6 +1805,66 @@ private fun ChatResearchReviewDialogs(chatViewModel: ChatViewModel, chatId: Int)
     }
     interruptedResearchReview?.let { review ->
         ResearchInterruptedRequestsDialog(review, chatViewModel::dismissInterruptedResearchReview, chatViewModel::authorizeReviewedResearchAttempt)
+    }
+}
+
+@Composable
+private fun ChatPendingDialogs(
+    chatViewModel: ChatViewModel,
+    chatId: Int,
+    githubEnabled: Boolean,
+    agentRunsById: Map<String, AgentRun>,
+    gatewayModelPreparation: Map<String, GatewayModelPreparationState>,
+    profileAttributionColors: Map<String, ProfileColorIdentity>,
+    onProfileSettings: (String) -> Unit
+) {
+    val delegationRecoveryRequests by chatViewModel.pendingDelegationRecovery.collectAsStateWithLifecycle()
+    delegationRecoveryRequests.firstOrNull { it.chatId == chatId }?.takeIf { !githubEnabled }?.let { request ->
+        DelegationRecoveryDialog(
+            request = request,
+            onSwitch = { profileUid -> chatViewModel.respondDelegationRecovery(request.id, profileUid) },
+            onCancelDelegation = { chatViewModel.respondDelegationRecovery(request.id, null) }
+        )
+    }
+    ChatReasoningAdmissionDialog(chatViewModel, gatewayModelPreparation, onProfileSettings)
+    val combinedFailures by chatViewModel.combinedFailures.collectAsStateWithLifecycle()
+    val reasoningRecoveries by chatViewModel.reasoningRecoveries.collectAsStateWithLifecycle()
+    val billingUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val openProfileBilling: (String) -> Unit = { uid ->
+        chatViewModel.billingUrlForProfile(uid)?.let { url -> runCatching { billingUriHandler.openUri(url) } }
+    }
+    ChatCombinedFailuresDialog(
+        chatViewModel,
+        combinedFailures,
+        reasoningRecoveries,
+        profileAttributionColors,
+        onProfileSettings,
+        openProfileBilling
+    )
+    val allInputRequests by chatViewModel.pendingMcpInput.collectAsStateWithLifecycle()
+    val inputRequests = allInputRequests.filter { request -> request.runId?.let { agentRunsById[it]?.chatId } == chatId }
+    inputRequests.firstOrNull()?.takeIf { !githubEnabled }?.let {
+        McpInputDialog(it, respond = chatViewModel::respondMcpInput)
+    }
+    val allApprovals by chatViewModel.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
+    val approvals = allApprovals.filter { approval -> agentRunsById[approval.runId]?.chatId == chatId }
+    approvals.firstOrNull()?.takeIf { !githubEnabled }?.let { approval ->
+        ToolApprovalDialog(
+            approval = approval,
+            onDeny = { chatViewModel.decideToolApproval(approval.id, false) },
+            onAllowOnce = { chatViewModel.decideToolApproval(approval.id, true) },
+            onAllowInConversation = { chatViewModel.allowToolInConversation(approval.id) },
+            onAlwaysAllowTool = { chatViewModel.alwaysAllowToolInConversation(approval.id) },
+            onAlwaysAllowProvider = { chatViewModel.alwaysAllowToolProvider(approval.id) }
+        )
+    }
+    val freeToolConsent by chatViewModel.pendingFreeToolConsent.collectAsStateWithLifecycle()
+    freeToolConsent?.takeIf { !githubEnabled }?.let { request ->
+        FreeToolConsentDialog(
+            request = request,
+            onAccept = chatViewModel::confirmFreeToolConsent,
+            onDismiss = chatViewModel::dismissFreeToolConsent
+        )
     }
 }
 

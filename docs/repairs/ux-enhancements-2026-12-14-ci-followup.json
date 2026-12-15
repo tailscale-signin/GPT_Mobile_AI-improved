@@ -1,0 +1,107 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pull_request": 2651,
+  "reported_candidate": "3c6443db1f773235dc584822d7901ce4df6dfa3b",
+  "peer_compile_and_format_fix": "c8b891c14eda2cc9c920ba43858f9ee30d5300ba",
+  "preserved_latest_remote": "a8ef4b58b1e93ec67a39aa600dfdd6b124f2642c",
+  "status": "HOST_VERIFIED_READY_FOR_GUARDED_PR_UPDATE",
+  "confirmed_findings": [
+    {
+      "id": "UX-CI-01",
+      "kind": "production_compile",
+      "cause": "The App introduction SettingItem call omitted its required showLeadingIcon argument.",
+      "jobs": [
+        152153228410,
+        152151804554,
+        152148759633,
+        152148596722,
+        152148746023,
+        152148594724,
+        152148744732,
+        152148594657,
+        152152344023,
+        152152344467
+      ],
+      "diagnostic": "AboutScreen.kt:72:13 No value passed for parameter 'showLeadingIcon'.",
+      "correction": "Peer commit c8b891c1 supplies showLeadingIcon=false.",
+      "qualification": "Whole AboutScreen, SettingItem, ThemeIcon and SettingSearchFocus compiled together against verified Compose APIs; explicit resource-ID and popup-body boundaries only. Full Android execution remains separate.",
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/about-api/receipt.json"
+    },
+    {
+      "id": "UX-CI-02",
+      "kind": "formatting",
+      "job": 152148583945,
+      "cause": "Missing wrapping newlines in IntelligenceWorkflowSessionTest.",
+      "correction": "Peer commit c8b891c1 formats the affected expression.",
+      "qualification": "All 3,081 canonical PR Kotlin inputs at c8 passed pinned ktlint 1.3.1; later Kotlin deltas are checked separately.",
+      "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/full-pr-lint/receipt.json"
+    },
+    {
+      "id": "UX-CI-03",
+      "kind": "committed_evidence_whitespace",
+      "job": 152148594098,
+      "cause": "The full PR whitespace check found the original incident-batch JUnit log terminal blank line. Working-tree-only diff checks did not cover the already committed log.",
+      "correction": "Preserve exact original log bytes as junit.log.gz with original SHA-256 and encoding metadata.",
+      "qualification": "Complete main-to-working-tree whitespace check passed after the representation change; no scanner or whitespace rule is weakened.",
+      "evidence": "docs/repairs/evidence/ux-enhancements-2026-12-14/issue-batch/log-encoding.json"
+    }
+  ],
+  "gateway_startup_regression": {
+    "cases": [
+      "firstSingleGatewaySendPersistsItsExactRoomAndSelectionBeforeQueueAcceptance",
+      "firstSingleGatewaySendSurvivesDelayedFeatureEmissionAndRepeatedSend"
+    ],
+    "owner": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt",
+    "selected_ci": ".github/workflows/pr-validation.yml",
+    "execution": "NOT_RUN_LOCALLY; memory admission UNKNOWN; CI filters registered.",
+    "protocol_validation": {
+      "status": "PASS",
+      "tests_passed": 9,
+      "scope": "Existing strict workflow selector protocol, required gate and memory-dispatch guard. Both success and failure shell paths retain exact coverage and separate reports.",
+      "expected_selector_owner": "scripts/tests/test_ci_modernization.py"
+    }
+  },
+  "android_memory_gate": {
+    "required_mib": 8960,
+    "result": "UNKNOWN",
+    "guard_unchanged": true
+  },
+  "composer_host_refresh": {
+    "status": "PASS",
+    "tests_passed": 38,
+    "source_head": "dc916358bcfd1f2127c988a6df1a3abab5e1d8b1",
+    "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/composer-host-current/receipt.json",
+    "qualification": "Unchanged runner, boundaries and assertions; whole-file and declaration inputs matched current integrated sources."
+  },
+  "local_validation_source_head": "c9b89f26e8433ec511984ea8e75ff2e5fc432ebd",
+  "working_branch": "work/ux-enhancements-published-20261214",
+  "canonical_host": {
+    "status": "PASS",
+    "tests_reported": 1671,
+    "tests_passed": 1661,
+    "tests_skipped": 10,
+    "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/canonical-host/receipt.json"
+  },
+  "current_kotlin": {
+    "status": "PASS",
+    "current_pr_inputs": 3084,
+    "byte_identical_to_full_pr_pass": 3054,
+    "changed_inputs_just_checked": 30,
+    "uncovered_inputs": 0,
+    "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/current-kotlin/receipt.json"
+  },
+  "preserved_concurrent_changes": [
+    "ac8ffc0c: current tool-recovery and retrieval result-accounting owners",
+    "20a2cfdb: benchmark qualification requires consistent completed generation",
+    "a8ef4b58: disclose original truncation and omitted source-gap counts in adaptive review"
+  ],
+  "retained_host_receipts": {
+    "about_api": "All four complete source files, dialog declaration and verified dependencies unchanged after peer integration.",
+    "onboarding": "All 31 source/test files, 12 exact slices and verified dependencies unchanged; prior 24-test pass retains its stated host scope."
+  },
+  "remaining_qualification": [
+    "Full Android production and test compilation on a memory-qualified runner",
+    "Execution of the two new first-Send Gateway Robolectric regressions",
+    "Device rendering, focus/IME animation, accessibility and live Gateway scheduling"
+  ]
+}

@@ -30,7 +30,7 @@
       4
     ]
   },
-  "state": "implementation_integrated_host_verified",
+  "state": "implementation_published_ci_followup_host_verified",
   "validation": {
     "executed": [
       "Full authentication suite: 292 tests passed, zero skips",
@@ -44,7 +44,7 @@
       "Android production memory admission observed UNKNOWN; required 8960 MiB; no full compile attempted and guard unchanged",
       "Canonical fast gate passed:1670 script test cases reported,1660 passed and10 skipped; no failures/errors. Package, generated references, resource and regex preflight passed."
     ],
-    "remaining": "Guarded upload to the existing draft branch and exact-commit CI observation. Full Android and device qualification remains pending.",
+    "remaining": "Guarded publication of the CI follow-up and current-commit CI observation. Full Android and device qualification remains pending; exact evidence scopes are in the CI follow-up checkpoint.",
     "integrated_formatting": {
       "files": 134,
       "status": "PASS",
@@ -62,9 +62,16 @@
       "tests_passed": 1660,
       "skipped": 10,
       "receipt": "docs/repairs/evidence/ux-enhancements-2026-12-14/canonical-current-receipt.json"
+    },
+    "ci_followup": {
+      "status": "HOST_VERIFIED",
+      "record": "docs/repairs/ux-enhancements-2026-12-14-ci-followup.json",
+      "canonical_tests_passed": 1661,
+      "canonical_tests_skipped": 10,
+      "kotlin_inputs_qualified": 3084
     }
   },
-  "latest_remote_observation": "74f9989577c82c38d78bb56cf0e5a6bfc4f6398c",
+  "latest_remote_observation": "a8ef4b58b1e93ec67a39aa600dfdd6b124f2642c",
   "error_batching": {
     "status": "implemented",
     "requirements": [
@@ -127,5 +134,12 @@
     "conflicts": "Only generated audit inventories; regenerated from combined sources.",
     "review": "Independent source/signature review found no blocking interaction with accepted-task authorization or diagnostic report contracts.",
     "validation": "PASS: complete host gate and all134 changed Kotlin style checks; all scoped executed source inputs unchanged."
-  }
+  },
+  "published_implementation": {
+    "commit": "3c6443db1f773235dc584822d7901ce4df6dfa3b",
+    "branch": "feature/windows-native-benchmark-kit",
+    "pr": 2651,
+    "verified_tree": "010eeab8d027097d05aaadfa1ad1191a6644db85"
+  },
+  "ci_followup": "docs/repairs/ux-enhancements-2026-12-14-ci-followup.json"
 }

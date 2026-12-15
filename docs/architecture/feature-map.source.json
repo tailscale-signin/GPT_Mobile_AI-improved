@@ -3535,12 +3535,14 @@
         "gateway/tests/test_gateway_admission_diagnostics.py",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ObservedExecutionOutcomeTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueuePresentationTest.kt",
-        "gateway/tests/test_gateway_queue_observation.py"
+        "gateway/tests/test_gateway_queue_observation.py",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModelStartupTest.kt"
       ],
       "commands": [],
       "documents": [
         "gateway/INFERENCE_QUALIFICATION.md",
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/ux-gateway-startup-regression-2026-12-15.md"
       ],
       "invariants": [
         "New admissions use ACTIVE actions and retain accepted policy and original request/rejection identity.",

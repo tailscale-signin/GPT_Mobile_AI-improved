@@ -1,0 +1,144 @@
+{
+  "schema": "ux.composer-host.v1",
+  "scope": "Execute actual choice archive/disk storage, GitHub mode policy and approval owners.\n\nThe whole production decision store, filesystem store, mode admission, approval\nmanager, trust store, revocation persistence, repository wrappers, source-read scope,\nMCP intent normalization and task-intent owners are compiled.\nRoom DAOs, Android Context/SharedPreferences interfaces, application settings and\nunused transport/catalog adapters are declared host ports. Tests execute real\nfilesystem reloads and MockK DAO/preferences calls. Android keystore encryption,\nRoom SQL transactions, live GitHub credentials, Compose rendering and IME/device\nbehavior remain Android qualification, not claims made by this runner.\n",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayJsonBytes.kt": "5f5a53457eaed51d796471d4e1193244b7c504a3c337c09c8cedb166d7d5b77f",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ReplayUtf8.kt": "a3154cfad768cdadf2232aeef1bffd776835270785d0638858ebe58216293117",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/ToolConnection.kt": "2b168aaa0f954a86a614fae540fa57bbcc07c85c3f2ad67216fbd3a0afc7c5c4",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisions.kt": "2ea295a524f53f2182fba24c6fc6cf3b1e24e7e56701c9e39b8e02b9dc086144",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryStateStore.kt": "50f8b1cb18fd5f0135aba4d694e98ec3c967870e5188113c3ab1b0c127205b32",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryInput.kt": "2b3e63c70b649c77ccd7be4670e78ec0d8c92d1df28bf49f963d749892570218",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/RepositoryGraphOperationCatalog.kt": "8b4bcba3d531b3fe66103c7925fe0db9da939d1630ea937f951d2a8aa43bad7e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntent.kt": "58bd310d647aef750b57cdd4f3f70e32d848cd7c18d72cccd61766137a765fd3",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTaskIntentScope.kt": "8ab88d2624a1a6615e6c546a2e2afea54a701487fdf4263893c14c0d1da35c94",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntentAdmission.kt": "5dd2be1e0978cb2173e97ca3f7d810981d501da0df170e2da802a17c300bd9a7",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpIntentAdmission.kt": "a25fa03f1c04d5cb7d43a9c8f8ccd02477fb8c44fb6636d434f65184483d358b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryReadScope.kt": "8f15d14ea2880a9f73db1c4247d8f33662e389fc3d3008c11d6d6a696509062e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubBoundRepositoryTool.kt": "3ef1513b1e995875a7207095f5184896d35e864d9423cefa017f4d895afc5f8e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubMcpRepositoryTool.kt": "6177481733d4f82fc77e67782f94d8f198820af60c152727c13ae2f0dd3c2c84",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubTargetPolicy.kt": "cb4659602461438ee98290994fe99cbbddb11ee19d5fdcec2378517ee1e9949c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubActionIdentity.kt": "d2508288da7207a085e812ab6c105d505d907275d1b3616d7939cf2a13258b6c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubOperationFamily.kt": "55375edb50971e6713aab7d6b8c17c3a3ff5bb3505d5403d938a0e310f4d3525",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRequestMaterial.kt": "f9a8f683a80b3ab2f297452180d4e9908e75ea9db4e11db58f2db26a7671e5cf",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadValidation.kt": "8b5917ba74aefbc0f59d810332d8c54de3c535d443605a7cccd5af35a872fd05",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAuthorizationBoundary.kt": "a682c497efafc2930f845d8e49d3f18c8198f0aed7795ccf25960d97967d6d62",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicy.kt": "fb527b46d4979f8f271ebfeccd3930a0acc649de8dcd67f21e6c28ffcf56ddd8",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ScopedToolGrant.kt": "bd5e4258bbe00b91865929dce00fb6880ac045d640d06af6a279815945e95abe",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolApprovalManager.kt": "7cc7a3b3c08fd6a27ffbab23c347ee1eab84ba38185ac7c1545758517f7a8592",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolAuthorizationRejected.kt": "9351e7fe787c957aa3cae9bfa03543659132503fe1a3092d7542bab2941ff743",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolTrustStore.kt": "6392886c99258464b30d28cc6ed3e5b498b8e63e7bff3d5bc3c667a16858e5a5",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantRevocations.kt": "5a754a053c1a942c0a2f35c48ef70343280e8b6868a293fc9410e70bac32c72b",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/permissions/ToolGrantPersistence.kt": "39a4e3cb1696d99e4a98439b84f95773caf5bf639c8012670ef94d755995a6e9",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatDecisionsTest.kt": "bf6f169a9daa2bb717e51875476818f41cbbedb58d5fc52d45efb09b6b01e796",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/WorkspaceGitHubAuthorizationTest.kt": "653999646a924f3afa99724921bf3c13877be9b6e849f755c3c2ab223d594377",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubModeToolPolicyTest.kt": "565fbe1134db133df5083acd363f98d69e65e2c822a8b1f95114e22d1cd0748f",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/permissions/GitHubAutomaticToolRevocationTest.kt": "522f2ab9a5ca076695f94be57f2817ccec305c80eac824295849096529c43266",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEditingStateTest.kt": "75e9a5c217863bf7c49c39eaef8daf9d64f7c3dc2cbaf61c0b564adbcd9fe572"
+  },
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubConversationContext.kt:GitHubConversationContext.kt": {
+      "source_sha256": "8e8e6d4192aa17722763cdea88a0dcb8e5d73feada4e7211eeccf57f424a3951",
+      "declaration_sha256": "21586d8656c18087544fce1d8d6a753a954c522893c770a61385a6cde598d4d8"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt:ComposerEditingState.kt": {
+      "source_sha256": "7e9f4c1afdf3aa5325b9007f464b7ec95580ceaf7908d59c9ecc324ff4572c63",
+      "declaration_sha256": "b5a25472717ad14f94ec5109d4ad66cf69e294a91d4c9d7c1dcd26cb80c334b7"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/database/entity/AgentRun.kt:AgentRun.kt": {
+      "source_sha256": "977fd592ee8efbd58fd42029597a459e59bdad0bb6ec2edf6abaa4325f925545",
+      "declaration_sha256": "e746152c5c8dd3d3138173d9fc697a750e58ece478961c09c084802109ace8ab"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt:GitHubWorkspaceActions.kt": {
+      "source_sha256": "a5587afbe25dc1967221d92a3bd5a5c2b98370a21262d928b357bc94ddd871bb",
+      "declaration_sha256": "ec720f273d8ef4429dcc40c0e39c0552a9feaa27a9a884ba4986cdcc3e518463"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt:GitHubRepositoryContext.kt": {
+      "source_sha256": "a5587afbe25dc1967221d92a3bd5a5c2b98370a21262d928b357bc94ddd871bb",
+      "declaration_sha256": "378701d99668412059513b32d1d81844bdc50cb9f442fff19b18ac1392481c92"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChatPolicy.kt:GitHubCopilotAgentMergePolicy.kt": {
+      "source_sha256": "3a514abb7e9f06c65fcc299b7c339f366cf2761f4f11533101f1f8068db751eb",
+      "declaration_sha256": "da996bfb0473a240f3441db91aad6735bdd03f460d38986048616310652772fb"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentNormalization.kt:ToolArgumentNormalization.kt": {
+      "source_sha256": "5e3ee94b38730f22a7b9d7a83fc1c65bdc3073e0fffa5bb1d478084fcdf8984d",
+      "declaration_sha256": "38b95b5651ae5072647d6d4ab849a94ae849394aeb193e0f4cb4711a53991c4f"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCollaboration.kt:GitHubCollaboration.kt": {
+      "source_sha256": "c8f67f473fd5cde0b319be3aaceae1f3987e23a8a422de452e3d0b1bbc366111",
+      "declaration_sha256": "93890906cc42f4e6969e1750ae4d8cef1fa25ab1481aa55478a478a3a49990a3"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIssueManagement.kt:GitHubIssueManagement.kt": {
+      "source_sha256": "bddcb5c23bafc70ab4b8433ba2ac3596ef519eaf533b41861a802cd02140cf42",
+      "declaration_sha256": "2bcb9d4d77c724e52b2d094df0a15d43dd39dd1124930370cdc8a6118b4dee72"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubRepositoryLifecycle.kt:GitHubRepositoryLifecycle.kt": {
+      "source_sha256": "8d36417ae28d6ad463a1ee89468f3e6ed8f3ed43f23e2b36647df2a788c72652",
+      "declaration_sha256": "85b733b3a22a45e6fe66a65954f0f0216c536d29275e14436c6a0b00740af8eb"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCopilotTasks.kt:GitHubCopilotTasks.kt": {
+      "source_sha256": "f24bc23062e247e0eab0bf3d3582085f4fe94dc9557460bf19d35b69976bea44",
+      "declaration_sha256": "a3ea383f305d06f5c96e778041353d83a5e18e07a8c71eb58e060f4804043bf9"
+    },
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt:GitHubInspection.kt": {
+      "source_sha256": "dd619cf2fcc53d19268fcdd0266bfbfd675ed2146a551af23783d88852e32c80",
+      "declaration_sha256": "8e8672a9a319552eb5e28176e452d12241a0f45f0b25ff35d15df1c889613303"
+    }
+  },
+  "ports": {
+    "AndroidStoragePorts.kt": "66ad503d8fb95242f4700d08fa289f138e566e5252e8d31c01dc2542ac2b4c1b",
+    "HiltPort.kt": "a25c4474a9879385d1a842282c3fc7aa90cab939a98ac4999892bf3eca11dbaa",
+    "VaultPort.kt": "e2d9a2fbb804f81a8f895bb14bc9f009452a6a46d93648c5d511b810777b5c71",
+    "RoomPorts.kt": "614dd7ae2b208a209089c412c2da9151c59393115161bd0855a00526f7483a41",
+    "DatabasePort.kt": "2e39b6ed445f872d1169391a70a0451950f78f4c3821d81a6016783b4ad7cad0",
+    "RunDaoPort.kt": "b057c651b952ca471abfdb78f1a68e0832357492ad4c6cfb83b5571ec8d3c139",
+    "RepositoryPorts.kt": "63015b111316a98f04b15ba07350bb55f8b0f7182e12ccd56efb1a8f0b82fdc8",
+    "SettingsPort.kt": "24d21b123ec27f70202fb3ed926cfbdd5b6c5aa5a7c29870c085c81333015963",
+    "GitHubPorts.kt": "3692edfd327b35f7b42c5b7a2da25520857acaa26c5fad02edd391e4f8c281f5",
+    "AgentPorts.kt": "ba03a1bc2b1119a7f710a41a672350e09b5292f37276faf40c378d53a033cb62",
+    "FreeConsentPort.kt": "9355241bdbdcc520ae26944e83232157c15dbb01d090ab9ca9a6d840ffca8f90",
+    "NativeToolPort.kt": "8cc2f98f7b077055fb0798862e6befa509951c2c0803974fb0dfa58ad6151db6",
+    "CatalogPort.kt": "ef2683445b8e14aafab2125e557240cec621dd35ef5a0a10785896fc7271a3f9",
+    "MarketplacePort.kt": "00aedb69b01d9fd76c342272ace7d0a3b7810963d782c9ae039b828ab3304641"
+  },
+  "commands": [
+    {
+      "label": "compile",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "junit",
+      "exit_code": 0,
+      "log_sha256": "7bb3e3d323d67a6efe4578835f18f78aad078eed97416c0eb8139819eab634d6"
+    }
+  ],
+  "dependencies": {
+    "kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "kotlin-reflect-2.4.10.jar": "25a1aef7454d46548ecaaf51021b0e52e38141a62ed75af124da109b7324c4e5",
+    "kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "javax.inject-1.jar": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff",
+    "junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "mockk-jvm-1.14.11.jar": "f16462fbfe0596d84af976c0d401e3ed252336c75e14b971ba8b08af2aa172a9",
+    "mockk-core-jvm-1.14.11.jar": "53a0ab8742aac4d1a6538cc77c6067de7e1a9c1a35358a873faa9c5ed2d58e51",
+    "mockk-dsl-jvm-1.14.11.jar": "486179b645632a041edc1ecd1913983cefbfce58e7eec3f43c5c62c7aa80c77c",
+    "mockk-agent-jvm-1.14.11.jar": "bb3af4f281c8d5d50141cad9d1a1f8dde9d2bd695b68054777830957708ea0b4",
+    "mockk-agent-api-jvm-1.14.11.jar": "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",
+    "byte-buddy-1.18.2.jar": "f55b145f4caada9b2943e49762ea3171b02599c4c7e230fba8afc66a4a5135de",
+    "byte-buddy-agent-1.18.2.jar": "d91e2d6d1b777687ab14a52b18b08aca32c4c91274131c99907674c661402a76",
+    "objenesis-3.4.jar": "95488102feaf2e2858adf6b299353677dac6c15294006f8ed1c5556f8e3cd251",
+    "kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52"
+  },
+  "verification_metadata_sha256": "57b1a7777a6abba9a825969a318d1cac424967fa2b386951486be7deb2a1a157",
+  "inputs_unchanged": true,
+  "runner_sha256": "78858646e594df758a4b402e939704938ec901fdfb924328a4ef139dde61a9ab",
+  "base_commit": "dc916358bcfd1f2127c988a6df1a3abab5e1d8b1",
+  "status": "PASSED"
+}

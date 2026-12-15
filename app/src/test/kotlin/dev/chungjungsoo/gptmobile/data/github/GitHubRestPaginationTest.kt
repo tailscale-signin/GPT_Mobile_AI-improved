@@ -146,6 +146,22 @@ class GitHubRestPaginationTest {
         assertEquals(JsonPrimitive("VERIFIED_SAME_QUERY"), reader.fields(body, 3, 30)?.get("pagination_link_status"))
     }
 
+    @Test fun contradictoryPreviousPageCannotCertifyTerminalInventory() {
+        val reader = GitHubRestPagination()
+        val body = JsonArray(emptyList())
+        val request = path.replace("page=1", "page=3")
+        for (target in listOf(
+            "$origin/repos/o/r/tags?per_page=30&page=1",
+            "$origin/repos/o/r/tags?per_page=30&page=3",
+            "$origin/repos/o/other/tags?per_page=30&page=2",
+            "$origin/repos/o/r/tags?per_page=100&page=2"
+        )) {
+            reader.observe(body, origin, request, "<$target>; rel=\"prev\"")
+            assertEquals(target, JsonPrimitive(false), reader.fields(body, 3, 30)?.get("complete"))
+            assertEquals(JsonPrimitive(true), reader.fields(body, 3, 30)?.get("pagination_inconsistent"))
+        }
+    }
+
     @Test fun aPartiallyParsedHeaderCannotAssertThatTraversalCompleted() {
         val reader = GitHubRestPagination()
         val body = JsonArray(emptyList())

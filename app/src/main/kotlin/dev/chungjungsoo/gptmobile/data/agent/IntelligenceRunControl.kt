@@ -4,6 +4,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,6 +77,8 @@ internal class IntelligenceRunControlScope(
 
     private val mutex = Mutex()
     private val retired = AtomicBoolean(false)
+    // Serialize the synchronous UI publication with retirement, independently of suspended storage/authority reads.
+    private val publicationLock = Any()
 
     @Volatile private var state: IntelligenceRunControlSnapshot? = null
     private var deeperAccepted = false
@@ -98,8 +102,8 @@ internal class IntelligenceRunControlScope(
 
     suspend fun claim(runId: String?, supported: Boolean): Boolean = mutex.withLock {
         if (!supported || runId != owner.runId || retired.get() || state != null || !validate()) return@withLock false
+        currentCoroutineContext().ensureActive()
         publish(IntelligenceRunControlSnapshot(owner))
-        true
     }
 
     suspend fun request(expected: IntelligenceRunControlSnapshot, action: IntelligenceRunAction): Boolean = mutex.withLock {
@@ -114,14 +118,14 @@ internal class IntelligenceRunControlScope(
         ) {
             return@withLock false
         }
+        currentCoroutineContext().ensureActive()
+        // Validation may suspend while the original execution retires.
+        if (retired.get()) return@withLock false
         val next = IntelligenceRunRevision(owner, current.revision + 1, action, originalEffort, clock())
         // A committed intent and its live activation are one cancellation-safe decision.
         // Retirement still wins if the original execution ended while storage suspended.
         withContext(NonCancellable) {
-            if (!persist(next, current.revision) || retired.get() || !validate()) return@withContext false
-            deeperAccepted = deeperAccepted || action == IntelligenceRunAction.THINK_DEEPER
-            acceptedRevision = next.revision
-            latestAction = action
+            if (retired.get() || !persist(next, current.revision) || retired.get() || !validate()) return@withContext false
             publish(
                 current.copy(
                     revision = next.revision,
@@ -129,8 +133,11 @@ internal class IntelligenceRunControlScope(
                     canThinkDeeper = false,
                     pending = action
                 )
-            )
-            true
+            ) {
+                deeperAccepted = deeperAccepted || action == IntelligenceRunAction.THINK_DEEPER
+                acceptedRevision = next.revision
+                latestAction = action
+            }
         }
     }
 
@@ -151,13 +158,16 @@ internal class IntelligenceRunControlScope(
         deadlineOpen: Boolean
     ): Boundary = mutex.withLock {
         val current = snapshot() ?: return@withLock if (answerComplete) Boundary.Complete else Boundary.Continue
-        if (!validate()) {
+        if (!validate() || retired.get()) {
             retire()
             return@withLock Boundary.Stop("The active-run request lost its original conversation or execution authority.")
         }
+        currentCoroutineContext().ensureActive()
         when (current.pending) {
             IntelligenceRunAction.FINISH_NOW -> {
-                publish(current.copy(canFinish = false, canThinkDeeper = false, pending = null))
+                if (!publish(current.copy(canFinish = false, canThinkDeeper = false, pending = null))) {
+                    return@withLock Boundary.Stop("The active-run request retired before finalization.")
+                }
                 if (unresolvedOperation) return@withLock Boundary.Stop("An operation still needs reconciliation. Its original checkpoint and verification obligations are retained.")
                 if (answerComplete || !hasRoundAllowance || !deadlineOpen) return@withLock Boundary.Stop("Stopped at a safe boundary. The available answer and unfinished obligations are retained.")
                 Boundary.Finalize(IntelligenceRunRequestScope(owner.runId, current.revision, IntelligenceRunAction.FINISH_NOW, null))
@@ -174,7 +184,9 @@ internal class IntelligenceRunControlScope(
                     retire()
                     return@withLock Boundary.ReviewRefused(refusal)
                 }
-                publish(current.copy(canFinish = false, canThinkDeeper = false, pending = null, reviewing = true))
+                if (!publish(current.copy(canFinish = false, canThinkDeeper = false, pending = null, reviewing = true))) {
+                    return@withLock Boundary.Stop("The active-run request retired before further review.")
+                }
                 Boundary.Finalize(IntelligenceRunRequestScope(owner.runId, current.revision, IntelligenceRunAction.THINK_DEEPER, completedAnswer))
             }
             null -> if (answerComplete) {
@@ -198,16 +210,19 @@ internal class IntelligenceRunControlScope(
 
     /** Synchronous retirement wins over a suspended receipt write and over stale UI callbacks. */
     fun retire() {
-        retired.set(true)
-        state = null
-        changed(null)
+        synchronized(publicationLock) {
+            if (!retired.compareAndSet(false, true)) return
+            state = null
+            changed(null)
+        }
     }
 
-    private fun publish(next: IntelligenceRunControlSnapshot) {
-        if (!retired.get()) {
-            state = next
-            changed(next)
-        }
+    private fun publish(next: IntelligenceRunControlSnapshot, beforePublish: () -> Unit = {}): Boolean = synchronized(publicationLock) {
+        if (retired.get()) return@synchronized false
+        beforePublish()
+        state = next
+        changed(next)
+        !retired.get()
     }
 }
 

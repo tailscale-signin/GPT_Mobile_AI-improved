@@ -91,6 +91,140 @@ class IntelligenceRunControlTest {
         assertNull(control.snapshot())
     }
 
+    @Test fun retirementDuringAuthorityReadCannotClaimOrPersistAControl() = runBlocking {
+        for (action in listOf(null, IntelligenceRunAction.FINISH_NOW, IntelligenceRunAction.THINK_DEEPER)) {
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var suspendValidation = action == null
+            var writes = 0
+            val frames = mutableListOf<IntelligenceRunControlSnapshot?>()
+            val control = IntelligenceRunControlScope(
+                owner,
+                IntelligenceEffort.FAST,
+                { _, _ ->
+                    writes++
+                    true
+                },
+                {
+                    if (suspendValidation) {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                    true
+                },
+                changed = { frames += it }
+            )
+            if (action != null) {
+                assertTrue(control.claim(owner.runId, true))
+                suspendValidation = true
+            }
+            val result = async {
+                if (action == null) {
+                    control.claim(owner.runId, true)
+                } else {
+                    control.request(requireNotNull(control.snapshot()), action)
+                }
+            }
+            entered.await()
+            control.retire()
+            release.complete(Unit)
+            assertFalse(result.await())
+            assertEquals(0, writes)
+            assertNull(control.snapshot())
+            assertNull(control.acceptedAction())
+            assertNull(frames.last())
+            assertEquals(if (action == null) 1 else 2, frames.size)
+        }
+    }
+
+    @Test fun retirementDuringBoundaryAuthorityReadCannotAdmitAnotherRound() = runBlocking {
+        for (action in IntelligenceRunAction.entries) {
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            var suspendValidation = false
+            val control = scope(
+                validate = {
+                    if (suspendValidation) {
+                        entered.complete(Unit)
+                        release.await()
+                    }
+                    true
+                }
+            )
+            assertTrue(control.claim(owner.runId, true))
+            assertTrue(control.request(requireNotNull(control.snapshot()), action))
+            suspendValidation = true
+            val boundary = async {
+                control.boundary(
+                    completedAnswer = "Retained answer",
+                    answerComplete = action == IntelligenceRunAction.THINK_DEEPER,
+                    unresolvedOperation = false,
+                    hasRoundAllowance = true,
+                    deadlineOpen = true
+                )
+            }
+            entered.await()
+            control.retire()
+            release.complete(Unit)
+            assertTrue(boundary.await() is IntelligenceRunControlScope.Boundary.Stop)
+            assertNull(control.snapshot())
+        }
+    }
+
+    @Test fun retirementDuringPostCommitValidationCannotActivatePersistedIntent() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val frames = mutableListOf<IntelligenceRunControlSnapshot?>()
+        var writes = 0
+        val control = IntelligenceRunControlScope(
+            owner,
+            IntelligenceEffort.FAST,
+            { _, _ ->
+                writes++
+                true
+            },
+            {
+                if (writes == 1) {
+                    entered.complete(Unit)
+                    release.await()
+                }
+                true
+            },
+            changed = { frames += it }
+        )
+        assertTrue(control.claim(owner.runId, true))
+        val request = async { control.request(requireNotNull(control.snapshot()), IntelligenceRunAction.FINISH_NOW) }
+        entered.await()
+        control.retire()
+        release.complete(Unit)
+        assertFalse(request.await())
+        assertEquals(1, writes)
+        assertNull(control.snapshot())
+        assertNull(control.acceptedAction())
+        assertEquals(2, frames.size)
+        assertNull(frames.last())
+    }
+
+    @Test fun retirementInsidePublicationCannotReportSuccessfulActivation() = runBlocking {
+        lateinit var control: IntelligenceRunControlScope
+        val frames = mutableListOf<IntelligenceRunControlSnapshot?>()
+        control = IntelligenceRunControlScope(
+            owner,
+            IntelligenceEffort.FAST,
+            { _, _ -> true },
+            { true },
+            changed = { frame ->
+                frames += frame
+                if (frame != null) control.retire()
+            }
+        )
+        assertFalse(control.claim(owner.runId, true))
+        control.retire()
+        assertEquals(2, frames.size)
+        assertNull(frames.last())
+        assertNull(control.snapshot())
+    }
+
     @Test fun aCompletedRunRetiresBeforeAStaleTapCanBePersisted() = runBlocking {
         var writes = 0
         val control = scope(persist = { _, _ ->

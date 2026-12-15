@@ -679,6 +679,39 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun sourceGapEvidenceDisclosesOriginalTextTruncationAndOmittedCount() = runBlocking {
+        val digests = mutableListOf<String>()
+        for (gaps in listOf(
+            listOf("x".repeat(400)),
+            listOf("x".repeat(401)),
+            List(12) { "gap-$it" },
+            List(13) { "gap-$it" },
+            List(14) { "gap-$it" }
+        )) {
+            val fixture = Fixture(IntelligenceEffort.BALANCED)
+            fixture.gaps = gaps
+            fixture.response = { _, instruction ->
+                val packet = reviewPacket(instruction)
+                digests += packet.text("evidenceDigest")
+                val evidence = packet.text("evidence")
+                val summary = Json.parseToJsonElement(
+                    evidence.lineSequence().first().removePrefix("Source acquisition gaps: ")
+                ).jsonObject
+                assertEquals(JsonPrimitive(gaps.any { it.length > 400 }), summary["gapTextTruncated"])
+                assertEquals(if (gaps.size > 12) JsonPrimitive(gaps.size - 12) else null, summary["omittedGapCount"])
+                assertEquals(gaps.size.coerceAtMost(12), (summary["gaps"] as JsonArray).size)
+                assertTrue(evidence.length <= fixture.policy.evidenceCharacterLimit)
+                answer(verdict(instruction))
+            }
+            val session = fixture.session()
+            session.streamRound(emptyList(), emptyList()).toList()
+            assertTrue("SOURCE_ACQUISITION_GAPS" in session.receipt().unresolvedReasons)
+            assertEquals("CONSISTENT", session.receipt().reviewStatus)
+        }
+        assertEquals(5, digests.toSet().size)
+    }
+
+    @Test
     fun invalidOrMismatchedReviewerOutputNeverCompletesCheck() = runBlocking {
         for (output in listOf("looks good", "{}", "{\"verdict\":\"CONSISTENT\"}")) {
             val fixture = Fixture(effort = IntelligenceEffort.BALANCED)

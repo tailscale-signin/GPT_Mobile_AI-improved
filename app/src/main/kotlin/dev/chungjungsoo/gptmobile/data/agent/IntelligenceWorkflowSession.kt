@@ -213,8 +213,10 @@ internal class IntelligenceWorkflowSession(
             }
             var candidate = chunks.joinToString("") { it.text }
             var candidateLineage = chunks.first().lineage
-            val retainedGaps = evidenceGaps().take(12).map { it.take(400) }
-            val gapSummary = boundedGapSummary(retainedGaps)
+            val reportedGaps = evidenceGaps()
+            val includedGaps = reportedGaps.take(12)
+            val retainedGaps = includedGaps.map { it.take(400) }
+            val gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
             val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length)
             val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
             if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
@@ -423,12 +425,13 @@ internal class IntelligenceWorkflowSession(
         if (scalarCodeOnly && RequestedFinalOutput.publicScalar(answer.trim()) == null) add("FINAL_OUTPUT_SCALAR_FORMAT")
     }
 
-    private fun boundedGapSummary(gaps: List<String>): String {
+    private fun boundedGapSummary(gaps: List<String>, totalCount: Int): String {
         val limit = policy.evidenceCharacterLimit / 4
         var fieldLimit = 400
         fun encoded() = "Source acquisition gaps: " + buildJsonObject {
             put("gaps", JsonArray(gaps.map { JsonPrimitive(it.take(fieldLimit)) }))
             put("gapTextTruncated", gaps.any { it.length > fieldLimit })
+            if (totalCount > gaps.size) put("omittedGapCount", totalCount - gaps.size)
         } + "\n"
         var summary = encoded()
         while (summary.length > limit && fieldLimit > 0) {

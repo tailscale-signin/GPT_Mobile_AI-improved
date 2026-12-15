@@ -19,11 +19,16 @@ internal object ToolReconciliationEvidence {
     private val digest = Regex("[a-f0-9]{64}")
 
     /** Explicit retained debt overrides a static read trait, even when siblings produced useful output. */
-    fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean =
-        result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
-            (result.executionReceipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
-            !replayableRead &&
-            result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
+    fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean {
+        val receipt = result.executionReceipt
+        val observed = (receipt?.get(ObservedExecutionOutcome.FIELD) as? JsonObject)?.let(ObservedExecutionOutcome::fromJson)
+        val observedDebt = observed?.supported == true &&
+            (observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE || (observed.unresolvedOperations ?: 0) > 0)
+        return receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
+            (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
+            observedDebt ||
+            !replayableRead && result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
+    }
 
     /** A delivered answer can remain useful while completion is still blocked by operation debt. */
     fun completionFailure(hasUnresolvedOutcome: Boolean, observations: Collection<JsonObject>, transportComplete: Boolean, answerPresent: Boolean): ProviderEvent.Failed? {

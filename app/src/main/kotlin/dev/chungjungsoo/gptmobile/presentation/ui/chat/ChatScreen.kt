@@ -289,31 +289,7 @@ private fun ChatScreenContent(
         if (github == null || origin == null) null else GitHubAssistantReferenceContext(github.owner, github.repo, origin, github.ref)
     }
     val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
-    val removedProfile by chatViewModel.removedCombinedProfile.collectAsStateWithLifecycle()
-    LaunchedEffect(removedProfile) {
-        removedProfile?.let { (_, name) ->
-            val result = snackbarHost.showSnackbar("$name removed from this chat", actionLabel = "Undo", withDismissAction = true)
-            chatViewModel.finishRemovedProfileNotice(result == androidx.compose.material3.SnackbarResult.ActionPerformed)
-        }
-    }
-    // Only a focus bit and non-empty flag are observed on the UI thread.
-    androidx.compose.runtime.DisposableEffect(chatViewModel) {
-        onDispose { dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.clearComposer() }
-    }
-    LaunchedEffect(chatViewModel) {
-        snapshotFlow { chatViewModel.question.text.isNotEmpty() }
-            .distinctUntilChanged()
-            .collect { hasDraft ->
-                dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.composerDraftChanged(hasDraft)
-            }
-    }
-    val branchNavigation by chatViewModel.branchNavigation.collectAsStateWithLifecycle()
-    LaunchedEffect(branchNavigation) {
-        branchNavigation?.let {
-            chatViewModel.consumeBranchNavigation()
-            onOpenConversation(it, true)
-        }
-    }
+    ChatScreenLifecycleEffects(chatViewModel, snackbarHost, onOpenConversation)
     val delegationRecoveryRequests by chatViewModel.pendingDelegationRecovery.collectAsStateWithLifecycle()
     delegationRecoveryRequests.firstOrNull { it.chatId == chatRoom.id }?.takeIf { chatToolConfig.github == null }?.let { request ->
         DelegationRecoveryDialog(
@@ -471,29 +447,8 @@ private fun ChatScreenContent(
     val queuedPromptCount by chatViewModel.queuedPromptCount.collectAsStateWithLifecycle()
     val attachmentNotice by chatViewModel.attachmentNotice.collectAsStateWithLifecycle()
     var inspectedWorkflow by remember(chatRoom.id) { mutableStateOf<dev.chungjungsoo.gptmobile.data.database.entity.AgentRun?>(null) }
-    inspectedWorkflow?.let { expected ->
-        val current = agentRunsById[expected.runId]
-        if (current != null &&
-            current.chatId == chatRoom.id &&
-            dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(expected, current)
-        ) {
-            SavedWorkflowDialog(
-                run = current,
-                load = chatViewModel::loadSavedWorkflow,
-                onRecover = { action ->
-                    inspectedWorkflow = null
-                    chatViewModel.recoverInspectedWorkflow(expected, action)
-                },
-                onClose = { inspectedWorkflow = null }
-            )
-        } else {
-            LaunchedEffect(expected) { inspectedWorkflow = null }
-        }
-    }
-    val queuedJobInspection by chatViewModel.queuedJobInspection.collectAsStateWithLifecycle()
-    queuedJobInspection?.let { result ->
-        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved task details") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
-    }
+    ChatSavedWorkflowInspectionDialog(chatViewModel, inspectedWorkflow, agentRunsById, chatRoom.id) { inspectedWorkflow = null }
+    ChatQueuedJobInspectionDialog(chatViewModel)
     val needsLocalNetworkAccess by chatViewModel.needsLocalNetworkAccess.collectAsStateWithLifecycle()
     val appEnabledPlatforms by chatViewModel.enabledPlatformsInApp.collectAsStateWithLifecycle()
     val appAllPlatforms by chatViewModel.platformsInApp.collectAsStateWithLifecycle()
@@ -503,14 +458,7 @@ private fun ChatScreenContent(
     val githubDecisions by chatViewModel.githubDecisions.collectAsStateWithLifecycle()
     val githubDecisionHistory by chatViewModel.githubDecisionHistory.collectAsStateWithLifecycle()
     val githubWaiting by chatViewModel.waitingGitHubDecisions.collectAsStateWithLifecycle()
-    GitHubChatPresenceEffect(chatRoom.id.takeIf { chatToolConfig.github != null })
-    val gatewayLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(chatRoom.id, chatRoom.isTemporary, gatewayLifecycle) {
-        gatewayLifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            chatViewModel.observeGatewayConversation(chatRoom.id)
-        }
-    }
-    LaunchedEffect(chatRoom.id, chatToolConfig.github != null) { if (chatToolConfig.github != null) chatViewModel.loadGitHubDecisions() }
+    ChatGatewayConversationEffects(chatViewModel, chatRoom.id, chatRoom.isTemporary, chatToolConfig.github != null)
     val githubDecisionScope = chatToolConfig.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
     val scopedGitHubDecisions = remember(githubDecisions, chatRoom.id, githubDecisionScope) { githubDecisions.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } }
     val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
@@ -529,15 +477,7 @@ private fun ChatScreenContent(
     val researchControls by chatViewModel.researchRootControls.collectAsStateWithLifecycle()
     val researchStorageRecovery by chatViewModel.researchStorageRecovery.collectAsStateWithLifecycle()
     val researchStorageProblems = remember(researchStorageRecovery, chatRoom.id) { researchStorageRecovery.values.filter { it.chatId == chatRoom.id } }
-    val interruptedResearchReview by chatViewModel.interruptedResearchReview.collectAsStateWithLifecycle()
-    val researchPlanReview by chatViewModel.researchPlanReview.collectAsStateWithLifecycle()
-    val researchPlanSaving by chatViewModel.researchPlanSaving.collectAsStateWithLifecycle()
-    researchPlanReview?.takeIf { it.chatId == chatRoom.id }?.let { review ->
-        ResearchPlanScopeDialog(review, researchPlanSaving, chatViewModel::dismissResearchPlanReview, chatViewModel::saveResearchQuestionScope)
-    }
-    interruptedResearchReview?.let { review ->
-        ResearchInterruptedRequestsDialog(review, chatViewModel::dismissInterruptedResearchReview, chatViewModel::authorizeReviewedResearchAttempt)
-    }
+    ChatResearchReviewDialogs(chatViewModel, chatRoom.id)
     val researchProfileStatistics by chatViewModel.researchProfileStatistics.collectAsStateWithLifecycle()
     LaunchedEffect(chatRoom.id) { chatViewModel.loadResearchHistory(chatRoom.id) }
     val enabledPlatformLookup = remember(appAllPlatforms) { appAllPlatforms.associateBy { it.uid } }
@@ -1798,6 +1738,110 @@ private fun ChatScreenContent(
         ChatEditingOverlays(chatViewModel, messageEditSession, isSelectTextSheetOpen)
     }
     ChatStartupFlight(startup)
+}
+
+/** Independent composition groups keep lifecycle and dialog code outside the oversized screen method. */
+@Composable
+private fun ChatScreenLifecycleEffects(
+    chatViewModel: ChatViewModel,
+    snackbarHost: androidx.compose.material3.SnackbarHostState,
+    onOpenConversation: (Int, Boolean) -> Unit
+) {
+    val removedProfile by chatViewModel.removedCombinedProfile.collectAsStateWithLifecycle()
+    LaunchedEffect(removedProfile) {
+        removedProfile?.let { (_, name) ->
+            val result = snackbarHost.showSnackbar("$name removed from this chat", actionLabel = "Undo", withDismissAction = true)
+            chatViewModel.finishRemovedProfileNotice(result == androidx.compose.material3.SnackbarResult.ActionPerformed)
+        }
+    }
+    // Only a focus bit and non-empty flag are observed on the UI thread.
+    androidx.compose.runtime.DisposableEffect(chatViewModel) {
+        onDispose { dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.clearComposer() }
+    }
+    LaunchedEffect(chatViewModel) {
+        snapshotFlow { chatViewModel.question.text.isNotEmpty() }
+            .distinctUntilChanged()
+            .collect { hasDraft ->
+                dev.chungjungsoo.gptmobile.data.readiness.ReadinessHints.composerDraftChanged(hasDraft)
+            }
+    }
+    val branchNavigation by chatViewModel.branchNavigation.collectAsStateWithLifecycle()
+    LaunchedEffect(branchNavigation) {
+        branchNavigation?.let {
+            chatViewModel.consumeBranchNavigation()
+            onOpenConversation(it, true)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatSavedWorkflowInspectionDialog(
+    chatViewModel: ChatViewModel,
+    inspectedWorkflow: AgentRun?,
+    agentRunsById: Map<String, AgentRun>,
+    chatId: Int,
+    onClear: () -> Unit
+) {
+    inspectedWorkflow?.let { expected ->
+        val current = agentRunsById[expected.runId]
+        if (current != null &&
+            current.chatId == chatId &&
+            dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(expected, current)
+        ) {
+            SavedWorkflowDialog(
+                run = current,
+                load = chatViewModel::loadSavedWorkflow,
+                onRecover = { action ->
+                    onClear()
+                    chatViewModel.recoverInspectedWorkflow(expected, action)
+                },
+                onClose = { onClear() }
+            )
+        } else {
+            LaunchedEffect(expected) { onClear() }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatQueuedJobInspectionDialog(chatViewModel: ChatViewModel) {
+    val queuedJobInspection by chatViewModel.queuedJobInspection.collectAsStateWithLifecycle()
+    queuedJobInspection?.let { result ->
+        dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved task details") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun ChatGatewayConversationEffects(
+    chatViewModel: ChatViewModel,
+    chatId: Int,
+    isTemporary: Boolean,
+    githubMode: Boolean
+) {
+    GitHubChatPresenceEffect(chatId.takeIf { githubMode })
+    val gatewayLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(chatId, isTemporary, gatewayLifecycle) {
+        gatewayLifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            chatViewModel.observeGatewayConversation(chatId)
+        }
+    }
+    LaunchedEffect(chatId, githubMode) { if (githubMode) chatViewModel.loadGitHubDecisions() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatResearchReviewDialogs(chatViewModel: ChatViewModel, chatId: Int) {
+    val interruptedResearchReview by chatViewModel.interruptedResearchReview.collectAsStateWithLifecycle()
+    val researchPlanReview by chatViewModel.researchPlanReview.collectAsStateWithLifecycle()
+    val researchPlanSaving by chatViewModel.researchPlanSaving.collectAsStateWithLifecycle()
+    researchPlanReview?.takeIf { it.chatId == chatId }?.let { review ->
+        ResearchPlanScopeDialog(review, researchPlanSaving, chatViewModel::dismissResearchPlanReview, chatViewModel::saveResearchQuestionScope)
+    }
+    interruptedResearchReview?.let { review ->
+        ResearchInterruptedRequestsDialog(review, chatViewModel::dismissInterruptedResearchReview, chatViewModel::authorizeReviewedResearchAttempt)
+    }
 }
 
 /** Keep dialog state out of the transcript's captured parameters and observe options only while open. */

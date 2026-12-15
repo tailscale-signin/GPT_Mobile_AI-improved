@@ -148,6 +148,23 @@ and byte-for-byte preservation of the Unicode draft. These repairs require
 fresh hosted instrumentation; source review and formatting do not establish
 rendered-pixel or touch-input qualification.
 
+The [next Android 14 replay](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49475583341/job/152307414121)
+passed all five conversation-glass cases. Two composer cases still timed out
+while waiting for the editing panel, before the slider gesture. The device log
+recorded the keyboard as shown before both timeouts. The same revision's
+[Android 16 job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49475583341/job/152307414468)
+passed all 169 terminal test cases, including the nine composer and five glass
+tests, establishing the physical slider repair on that Android version.
+Production `MainActivity`
+enables edge-to-edge layout and `SOFT_INPUT_ADJUST_RESIZE`, whereas the bare
+Compose test activity did neither. The composer fixture now applies the same
+window configuration before installing content. Its existing five-second waits
+and all visibility, focus, gesture, callback and draft assertions remain intact.
+Timeout diagnostics report the observed window/editor focus, editing-group focus,
+IME visibility and foreground state. The updated fixture still requires a fresh
+device replay; the window mismatch is established by source and device evidence,
+but that evidence alone does not qualify the correction.
+
 The staged release inventory also omitted 118 exact paths already present in the
 inspected branch: the accepted OpenRouter host-routing/search-failure changes,
 their tests and qualification scripts, and retained repair evidence. Those exact

@@ -1,5 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -30,7 +34,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,16 +55,27 @@ import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
 import dev.chungjungsoo.gptmobile.presentation.ui.setting.decodeMediaPreview
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class ComposerControlsInstrumentedTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun configureComposerWindow() {
+        composeRule.runOnUiThread {
+            // Match MainActivity so the editor receives IME insets on API 34 as well.
+            composeRule.activity.enableEdgeToEdge()
+            composeRule.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
 
     @Test
     fun editingIntelligenceRangeCommitsGestureAndPreservesTheDraft() {
@@ -69,13 +84,17 @@ class ComposerControlsInstrumentedTest {
         val effort = mutableStateOf<IntelligenceEffort?>(null)
         val selections = mutableListOf<IntelligenceEffort>()
         val window = AtomicReference<WindowInfo>()
+        val editing = AtomicReference(ComposerEditingState())
+        val editorFocused = AtomicBoolean(false)
         var sent = 0
         composeRule.setContent {
             window.set(LocalWindowInfo.current)
             MaterialTheme {
                 ChatInputBox(
                     inputState = input,
+                    onComposerFocusChanged = editorFocused::set,
                     composerActions = { leading, trailing ->
+                        editing.set(LocalComposerEditing.current)
                         IntelligenceEffortControls(
                             effort = effort.value,
                             onSelect = {
@@ -98,7 +117,7 @@ class ComposerControlsInstrumentedTest {
         // A semantic click can request the IME before a newly launched window owns input.
         composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
-        composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
+        awaitEditingPanel(window, editing, editorFocused)
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
         // Material expands slider semantics beyond its touch track. Start on the thumb,
@@ -161,15 +180,21 @@ class ComposerControlsInstrumentedTest {
     fun narrowLargeFontComposerKeepsEffortStopAndSendReachable() {
         var stopped = 0
         var sent = 0
+        val window = AtomicReference<WindowInfo>()
+        val editing = AtomicReference(ComposerEditingState())
+        val editorFocused = AtomicBoolean(false)
         composeRule.setContent {
+            window.set(LocalWindowInfo.current)
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
                 MaterialTheme {
                     Box(Modifier.width(280.dp).height(360.dp)) {
                         ChatInputBox(
                             inputState = rememberTextFieldState("Draft"),
+                            onComposerFocusChanged = editorFocused::set,
                             isRunning = true,
                             composerActions = { leading, trailing ->
+                                editing.set(LocalComposerEditing.current)
                                 IntelligenceEffortControls(
                                     effort = null,
                                     onSelect = {},
@@ -188,8 +213,9 @@ class ComposerControlsInstrumentedTest {
             composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertInsideComposer(tag)
         }
-        composeRule.onNodeWithTag("chat_message_input").performClick()
-        composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
+        composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
+        awaitEditingPanel(window, editing, editorFocused)
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
         for (tag in listOf("chat_stop", "chat_send")) {
@@ -201,6 +227,20 @@ class ComposerControlsInstrumentedTest {
         composeRule.runOnIdle {
             assertEquals(1, sent)
             assertEquals(1, stopped)
+        }
+    }
+
+    private fun awaitEditingPanel(window: AtomicReference<WindowInfo>, editing: AtomicReference<ComposerEditingState>, editorFocused: AtomicBoolean) {
+        try {
+            composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            val observed = editing.get()
+            throw AssertionError(
+                "Editing panel did not appear within 5000 ms: windowFocused=${window.get()?.isWindowFocused}, " +
+                    "editorFocused=${editorFocused.get()}, editingFocused=${observed.focused}, " +
+                    "imeVisible=${observed.imeVisible}, foreground=${observed.foreground}",
+                timeout
+            )
         }
     }
 

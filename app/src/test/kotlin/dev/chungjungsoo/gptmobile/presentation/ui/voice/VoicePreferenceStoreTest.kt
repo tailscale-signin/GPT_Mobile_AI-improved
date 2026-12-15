@@ -53,6 +53,47 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class VoicePreferenceStoreTest {
+    @Test fun introductionProgressSurvivesPreferenceWritesAndKeepsLanguageVoiceAndCaptionChoices() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val saved = context.getSharedPreferences("voice-introduction-progress", Context.MODE_PRIVATE)
+        saved.edit().clear().commit()
+        val store = VoicePreferenceStore({ saved }, backgroundScope)
+        runCurrent()
+        val first = requireNotNull(store.preferences.value)
+        assertEquals(VoiceIntroductionPage.WELCOME, first.introduction.page)
+        val personalized = first.copy(
+            introduction = first.introduction.show(VoiceIntroductionPage.PERSONALIZE),
+            language = "fr-CA",
+            captions = false,
+            rate = .9f,
+            synthesis = VoiceSynthesisPreferences("fr", mapOf("fr" to "ff_siwis"))
+        )
+        store.save(personalized)
+        runCurrent()
+        val restored = VoicePreferenceStore({ saved }, backgroundScope)
+        runCurrent()
+        val current = requireNotNull(restored.preferences.value)
+        assertEquals(personalized.introduction, current.introduction)
+        assertEquals(personalized.language, current.language)
+        assertEquals(personalized.synthesis, current.synthesis)
+        assertFalse(current.captions)
+        assertEquals(.9f, current.rate)
+        restored.save(current.copy(introduction = current.introduction.finish()))
+        runCurrent()
+        assertTrue(readVoicePreferences(saved.all).introduction.completed)
+        assertEquals(VoiceIntroductionPage.READY, readVoicePreferences(saved.all).introduction.page)
+    }
+
+    @Test fun existingVoiceSettingsMigrateWithoutShowingIntroductionOrChangingTheSelectedSetup() {
+        val restored = readVoicePreferences(mapOf("language" to "en-CA", "voice_setup_selection" to "EXISTING", "captions" to false, "rate" to 1.25f))
+        assertTrue(restored.introduction.completed)
+        assertEquals(VoiceIntroductionPage.READY, restored.introduction.page)
+        assertEquals(VoiceSetupSelection.EXISTING, restored.setupSelection)
+        assertEquals("en-CA", restored.language)
+        assertEquals(1.25f, restored.rate)
+        assertFalse(restored.captions)
+    }
+
     @Test fun microphoneCuesDefaultOnAndKeepSavedOptOuts() {
         assertTrue(readVoicePreferences(emptyMap<String, Any>()).buttonSounds)
         assertTrue(readVoicePreferences(mapOf("captions" to true)).buttonSounds)

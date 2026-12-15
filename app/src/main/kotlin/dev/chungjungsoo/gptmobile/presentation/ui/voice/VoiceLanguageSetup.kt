@@ -29,12 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelState
 import dev.chungjungsoo.gptmobile.data.voice.LocalVoiceModelStatus
 import dev.chungjungsoo.gptmobile.data.voice.VoiceInstallState
@@ -65,7 +67,8 @@ internal fun VoiceLanguageSetup(
     portugalModel: LocalVoiceModelState? = null,
     preview: (() -> Unit)? = null,
     previewState: VoiceSetupPreviewState = VoiceSetupPreviewState(),
-    stopPreview: () -> Unit = {}
+    stopPreview: () -> Unit = {},
+    recommended: VoiceSetupPreset? = null
 ) {
     var changeSelection by rememberSaveable(selected?.install?.identity) { mutableStateOf(false) }
     var choicePreset by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,6 +105,7 @@ internal fun VoiceLanguageSetup(
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(preset.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (preset == recommended) Text(stringResource(R.string.voice_intro_suggested), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 if (checked) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                             }
                             if (plan != null) {

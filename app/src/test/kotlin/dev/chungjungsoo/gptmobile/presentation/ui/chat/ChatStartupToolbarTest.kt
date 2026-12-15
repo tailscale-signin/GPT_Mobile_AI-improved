@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,22 +57,72 @@ class ChatStartupToolbarTest {
         compose.runOnIdle { assertEquals(1, created) }
     }
 
-    @Test fun conversationSettingsAreAvailableOnlyThroughExpandedHeaderAndOverflow() {
+    @Test fun conversationSettingsAreHiddenUntilEitherMenuOpensAndBothUseTheSameAction() {
         val expanded = mutableStateOf(false)
-        var opened = 0
+        var settingsOpened = 0
         compose.setContent {
             MaterialTheme {
-                ChatTopBar("Conversation", false, true, true, {}, TopAppBarDefaults.pinnedScrollBehavior(), {}, { opened++ }, {}, expanded = expanded.value, onExpandedChange = { expanded.value = it }) {}
+                ChatTopBar(
+                    title = "Saved chat",
+                    isTitleCustomized = false,
+                    isMenuItemEnabled = true,
+                    isModelItemEnabled = true,
+                    onBackAction = {},
+                    scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
+                    onChatTitleItemClick = {},
+                    onChatModelItemClick = { settingsOpened++ },
+                    onExportChatItemClick = {},
+                    expanded = expanded.value,
+                    onExpandedChange = { expanded.value = it }
+                ) {}
             }
         }
         compose.onNodeWithContentDescription("Conversation settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_header_conversation_settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_overflow_conversation_settings").assertDoesNotExist()
         compose.onNodeWithTag("chat_header_toggle").performClick()
-        compose.onNodeWithTag("chat_header_settings").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("chat_header_toggle").performClick()
-        compose.onNodeWithTag("chat_header_settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_header_conversation_settings").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, settingsOpened) }
+
         compose.onNodeWithTag("chat_options").performClick()
-        compose.onNodeWithTag("chat_menu_settings").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("chat_menu_settings").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(2, opened) }
+        compose.onNodeWithTag("chat_header_conversation_settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_overflow_conversation_settings").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.onNodeWithTag("chat_overflow_conversation_settings").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(false, expanded.value)
+            assertEquals(2, settingsOpened)
+        }
+    }
+
+    @Test fun profileAvailabilityGatesBothSettingsRoutesIndependentlyOfSavedHistory() {
+        val expanded = mutableStateOf(false)
+        val profileAvailable = mutableStateOf(false)
+        var settingsOpened = 0
+        compose.setContent {
+            MaterialTheme {
+                ChatTopBar(
+                    title = "New chat",
+                    isTitleCustomized = false,
+                    isMenuItemEnabled = false,
+                    isModelItemEnabled = profileAvailable.value,
+                    onBackAction = {},
+                    scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
+                    onChatTitleItemClick = {},
+                    onChatModelItemClick = { settingsOpened++ },
+                    onExportChatItemClick = {},
+                    expanded = expanded.value,
+                    onExpandedChange = { expanded.value = it }
+                ) {}
+            }
+        }
+        compose.onNodeWithTag("chat_header_toggle").performClick()
+        compose.onNodeWithTag("chat_header_conversation_settings").assertIsDisplayed().assertIsNotEnabled()
+        compose.runOnIdle { profileAvailable.value = true }
+        compose.onNodeWithTag("chat_header_conversation_settings").assertIsEnabled()
+        compose.onNodeWithTag("chat_options").performClick()
+        compose.onNodeWithTag("chat_overflow_conversation_settings").assertIsDisplayed().assertIsEnabled()
+        compose.runOnIdle { profileAvailable.value = false }
+        compose.onNodeWithTag("chat_overflow_conversation_settings").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, settingsOpened) }
     }
 }

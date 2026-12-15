@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_intelligence_title">Intelligence level</string>
+    <string name="composer_intelligence_confirm_outside">Use selected intelligence level</string>
+    <string name="composer_effort_instant_summary">Quick response · Concise answer</string>
+    <string name="composer_effort_fast_summary">Focused context · Short answer</string>
+    <string name="composer_effort_high_summary">Adaptive research and detail</string>
+    <string name="composer_effort_extra_high_summary">Deeper research · Detailed answer</string>
+    <string name="composer_effort_pro_summary">Expanded research, context and answer</string>
+    <string name="composer_automatic_length">Answer length follows this level. Your message can request a different length.</string>
+    <string name="composer_conversation_settings">Conversation settings</string>
+    <string name="composer_expand_last_answer">Expand last answer</string>
+    <string name="composer_settings_short">Settings</string>
+</resources>

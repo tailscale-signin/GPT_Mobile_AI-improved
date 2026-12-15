@@ -1,0 +1,19 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "observedBaseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "workingBranch": "feature/windows-native-benchmark-kit",
+  "startingHead": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "intent": "Implement the complete conversation's composer, navigation, theme, application and voice onboarding, and adaptive answer-detail requirements on the current draft PR.",
+  "finalDesignAuthority": [
+    "Focus always places attachment, intelligence and send/stop controls below the text, even for an empty or single-line draft.",
+    "Deselection collapses the editor into one line and moves attachment and send/stop inline over 1000 ms; draft content is preserved.",
+    "The composer uses the theme hue on a surface darker than the surrounding chat, with an outline at the pure-black floor.",
+    "Only tapping the mode opens a slider covering the exact composer bounds. Outside taps commit and are consumed. The keyboard and draft remain intact.",
+    "Use the existing five effort values; the earlier illustrative Balanced/High names do not introduce new persisted enum values."
+  ],
+  "status": "implementation_in_progress",
+  "validation": [],
+  "publication": "Pending implementation, validation and non-forced update preserving concurrent commits."
+}

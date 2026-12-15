@@ -1,0 +1,98 @@
+{
+  "scope": "Whole production ComposerColors and ComposerGeometry with actual Compose graphics/material/runtime dependencies and real JUnit tests. Exact ComposerEditingState declaration slice, no ports. Does not qualify Android Compose rendering, IME, device contrast or device animation timing.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColors.kt": "412c41f86ff7b826b20e569df66349cb73f34d5020aeb8631facd8c83200c447",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometry.kt": "126334b87fae7727375ba40fa4d20ad246f2aa63dab39589b53d5b7d6c83ecef",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColorsTest.kt": "74d88e7bd8c748cc62ea29ef3f40037baf6ff05f93825a1e03179aaaa81fd95e",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt": "7e1a5adff4a15fd260dc368340d42b0aba2970f968377a73d4d540f9fd635e05",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEditingStateTest.kt": "621f74f574dcd15298dacd8ea9e9f1e3dd080a69e4b9926346af1b57a2cd37e3"
+  },
+  "dependencies": {
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/annotations-23.0.0.jar": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/hamcrest-core-1.3.jar": "66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/junit-4.13.2.jar": "8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar": "cf97161430683fb9af96dc6a7017ffae1fe8737b80d12eee11f2fe3e76f8ded8",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-script-runtime-2.4.20.jar": "fc5a19df78be445d84e8352e0d01098a6a8181324aa50c6f7bf850338e81e1b4",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar": "2221ec78c4f8d7367df9a9bd4310c916c5ef70150fb49eeacf238f074f368b52",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-stdlib-2.4.20.jar": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar": "d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-test-jvm-1.11.0.jar": "d4f7ee71da708af4719dceb6d3200c8f9dc5146ea1a812cb628ed53c64196f96",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar": "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+    "/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar": "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/activity-compose-1.13.0.jar": "a72c61c30f76a71ed0bdb4478bb468f7cdaf47be3cb19a91b69ffc1e4517b9f5",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-android-1.12.1.jar": "a0f2b79347cd14033da1255e8a8712ad788dfe18254bf6c9c25a615bc6e91621",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-core-android-1.12.1.jar": "cf02d103c6cfb085457df519e9c8e948f035c38b0d2e13aeaeaeb33f9270469a",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/annotation-jvm-1.10.0.jar": "ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/collection-jvm-1.5.0.jar": "70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-android-1.12.1.jar": "acbdda84131fe796686633e449ee8407f1360f0085c9104df9dcd842f290036f",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-layout-android-1.12.1.jar": "879d74f50e7201dd5a11bb3c71444575ac27124b0067780c660b70a4d0128fe4",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar": "e6fc101fd0b8592911de57f96a75b09e0b6158eaccbc71ddd6ca82e05e0386a2",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-core-android-1.7.8.jar": "e433f64a31563fa690015eeb0fb41fc03f93d8cacc4505e7777c76f59660f74c",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-extended-android-1.7.8.jar": "95cf6c24706ea609e1168156357e927e472d09d33520d0e7f7529f6c5e22301d",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/material-ripple-android-1.12.1.jar": "461fcb363f8d1a15f8659234688a16464ffce8d78f54a99ca7fa27987c9b6d71",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/material3-android-1.4.0.jar": "5293787ad0dcb97d245586942135fd3e3aaa6f0faadef5fd1a1c981413e3242c",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-android-1.12.1.jar": "c4dcec768c548c604d947a44c95c2d13a86971fae0d836dbf3cb5fb55355cbf6",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-annotation-android-1.12.1.jar": "3065e4c813d5f3dcd1a32fdcf8df7c14b27cf82596f410f8b16b66fac5444b74",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-retain-android-1.12.1.jar": "a16bdcb525aba5a367ac96e0d4d11e84fd8bb4ecbbf48ba2221a3f64dbac0e73",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-saveable-android-1.12.1.jar": "fc5d7084a6618de1211b659e7473a898af9a62b639a48c0b0d29d389fe8bdb3e",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-android-1.12.1.jar": "bd1c0af0de3248e0ab23805451c372d3309509c948e6472cb61c320a1d4d67e6",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-geometry-android-1.12.1.jar": "2cfd7548f2bbe41dac7ff2df5296a02e10d2a0b770523da0d4c14f70045a1331",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-graphics-android-1.12.1.jar": "3601d064416e13b1da1fcc658915f75b495eba31cd0381384ee90fdecd3a1a70",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-text-android-1.12.1.jar": "312ed9d2ce74d01b03cebed3cf81fdf9dd98726c37a46349fbe720602803f5f3",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-tooling-preview-android-1.12.1.jar": "6418b627615b2e1681757dd2012b2b160189db57022e940a8d03cd657f2b5e49",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-unit-android-1.12.1.jar": "e7b705a7c1efa709141d8fdaf4cf6a910c3c06a2e53fdcfb26c5e8e415b42471",
+    "/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-util-android-1.12.1.jar": "1634c64d17265ec2f29cd9dd87855d5806eabbc479c3e46bd1fa71bb1b3fc270"
+  },
+  "commands": [
+    {
+      "label": "compile",
+      "command": [
+        "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+        "-Xmx512m",
+        "-XX:ActiveProcessorCount=2",
+        "-cp",
+        "/workspace/scratch/014812390f17/analysis/jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/activity-compose-1.13.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-core-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/annotation-jvm-1.10.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/collection-jvm-1.5.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-layout-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-core-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-extended-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-ripple-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material3-android-1.4.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-annotation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-retain-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-saveable-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-geometry-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-graphics-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-text-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-tooling-preview-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-unit-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-util-android-1.12.1.jar",
+        "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+        "-no-stdlib",
+        "-no-reflect",
+        "-jvm-target",
+        "21",
+        "-classpath",
+        "/workspace/scratch/014812390f17/analysis/jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/activity-compose-1.13.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-core-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/annotation-jvm-1.10.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/collection-jvm-1.5.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-layout-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-core-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-extended-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-ripple-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material3-android-1.4.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-annotation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-retain-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-saveable-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-geometry-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-graphics-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-text-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-tooling-preview-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-unit-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-util-android-1.12.1.jar",
+        "-Xplugin=/workspace/scratch/547a39b38972/validation/compose-dependencies/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar",
+        "-d",
+        "/workspace/scratch/547a39b38972/validation/composer-colors-geometry-integrated/tests.jar",
+        "/workspace/scratch/547a39b38972/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColors.kt",
+        "/workspace/scratch/547a39b38972/repo/app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometry.kt",
+        "/workspace/scratch/547a39b38972/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColorsTest.kt",
+        "/workspace/scratch/547a39b38972/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometryTest.kt",
+        "/workspace/scratch/547a39b38972/repo/app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEditingStateTest.kt",
+        "/workspace/scratch/547a39b38972/validation/composer-colors-geometry-integrated/ComposerEditingState.kt"
+      ],
+      "exit_code": 0
+    },
+    {
+      "label": "test",
+      "command": [
+        "/usr/lib/jvm/java-21-openjdk-amd64/bin/java",
+        "-Xmx256m",
+        "-ea",
+        "-cp",
+        "/workspace/scratch/547a39b38972/validation/composer-colors-geometry-integrated/tests.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/annotations-23.0.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/hamcrest-core-1.3.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/junit-4.13.2.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-reflect-1.6.10.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-serialization-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlin-stdlib-2.4.20.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-coroutines-test-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/014812390f17/analysis/jvm-dependencies/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/activity-compose-1.13.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/animation-core-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/annotation-jvm-1.10.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/collection-jvm-1.5.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/foundation-layout-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/kotlin-compose-compiler-plugin-embeddable-2.4.20.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-core-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-icons-extended-android-1.7.8.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material-ripple-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/material3-android-1.4.0.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-annotation-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-retain-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/runtime-saveable-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-geometry-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-graphics-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-text-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-tooling-preview-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-unit-android-1.12.1.jar:/workspace/scratch/547a39b38972/validation/compose-dependencies/ui-util-android-1.12.1.jar",
+        "org.junit.runner.JUnitCore",
+        "dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerColorsTest",
+        "dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerGeometryTest",
+        "dev.chungjungsoo.gptmobile.presentation.ui.chat.ComposerEditingStateTest"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "slices": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt": {
+      "source_sha256": "f9452aa65b15671307533bb72f0dc5ae1ec6fccc83fa4da49a8415f88f422977",
+      "declaration_sha256": "2ea6e73f935920ee934403b83f38e26eacff97f96bfd0adad89a5d91f1c2c95b"
+    }
+  },
+  "unchanged": true
+}

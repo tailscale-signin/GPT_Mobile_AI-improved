@@ -44,7 +44,7 @@ data class ChatMcpToolConfig(
     /** Accepted turn preference; absent in legacy turns. Never conveys permissions. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
-    /** Answer length is independent of the accepted work effort. */
+    /** Optional composer override; automatic length is resolved and frozen when a turn is accepted. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null,
     /** Accepted profile permissions, including their legacy provenance. Null identifies older turns. */

@@ -68,6 +68,8 @@ internal class VoicePreferenceStore internal constructor(
         try {
             check(
                 open().edit()
+                    .putString("voice_intro_page", value.introduction.page.name)
+                    .putBoolean("voice_intro_completed", value.introduction.completed)
                     .putString("voice_setup_selection", value.setupSelection.name)
                     .putString("voice_setup_operation", value.setupOperationId)
                     .putString("voice_setup_plan", value.setupInstallPlan)
@@ -258,6 +260,7 @@ internal fun readVoicePreferences(
     val translationMode = saved["translation_mode"] == true && !unsupportedLegacyTranslation
     val requestedRecognition = VoiceRecognitionBackend.fromSaved(saved["recognition_backend"] as? String)
     return VoicePreferences(
+        introduction = VoiceIntroductionProgress.restore(saved, setupSelection != VoiceSetupSelection.REQUIRED),
         setupSelection = setupSelection,
         setupOperationId = setupOperation,
         setupInstallPlan = voiceSetupPlanIdentity(saved["voice_setup_plan"]),

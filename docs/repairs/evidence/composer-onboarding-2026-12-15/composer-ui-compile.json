@@ -1,0 +1,36 @@
+{
+  "scope": "Compile exact new composer helpers against pinned Android Compose APIs; resource IDs, haptic device implementation and an unused accepted-reasoning map value type are declared boundary ports. Not a full Android or device test.",
+  "exit_code": 0,
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerGeometry.kt": "126334b87fae7727375ba40fa4d20ad246f2aa63dab39589b53d5b7d6c83ecef",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerColors.kt": "412c41f86ff7b826b20e569df66349cb73f34d5020aeb8631facd8c83200c447",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/AdaptiveComposerLayout.kt": "c45dc39a7c02b2cb60c755c6dff9934c57d681f25d6c1215298adccc3c543cc9",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerIntelligenceOverlay.kt": "b19c255a6fd156a265c997e3a4b0953f153ffbb3cfa8dd733cf74b7183c0535e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt": "ccc76e64bfe9b49812387905c1234cda8fb951f39fd8884e35083e9423f90675"
+  },
+  "dependencies": {
+    "annotation-jvm-1.10.0.jar": "ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697",
+    "foundation-layout-android-1.12.1.jar": "879d74f50e7201dd5a11bb3c71444575ac27124b0067780c660b70a4d0128fe4",
+    "kotlin-compose-compiler-plugin-embeddable-2.4.20.jar": "e6fc101fd0b8592911de57f96a75b09e0b6158eaccbc71ddd6ca82e05e0386a2",
+    "foundation-android-1.12.1.jar": "acbdda84131fe796686633e449ee8407f1360f0085c9104df9dcd842f290036f",
+    "ui-android-1.12.1.jar": "bd1c0af0de3248e0ab23805451c372d3309509c948e6472cb61c320a1d4d67e6",
+    "animation-android-1.12.1.jar": "a0f2b79347cd14033da1255e8a8712ad788dfe18254bf6c9c25a615bc6e91621",
+    "collection-jvm-1.5.0.jar": "70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341",
+    "runtime-saveable-android-1.12.1.jar": "fc5d7084a6618de1211b659e7473a898af9a62b639a48c0b0d29d389fe8bdb3e",
+    "material-ripple-android-1.12.1.jar": "461fcb363f8d1a15f8659234688a16464ffce8d78f54a99ca7fa27987c9b6d71",
+    "material3-android-1.4.0.jar": "5293787ad0dcb97d245586942135fd3e3aaa6f0faadef5fd1a1c981413e3242c",
+    "ui-graphics-android-1.12.1.jar": "3601d064416e13b1da1fcc658915f75b495eba31cd0381384ee90fdecd3a1a70",
+    "ui-util-android-1.12.1.jar": "1634c64d17265ec2f29cd9dd87855d5806eabbc479c3e46bd1fa71bb1b3fc270",
+    "runtime-annotation-android-1.12.1.jar": "3065e4c813d5f3dcd1a32fdcf8df7c14b27cf82596f410f8b16b66fac5444b74",
+    "ui-unit-android-1.12.1.jar": "e7b705a7c1efa709141d8fdaf4cf6a910c3c06a2e53fdcfb26c5e8e415b42471",
+    "material-icons-core-android-1.7.8.jar": "e433f64a31563fa690015eeb0fb41fc03f93d8cacc4505e7777c76f59660f74c",
+    "runtime-retain-android-1.12.1.jar": "a16bdcb525aba5a367ac96e0d4d11e84fd8bb4ecbbf48ba2221a3f64dbac0e73",
+    "animation-core-android-1.12.1.jar": "cf02d103c6cfb085457df519e9c8e948f035c38b0d2e13aeaeaeb33f9270469a",
+    "ui-tooling-preview-android-1.12.1.jar": "6418b627615b2e1681757dd2012b2b160189db57022e940a8d03cd657f2b5e49",
+    "activity-compose-1.13.0.jar": "a72c61c30f76a71ed0bdb4478bb468f7cdaf47be3cb19a91b69ffc1e4517b9f5",
+    "ui-geometry-android-1.12.1.jar": "2cfd7548f2bbe41dac7ff2df5296a02e10d2a0b770523da0d4c14f70045a1331",
+    "runtime-android-1.12.1.jar": "c4dcec768c548c604d947a44c95c2d13a86971fae0d836dbf3cb5fb55355cbf6",
+    "material-icons-extended-android-1.7.8.jar": "95cf6c24706ea609e1168156357e927e472d09d33520d0e7f7529f6c5e22301d",
+    "ui-text-android-1.12.1.jar": "312ed9d2ce74d01b03cebed3cf81fdf9dd98726c37a46349fbe720602803f5f3"
+  }
+}

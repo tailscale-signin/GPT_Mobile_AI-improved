@@ -50,6 +50,7 @@ def main():
 
     for path in [
         'presentation/ui/startscreen/OnboardingProgress.kt',
+        'presentation/ui/voice/VoiceIntroductionProgress.kt',
         'data/model/FeatureMaturity.kt', 'data/model/ProfileDisplayName.kt', 'data/model/PluginRecommendations.kt',
         'data/model/PluginExecutionSettings.kt',
         'data/model/RetrievalIntelligenceSettings.kt', 'data/model/SearchSafeSearch.kt', 'data/amazon/AmazonProducts.kt',
@@ -113,6 +114,7 @@ def main():
     cases = []
     for path in [
         'presentation/ui/startscreen/OnboardingProgressTest.kt',
+        'presentation/ui/voice/VoiceIntroductionProgressTest.kt',
         'presentation/ui/voice/VoiceSetupPresentationTest.kt',
         'data/model/PluginRecommendationsTest.kt', 'data/model/ProfileDisplayNameTest.kt',
     ]:

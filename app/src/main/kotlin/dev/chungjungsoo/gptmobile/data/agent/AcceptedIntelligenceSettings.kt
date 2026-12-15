@@ -20,7 +20,9 @@ data class AcceptedIntelligenceSettings(
 ) {
     fun applyTo(current: ChatMcpToolConfig): ChatMcpToolConfig = current.copy(
         intelligenceEffort = effort,
-        answerDetail = answerDetail,
+        // Older accepted records omitted this field. Preserve their neutral length
+        // instead of applying today's automatic defaults to a retry.
+        answerDetail = answerDetail ?: ResponseDetail.NORMAL,
         reasoning = conversationReasoning,
         profileReasoningPreferences = profileReasoningPreferences?.toMap()
     )
@@ -45,7 +47,7 @@ data class AcceptedIntelligenceSettings(
 
         fun capture(config: ChatMcpToolConfig): AcceptedIntelligenceSettings = AcceptedIntelligenceSettings(
             effort = config.intelligenceEffort,
-            answerDetail = config.answerDetail,
+            answerDetail = ResponseDetail.forNewMessage(config.intelligenceEffort, config.answerDetail, voiceResponse = config.voiceResponsePolicy != null),
             conversationReasoning = config.reasoning,
             profileReasoningPreferences = config.profileReasoningPreferences?.toMap()
         )

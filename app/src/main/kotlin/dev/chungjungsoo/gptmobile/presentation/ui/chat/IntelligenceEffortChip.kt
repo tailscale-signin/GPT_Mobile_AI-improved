@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -47,7 +46,6 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunControlSnapshot
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.localruntime.LocalInferencePhase
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** A shared lower row keeps actions at their full touch size and gives the selector the remaining width. */
@@ -69,14 +67,14 @@ internal fun ChatComposerActionRow(
     }
 }
 
-/** Editing visibility is independent of keyboard height, including floating soft keyboards. */
-internal data class ComposerEditingState(val focused: Boolean = false, val imeVisible: Boolean = false, val foreground: Boolean = true) {
-    val showEffort: Boolean get() = focused && imeVisible && foreground
+/** Focus, including a hardware keyboard, owns the selected composer layout. */
+internal data class ComposerEditingState(val focused: Boolean = false, val imeVisible: Boolean = false, val foreground: Boolean = true, val controlsSettled: Boolean = true) {
+    val showEffort: Boolean get() = focused && foreground && controlsSettled
 }
 
 internal val LocalComposerEditing = androidx.compose.runtime.staticCompositionLocalOf { ComposerEditingState() }
 
-/** The focused composer reveals a compact selector; only its dropdown opens the slider. */
+/** The mode is a trigger only. No slider or settings dialog is mounted until explicitly opened. */
 @Composable
 internal fun IntelligenceEffortControls(
     effort: IntelligenceEffort?,
@@ -84,96 +82,70 @@ internal fun IntelligenceEffortControls(
     leadingActions: @Composable () -> Unit,
     trailingActions: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onDeepenLastAnswer: (() -> Unit)? = null,
-    answerDetail: ResponseDetail? = null
+    enabled: Boolean = true
 ) {
-    val visible = LocalComposerEditing.current.showEffort && enabled
-    // Ending an editing session closes the dropdown. A later focus never reopens it.
-    var expanded by remember(visible) { mutableStateOf(false) }
-    val panelVisible = visible && expanded
-    var pending by remember(effort, panelVisible) { mutableStateOf(effort ?: IntelligenceEffort.BALANCED) }
-    var dragging by remember(panelVisible) { mutableStateOf(false) }
-    val displayedEffort = if (dragging) pending else effort
-    val label = displayedEffort?.let { if (it == IntelligenceEffort.PRO) "PRO" else it.title }
-        ?: stringResource(R.string.composer_profile_default)
-    val primary = MaterialTheme.colorScheme.primary
-    val touchInput = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Touch
+    val editing = LocalComposerEditing.current
+    val anchor = LocalComposerOverlayAnchor.current
+    val visible = editing.showEffort
+    val effective = effort ?: IntelligenceEffort.BALANCED
+    val label = effort?.composerTitle() ?: stringResource(R.string.composer_profile_default)
+    val keyboardInput = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
+    val colors = rememberComposerColors()
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled, editing.foreground, anchor?.open) {
+        if (!enabled || !editing.foreground || anchor?.open == false) {
+            open = false
+            anchor?.open = false
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(anchor) {
+        onDispose { anchor?.open = false }
+    }
     Column(modifier.fillMaxWidth()) {
         ChatComposerActionRow(leadingActions, trailingActions) { controlModifier ->
             androidx.compose.animation.AnimatedVisibility(
                 visible = visible,
                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
             ) {
                 TextButton(
-                    onClick = { expanded = !expanded },
-                    enabled = visible,
-                    modifier = controlModifier.heightIn(min = 48.dp).focusProperties { canFocus = !touchInput }
-                        .testTag("chat_intelligence_effort").semantics {
-                            contentDescription = "Intelligence effort, $label"
-                            stateDescription = if (panelVisible) "Expanded" else "Collapsed"
-                        },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(if (panelVisible) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.padding(start = 4.dp).size(18.dp))
-                }
-            }
-        }
-        // Compose honors the system motion duration scale; the field itself is never remounted.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = panelVisible,
-            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(280)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
-        ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("chat_intelligence_panel")) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Instant", style = MaterialTheme.typography.labelSmall, color = primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    Slider(
-                        value = pending.ordinal.toFloat(),
-                        onValueChange = {
-                            if (panelVisible) {
-                                dragging = true
-                                pending = IntelligenceEffort.fromSlider(it.roundToInt())
-                            }
-                        },
-                        onValueChangeFinished = {
-                            if (panelVisible) onSelect(pending)
-                            dragging = false
-                        },
-                        valueRange = 0f..IntelligenceEffort.entries.lastIndex.toFloat(),
-                        steps = IntelligenceEffort.entries.size - 2,
-                        enabled = panelVisible,
-                        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = primary, activeTrackColor = primary, activeTickColor = MaterialTheme.colorScheme.onPrimary, inactiveTrackColor = primary.copy(alpha = 0.18f), inactiveTickColor = primary),
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusProperties { canFocus = !touchInput }.testTag("chat_intelligence_slider").semantics {
-                            contentDescription = "Intelligence effort"
-                            stateDescription = label
+                    onClick = {
+                        if (anchor != null && anchor.bounds.width > 0f && anchor.bounds.height > 0f) {
+                            anchor.open = true
+                            open = true
                         }
+                    },
+                    enabled = enabled && visible,
+                    modifier = controlModifier.heightIn(min = 48.dp)
+                        .focusProperties { canFocus = keyboardInput }
+                        .testTag("chat_intelligence_effort")
+                        .then(if (visible) Modifier.semantics { contentDescription = "Intelligence level, $label" } else Modifier.clearAndSetSemantics { }),
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) {
+                    Icon(effective.composerIcon(), null, Modifier.size(16.dp), tint = colors.accent)
+                    Text(
+                        label,
+                        Modifier.padding(start = 4.dp).weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accent,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text("PRO", style = MaterialTheme.typography.labelSmall, color = primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                }
-                Text(
-                    text = responseDetailLabel(answerDetail ?: ResponseDetail.forEffort(displayedEffort) ?: ResponseDetail.NORMAL),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp).testTag("chat_effort_answer_length")
-                )
-                onDeepenLastAnswer?.let { deepen ->
-                    TextButton(onClick = deepen, enabled = panelVisible, modifier = Modifier.focusProperties { canFocus = !touchInput }) {
-                        Text(stringResource(R.string.composer_effort_deeper_follow_up))
-                    }
+                    Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = colors.accent)
                 }
             }
         }
     }
+    if (open && anchor != null && anchor.open) {
+        ComposerIntelligenceOverlay(anchor, effective, onSelect) {
+            open = false
+            anchor.open = false
+        }
+    }
 }
 
-/** Secondary controls remain available in Conversation Settings, including with a hardware keyboard. */
+/** Secondary response choices remain in Conversation Settings, outside the composer. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun ConversationResponseSettings(
@@ -185,7 +157,7 @@ internal fun ConversationResponseSettings(
     profilePreview: (@Composable (IntelligenceEffort?) -> Unit)? = null
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Intelligence effort", style = MaterialTheme.typography.labelLarge)
+        Text("Intelligence level", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(
                 selected = effort == null,
@@ -199,7 +171,7 @@ internal fun ConversationResponseSettings(
                     selected = effort == level,
                     onClick = { onSelectEffort(level) },
                     enabled = enabled,
-                    label = { Text(if (level == IntelligenceEffort.PRO) "PRO" else level.title, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                    label = { Text(level.composerTitle(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
                     modifier = Modifier.testTag("chat_effort_setting_${level.name.lowercase()}")
                 )
             }
@@ -223,7 +195,7 @@ internal fun ConversationResponseSettings(
                 )
             }
         }
-        Text("Automatic follows your effort level. Changes apply to your next messages.", style = MaterialTheme.typography.bodySmall)
+        Text("Automatic follows your intelligence level. Selecting a level resets any answer-length override. Changes apply to your next messages.", style = MaterialTheme.typography.bodySmall)
         if (profilePreview != null) {
             var showProfiles by rememberSaveable { mutableStateOf(false) }
             val state = stringResource(if (showProfiles) R.string.composer_expanded else R.string.composer_collapsed)

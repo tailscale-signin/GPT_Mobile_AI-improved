@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningPreferenceOrigin
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
+import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -18,6 +19,55 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceAnswerPreferenceTest {
+    @Test fun automaticLengthFollowsTheFiveLevelsAndTheirActualGenerationBudgets() {
+        val expected = listOf(ResponseDetail.CONCISE, ResponseDetail.CONCISE, ResponseDetail.NORMAL, ResponseDetail.DETAILED, ResponseDetail.DETAILED)
+        val budgets = IntelligenceEffort.entries.mapIndexed { index, effort ->
+            val detail = ResponseDetail.forEffort(effort)
+            assertEquals(expected[index], detail)
+            assertEquals(detail, ResponseDetail.forRequest("Explain how a compiler works.", effort, null))
+            effort.budget.generation(131_072, 65_536, 512, concise = detail == ResponseDetail.CONCISE, detailed = detail == ResponseDetail.DETAILED)
+        }
+        budgets.zipWithNext().forEach { (left, right) ->
+            assertTrue("Context should grow with effort", left.first < right.first)
+            assertTrue("Visible answer capacity should grow with effort", left.second < right.second)
+        }
+        assertEquals(null, ResponseDetail.forEffort(null))
+        assertEquals(ResponseDetail.NORMAL, ResponseDetail.forRequest("Explain this compiler.", null, null))
+    }
+
+    @Test fun currentDetailAndRequiredLengthWinOverAutomaticComposerDefaults() {
+        assertEquals(ResponseDetail.DETAILED, ResponseDetail.forRequest("Give a detailed explanation.", IntelligenceEffort.INSTANT, ResponseDetail.CONCISE))
+        assertEquals(ResponseDetail.CONCISE, ResponseDetail.forRequest("Keep it short.", IntelligenceEffort.PRO, ResponseDetail.DETAILED))
+        val short = IntelligenceEffort.INSTANT.budget.generation(32_768, 16_384, 512, concise = true)
+        val required = IntelligenceEffort.INSTANT.budget.generation(32_768, 16_384, 512, requiredWords = 2_000, concise = true)
+        assertTrue(required.second >= 4_000)
+        assertTrue(required.second > short.second)
+        val bounded = IntelligenceEffort.PRO.budget.generation(8_192, 512, 512, detailed = true)
+        assertTrue(bounded.first <= 8_192)
+        assertTrue(bounded.second <= 512)
+    }
+
+    @Test fun freshAutomaticLengthIsFrozenBeforeAQueuedTurnOrRetryChangesMode() {
+        for (effort in IntelligenceEffort.entries) {
+            val accepted = AcceptedIntelligenceSettings.capture(ChatMcpToolConfig(intelligenceEffort = effort))
+            val restored = requireNotNull(AcceptedIntelligenceSettings.decode(accepted.json())).applyTo(
+                ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT, answerDetail = ResponseDetail.CONCISE, allToolsDisabled = true)
+            )
+            assertEquals(effort, restored.intelligenceEffort)
+            assertEquals(ResponseDetail.forEffort(effort), restored.answerDetail)
+            assertTrue(restored.allToolsDisabled)
+        }
+    }
+
+    @Test fun legacyAcceptedLengthCannotAcquireTodaysAutomaticProPreference() {
+        val legacy = requireNotNull(AcceptedIntelligenceSettings.decode(AcceptedIntelligenceSettings(effort = IntelligenceEffort.PRO).json()))
+        val restored = legacy.applyTo(ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.INSTANT, answerDetail = ResponseDetail.DETAILED))
+        assertEquals(IntelligenceEffort.PRO, restored.intelligenceEffort)
+        assertEquals(ResponseDetail.NORMAL, restored.answerDetail)
+        assertEquals(ResponseDetail.NORMAL, ResponseDetail.forRequest("Explain this compiler.", restored.intelligenceEffort, restored.answerDetail))
+        assertEquals("", restored.answerDetail?.preferenceInstruction("Explain this compiler."))
+    }
+
     @Test fun recoveryChecksTheSameFrozenReasoningModeThatRetryRestores() {
         for (mode in ReasoningMode.entries) {
             for (conversation in listOf(null, true, false)) {
@@ -114,7 +164,28 @@ class IntelligenceAnswerPreferenceTest {
         assertEquals(null, ResponseDetail.forNewMessage(IntelligenceEffort.PRO, null, voiceResponse = true))
         assertEquals(ResponseDetail.CONCISE, ResponseDetail.forNewMessage(IntelligenceEffort.PRO, ResponseDetail.CONCISE, voiceResponse = true))
         // An older accepted turn with no length does not borrow the new default.
-        assertEquals(null, AcceptedIntelligenceSettings(effort = IntelligenceEffort.PRO).applyTo(ChatMcpToolConfig(answerDetail = ResponseDetail.DETAILED)).answerDetail)
+        assertEquals(ResponseDetail.NORMAL, AcceptedIntelligenceSettings(effort = IntelligenceEffort.PRO).applyTo(ChatMcpToolConfig(answerDetail = ResponseDetail.DETAILED)).answerDetail)
+    }
+
+    @Test fun voiceTurnsKeepTheirOwnPresentationBeforeAndAfterAcceptedRestore() {
+        for (voice in listOf(VoiceResponsePolicy.RESPONSIVE, VoiceResponsePolicy.CONVERSATIONAL, VoiceResponsePolicy.TRANSLATE_SPANISH)) {
+            for (effort in IntelligenceEffort.entries) {
+                val configured = ChatMcpToolConfig(intelligenceEffort = effort, voiceResponsePolicy = voice)
+                val accepted = AcceptedIntelligenceSettings.capture(configured)
+                assertEquals(null, accepted.answerDetail)
+                assertEquals(ResponseDetail.NORMAL, ResponseDetail.forRequest("Explain this compiler.", effort, null, voiceResponse = true))
+                val retried = requireNotNull(AcceptedIntelligenceSettings.decode(accepted.json())).applyTo(
+                    configured.copy(intelligenceEffort = IntelligenceEffort.PRO, answerDetail = ResponseDetail.DETAILED, allToolsDisabled = true)
+                )
+                assertEquals(voice, retried.voiceResponsePolicy)
+                assertEquals(effort, retried.intelligenceEffort)
+                assertEquals(ResponseDetail.NORMAL, ResponseDetail.forRequest("Explain this compiler.", retried.intelligenceEffort, retried.answerDetail, voiceResponse = true))
+                assertTrue(retried.allToolsDisabled)
+                val explicit = AcceptedIntelligenceSettings.capture(configured.copy(answerDetail = ResponseDetail.DETAILED))
+                assertEquals(ResponseDetail.DETAILED, explicit.answerDetail)
+                assertEquals(ResponseDetail.CONCISE, ResponseDetail.forRequest("Keep it brief.", effort, explicit.answerDetail, voiceResponse = true))
+            }
+        }
     }
 
     @Test fun automaticResetRemovesOnlyTheCurrentRoomsOverrideAndSurvivesReload() {
@@ -128,6 +199,10 @@ class IntelligenceAnswerPreferenceTest {
         assertEquals(mapOf(5 to ResponseDetail.DETAILED), reset.conversationAnswerDetail)
         assertEquals(mapOf("other" to "CONCISE"), reset.deferredConversationAnswerDetail)
         assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 4, false, "CONCISE"))
+        assertEquals(
+            ResponseDetail.DETAILED,
+            ResponseDetail.forNewMessage(reset.conversationIntelligenceEffort[4], ConversationCombinedLifecycle.restoreAnswerDetail(reset, 4, false, null))
+        )
         assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 5, false, null))
         assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 0, false, null))
         assertTrue(runCatching { ConversationCombinedLifecycle.saveComposerSettings(initial, 4, "stale", IntelligenceEffort.PRO, null) }.isFailure)

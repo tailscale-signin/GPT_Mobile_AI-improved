@@ -1,0 +1,91 @@
+{
+  "scope": "Exact voice introduction UI file(s) + exact pure state and shared icon/detail sources, compiled with official Android37 and pinned Compose1.12.1/Material3 1.4/lifecycle2.11/Hilt1.4 API dependencies. Generated resource IDs are only a compile port. Capped API integration check, not an Android build/test or device qualification.",
+  "excluded": "VoiceEntryViewModel repository/Hilt implementation, real PlatformV2 entity, gateway readiness/settings UI, reveal renderer, VoiceChoice dropdown implementation and shared device/motion policy are explicit neighbouring ports. No voice engine, microphone, model download, preview runtime, settings persistence or navigation execution is tested.",
+  "exit_code": 0,
+  "jvm_heap_limit_mib": 1200,
+  "sources": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryScreen.kt": "fa9fe12268bcf43e5f7ed15699e3cc5cdd70a6c65984c433a2b07295c5c365dc",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionProgress.kt": "fc53c58b56c07b7bacb78db9dba3799b5f2a4b628fc14c39fdebd7ae3cda6487",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/ThemeIcon.kt": "bc0c589ffd27040e54e86b9757e804047b8fa59c47c567cf68584818885b61f6",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/DetailsSection.kt": "b3e446dcd0c5ac4f6d4457afed110b59a62f6ca53b0e887ed558d73d451986db",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt": "0df2cfa893f1ae1515abb27751be4f6d93ba13d947ee026e6c6c70f596629f49",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt": "6f3f3cc51207d919c1cf8450e63e5b6294762334eedb49a41097f730c6223797"
+  },
+  "extractions": {
+    "VoiceEntryStateExact.kt": {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt",
+      "declaration_sha256": "15c7960e2f569de4071074726907be4853b5add14d68d7002d2cedafeff5a4ee",
+      "first_line": 26,
+      "last_line": 34
+    }
+  },
+  "boundary_ports": {
+    "VoiceNeighbourUiPorts.kt": {
+      "sha256": "e2bc1cf2f294669dc2db8e0e7508dd1c2043135df29f83bfe1f95186bf2d73e0",
+      "contents": "package dev.chungjungsoo.gptmobile.presentation.ui.voice\nimport androidx.compose.runtime.Composable\n@Composable internal fun VoiceChoice(label: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit, enabled: Boolean = true) {}\n@Composable internal fun voiceMotionEnabled(): Boolean = true\n"
+    },
+    "ProfileTypePort.kt": {
+      "sha256": "f423ff7d72e7089ed911b11a6afce2521cdef2ce9b0129d4039b7f8d958d55c0",
+      "contents": "package dev.chungjungsoo.gptmobile.data.database.entity\nclass PlatformV2(val uid: String, val name: String)\n"
+    },
+    "GatewayStatePort.kt": {
+      "sha256": "c04b719459f6cba3bf99b42d14b2a9dd147108b744fbc047abf3460bb8c66825",
+      "contents": "package dev.chungjungsoo.gptmobile.data.context\nclass GatewayModelPreparationState\n"
+    },
+    "GatewaySetupUiPort.kt": {
+      "sha256": "7a7496051f81d1de5be605d7931b347edb4fa65b9cb38571f9504c115f9000d4",
+      "contents": "package dev.chungjungsoo.gptmobile.presentation.ui.setting\nimport androidx.compose.runtime.Composable\nimport dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationState\n@Composable internal fun GatewayModelPreparationContent(state: GatewayModelPreparationState, onRecheck: () -> Unit) {}\n"
+    },
+    "RevealPanelUiPort.kt": {
+      "sha256": "195e0596b74959405ea2cc9b1754c392bd0b423d6010a5696d7ed9e02ec6fc62",
+      "contents": "package dev.chungjungsoo.gptmobile.presentation.ui.home\nimport androidx.compose.runtime.Composable\nimport androidx.compose.ui.geometry.Offset\n@Composable internal fun NewChatRevealPanel(origin: Offset, content: @Composable () -> Unit) { content() }\n"
+    },
+    "R.kt": {
+      "sha256": "a9b844324869e33540f15c1b771c811865901b3c0ca5534944a4d46793dd15bc",
+      "contents": "package dev.chungjungsoo.gptmobile\nobject R {\nobject string {\nconst val audit_details = 10000\nconst val audit_hide_details = 10001\nconst val voice_intro_add_profile = 10002\nconst val voice_intro_add_profile_subtitle = 10003\nconst val voice_intro_advanced = 10004\nconst val voice_intro_back = 10005\nconst val voice_intro_choose = 10006\nconst val voice_intro_choose_subtitle = 10007\nconst val voice_intro_close = 10008\nconst val voice_intro_continue = 10009\nconst val voice_intro_downloads = 10010\nconst val voice_intro_permission = 10011\nconst val voice_intro_personalize_subtitle = 10012\nconst val voice_intro_personalize_title = 10013\nconst val voice_intro_profile = 10014\nconst val voice_intro_ready_title = 10015\nconst val voice_intro_recommended = 10016\nconst val voice_intro_replay_done = 10017\nconst val voice_intro_replay_listen_body = 10018\nconst val voice_intro_replay_listen_title = 10019\nconst val voice_intro_replay_speak_body = 10020\nconst val voice_intro_replay_speak_title = 10021\nconst val voice_intro_routing_gateway = 10022\nconst val voice_intro_routing_local = 10023\nconst val voice_intro_routing_title = 10024\nconst val voice_intro_setup = 10025\nconst val voice_intro_setup_needed = 10026\nconst val voice_intro_setup_subtitle = 10027\nconst val voice_intro_setup_title = 10028\nconst val voice_intro_skip = 10029\nconst val voice_intro_start = 10030\nconst val voice_intro_step = 10031\nconst val voice_intro_subtitle = 10032\nconst val voice_intro_title = 10033\n}\n}\n"
+    }
+  },
+  "dependencies": {
+    "annotation-jvm-1.10.0.jar": "ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697",
+    "foundation-layout-android-1.12.1.jar": "879d74f50e7201dd5a11bb3c71444575ac27124b0067780c660b70a4d0128fe4",
+    "kotlin-compose-compiler-plugin-embeddable-2.4.20.jar": "e6fc101fd0b8592911de57f96a75b09e0b6158eaccbc71ddd6ca82e05e0386a2",
+    "foundation-android-1.12.1.jar": "acbdda84131fe796686633e449ee8407f1360f0085c9104df9dcd842f290036f",
+    "ui-android-1.12.1.jar": "bd1c0af0de3248e0ab23805451c372d3309509c948e6472cb61c320a1d4d67e6",
+    "animation-android-1.12.1.jar": "a0f2b79347cd14033da1255e8a8712ad788dfe18254bf6c9c25a615bc6e91621",
+    "collection-jvm-1.5.0.jar": "70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341",
+    "runtime-saveable-android-1.12.1.jar": "fc5d7084a6618de1211b659e7473a898af9a62b639a48c0b0d29d389fe8bdb3e",
+    "lifecycle-runtime-compose-android-2.11.0.jar": "044f3cd446c452ba05c90fe3b76481069cc3c115432bc7e95ae2a42e9529ddca",
+    "material-ripple-android-1.12.1.jar": "461fcb363f8d1a15f8659234688a16464ffce8d78f54a99ca7fa27987c9b6d71",
+    "savedstate-android-1.4.0.jar": "70e718fd5b47a440622e4ee587a137c865faeff3acb175a6a3db4aa58a90011f",
+    "lifecycle-viewmodel-compose-android-2.11.0.jar": "d6b195a58347b61776ae0d441d4a1d826e5275735b4d15b3fcb19a49054c9bab",
+    "material3-android-1.4.0.jar": "5293787ad0dcb97d245586942135fd3e3aaa6f0faadef5fd1a1c981413e3242c",
+    "hilt-lifecycle-viewmodel-1.4.0.jar": "05e3fdcbf30bb03c1581379cb19d1c30502dcd099903592dcfd6b0ced4d35066",
+    "ui-graphics-android-1.12.1.jar": "3601d064416e13b1da1fcc658915f75b495eba31cd0381384ee90fdecd3a1a70",
+    "ui-util-android-1.12.1.jar": "1634c64d17265ec2f29cd9dd87855d5806eabbc479c3e46bd1fa71bb1b3fc270",
+    "lifecycle-runtime-android-2.11.0.jar": "d50215d553b73d1fbff48c88ea0d5dddbea7b59fef48e0f564fd8167e73f724b",
+    "runtime-annotation-android-1.12.1.jar": "3065e4c813d5f3dcd1a32fdcf8df7c14b27cf82596f410f8b16b66fac5444b74",
+    "lifecycle-viewmodel-android-2.11.0.jar": "13467966db82d4e02438be611ca80343c9381dcee5d8b259c14cc706d03ecb7f",
+    "android-37.jar": "bf1b4387cc7ca94fc6ef684f040d9d16fbf16248e181819f020736ea2053f177",
+    "ui-unit-android-1.12.1.jar": "e7b705a7c1efa709141d8fdaf4cf6a910c3c06a2e53fdcfb26c5e8e415b42471",
+    "material-icons-core-android-1.7.8.jar": "e433f64a31563fa690015eeb0fb41fc03f93d8cacc4505e7777c76f59660f74c",
+    "activity-1.13.0.jar": "10b1ce80d96f5eba6bf930e7233145636beff49598c72261300a7b5f18471c61",
+    "hilt-lifecycle-viewmodel-compose-1.4.0.jar": "aedd12a663acbaec1acfb8bc18f194487691aaf03a678289b13030bd373e151a",
+    "runtime-retain-android-1.12.1.jar": "a16bdcb525aba5a367ac96e0d4d11e84fd8bb4ecbbf48ba2221a3f64dbac0e73",
+    "animation-core-android-1.12.1.jar": "cf02d103c6cfb085457df519e9c8e948f035c38b0d2e13aeaeaeb33f9270469a",
+    "lifecycle-common-jvm-2.11.0.jar": "e6a66e67b9f63a0fb6344f165c1d872376e5fe6d235bffb138af45122cf452a9",
+    "ui-tooling-preview-android-1.12.1.jar": "6418b627615b2e1681757dd2012b2b160189db57022e940a8d03cd657f2b5e49",
+    "activity-compose-1.13.0.jar": "a72c61c30f76a71ed0bdb4478bb468f7cdaf47be3cb19a91b69ffc1e4517b9f5",
+    "ui-geometry-android-1.12.1.jar": "2cfd7548f2bbe41dac7ff2df5296a02e10d2a0b770523da0d4c14f70045a1331",
+    "runtime-android-1.12.1.jar": "c4dcec768c548c604d947a44c95c2d13a86971fae0d836dbf3cb5fb55355cbf6",
+    "material-icons-extended-android-1.7.8.jar": "95cf6c24706ea609e1168156357e927e472d09d33520d0e7f7529f6c5e22301d",
+    "ui-text-android-1.12.1.jar": "312ed9d2ce74d01b03cebed3cf81fdf9dd98726c37a46349fbe720602803f5f3"
+  },
+  "sources_still_current": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryScreen.kt": true,
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceIntroductionProgress.kt": true,
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/ThemeIcon.kt": true,
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/DetailsSection.kt": true,
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt": true,
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceEntryViewModel.kt": true
+  }
+}

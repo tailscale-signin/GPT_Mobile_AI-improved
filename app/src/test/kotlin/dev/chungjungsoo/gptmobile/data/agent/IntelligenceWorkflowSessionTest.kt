@@ -452,11 +452,13 @@ class IntelligenceWorkflowSessionTest {
                 records.map { if (it == review) JsonObject(review + ("output" to JsonPrimitive(consistent.toString()))) else it }
             )
             for (mutation in mutations) {
-                val malformed = JsonObject(checkpoint + mapOf(
-                    "stages" to JsonArray(mutation),
-                    "completedChecks" to JsonArray(emptyList()),
-                    "correctionsApplied" to JsonArray(emptyList())
-                ))
+                val malformed = JsonObject(
+                    checkpoint + mapOf(
+                        "stages" to JsonArray(mutation),
+                        "completedChecks" to JsonArray(emptyList()),
+                        "correctionsApplied" to JsonArray(emptyList())
+                    )
+                )
                 fixture.saved = malformed
                 val before = fixture.trace.toList()
                 val session = fixture.session()

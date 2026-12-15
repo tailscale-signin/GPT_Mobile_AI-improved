@@ -73,7 +73,8 @@ fun AboutScreen(
                 title = "App introduction",
                 description = "Replay the welcome tour or restore a backup.",
                 onItemClick = onReplayIntroduction,
-                showTrailingIcon = true
+                showTrailingIcon = true,
+                showLeadingIcon = false
             )
             SettingItem(
                 modifier = Modifier.height(64.dp),

@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchFailureRecovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchTransportFailure
 import dev.chungjungsoo.gptmobile.data.agent.tool.isWebSearchEngine
 import dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell
@@ -137,6 +138,7 @@ internal object AppAssistedSearch {
             val receivedAt = access.nowNanos()
             val sources = SearchEvidenceContract.distinctEvidence(task, searchSources(result))
             if (!result.isError &&
+                !SearchFailureRecovery.requiresReconciliation(result) &&
                 !result.outputBudgetExhausted &&
                 !result.toolCallBudgetExhausted &&
                 !result.combinedWorkBudgetExhausted &&
@@ -339,9 +341,11 @@ internal object AppAssistedSearch {
         trace.finish(call, result)?.let { emit(it) }
         val validSources = SearchEvidenceContract.distinctEvidence(task, searchSources(result))
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
+        var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         // A cache hit needs no search allowance. Admit only genuinely missing
         // follow-up work against the current turn's reader and live tool budget.
-        if (result.sharedResult &&
+        if (reconciliation == null &&
+            result.sharedResult &&
             policy != null &&
             (
                 contract.automaticReview &&
@@ -352,7 +356,8 @@ internal object AppAssistedSearch {
         ) {
             beforeSearchDispatch()
         }
-        val review = if (policy != null &&
+        val review = if (reconciliation == null &&
+            policy != null &&
             contract.automaticReview &&
             validSources.isNotEmpty() &&
             !result.isError &&
@@ -365,8 +370,14 @@ internal object AppAssistedSearch {
         } else {
             ProReview(emptyList())
         }
+        if (reconciliation == null) reconciliation = review.reconciliation
         fun observed(sources: List<JsonObject>, reason: String, attemptedReads: Int = 0): dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt {
-            val receipt = contract.assess(sources, attemptedReads, review.attempts, reason)
+            val assessed = contract.assess(sources, attemptedReads, review.attempts, reason)
+            val receipt = if (reconciliation != null) {
+                assessed.copy(evidenceStatus = "BLOCKED", unresolvedReasons = (assessed.unresolvedReasons + "RECONCILIATION_REQUIRED").distinct())
+            } else {
+                assessed
+            }
             policy?.observedEvidence(receipt)
             state?.evidenceReceipt = receipt
             dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "SEARCH_EVIDENCE_ASSESSED · run=$runId · status=${receipt.evidenceStatus} · sources=${receipt.sourceCount} · publisherGroups=${receipt.publisherCount} · readAttempts=${receipt.pageReadAttempts} · pagesRead=${receipt.pagesRead} · requiredPages=${receipt.requiredPageReads} · verificationSearches=${receipt.verificationSearches} · reason=${receipt.completionReason} · gaps=${receipt.unresolvedReasons.joinToString()} · factualVerification=${receipt.factualVerification}")
@@ -375,11 +386,11 @@ internal object AppAssistedSearch {
         suspend fun completedEvidence(sources: List<JsonObject>, reason: String, attemptedReads: Int = 0): String {
             // Reuse corroborating previews without extending the original TTL or
             // caching reader output. Never replay an answer contradicted on-page.
-            if (cacheAccess != null && (review.sources.isNotEmpty() || attemptedReads > 0)) {
+            if (cacheAccess != null && (reconciliation != null || review.sources.isNotEmpty() || attemptedReads > 0)) {
                 val key = cacheAccess.key(task)
                 val prior = evidenceCache[key]
                 val conflict = AuthoritativeSearchEvidence.conflicts(task, sources + review.sources)
-                if (conflict || !cacheAccess.canReuse()) {
+                if (reconciliation != null || conflict || !cacheAccess.canReuse()) {
                     state?.cachedStatus = null
                     evidenceCache.remove(key)
                     discoveries.remove(key)
@@ -411,11 +422,41 @@ internal object AppAssistedSearch {
         }
         val usable = SearchEvidenceContract.distinctEvidence(task, combinedSources).take(contract.sourceLimit)
         val reader = pageReaders.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
-        val readingBlocked = result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
+        val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
         val readLimit = if (reader == null || readingBlocked || contract.acquisitionReady(usable)) 0 else minOf(usable.size, contract.pageLimit, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
         policy?.plannedPages(readLimit)
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
+        suspend fun reportReconciliation(sources: List<JsonObject>, attemptedReads: Int = 0) {
+            val unresolved = requireNotNull(reconciliation)
+            // A useful sibling's preview cannot settle an unresolved operation.
+            // Retain acquired sources, but do not open the answer writer or optional reads.
+            completedEvidence(sources, "RECONCILIATION_REQUIRED", attemptedReads)
+            emit(
+                ApiState.Error(
+                    "Search acquired ${sources.size} source previews, but a tool outcome still needs reconciliation. The sources remain in the tool trace; review the unresolved receipt before continuing.",
+                    errorCode = "RECONCILIATION_REQUIRED",
+                    taskOutcome = "PARTIAL",
+                    failureDetails = buildJsonObject {
+                        put("failed_stage", "tool_reconciliation")
+                        put("operation", unresolved.operation)
+                        put("causal_id", unresolved.call.callId)
+                        put("causal_provenance", "TOOL_CALL")
+                        put("causal_failure_code", unresolved.result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) } ?: "RECONCILIATION_REQUIRED")
+                        put("requires_reconciliation", true)
+                        put("recovery_action", "RECONCILE_OUTCOME")
+                        put("dispatched", unresolved.result.dispatched)
+                        put("retryable", false)
+                        put("automatic_retry", false)
+                        put("partial_output_preserved", true)
+                    }
+                )
+            )
+        }
+        if (reconciliation != null && usable.isNotEmpty()) {
+            reportReconciliation(usable)
+            return null
+        }
         if (usable.isEmpty()) {
             val malformed = !result.isError &&
                 searchProviderPayload(searchPayload(result))?.let { payload ->
@@ -436,22 +477,30 @@ internal object AppAssistedSearch {
             val timeout = result.errorCode == "TIMEOUT" || code in setOf("NETWORK_TIMEOUT", "CONNECTION_TIMEOUT", "READ_TIMEOUT")
             val permission = result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED") || code in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")
             val resultBudget = result.outputBudgetExhausted
+            val searchAllowance = result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
+            val reconciliation = SearchFailureRecovery.requiresReconciliation(result)
+            val recoveryBlocked = reconciliation || result.isError && SearchFailureRecovery.blocked(result)
             val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
             val message = when {
-                dns -> "The search service hostname could not be resolved. Retry when the connection is available."
+                reconciliation -> "Web search has an unresolved tool outcome. Review the retained execution receipt before retrying; this turn's available results remain in the tool trace."
+                searchAllowance -> "This turn has used its search allowance for the selected intelligence level. Use the retained evidence or start a new turn; choose a higher intelligence level if more searches are needed."
                 budgetOnly && !result.dispatched -> "This turn's tool-result budget is exhausted. No search was sent. Start a new turn or adjust the tool-result allowance."
                 budgetOnly -> "The search was sent, but this turn's tool-result budget prevented delivery of usable sources. Review the retained tool result before starting another turn."
                 resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
-                timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
                 permission -> "Web search was blocked by the selected tool's authorization. Review this chat's approved search connection and permissions, then retry."
                 malformed -> "The search service returned a response that could not be read as usable source records. The response is retained in the tool trace; review the engine or result format before retrying."
+                recoveryBlocked -> "The search stopped and its execution receipt does not allow another attempt. Review the retained tool result and its recovery requirements before continuing."
+                dns -> "The search service hostname could not be resolved. Retry when the connection is available."
+                timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
                 !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
                 else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
             }
             emit(
                 ApiState.Error(
                     message,
-                    errorCode = if (budgetOnly) {
+                    errorCode = if (reconciliation) {
+                        "RECONCILIATION_REQUIRED"
+                    } else if (budgetOnly || searchAllowance) {
                         "TOOL_BUDGET_EXHAUSTED"
                     } else if (malformed) {
                         "OUTPUT_PROTOCOL_INVALID"
@@ -460,17 +509,20 @@ internal object AppAssistedSearch {
                     },
                     failureDetails = buildJsonObject {
                         val stage = when {
+                            reconciliation -> "tool_reconciliation"
                             dns && result.errorCode == "DNS_RECOVERY" -> "connection_preflight"
                             dns -> "dns_resolution"
-                            timeout -> "search_deadline"
-                            permission -> "tool_authorization"
-                            malformed -> "result_normalization"
-                            !result.isError -> "source_selection"
+                            timeout -> if (result.dispatched) "tool_execution" else "tool_precheck"
+                            permission -> "tool_admission"
+                            malformed || !result.isError -> "retrieval"
                             result.dispatched -> "tool_execution"
                             else -> "tool_precheck"
                         }
                         put("failed_stage", stage)
                         put("operation", "web_search")
+                        put("causal_id", call.callId)
+                        put("causal_provenance", "TOOL_CALL")
+                        result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) }?.let { put("causal_failure_code", it) }
                         put(
                             "failure_kind",
                             if (malformed) {
@@ -481,10 +533,21 @@ internal object AppAssistedSearch {
                                 result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) } ?: "ENGINE_FAILED"
                             }
                         )
-                        put("retry_scope", "NEW_TURN")
+                        put(
+                            "retry_scope",
+                            if (reconciliation) {
+                                "RECONCILE_OUTCOME"
+                            } else if (recoveryBlocked && !searchAllowance) {
+                                "REVIEW_RETAINED_RESULT"
+                            } else {
+                                "NEW_TURN"
+                            }
+                        )
                         put("automatic_retry", false)
-                        put("retryable", !resultBudget && (dns || timeout || result.errorCode in setOf("RATE_LIMITED", "CONNECTION_FAILED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE")))
-                        if (!result.dispatched || resultBudget) put("dispatched", result.dispatched)
+                        put("requires_reconciliation", reconciliation)
+                        if (reconciliation) put("recovery_action", "RECONCILE_OUTCOME")
+                        put("retryable", !recoveryBlocked && !resultBudget && (dns || timeout || result.errorCode in setOf("RATE_LIMITED", "CONNECTION_FAILED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE")))
+                        put("dispatched", result.dispatched)
                         if (resultBudget) {
                             put("tool_budget_kind", "RESULT_BYTES")
                             put("tool_budget_phase", if (result.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH")
@@ -543,6 +606,11 @@ internal object AppAssistedSearch {
                 }
                 trace.finish(readCall, page)?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
+                if (SearchFailureRecovery.requiresReconciliation(page)) {
+                    reconciliation = PendingReconciliation(readCall, page, "read_url")
+                    reportReconciliation(enriched, attemptedReads)
+                    return null
+                }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     stopReason = "JAVA_HEAP_PRESSURE"
                     emit(ApiState.Notice("Full-page enrichment was skipped because the app's Java heap is temporarily constrained. Search snippets are retained.", true))
@@ -592,7 +660,14 @@ internal object AppAssistedSearch {
         return completedEvidence(enriched, stopReason, attemptedReads)
     }
 
-    private data class ProReview(val sources: List<JsonObject>, val budgetExhausted: Boolean = false, val attempts: Int = 0)
+    private data class PendingReconciliation(val call: ProviderEvent.ToolCall, val result: AgentToolResult, val operation: String)
+
+    private data class ProReview(
+        val sources: List<JsonObject>,
+        val budgetExhausted: Boolean = false,
+        val attempts: Int = 0,
+        val reconciliation: PendingReconciliation? = null
+    )
 
     private suspend fun verifyProSources(
         task: String,
@@ -638,6 +713,9 @@ internal object AppAssistedSearch {
             }
             trace.finish(call, result)?.let { emit(it) }
             if (!result.isError) additional += searchSources(result)
+            if (SearchFailureRecovery.requiresReconciliation(result)) {
+                return ProReview(additional, attempts = attempts, reconciliation = PendingReconciliation(call, result, "web_search"))
+            }
             if (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) {
                 return ProReview(additional, budgetExhausted = true, attempts = attempts)
             }

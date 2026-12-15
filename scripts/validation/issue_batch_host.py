@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Execute incident batching and durable delivery owners with verified JVM dependencies.
 
-Whole IssueReport, Batch, Outbox, Route, Context, Codes and report code
-contract execute. The diagnostic capsule/extended diagnostic owner, Android Build,
+Whole IssueReport, Batch, Outbox, Route, Context, Codes, SearchFailureReport and
+report code contract execute. Search receipt tests use exact AgentToolResult and
+ToolResultContent declarations; unused optional agent evidence is a closed port. The diagnostic capsule/extended diagnostic owner, Android Build,
 Context and AtomicFile are explicit host ports. Submission executes its exact send,
 readiness and receipt logic; unrelated diagnostic capability families are omitted
 from this narrowly scoped compilation. No Compose, WorkManager, device lifecycle,
@@ -38,10 +39,24 @@ def whole(path, kind):
 def port(name, text):
     (src / name).write_text(text)
     receipt['ports'][name] = sha(text.encode())
-for name in ['IssueReport', 'IssueReportBatch', 'IssueReportOutbox', 'IssueReportRoute', 'IssueReportContext', 'IssueReportCodes', 'RepositoryOperationReportContract', 'IssueReportGitHubSubmission']:
+for name in ['IssueReport', 'IssueReportBatch', 'IssueReportOutbox', 'IssueReportRoute', 'IssueReportContext', 'IssueReportCodes', 'SearchFailureReport', 'RepositoryOperationReportContract', 'IssueReportGitHubSubmission']:
     whole(base + name + '.kt', 'production_sha256')
-for name in ['IssueReportBatchTest', 'IssueReportBatchSubmissionTest']:
+for name in ['IssueReportBatchTest', 'IssueReportBatchSubmissionTest', 'SearchFailureReportTest']:
     whole(tests + name + '.kt', 'test_sha256')
+path = 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentContracts.kt'
+raw = (root / path).read_text()
+text = 'package dev.chungjungsoo.gptmobile.data.agent\nimport kotlinx.serialization.json.*\n' + raw[raw.index('data class AgentToolResult('):raw.index('enum class AgentRunStatus {')]
+(src / 'SearchResultContracts.kt').write_text(text)
+receipt['slices'][path] = {'source_sha256': sha(raw.encode()), 'compiled_sha256': sha(text.encode()), 'scope': 'Exact AgentToolResult, ToolResultContent and their value declarations; optional unused evidence types are closed constructor ports.'}
+port('SearchAgentPorts.kt', '''package dev.chungjungsoo.gptmobile.data.agent
+class ToolPayloadMetrics private constructor()
+class ToolRepeatAdmissionEvidence private constructor()
+class ToolInventoryPaginationEvidence private constructor()
+class GitHubSearchValidationEvidence private constructor()
+''')
+port('SearchProvenancePort.kt', '''package dev.chungjungsoo.gptmobile.data.permissions
+class PersonalDataProvenance private constructor()
+''')
 path = tests + 'IssueReportBatchDeliveryTest.kt'
 raw = (root / path).read_text()
 text = '\n'.join(line for line in raw.splitlines() if not line.startswith(('import android.app.', 'import org.junit.runner.RunWith', 'import org.robolectric.', '@RunWith', '@Config'))) + '\n'
@@ -130,7 +145,7 @@ compiled = subprocess.run(command, text=True, capture_output=True)
 (out / 'compile.log').write_text(compiled.stdout + compiled.stderr)
 result = None
 if not compiled.returncode:
-    result = subprocess.run(['java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.diagnostics.' + name for name in ['IssueReportBatchTest', 'IssueReportBatchDeliveryTest', 'IssueReportBatchSubmissionTest']]], text=True, capture_output=True)
+    result = subprocess.run(['java', '-Xmx256m', '-cp', str(out / 'tests.jar') + ':' + cp, 'org.junit.runner.JUnitCore', *['dev.chungjungsoo.gptmobile.data.diagnostics.' + name for name in ['IssueReportBatchTest', 'IssueReportBatchDeliveryTest', 'IssueReportBatchSubmissionTest', 'SearchFailureReportTest']]], text=True, capture_output=True)
     (out / 'junit.log').write_text(result.stdout + result.stderr)
     if not result.returncode:
         fixture = subprocess.run(['java', '-cp', str(out / 'tests.jar') + ':' + cp, 'dev.chungjungsoo.gptmobile.data.diagnostics.BatchWireFixtureKt', str(out / 'wire.json')], text=True, capture_output=True)

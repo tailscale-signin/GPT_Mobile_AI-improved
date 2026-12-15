@@ -44,6 +44,24 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() = runBlocking { cases().timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() }
 
+    @Test fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() = runBlocking { cases().spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() }
+
+    @Test fun searchAllowanceFailureNamesTheLimitAndPreservesTheOriginalCause() = runBlocking { cases().searchAllowanceFailureNamesTheLimitAndPreservesTheOriginalCause() }
+
+    @Test fun searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() = runBlocking { cases().searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() }
+
+    @Test fun unresolvedSearchSourcesNeverBecomeReusableInstantEvidence() = runBlocking { cases().unresolvedSearchSourcesNeverBecomeReusableInstantEvidence() }
+
+    @Test fun unresolvedPartialSourcesStopProVerificationAndPageReadsBeforeTheWriter() = runBlocking { cases().unresolvedPartialSourcesStopProVerificationAndPageReadsBeforeTheWriter() }
+
+    @Test fun settledEmptyAggregateKeepsNoResultsGuidance() = runBlocking { cases().settledEmptyAggregateKeepsNoResultsGuidance() }
+
+    @Test fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() = runBlocking { cases().verificationDebtPreservesChildCauseAndBlocksPageAcquisition() }
+
+    @Test fun pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() = runBlocking { cases().pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() }
+
+    @Test fun laterReconciliationEvictsReusablePreviewsAcrossEffortLevels() = runBlocking { cases().laterReconciliationEvictsReusablePreviewsAcrossEffortLevels() }
+
     @Test fun normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() = runBlocking { cases().normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() }
 
     @Test fun contextFittingUsesRequestedSourceLimitAndDeeperPassages() {

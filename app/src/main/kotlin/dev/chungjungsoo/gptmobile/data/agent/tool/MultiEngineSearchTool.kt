@@ -5,13 +5,11 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.ApprovedReadOnlyAgentTool
-import dev.chungjungsoo.gptmobile.data.agent.ObservedExecutionOutcome
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.PreparableAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.ToolExecutionBudget
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
-import dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope
 import dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation
 import dev.chungjungsoo.gptmobile.data.agent.combinedOutputBudgetScope
 import java.time.Clock
@@ -181,7 +179,7 @@ class MultiEngineSearchTool(
                 if (reusable && initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
-                        if (response.outcome != "success" || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
+                        if (response.outcome != "success" || SearchFailureRecovery.requiresReconciliation(response.result) || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
                         index to (retained[index] ?: (checkedAt to response))
                     }.toMap()
                     if (successes.isNotEmpty()) {
@@ -195,6 +193,7 @@ class MultiEngineSearchTool(
             if (reusable &&
                 !partial &&
                 !result.isError &&
+                !SearchFailureRecovery.requiresReconciliation(result) &&
                 !result.outputBudgetExhausted &&
                 !result.toolCallBudgetExhausted
             ) {
@@ -538,7 +537,14 @@ class MultiEngineSearchTool(
         fun skipped(index: Int) = failure("$callId:engine:$index", "policy_skipped", "This engine was outside the search policy for this request.")
         val initial = (
             if (focused) {
-                val responses = MutableList(selected.size, ::skipped)
+                val allowanceExhausted = effort != null && effort.usedSearches >= effort.dispatches
+                val responses = MutableList(selected.size) { index ->
+                    if (allowanceExhausted) {
+                        failure("$callId:engine:$index", "effort_exhausted", "Selected intelligence search allowance reached.")
+                    } else {
+                        skipped(index)
+                    }
+                }
                 // A focused question can finish on the first sufficient source at every
                 // level. Failed/empty sources must not collapse Deep/Pro to two attempts.
                 val focusLimit = minOf(selected.size, effort?.let { (it.dispatches - it.usedSearches).coerceAtLeast(0) } ?: selected.size)
@@ -602,7 +608,7 @@ class MultiEngineSearchTool(
             for (index in selected.indices) {
                 val prior = initial[index]
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
-                if (readRecoveryBlocked(prior.result)) continue
+                if (SearchFailureRecovery.blocked(prior.result)) continue
                 if (prior.result.outputBudgetExhausted || prior.result.toolCallBudgetExhausted || prior.result.combinedWorkBudgetExhausted || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
                 if (remainingMillis() <= 0 || !canExecute() || remainingBytes() < 1024) break
                 val retryAt = (providerPayload(prior.result)?.get("cooldownUntil") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
@@ -845,8 +851,8 @@ class MultiEngineSearchTool(
                 // Partial sources do not settle an uncertain child operation.
                 // Keep its original receipt in the body and its barrier here so
                 // durable tool/answer owners cannot mistake aggregation for settlement.
-                if (allAttempts.any { childRequiresReconciliation(it.result) }) put("requires_reconciliation", true)
-                put("retryable", errorCode != null && searchFailureRetryable(errorCode) && allAttempts.none { readRecoveryBlocked(it.result) })
+                if (allAttempts.any { SearchFailureRecovery.requiresReconciliation(it.result) }) put("requires_reconciliation", true)
+                put("retryable", errorCode != null && searchFailureRetryable(errorCode) && allAttempts.none { SearchFailureRecovery.blocked(it.result) })
                 put("childCallIds", JsonArray(allAttempts.map { JsonPrimitive(it.result.callId) }))
                 bytesAvailable?.let { put("tool_budget_bytes_available", it) }
             },
@@ -889,38 +895,6 @@ class MultiEngineSearchTool(
     }
     private fun providerPayload(result: AgentToolResult) = searchProviderPayload(resultPayload(result))
     private fun resultSources(result: AgentToolResult) = extractSearchSources(resultPayload(result))
-
-    /** Observation can veto recovery, but only the local effect contract can authorize it. */
-    private fun readRecoveryBlocked(result: AgentToolResult): Boolean {
-        if (childRequiresReconciliation(result)) return true
-        val receipt = result.executionReceipt ?: return false
-        if (listOf("retryable", "replay_safe", "request_replay_allowed").any { key -> receipt[key]?.let { it != JsonPrimitive(true) } == true }) return true
-        if (receipt["resume_required"] == JsonPrimitive(true) || receipt["authority_invalidation_code"] != null) return true
-        if (receipt["mutation"]?.let { it != JsonPrimitive(false) } == true || receipt["read_only"]?.let { it != JsonPrimitive(true) } == true) return true
-        if (receipt["mutation_state"]?.let { it != JsonPrimitive("NOT_APPLICABLE_READ_ONLY") } == true) return true
-        if (listOf("mutation_requests", "accepted_mutations", "unknown_mutations").any { key -> receipt[key]?.let { (it as? JsonPrimitive)?.intOrNull != 0 } == true }) return true
-        receipt[ObservedExecutionOutcome.FIELD]?.let { value ->
-            val observed = ObservedExecutionOutcome.fromJson(value as? JsonObject)
-            if (!observed.supported || observed.effect != ToolOperationEffect.READ_ONLY || observed.recovery != ObservedExecutionOutcome.Recovery.RETRY_READ_ELIGIBLE) return true
-        }
-        return false
-    }
-
-    private fun childRequiresReconciliation(result: AgentToolResult): Boolean {
-        if (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes) return true
-        val receipt = result.executionReceipt ?: return false
-        if (receipt["requires_reconciliation"]?.let { it != JsonPrimitive(false) } == true) return true
-        if (listOf("error_code", "errorCode", "cause_code", "reconciliation_original_code").any { (receipt[it] as? JsonPrimitive)?.contentOrNull in ToolResultEnvelope.unknownOutcomeCodes }) return true
-        if (listOf("phase", "state", "execution_state").any { (receipt[it] as? JsonPrimitive)?.contentOrNull in setOf("UNKNOWN_OUTCOME", "UNKNOWN_REMOTE_OUTCOME", "WAITING_FOR_RECEIPT_RECONCILIATION", "RECONCILIATION_REQUIRED") }) return true
-        if (receipt["mutation"] == JsonPrimitive(true) || receipt["mutation_state"]?.let { it != JsonPrimitive("NOT_APPLICABLE_READ_ONLY") } == true) return true
-        if (listOf("mutation_requests", "accepted_mutations", "unknown_mutations").any { key -> receipt[key]?.let { (it as? JsonPrimitive)?.intOrNull != 0 } == true }) return true
-        receipt[ObservedExecutionOutcome.FIELD]?.let { value ->
-            val observed = ObservedExecutionOutcome.fromJson(value as? JsonObject)
-            // A future record cannot be silently flattened into a settled aggregate.
-            if (!observed.supported || observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE || (observed.unresolvedOperations ?: 0) > 0 || observed.originalCode in ToolResultEnvelope.unknownOutcomeCodes) return true
-        }
-        return false
-    }
 
     private fun searchEvidenceOutcome(result: AgentToolResult): String {
         val sources = resultSources(result)

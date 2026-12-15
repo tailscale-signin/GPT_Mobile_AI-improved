@@ -451,13 +451,378 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             events.filterIsInstance<ApiState.Error>().single()
         }
         assertTrue(failures[0].message.contains("time limit"))
-        assertEquals(JsonPrimitive("search_deadline"), failures[0].failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive("tool_execution"), failures[0].failureDetails?.get("failed_stage"))
         assertEquals(JsonPrimitive("NEW_TURN"), failures[0].failureDetails?.get("retry_scope"))
         assertEquals(JsonPrimitive(true), failures[0].failureDetails?.get("retryable"))
         assertEquals(JsonPrimitive(false), failures[0].failureDetails?.get("automatic_retry"))
         assertEquals(JsonPrimitive("NO_RESULTS"), failures[1].failureDetails?.get("failure_kind"))
         assertEquals("OUTPUT_PROTOCOL_INVALID", failures[2].errorCode)
-        assertEquals(JsonPrimitive("result_normalization"), failures[2].failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive("retrieval"), failures[2].failureDetails?.get("failed_stage"))
+    }
+
+    suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
+        for (effort in IntelligenceEffort.entries) {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
+            repeat(policy.dispatches) { assertTrue(policy.reserveSearch()) }
+            var calls = 0
+            val engine = tool("spent-$effort", "web_search") { _, _ ->
+                calls++
+                error("An exhausted allowance must reject before engine dispatch")
+            }
+            val aggregate = MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false))
+            val result = withContext(policy) {
+                aggregate.execute("spent-$effort", buildJsonObject { put("query", "Is Orion Example dead?") })
+            }
+            assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+            assertEquals(0, calls)
+            assertEquals(policy.dispatches, policy.usedSearches)
+            assertFalse(result.dispatched)
+            assertEquals(JsonPrimitive("PRECHECK_REJECTED"), result.executionReceipt?.get("state"))
+            assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
+            assertEquals(JsonPrimitive(false), result.executionReceipt?.get("retryable"))
+            assertFalse(result.toolCallBudgetExhausted)
+            assertFalse(result.outputBudgetExhausted)
+        }
+    }
+
+    suspend fun searchAllowanceFailureNamesTheLimitAndPreservesTheOriginalCause() {
+        val events = mutableListOf<ApiState>()
+        val search = tool("web_search", "web_search") { id, _ ->
+            AgentToolResult(id, ToolResultContent.Text("Allowance reached"), true, errorCode = "SEARCH_EFFORT_EXHAUSTED", dispatched = false)
+        }
+        val evidence = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search online for Orion", platformType = null)),
+            listOf(search),
+            trace(),
+            "spent-search",
+            8_000,
+            { events += it }
+        )
+        val failure = events.filterIsInstance<ApiState.Error>().single()
+        assertEquals(null, evidence)
+        assertEquals("TOOL_BUDGET_EXHAUSTED", failure.errorCode)
+        assertTrue(failure.message.contains("search allowance"))
+        assertEquals(JsonPrimitive("SEARCH_EFFORT_EXHAUSTED"), failure.failureDetails?.get("causal_failure_code"))
+        assertEquals(JsonPrimitive("spent-search:app-search"), failure.failureDetails?.get("causal_id"))
+        assertEquals(JsonPrimitive("tool_precheck"), failure.failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("requires_reconciliation"))
+    }
+
+    suspend fun searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() {
+        val cases = listOf(
+            buildJsonObject { put("retryable", false) } to false,
+            buildJsonObject { put("request_replay_allowed", false) } to false,
+            buildJsonObject { put("replay_safe", false) } to false,
+            buildJsonObject { put("requires_reconciliation", true) } to true,
+            buildJsonObject { put("state", "UNKNOWN_OUTCOME") } to true,
+            buildJsonObject { put("mutation", true) } to true
+        )
+        for ((index, item) in cases.withIndex()) {
+            val (receipt, unresolved) = item
+            val events = mutableListOf<ApiState>()
+            var calls = 0
+            val search = tool("web_search", "web_search") { id, _ ->
+                calls++
+                AgentToolResult(id, ToolResultContent.Text("Transport timeout"), true, errorCode = "TIMEOUT", executionReceipt = receipt)
+            }
+            val evidence = AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for Orion", platformType = null)),
+                listOf(search),
+                trace(),
+                "recovery-veto-$index",
+                8_000,
+                { events += it }
+            )
+            val failure = events.filterIsInstance<ApiState.Error>().single()
+            assertEquals(null, evidence)
+            assertEquals(1, calls)
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("automatic_retry"))
+            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("dispatched"))
+            assertEquals(JsonPrimitive(unresolved), failure.failureDetails?.get("requires_reconciliation"))
+            assertEquals(JsonPrimitive("TIMEOUT"), failure.failureDetails?.get("causal_failure_code"))
+            assertEquals(JsonPrimitive("TOOL_CALL"), failure.failureDetails?.get("causal_provenance"))
+            assertEquals(JsonPrimitive("recovery-veto-$index:app-search"), failure.failureDetails?.get("causal_id"))
+            assertEquals(JsonPrimitive(if (unresolved) "RECONCILE_OUTCOME" else "REVIEW_RETAINED_RESULT"), failure.failureDetails?.get("retry_scope"))
+            assertFalse(failure.message.contains("Retry in a new turn"))
+            if (unresolved) assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+        }
+    }
+
+    suspend fun unresolvedSearchSourcesNeverBecomeReusableInstantEvidence() {
+        val task = "Is Orion Example dead?"
+        var calls = 0
+        val sources = listOf("apnews.com", "reuters.com").map { host ->
+            source("https://$host/unresolved", "Orion Example has died at age 71, according to his family.")
+        }
+        val search = tool("web_search", "web_search") { id, _ ->
+            calls++
+            result(id, sources).copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+        }
+        val aggregate = search.copy(
+            tool = object : AgentTool by search.tool {
+                override val coordinatesChildWork = true
+            }
+        )
+        val cache = AppAssistedSearch.CacheAccess("unresolved-search-evidence-${System.nanoTime()}", canReuse = { true })
+        repeat(2) { index ->
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            var optionalReads = 0
+            val nativeReader = reader { _, _ ->
+                optionalReads++
+                error("An unresolved search cannot start optional page work")
+            }
+            val evidence = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = task, platformType = null)), listOf(aggregate), trace(), "unresolved-$index", 8_000,
+                    { events += it }, policy, cache, pageReaders = listOf(nativeReader)
+                )
+            }
+            val failure = events.filterIsInstance<ApiState.Error>().single()
+            assertEquals(null, evidence)
+            assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+            assertEquals("PARTIAL", failure.taskOutcome)
+            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("requires_reconciliation"))
+            assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+            assertTrue(state.preparedEvidence.contains("https://apnews.com/unresolved"))
+            assertEquals(0, optionalReads)
+            assertEquals(2, state.sourceCount)
+            assertEquals(null, state.cachedStatus)
+            assertEquals(0, policy.cacheHits)
+        }
+        assertEquals(2, calls)
+    }
+
+    suspend fun unresolvedPartialSourcesStopProVerificationAndPageReadsBeforeTheWriter() {
+        var searches = 0
+        var reads = 0
+        val search = tool("web_search", "web_search") { id, _ ->
+            searches++
+            result(id, listOf(source("https://apnews.com/unresolved-pro", "Orion Example has died at age 71, according to his family.")))
+                .copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+        }
+        val page = reader { _, _ ->
+            reads++
+            error("Unresolved acquisition must not start optional reads")
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val state = AppSearchContext()
+        val events = mutableListOf<ApiState>()
+        val evidence = withContext(policy + state) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(search),
+                trace(),
+                "unresolved-pro",
+                8_000,
+                { events += it },
+                policy,
+                pageReaders = listOf(page)
+            )
+        }
+        assertEquals(null, evidence)
+        assertEquals(1, searches)
+        assertEquals(0, reads)
+        assertEquals(0, state.evidenceReceipt?.verificationSearches)
+        assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
+        assertTrue(state.preparedEvidence.contains("https://apnews.com/unresolved-pro"))
+    }
+
+    suspend fun settledEmptyAggregateKeepsNoResultsGuidance() {
+        val events = mutableListOf<ApiState>()
+        val evidence = AppAssistedSearch.prepare(
+            listOf(MessageV2(content = "Search the web for Orion Example", platformType = null)),
+            listOf(aggregateSearch("settled-empty", emptyList())),
+            trace(),
+            "settled-empty",
+            8_000,
+            { events += it }
+        )
+        val failure = events.filterIsInstance<ApiState.Error>().single()
+        assertEquals(null, evidence)
+        assertTrue(failure.message.contains("completed without matching usable sources"))
+        assertEquals(JsonPrimitive("NEW_TURN"), failure.failureDetails?.get("retry_scope"))
+        assertEquals(JsonPrimitive("retrieval"), failure.failureDetails?.get("failed_stage"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("requires_reconciliation"))
+        assertFalse(failure.message.contains("receipt does not allow"))
+    }
+
+    suspend fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() {
+        for (failed in listOf(false, true)) {
+            var searches = 0
+            var reads = 0
+            val runId = "verification-debt-$failed"
+            val search = tool("web_search", "web_search") { id, _ ->
+                searches++
+                if (searches == 1) {
+                    result(id, listOf(source("https://publisher-a.example/initial")))
+                } else {
+                    result(id, listOf(source("https://publisher-b.example/verification"))).copy(
+                        isError = failed,
+                        errorCode = if (failed) "TIMEOUT" else null,
+                        executionReceipt = buildJsonObject { put("requires_reconciliation", true) }
+                    )
+                }
+            }
+            val nativeReader = reader { _, _ ->
+                reads++
+                error("Verification debt must stop page acquisition")
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val evidence = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search the web for Orion Example", platformType = null)),
+                    listOf(search),
+                    trace(),
+                    runId,
+                    8_000,
+                    { events += it },
+                    policy,
+                    pageReaders = listOf(nativeReader)
+                )
+            }
+            val failure = events.filterIsInstance<ApiState.Error>().single()
+            assertEquals(null, evidence)
+            assertEquals(2, searches)
+            assertEquals(0, reads)
+            assertEquals(1, state.evidenceReceipt?.verificationSearches)
+            assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+            assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+            assertEquals("PARTIAL", failure.taskOutcome)
+            assertEquals(JsonPrimitive("$runId:verify:1"), failure.failureDetails?.get("causal_id"))
+            assertEquals(JsonPrimitive(if (failed) "TIMEOUT" else "RECONCILIATION_REQUIRED"), failure.failureDetails?.get("causal_failure_code"))
+            assertEquals(JsonPrimitive("web_search"), failure.failureDetails?.get("operation"))
+            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("dispatched"))
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
+            assertTrue(state.preparedEvidence.contains("https://publisher-a.example/initial"))
+            if (!failed) assertTrue(state.preparedEvidence.contains("https://publisher-b.example/verification"))
+        }
+    }
+
+    suspend fun pageDebtStopsFurtherReadsAndPreservesEarlierEvidence() {
+        for (failed in listOf(false, true)) {
+            var reads = 0
+            val runId = "page-debt-$failed"
+            val sources = (1..4).map { source("https://publisher-$it.example/analysis", "Battery research preview") }
+            val nativeReader = reader { id, _ ->
+                assertTrue(requireNotNull(currentCoroutineContext()[AdaptiveWebSearch]).reservePage())
+                reads++
+                if (reads == 1) {
+                    AgentToolResult(id, ToolResultContent.Text("Previously acquired battery research passage."), false)
+                } else {
+                    AgentToolResult(
+                        id,
+                        ToolResultContent.Text("An unresolved page outcome"),
+                        failed,
+                        errorCode = if (failed) "TIMEOUT" else null,
+                        executionReceipt = buildJsonObject { put("requires_reconciliation", true) }
+                    )
+                }
+            }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.DEEP))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val evidence = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "Search the web and compare battery technologies", platformType = null)),
+                    listOf(aggregateSearch(runId, sources)),
+                    trace(),
+                    runId,
+                    14_000,
+                    { events += it },
+                    policy,
+                    pageReaders = listOf(nativeReader)
+                )
+            }
+            val failure = events.filterIsInstance<ApiState.Error>().single()
+            assertEquals(null, evidence)
+            assertEquals(2, reads)
+            assertEquals(2, policy.usedPages)
+            assertEquals(2, state.evidenceReceipt?.pageReadAttempts)
+            assertEquals(1, state.evidenceReceipt?.pagesRead)
+            assertEquals(0, state.evidenceReceipt?.verificationSearches)
+            assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+            assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+            assertEquals(JsonPrimitive("$runId:app-read:1"), failure.failureDetails?.get("causal_id"))
+            assertEquals(JsonPrimitive(if (failed) "TIMEOUT" else "RECONCILIATION_REQUIRED"), failure.failureDetails?.get("causal_failure_code"))
+            assertEquals(JsonPrimitive("read_url"), failure.failureDetails?.get("operation"))
+            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("dispatched"))
+            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
+            assertTrue(state.preparedEvidence.contains("Previously acquired battery research passage."))
+            assertTrue(state.preparedEvidence.contains("https://publisher-2.example/analysis"))
+            assertEquals("PARTIAL", failure.taskOutcome)
+        }
+    }
+
+    suspend fun laterReconciliationEvictsReusablePreviewsAcrossEffortLevels() {
+        val task = "Is Orion Example dead?"
+        val first = source("https://apnews.com/retained", "Orion Example has died, according to his family statement.")
+        val second = source("https://reuters.com/independent", "Orion Example died yesterday, his publicist confirmed independently.")
+        for (duringVerification in listOf(false, true)) {
+            var initialSearches = 0
+            var verificationSearches = 0
+            var reads = 0
+            val search = tool("web_search", "web_search") { id, _ ->
+                if (":verify:" in id) {
+                    verificationSearches++
+                    result(id, listOf(second)).copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+                } else {
+                    initialSearches++
+                    result(id, if (duringVerification && initialSearches == 1) listOf(first) else listOf(first, second))
+                }
+            }
+            val aggregate = search.copy(
+                tool = object : AgentTool by search.tool {
+                    override val coordinatesChildWork = true
+                }
+            )
+            val nativeReader = reader { id, _ ->
+                reads++
+                assertFalse(duringVerification)
+                AgentToolResult(id, ToolResultContent.Text("Unresolved page result"), true, errorCode = "TIMEOUT", executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+            }
+            val cache = AppAssistedSearch.CacheAccess("later-reconciliation-$duringVerification-${System.nanoTime()}") { true }
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+            val state = AppSearchContext()
+            val events = mutableListOf<ApiState>()
+            val evidence = withContext(policy + state) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = task, platformType = null)), listOf(aggregate), trace(), "later-$duringVerification", 8_000,
+                    { events += it }, policy, cache, pageReaders = listOf(nativeReader)
+                )
+            }
+            assertEquals(null, evidence)
+            assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
+            assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
+            assertEquals(if (duringVerification) 0 else 1, reads)
+            assertTrue(state.preparedEvidence.contains("https://apnews.com/retained"))
+            val nextPolicy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+            val nextState = AppSearchContext()
+            val next = withContext(nextPolicy + nextState) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = task, platformType = null)),
+                    listOf(aggregate),
+                    trace(),
+                    "fresh-$duringVerification",
+                    8_000,
+                    {},
+                    nextPolicy,
+                    cache
+                )
+            }
+            assertNotNull(next)
+            assertEquals(2, initialSearches)
+            assertEquals(0, nextPolicy.cacheHits)
+            assertEquals(null, nextState.cachedStatus)
+        }
     }
 
     suspend fun normalizedRetrievalSourcesRemainEligibleForAuthorizedInstantReuse() {

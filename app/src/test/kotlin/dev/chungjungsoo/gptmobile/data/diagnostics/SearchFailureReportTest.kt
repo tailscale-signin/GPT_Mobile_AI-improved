@@ -90,6 +90,35 @@ class SearchFailureReportTest {
         assertNull(IssueReportCodes.toolResult("PROVIDER_COOLDOWN"))
     }
 
+    @Test fun searchEffortExhaustionIsASeparateLocalBudgetAndKeepsItsPhase() {
+        val original = cooldown()
+        val result = original.copy(
+            errorCode = "SEARCH_EFFORT_EXHAUSTED",
+            executionReceipt = JsonObject(requireNotNull(original.executionReceipt) + ("errorCode" to JsonPrimitive("SEARCH_EFFORT_EXHAUSTED")))
+        )
+        assertEquals("TOOL_BUDGET_EXHAUSTED", IssueReportCodes.toolResult(result.errorCode))
+        assertEquals("NO_ENGINE_SUCCEEDED", SearchFailureReport.observation("web_search", "search-call", result))
+        assertEquals(mapOf("failed_stage" to "tool_precheck"), SearchFailureReport.recoveryFields("web_search", "search-call", result))
+        assertEquals("SEARCH_EFFORT_EXHAUSTED", result.errorCode)
+        val context = IssueReportContext.fromFields(
+            "TOOL_RESULT",
+            SearchFailureReport.recoveryFields("web_search", "search-call", result) + mapOf("operation" to "web_search", "dispatched" to result.dispatched, "retryable" to false),
+            1_800_000_000_000L
+        )
+        assertEquals("tool_precheck", context.stage)
+        assertEquals("web_search", context.operation)
+        assertEquals(false, context.dispatched)
+        assertEquals(false, context.retryable)
+        assertNull(context.recoveryAction)
+        assertFalse(result.dispatched)
+        assertFalse(result.outputBudgetExhausted)
+        assertFalse(result.toolCallBudgetExhausted)
+        assertNull(IssueReportCodes.toolResult("SEARCH_EFFORT_EXHAUSTED private value"))
+        assertNull(SearchFailureReport.observation("web_search", "foreign-call", result))
+        assertNull(SearchFailureReport.observation("read_url", "search-call", result))
+        assertTrue(SearchFailureReport.recoveryFields("web_search", "search-call", result.copy(dispatched = true)).isEmpty())
+    }
+
     private fun cooldown() = AgentToolResult(
         "search-call",
         ToolResultContent.Text("private provider details"),

@@ -326,7 +326,7 @@ internal object IssueReportCodes {
     /** Reporting aliases only; the original tool receipt remains authoritative for recovery. */
     fun toolResult(code: String?): String? = when (code) {
         "DEPENDENCY_FAILED", "DEPENDENCY_DEFERRED" -> "TOOL_FAILURE"
-        "BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT" -> "TOOL_BUDGET_EXHAUSTED"
+        "BUDGET_EXHAUSTED", "RESULT_BYTE_PREFLIGHT", "SEARCH_EFFORT_EXHAUSTED" -> "TOOL_BUDGET_EXHAUSTED"
         "DNS_FAILED", "DNS_RECOVERY" -> "DNS_RESOLUTION_FAILED"
         "TIMEOUT" -> "NETWORK_TIMEOUT"
         "GITHUB_PR_VALIDATION_FAILED" -> "GITHUB_VALIDATION_FAILED"

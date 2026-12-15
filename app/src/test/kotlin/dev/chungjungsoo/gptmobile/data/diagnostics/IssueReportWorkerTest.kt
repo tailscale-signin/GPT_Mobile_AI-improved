@@ -27,6 +27,7 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -266,11 +267,18 @@ class IssueReportWorkerTest {
     }
 
     @Test fun displayedIncidentSaveForLaterDoesNotApproveANewlyAvailableAccount() = runBlocking {
-        withReportModel(emptyList()) { model, available, manager ->
+        // The production burst window uses wall-clock time, so this fixture uses real delays.
+        withReportModel(emptyList(), mainDispatcher = Dispatchers.Unconfined) { model, available, manager ->
             LocalDiagnosticsPolicy.setEnabled(true)
-            val incident = report.copy(feature = "chat", errorCode = "NETWORK_ERROR")
+            model.setPromptsVisible(true)
+            IssueReportIncidents.failure(ReportFeature.CHAT, "NETWORK_ERROR")
+            val displayed = requireNotNull(withTimeout(10000) { model.currentIncident.first { it != null } })
+            val incident = displayed.originals.single()
+            assertEquals(incident, displayed.report)
+            assertTrue(displayed.valid())
             val displayedRoute = model.route.value
-            val clickDisplayedButton = { model.submitIncident(incident, displayedRoute) }
+            assertNull(displayedRoute)
+            val clickDisplayedButton = { model.submitIncident(displayed, displayedRoute) }
             available.value = listOf(route)
             model.refreshAvailability()
             withTimeout(5000) { model.route.first { it == route } }
@@ -456,6 +464,7 @@ class IssueReportWorkerTest {
     private suspend fun withReportModel(
         initialRoutes: List<IssueReportRoute>,
         workChanges: Flow<List<WorkInfo>>? = null,
+        mainDispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(),
         block: suspend (IssueReportViewModel, MutableStateFlow<List<IssueReportRoute>>, WorkManager) -> Unit
     ) {
         val available = MutableStateFlow(initialRoutes)
@@ -470,7 +479,7 @@ class IssueReportWorkerTest {
             workChanges ?: flowOf(emptyList())
         }
         every { manager.enqueueUniqueWork(any(), ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) } returns operation
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(mainDispatcher)
         mockkObject(WorkManager.Companion)
         var model: IssueReportViewModel? = null
         try {

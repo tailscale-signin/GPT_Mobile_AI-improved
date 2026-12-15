@@ -1,5 +1,13 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## December 14 chat controls and recovery
+
+Keep the themed editing slider and the hardware-keyboard settings dialog. Allow a return to profile defaults, show each selected profile, retain partial retrieval outcomes, and report GitHub requirements separately from API activity. Match the saved attempt before allowing recovery.
+
+Include the December 14 choice receipts, scoped GitHub tool access, grouped issue reports, Gateway queue and chat updates, restore-first onboarding, voice setup and related host tests and design records.
+
+The December 14 chat and recovery changes have scoped host coverage. Android assembly, device interaction, live provider behavior and end-to-end recovery remain unverified for this patch.
+
 ## December 13 Crawler Intelligence
 
 Add dedicated Crawler Intelligence profiles, independent Fast/Adaptive/Deep processing, shared eight acquisition workers and two inference slots, HTTP-aware source and semantic caches, durable USD 0.50 research-request reservations, original-operation recovery, source-grounded comparisons, settings/progress/source views and matched synthetic validation. Managed companion acquisition avoids duplicate AI processing.

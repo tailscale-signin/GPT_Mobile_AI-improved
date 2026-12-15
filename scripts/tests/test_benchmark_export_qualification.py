@@ -939,7 +939,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
         result = self.qualify(reports)
         self.assertEqual("MET", result["benchmarkTargetStatus"])
-        self.assertEqual("retained-route-runtime-observation-v2", result["observedSubjectEvidencePolicy"])
+        self.assertEqual("retained-route-runtime-observation-v3", result["observedSubjectEvidencePolicy"])
         changed = copy.deepcopy(reports[2])
         changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
@@ -961,6 +961,73 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertEqual("MET", self.qualify(reports)["benchmarkTargetStatus"])
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
             self.qualify(self.three + [reports[2]])
+
+    def test_transport_owned_openrouter_route_requires_complete_receipts(self):
+        source = "openrouter.chat.response.provider.v1"
+        provider = "Example Provider"
+        identity = source + ":" + provider
+        fields = dict(servingRouteEvidence="OBSERVED", servingRouteSource=source,
+                      servingProvider=provider, observedProviderRoute=identity)
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+        receipt = dict(physicalAttemptIdHash=sha("p"), invocationIdHash=sha("i"),
+                       generationIdHash=sha("r"), httpStatus=200,
+                       servingRoute=dict(source=source, status="OBSERVED", servingProvider=provider,
+                                         responseIdHash=sha("r")))
+        sample = dict(physicalRequestIds=["p"], invocationIds=["i"],
+                      rounds=[dict(providerTimingObservations=[receipt])])
+        self.assertEqual(identity, qualification.observed_provider_route(fields, sample))
+        for change in (dict(httpStatus=429), dict(httpStatus=True),
+                       dict(invocationIdHash=sha("wrong")), dict(physicalAttemptIdHash=sha("wrong")),
+                       dict(generationIdHash=sha("other")), dict(servingRoute=None)):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(sample)
+                changed["rounds"][0]["providerTimingObservations"][0].update(change)
+                self.assertIsNone(qualification.observed_provider_route(fields, changed))
+        for change in (dict(status="CONFLICTING"), dict(status="UNKNOWN"), dict(source="other"),
+                       dict(servingProvider="Other Provider"), dict(responseIdHash="bad")):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(sample)
+                changed["rounds"][0]["providerTimingObservations"][0]["servingRoute"].update(change)
+                self.assertIsNone(qualification.observed_provider_route(fields, changed))
+        for key in ("physicalRequestIds", "invocationIds"):
+            for value in ([], ["other"], ["p", "p"]):
+                with self.subTest(key=key, value=value):
+                    changed = copy.deepcopy(sample)
+                    changed[key] = value
+                    self.assertIsNone(qualification.observed_provider_route(fields, changed))
+        for extra in ({}, {"providerTimingTruncated": True}, {"providerTimingObservations": []}):
+            changed = copy.deepcopy(sample)
+            changed["rounds"].append(extra)
+            self.assertIsNone(qualification.observed_provider_route(fields, changed))
+        for key in fields:
+            changed = dict(fields)
+            del changed[key]
+            self.assertIsNone(qualification.observed_provider_route(changed, sample))
+        self.assertIsNone(qualification.observed_provider_route(dict(servingProvider=provider), sample))
+        changed = copy.deepcopy(sample)
+        changed["rounds"][0]["providerTimingObservations"].insert(
+            0, dict(physicalAttemptIdHash=sha("p"), invocationIdHash=sha("i"), httpStatus=200))
+        self.assertEqual(identity, qualification.observed_provider_route(fields, changed))
+        self.assertEqual("legacy", qualification.observed_provider_route(
+            dict(servingProvider="legacy"), dict(rounds=[{}])))
+        self.assertIsNone(qualification.observed_provider_route(
+            dict(servingProvider=" legacy "), dict(rounds=[{}])))
+        self.assertIsNone(qualification.observed_provider_route(
+            dict(servingProvider="legacy", providerRouteId="other"), dict(rounds=[{}])))
+
+    def test_typed_route_evidence_binds_completed_export(self):
+        run = copy.deepcopy(self.three[2]["runs"][0])
+        sample = run["samples"][0]
+        sample["rounds"][0]["providerTimingObservations"] = [
+            dict(servingRoute=dict(status="OBSERVED", source="openrouter.chat.response.provider.v1",
+                                   servingProvider="Example Provider", responseIdHash="a" * 64))]
+        before = qualification.observed_qualification_digest(run)
+        sample["rounds"][0]["providerTimingObservations"][0]["servingRoute"]["status"] = "CONFLICTING"
+        self.assertNotEqual(before, qualification.observed_qualification_digest(run))
+        before = qualification.observed_qualification_digest(run)
+        sample["settingsReceipt"]["observed"]["fields"]["servingRouteEvidence"] = "UNKNOWN_OR_INCOMPLETE"
+        self.assertNotEqual(before, qualification.observed_qualification_digest(run))
 
     def test_native_entry_receipts_must_not_hide_unknown_or_mixed_execution_subjects(self):
         for receipt in ({}, {"nativeEntered": None}, {"nativeEntered": 1},

@@ -1338,6 +1338,7 @@ def sample_qualification_projection(sample):
                         ("requestIdHash", "generationIdHash", "invocationIdHash", "physicalAttemptIdHash")}
             route = receipt.get("servingRoute")
             identity["responseIdHash"] = (route.get("responseIdHash") if isinstance(route, dict) else route)
+            identity["servingRoute"] = route
             return identity
         for key in ("providerTimingObservations", "reasoningControls"):
             receipts = row.get(key)
@@ -1373,7 +1374,8 @@ def sample_qualification_projection(sample):
     observed = settings.get("observed") if isinstance(settings, dict) else None
     fields = observed.get("fields") if isinstance(observed, dict) else None
     projection["observedRouteAliases"] = (
-        {key: fields.get(key) for key in ("observedProviderRoute", "servingProvider", "providerRouteId")}
+        {key: fields.get(key) for key in ("observedProviderRoute", "servingProvider", "providerRouteId",
+                                          "servingRouteEvidence", "servingRouteSource")}
         if isinstance(fields, dict) else fields)
     runtime = sample.get("runtimeExecutions")
     def project_native(receipt):
@@ -1724,7 +1726,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v2",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v3",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v6",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1751,14 +1753,94 @@ def observed_round_model(rounds):
     return next(iter(models)) if len(models) == 1 else None
 
 
-def observed_provider_route(fields):
-    """A route alias must be observed, nonblank and consistent with every other alias."""
-    values = [fields[key] for key in ("observedProviderRoute", "servingProvider", "providerRouteId")
-              if fields.get(key) is not None]
-    if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+def observed_provider_route(fields, sample):
+    """Validate transport-owned route receipts; retain legacy flat aliases separately."""
+    source = "openrouter.chat.response.provider.v1"
+    aliases = ("observedProviderRoute", "servingProvider", "providerRouteId")
+    rounds = sample.get("rounds")
+    if not isinstance(rounds, list) or any(not isinstance(row, dict) for row in rounds):
         return None
-    routes = set(values)
-    return next(iter(routes)) if len(routes) == 1 else None
+    if any(row.get("providerTimingObservations") is not None and
+           (not isinstance(row["providerTimingObservations"], list) or
+            any(not isinstance(item, dict) for item in row["providerTimingObservations"]))
+           for row in rounds):
+        return None
+    typed = (any(key in fields for key in ("servingRouteSource", "servingRouteEvidence")) or
+             any(isinstance(item.get("servingRoute"), dict) and
+                 any(key in item["servingRoute"] for key in ("status", "source", "servingProvider"))
+                 for row in rounds for item in row.get("providerTimingObservations") or []))
+    if not typed:
+        values = [fields[key] for key in aliases if fields.get(key) is not None]
+        if not values or any(not isinstance(value, str) or not value.strip() or value != value.strip()
+                             for value in values):
+            return None
+        return values[0] if all(value == values[0] for value in values) else None
+    if fields.get("servingRouteEvidence") != "OBSERVED" or fields.get("servingRouteSource") != source:
+        return None
+    provider = fields.get("servingProvider")
+    if (not isinstance(provider, str) or not 1 <= len(provider) <= 128 or provider != provider.strip()
+            or not any(c.isalnum() for c in provider)
+            or not all(c.isalnum() or c in " ._:/()+-" for c in provider)):
+        return None
+    identity = source + ":" + provider
+    if (fields.get("observedProviderRoute") != identity or
+            fields.get("providerRouteId") not in (None, identity)):
+        return None
+
+    def hashes(values):
+        if (not isinstance(values, list) or not values or
+                any(not isinstance(value, str) or not value.strip() or len(value) > 256 for value in values)):
+            return set()
+        result = {hashlib.sha256(value.encode()).hexdigest() for value in values}
+        return result if len(result) == len(values) else set()
+
+    def bound_hash(value):
+        return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+    physical = hashes(sample.get("physicalRequestIds"))
+    invocations = hashes(sample.get("invocationIds"))
+    if not rounds or not physical or not invocations:
+        return None
+    seen_physical, seen_invocations = set(), set()
+    for row in rounds:
+        if row.get("providerTimingTruncated", False) is not False:
+            return None
+        positive, expected = set(), set()
+        round_physical, round_invocations = set(), set()
+        positive_physical, positive_invocations = set(), set()
+        for item in row.get("providerTimingObservations") or []:
+            p, i = item.get("physicalAttemptIdHash"), item.get("invocationIdHash")
+            http = item.get("httpStatus")
+            if (not bound_hash(p) or p not in physical or not bound_hash(i) or i not in invocations
+                    or (http is not None and (type(http) is not int or not 200 <= http <= 299))):
+                return None
+            round_physical.add(p)
+            round_invocations.add(i)
+            route = item.get("servingRoute")
+            if route is not None and (not isinstance(route, dict) or route.get("source") != source
+                                      or route.get("status") not in ("UNKNOWN", "OBSERVED")):
+                return None
+            response = route.get("responseIdHash") if route else None
+            request, generation = item.get("requestIdHash"), item.get("generationIdHash")
+            if any(value is not None and not bound_hash(value) for value in (request, generation, response)):
+                return None
+            attempt = (p, request or generation or response)
+            if attempt[1] is not None:
+                expected.add(attempt)
+            if route and route.get("status") == "OBSERVED":
+                if (route.get("servingProvider") != provider or not bound_hash(response)
+                        or generation not in (None, response)):
+                    return None
+                if type(http) is int and 200 <= http <= 299:
+                    positive.add(attempt)
+                    positive_physical.add(p)
+                    positive_invocations.add(i)
+        if (not positive or not expected <= positive or round_physical != positive_physical
+                or round_invocations != positive_invocations):
+            return None
+        seen_physical.update(positive_physical)
+        seen_invocations.update(positive_invocations)
+    return identity if seen_physical == physical and seen_invocations == invocations else None
 
 
 def observed_native_entry(receipt):
@@ -1822,7 +1904,7 @@ def matrix_sample_evidence(run):
             if not isinstance(fields, dict):
                 complete = False
                 continue
-            route = observed_provider_route(fields)
+            route = observed_provider_route(fields, sample)
             if route is not None:
                 subjects.add(("remote", model, hashlib.sha256(route.encode()).hexdigest()))
             else:

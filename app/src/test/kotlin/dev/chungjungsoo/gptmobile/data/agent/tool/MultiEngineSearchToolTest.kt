@@ -142,6 +142,27 @@ class MultiEngineSearchToolTest {
         assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
     }
 
+    @Test fun typedTransportFailuresKeepTheirOutcomeDespiteAmbiguousMessage() = runBlocking {
+        val cases = mapOf(
+            "DNS_RESOLUTION_FAILED" to "dns_failed",
+            "NETWORK_TIMEOUT" to "timeout",
+            "NETWORK_DISCONNECTED" to "unavailable",
+            "SOURCE_UNAVAILABLE" to "unavailable",
+            "SOURCE_ACCESS_BLOCKED" to "access_blocked",
+            "PERMISSION_DENIED" to "denied"
+        )
+        for ((code, expected) in cases) {
+            val tool = MultiEngineSearchTool(listOf(engine("typed-$code") { id, _ ->
+                AgentToolResult(id, ToolResultContent.Text("Permission check failed"), true, errorCode = code, dispatched = false)
+            }))
+            val result = tool.execute("typed-$code", buildJsonObject { put("query", "sample") })
+            val statuses = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
+            assertEquals(code, result.errorCode)
+            assertEquals(JsonPrimitive(expected), statuses.single().jsonObject["outcome"])
+            assertFalse(result.dispatched)
+        }
+    }
+
     @Test fun `all failed engines retain explicit codes and child dispatch receipts`() = runBlocking {
         val tool = MultiEngineSearchTool(
             listOf(

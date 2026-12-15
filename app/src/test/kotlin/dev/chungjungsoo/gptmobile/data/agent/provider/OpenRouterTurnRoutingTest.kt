@@ -1,0 +1,130 @@
+package dev.chungjungsoo.gptmobile.data.agent.provider
+
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.dto.openai.common.Role
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatCompletionRequest
+import dev.chungjungsoo.gptmobile.data.dto.openai.request.ChatMessage
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterMaxPrice
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy
+import dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterProviderRouting
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpenRouterTurnRoutingTest {
+    private val selected = "vendor/chosen"
+    private val backups = listOf("vendor/different")
+    private val instant = RequestConstraints(intelligenceEffort = IntelligenceEffort.INSTANT)
+    private val pro = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO)
+    private val original = OpenRouterProviderRouting(
+        only = listOf("alpha", "beta"),
+        ignore = listOf("gamma"),
+        quantizations = listOf("fp16"),
+        dataCollection = "deny",
+        zdr = true,
+        maxPrice = OpenRouterMaxPrice(prompt = JsonPrimitive(0.5), completion = JsonPrimitive(2)),
+        requireParameters = true
+    )
+
+    private fun route(
+        request: RequestConstraints,
+        policy: OpenRouterProviderRouting = original,
+        model: String = selected,
+        url: String? = "https://openrouter.ai/api/v1"
+    ) = OpenRouterTurnRouting.resolve(policy, model, url, request, backups, "opaque")
+
+    @Test fun oneModelWithOrderedHostFallbackAndNoStickySessionOnTheWire() {
+        for ((request, sort) in listOf(instant to "latency", pro to "price")) {
+            val decision = route(request)
+            assertEquals(original.copy(sort = sort, allowFallbacks = true), decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            val envelope = ChatCompletionRequest(
+                selected,
+                listOf(ChatMessage(Role.USER)),
+                provider = decision.provider,
+                models = decision.fallbackModels.ifEmpty { null },
+                sessionId = decision.sessionId
+            )
+            val wire = Json.encodeToJsonElement(ChatCompletionRequest.serializer(), envelope).jsonObject
+            assertEquals(JsonPrimitive(selected), wire["model"])
+            assertEquals(JsonPrimitive(sort), wire.getValue("provider").jsonObject["sort"])
+            assertEquals(JsonPrimitive(true), wire.getValue("provider").jsonObject["allow_fallbacks"])
+            assertFalse("models" in wire)
+            assertFalse("session_id" in wire)
+        }
+        assertNull(original.sort)
+        assertNull(original.allowFallbacks)
+    }
+
+    @Test fun directRegionalHostsUseTheSameSortWithoutOpeningGlobalModelFallback() {
+        for (region in listOf("us", "eu")) {
+            val endpoint = "https://$region.openrouter.ai/api/v1/"
+            assertEquals("latency", route(instant, url = endpoint).provider.sort)
+            assertEquals("price", route(pro, url = endpoint).provider.sort)
+            assertTrue(route(RequestConstraints(intelligenceEffort = IntelligenceEffort.FAST), url = endpoint).fallbackModels.isEmpty())
+            assertEquals(original, route(pro, url = "https://$region.openrouter.ai.example/api/v1").provider)
+        }
+    }
+
+    @Test fun mergedProfileCanNarrowTheHostListButCannotRelaxConnectionRestrictions() {
+        val (options, overrides) = OpenRouterPolicy.decodeProfile(
+            """{"provider":{"only":["beta","other"],"max_price":{"prompt":2},"allow_fallbacks":true,"data_collection":"allow"},"fallback_models":["vendor/different"]}"""
+        )
+        val inherited = OpenRouterPolicy.resolve(original.copy(allowFallbacks = false), overrides)
+        val decision = OpenRouterTurnRouting.resolve(inherited, selected, null, pro, options?.fallbackModels.orEmpty(), "opaque")
+        assertEquals(original.copy(only = listOf("beta"), allowFallbacks = false, sort = "price"), decision.provider)
+        assertTrue(decision.fallbackModels.isEmpty())
+        assertNull(decision.sessionId)
+    }
+
+    @Test fun disabledFailoverAndRouteLocksStayInForce() {
+        val disabled = original.copy(allowFallbacks = false)
+        assertEquals(disabled.copy(sort = "price"), route(pro, disabled).provider)
+        val locked = route(instant.copy(lockSelectedRoute = true), original.copy(allowFallbacks = true))
+        assertEquals(disabled, locked.provider)
+        assertTrue(locked.fallbackModels.isEmpty())
+        assertEquals("opaque", locked.sessionId)
+    }
+
+    @Test fun intermediateEffortsKeepTheExistingSessionAndModelFallbackPolicy() {
+        for (level in listOf(null, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP)) {
+            val decision = route(RequestConstraints(intelligenceEffort = level))
+            assertEquals(original, decision.provider)
+            assertEquals(backups, decision.fallbackModels)
+            assertEquals("opaque", decision.sessionId)
+        }
+    }
+
+    @Test fun explicitPreferencesTakePrecedenceButCannotSwitchModels() {
+        for (policy in listOf(original.copy(order = listOf("beta", "alpha")), original.copy(sort = "throughput"))) {
+            val decision = route(pro, policy)
+            assertEquals(policy, decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            assertEquals("opaque", decision.sessionId)
+        }
+    }
+
+    @Test fun privateEndpointsAliasesAndTranslationRetainTheirRoutingRules() {
+        for (model in listOf("openrouter/free", "openrouter/auto", "~preset", "vendor/chosen:nitro", "vendor/chosen:floor")) {
+            assertEquals(original, route(pro, model = model).provider)
+        }
+        assertEquals(original, route(pro, url = "https://openrouter.ai.example/v1").provider)
+        assertEquals(original, route(pro.copy(sourceTranslation = true, allowTools = false)).provider)
+        assertEquals("latency", route(instant, url = null).provider.sort)
+    }
+
+    @Test fun researchAndReviewUseSameModelAndBenchmarkSchemaRemainsRequired() {
+        for (role in listOf("primary", "intelligence-plan", "intelligence-review", "intelligence-repair", "synthesis")) {
+            val decision = route(pro.copy(requestRole = role))
+            assertEquals("price", decision.provider.sort)
+            assertTrue(decision.fallbackModels.isEmpty())
+        }
+        val strict = route(pro.copy(finalResponseSchemaJson = """{"type":"object"}""", requestRole = "benchmark"), OpenRouterProviderRouting())
+        assertEquals(OpenRouterProviderRouting(sort = "price", allowFallbacks = true, requireParameters = true), strict.provider)
+    }
+}

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4ac100f83f4671b244f395a957c4116648f8e094dfcd1cfef439cedbcce03517",
-  "file_count": 4066,
-  "indexed_line_count": 720859,
+  "source_digest": "3809c95b58f49fa9156f7cab13e856830f12e79804bd50e3f2997031e41d2f58",
+  "file_count": 4067,
+  "indexed_line_count": 720949,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,13 +43,13 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 738,
-      "indexed_line_count": 127507
+      "indexed_line_count": 127529
     },
     {
       "id": "accessibility_and_localization",
       "label": "Accessibility, themes and UI resources",
       "file_count": 206,
-      "indexed_line_count": 9375
+      "indexed_line_count": 9377
     },
     {
       "id": "agent_execution",
@@ -78,8 +78,8 @@
     {
       "id": "model_providers",
       "label": "Model providers and adapters",
-      "file_count": 79,
-      "indexed_line_count": 11308
+      "file_count": 80,
+      "indexed_line_count": 11374
     },
     {
       "id": "models_and_profiles",
@@ -3188,11 +3188,18 @@
       "indexed_lines": 61
     },
     {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/OpenRouterTurnRouting.kt",
+      "area_id": "model_providers",
+      "kind": "source",
+      "sha256": "93861c902eca565a0ba7de5cdfa620e3bae47c801bf9dd5e5be43592fe5afbb2",
+      "indexed_lines": 63
+    },
+    {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAdapters.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "4aed8b3d230b5ba9eac54c0477ce8049551fb393c1cf99791b833d4c4fd04fc1",
-      "indexed_lines": 2271
+      "sha256": "d0a906dab7f868603cab1b05b1cab57ead2c3057f902aff07e966e571ccdf078",
+      "indexed_lines": 2274
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ProviderAttachmentEncoder.kt",
@@ -22406,8 +22413,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/OpenRouterSettingsScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "59a405f2ccbda8147f2e1cf92d47f8fc92c70dd40db2387d28d86cb7ccd4b5b1",
-      "indexed_lines": 833
+      "sha256": "e9844eb2f879c49a4c932a606e752772d36ce0ef6eff84d0e3f83b933bfab1a6",
+      "indexed_lines": 843
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/OwnerPairingActivity.kt",
@@ -22448,8 +22455,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingDialogs.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "d6069605741ead65c405d4317ec2c7e8feee2aaa1e4d7dac6d2b3efd7bd48727",
-      "indexed_lines": 2347
+      "sha256": "34ecb22a65283ad7e626caeb4f076d13bc8a1fe0baab6c49574986b9d03531cf",
+      "indexed_lines": 2359
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PlatformSettingScreen.kt",
@@ -24989,8 +24996,8 @@
       "path": "app/src/main/res/values/openrouter_workspace.xml",
       "area_id": "accessibility_and_localization",
       "kind": "ui_resource",
-      "sha256": "ba22a8d21727c8f7b5f8b5555e2f4c67237bf0547dbde9f100601dbfd1864c95",
-      "indexed_lines": 229
+      "sha256": "ac7d954e2ae6daa2b453a84669341419849fa605d41f4758009b80b57b3365f0",
+      "indexed_lines": 231
     },
     {
       "path": "app/src/main/res/values/startup_colors.xml",
@@ -25003,7 +25010,7 @@
       "path": "app/src/main/res/values/strings.xml",
       "area_id": "accessibility_and_localization",
       "kind": "ui_resource",
-      "sha256": "7c184d59f6b3284f151a8ce672a9e22a2f150eec37459224d45acf6eeaa7ed4f",
+      "sha256": "810d77c05d976a7fbd3f0711b3632f93db43f5eb0c5d6e02a4ba49a663423aac",
       "indexed_lines": 1286
     },
     {

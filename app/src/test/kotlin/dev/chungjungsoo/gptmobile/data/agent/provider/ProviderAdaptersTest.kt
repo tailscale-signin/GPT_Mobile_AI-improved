@@ -627,6 +627,38 @@ class ProviderAdaptersTest {
         assertSame(reservation, original.forRole("synthesis").onGatewayCommandPrepared)
     }
 
+    @Test fun openRouterEffortSortReachesTheRequestAndReceiptWithoutSwitchingModels() = runBlocking {
+        val model = "test/selected"
+        val profile = platform(ClientType.OPENROUTER).copy(
+            apiUrl = "https://openrouter.ai/api/v1",
+            model = model,
+            openRouterRouting = """{"provider":{"only":["a","b"],"data_collection":"deny"},"fallback_models":["test/other"]}"""
+        )
+        val chat = listOf(ConversationTurn(MessageV2(chatId = 12, content = "hello", platformType = null), null, isCurrentTurn = true))
+        for ((level, strategy) in listOf(
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT to "latency",
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO to "price"
+        )) {
+            val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
+            OpenAICompatibleAdapter(api, FakeGroqAPI(), attachmentEncoder())
+                .openSession(chat, profile, RequestConstraints(intelligenceEffort = level))
+                .streamRound(emptyList(), emptyList()).toList()
+            val request = api.chatRequests.single()
+            val config = api.configs.single()
+            assertEquals(model, request.model)
+            assertNull(request.models)
+            assertNull(request.sessionId)
+            assertEquals(strategy, request.provider?.sort)
+            assertEquals(true, request.provider?.allowFallbacks)
+            assertEquals(listOf("a", "b"), request.provider?.only)
+            assertEquals("deny", request.provider?.dataCollection)
+            assertFalse(config.reasoningFallbackCandidatesPresent)
+            val receipt = NetworkClient.json.parseToJsonElement(requireNotNull(config.openRouterReceipt).policy).jsonObject
+            assertEquals(JsonPrimitive(strategy), receipt["sort"])
+            assertEquals(JsonPrimitive(true), receipt["allow_fallbacks"])
+        }
+    }
+
     @Test fun githubRouteLockDisablesRouterFallbackAndPreservesItsSelectedConnection() = runBlocking {
         val api = FakeOpenAIAPI(chatRounds = ArrayDeque(listOf(emptyFlow())))
         val profile = platform(ClientType.OPENROUTER).copy(model = "selected-model", openRouterRouting = """{"provider":{"allow_fallbacks":true}}""")

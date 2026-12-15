@@ -16,6 +16,12 @@ These are ceilings. A focused lookup can stop after one useful result. Fast runs
 
 Explicit answer length, required history, attachments and project instructions can change the working window and reply ceiling. The accepted route and configured limits still apply. Translation, Combined, GitHub, recovery and delegated stages retain their specialized controls. Existing saved policy identities and explicit reasoning choices are preserved. A fresh slider turn with legacy profile reasoning off uses automatic negotiation. On OpenRouter, request only supported reasoning controls for the selected route. A Boolean-only control cannot establish intensity.
 
+## OpenRouter host selection
+
+For a fixed model on a direct global, EU or US OpenRouter connection, **Follow effort** asks OpenRouter to sort eligible hosts by latency for Instant and price for Pro. With provider fallback enabled, the router may try the next host in that order within the same request. The app skips session pinning during automatic sorting and omits alternate model IDs for both levels. Region, model ID, price ceilings, privacy restrictions and provider filters stay in force. The other levels retain normal routing.
+
+A manual provider order or sort, a model routing suffix, a route lock or a specialized translation request takes precedence. Select **Use connection setting** in the profile to clear its sort override. Automatic model aliases, presets and custom gateways do not receive automatic sorting. The request receipt records the requested strategy. Only router telemetry can establish the serving host, actual price or time to first token. A failed stream does not trigger a new paid request as part of this feature.
+
 ## Search and evidence lifetime
 
 Health ranking uses recent success, latency and evidence quality. A cold Instant request with a fallback gets 2.1 seconds of a 3.6-second search window. A sole available provider can spend the remaining window. Preflight refusals release unused reservations. A native transport claim, ambiguous cancellation or timeout retains its reservation. An opaque provider can report only its app-visible dispatch. Internal provider requests need independent network observation.

@@ -57,9 +57,10 @@ def main():
         'github/GitHubStageBudget', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
-        'agent/provider/OpenRouterTurnReasoning', 'agent/provider/GeminiAdaptiveEffort',
+        'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/GeminiAdaptiveEffort',
         'agent/provider/AnthropicAdaptiveEffort', 'agent/provider/DeepSeekAdaptiveEffort',
         'network/ReasoningControlReceipt', 'network/ReasoningDecisionEvidence', 'network/SerializedToolSourceRanges', 'network/ProviderReasoningCapabilities',
+        'openrouter/OpenRouterPolicy', 'openrouter/account/OpenRouterAccount', 'openrouter/OpenRouterProfileOverrides',
         'openrouter/OpenRouterCatalogLimits', 'openrouter/OpenRouterModel', 'openrouter/OpenRouterAdvancedOptions',
         'dto/openai/request/ChatCompletionRequest', 'dto/openai/request/ChatMessage',
         'dto/openai/request/ResponsesRequest', 'dto/openai/common/Role', 'dto/openai/common/MessageContent',
@@ -67,8 +68,10 @@ def main():
     ]
     for name in owners:
         whole(base + name + '.kt')
+    whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/domain/model/OpenRouterSettings.kt')
     tests = [
-        'github/GitHubMechanicalStageBudgetTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest',
+        'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest',
+        'github/GitHubMechanicalStageBudgetTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
         'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
@@ -85,7 +88,6 @@ def main():
         'OutputAllowance.kt': header('network') + declaration('network/ModelOutputPreparation.kt', 'internal fun applyOutputAllowance('),
         'GeminiBudgetAdmission.kt': header('network') + 'import dev.chungjungsoo.gptmobile.data.context.ReasoningMode\n' + declaration('network/ModelRequestPreparation.kt', 'internal fun requireExplicitGeminiThinkingBudget(', '\nprivate fun kotlin.coroutines'),
         'GoogleGeneration.kt': header('dto.google.request') + declaration('dto/google/request/GenerateContentRequest.kt', '@OptIn(ExperimentalSerializationApi::class)\n@Serializable\ndata class GenerationConfig(', '\n@Serializable\ndata class GoogleToolConfig('),
-        'RouterPrice.kt': header('openrouter') + declaration('openrouter/OpenRouterPolicy.kt', '@OptIn(ExperimentalSerializationApi::class)', '/** One policy'),
     }
     for name, body in declarations.items():
         (source / name).write_text(body)

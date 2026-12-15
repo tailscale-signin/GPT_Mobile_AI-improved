@@ -466,7 +466,7 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             null
         }
-        val openRouterSessionId = if (
+        val stickySessionId = if (
             platform.compatibleType == ClientType.OPENROUTER &&
             (openRouterProviderSettings?.stickySessionRoutingEnabled ?: true)
         ) {
@@ -501,17 +501,20 @@ class OpenAICompatibleAdapter @Inject constructor(
         } else {
             null to null
         }
-        val parsedRouting = if (isOpenRouter) {
-            dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting)
-                .let { if (constraints.lockSelectedRoute) it.copy(allowFallbacks = false) else it }
-                .let { if (constraints.finalResponseSchemaJson != null && constraints.requestRole in setOf("benchmark", "benchmark-readiness")) it.copy(requireParameters = true) else it }
+        val turnRouting = if (isOpenRouter) {
+            OpenRouterTurnRouting.resolve(
+                dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(routerSettings.routing, profileRouting),
+                platform.model,
+                platform.apiUrl,
+                constraints,
+                parsedOpenRouterOptions?.fallbackModels.orEmpty(),
+                stickySessionId
+            )
         } else {
             null
         }
-        val fallbackModels = parsedOpenRouterOptions?.fallbackModels.orEmpty().takeIf {
-            dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterCatalogLimits.officialEndpoint(platform.apiUrl) &&
-                (constraints.requestRole ?: "primary") in setOf("primary", "github-output-continuation")
-        }.orEmpty()
+        val parsedRouting = turnRouting?.provider
+        val fallbackModels = turnRouting?.fallbackModels.orEmpty()
         if (parsedRouting != null) privacyPreflight?.check(platform.apiUrl.orEmpty(), candidateKeys.firstOrNull(), platform.model, parsedRouting)
         val parsedOllamaOptions = if (isOllama && !platform.ollamaOptions.isNullOrBlank()) {
             runCatching { json.decodeFromString<OllamaOptions>(platform.ollamaOptions) }.getOrNull()
@@ -569,7 +572,7 @@ class OpenAICompatibleAdapter @Inject constructor(
             profileRevision = dev.chungjungsoo.gptmobile.data.context.ConfiguredDispatchAuthority.profileRevision(platform),
             configuredProfileReasoning = platform.reasoning,
             reasoningCapabilityRouting = platform.openRouterRouting.takeIf { isOpenRouter },
-            reasoningFallbackCandidatesPresent = isOpenRouter && parsedOpenRouterOptions?.fallbackModels.orEmpty().isNotEmpty(),
+            reasoningFallbackCandidatesPresent = fallbackModels.isNotEmpty(),
             reasoningControlIntentionallyOmitted = automaticVisibleDelivery && visibleOutputEffort == null,
             requestedIntelligenceEffort = constraints.intelligenceEffort,
             reasoningPreferenceSource = constraints.reasoningPreferenceSource,
@@ -682,7 +685,7 @@ class OpenAICompatibleAdapter @Inject constructor(
                 else -> null
             },
             responseFormat = ProviderResponseFormatPolicy.chatCompletions(platform.compatibleType, constraints.finalResponseSchemaJson, strict = constraints.requestRole in setOf("benchmark", "benchmark-readiness")),
-            sessionId = openRouterSessionId,
+            sessionId = turnRouting?.sessionId,
             options = parsedOllamaOptions?.let { if (constraints.githubSampling == null) it else it.copy(temperature = effectiveTemperature, topP = null) }
         ).let { baseRequest ->
             if (fallbackModels.isNotEmpty() && parsedRouting != null) {

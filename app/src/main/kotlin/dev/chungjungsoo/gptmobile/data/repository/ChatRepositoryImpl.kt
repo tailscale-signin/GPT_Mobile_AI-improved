@@ -1840,7 +1840,36 @@ class ChatRepositoryImpl(
         ) { "GITHUB_PROFILE_LOCKED: The selected engineering team or workspace permission changed." }
     }
 
-    private suspend fun delegateToProfile(target: PlatformV2, task: String, maxTokens: Int, parentRunId: String, turnKey: String, maxInputTokens: Int = Int.MAX_VALUE, onProgress: (DelegateProgress) -> Unit = {}, allowTools: Boolean = true, fixtureTools: List<AgentTool>? = null, chatToolConfig: ChatMcpToolConfig = ChatMcpToolConfig(), traceSequences: java.util.concurrent.atomic.AtomicInteger? = null, onToolTrace: (suspend (ApiState.ToolCall) -> Unit)? = null, authorizedTools: List<ResolvedAgentTool>? = null, finalizationRepairAttempted: Boolean = false, requestRole: String = "delegate"): String {
+    /** Request preparation has its own suspend frame; authority is still checked at physical dispatch. */
+    private class DelegatedProfilePreparation(
+        val dispatchAuthority: dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard,
+        val singleGeneration: Boolean,
+        val reviewing: Boolean,
+        val structuredStage: Boolean,
+        val conciseKey: String,
+        val attemptId: String,
+        val childObjective: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveLineage,
+        val inheritedTools: List<ResolvedAgentTool>,
+        val childTools: List<AgentTool>,
+        val estimatedRequestInputTokens: Int,
+        val constraints: RequestConstraints,
+        val bounded: PlatformV2,
+        val authorizedSession: AgentProviderSession
+    )
+
+    private suspend fun delegateToProfilePreparation(
+        target: PlatformV2,
+        task: String,
+        maxTokens: Int,
+        parentRunId: String,
+        turnKey: String,
+        maxInputTokens: Int,
+        allowTools: Boolean,
+        fixtureTools: List<AgentTool>?,
+        chatToolConfig: ChatMcpToolConfig,
+        authorizedTools: List<ResolvedAgentTool>?,
+        requestRole: String
+    ): DelegatedProfilePreparation {
         check(parentRunId !in privateMemoryRuns || target.compatibleType == ClientType.LITERT_LM) { "This run contains local-only memory. Choose a local reviewer or delegate." }
         if (chatToolConfig.github != null) {
             check(!allowTools && authorizedTools.isNullOrEmpty()) { "GitHub engineering helpers receive only the selected evidence." }
@@ -1941,6 +1970,38 @@ class ChatRepositoryImpl(
             dispatchAuthority.validate()
             // Each child tool validates its own grant at execution. An unused unavailable tool must not veto the model request.
         }
+        return DelegatedProfilePreparation(
+            dispatchAuthority,
+            singleGeneration,
+            reviewing,
+            structuredStage,
+            conciseKey,
+            attemptId,
+            childObjective,
+            inheritedTools,
+            childTools,
+            estimatedRequestInputTokens,
+            constraints,
+            bounded,
+            authorizedSession
+        )
+    }
+
+    private suspend fun delegateToProfile(target: PlatformV2, task: String, maxTokens: Int, parentRunId: String, turnKey: String, maxInputTokens: Int = Int.MAX_VALUE, onProgress: (DelegateProgress) -> Unit = {}, allowTools: Boolean = true, fixtureTools: List<AgentTool>? = null, chatToolConfig: ChatMcpToolConfig = ChatMcpToolConfig(), traceSequences: java.util.concurrent.atomic.AtomicInteger? = null, onToolTrace: (suspend (ApiState.ToolCall) -> Unit)? = null, authorizedTools: List<ResolvedAgentTool>? = null, finalizationRepairAttempted: Boolean = false, requestRole: String = "delegate"): String {
+        val prepared = delegateToProfilePreparation(target, task, maxTokens, parentRunId, turnKey, maxInputTokens, allowTools, fixtureTools, chatToolConfig, authorizedTools, requestRole)
+        val dispatchAuthority = prepared.dispatchAuthority
+        val singleGeneration = prepared.singleGeneration
+        val reviewing = prepared.reviewing
+        val structuredStage = prepared.structuredStage
+        val conciseKey = prepared.conciseKey
+        val attemptId = prepared.attemptId
+        val childObjective = prepared.childObjective
+        val inheritedTools = prepared.inheritedTools
+        val childTools = prepared.childTools
+        val estimatedRequestInputTokens = prepared.estimatedRequestInputTokens
+        val constraints = prepared.constraints
+        val bounded = prepared.bounded
+        val authorizedSession = prepared.authorizedSession
         val text = StringBuilder()
         val toolFallbacks = mutableListOf<String>()
         val childLedger = if (constraints.combined != null) requireNotNull(invocationLedger) { "Combined invocation accounting is unavailable; no request was dispatched." } else invocationLedger
@@ -6545,7 +6606,7 @@ class ChatRepositoryImpl(
         // Recovery controls belong to the current instruction, never the immutable criteria.
         var githubEffectiveTask = dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.request(acceptanceRequest)
         val lifecycle = dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.intent(acceptanceRequest) != null
-        val lifecycleConnection = evidenceTools.filter { it.nativeGitHub }.mapNotNull { it.connectionUid }.distinct().singleOrNull().takeIf { lifecycle }
+        val lifecycleConnection = prepareGitHubTaskEvidenceConnection(evidenceTools, lifecycle)
         val connectionUid = taskScope.connectionUid ?: lifecycleConnection
         // Account-scoped creation evidence is intentionally not a dispatchable repository.
         val selectedRepository = taskScope.repository ?: connectionUid?.takeIf { lifecycle }?.let { dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext("@account", it, "") }
@@ -6553,8 +6614,7 @@ class ChatRepositoryImpl(
         if (taskScope.requiresAcceptance && !diagnosticFollowUp) expectGitHubRunAcceptance(runId)
         val verifiedEvidence = selectedRepository?.takeIf { connectionUid != null }?.let { repository ->
             val user = requireNotNull(latestUser)
-            val identityTools = evidenceTools.filter { it.nativeGitHub && it.connectionUid == connectionUid }
-            val identity = identityTools.map { it.authorizationIdentity }.distinct().singleOrNull()?.takeIf(String::isNotBlank).orEmpty()
+            val (identityTools, identity) = prepareGitHubTaskEvidenceIdentity(evidenceTools, connectionUid)
             val scopeIdentity = "${user.chatId}:${platform.uid}:$connectionUid:$identity:${repository.owner}/${repository.repo}:${repository.ref}"
             // A catalog revision invalidates dispatch preparation, not historical task identity.
             // Account/profile/repository boundaries and live authorization still gate every restore.
@@ -6743,7 +6803,7 @@ class ChatRepositoryImpl(
                 }
             ).also {
                 it.restore()
-                val definitions = evidenceTools.filter { tool -> tool.nativeGitHub }.map { tool -> tool.tool.definition }
+                val definitions = prepareGitHubTaskEvidenceDefinitions(evidenceTools)
                 it.retainTaskContract(if (reuse) previousTask else githubEffectiveTask, sourceMessageId ?: user.id, definitions, callLimit, executionCallLimit, acceptedHeadSha = taskScope.observedCommitSha)
                 githubEffectiveTask = it.effectiveIntegrationTask(githubEffectiveTask)
                 restoreGitHubTaskExecutionPolicy(
@@ -6760,6 +6820,19 @@ class ChatRepositoryImpl(
         }
         return githubEffectiveTask to verifiedEvidence
     }
+
+    // Pure catalog projections stay outside the suspend state machine.
+    private fun prepareGitHubTaskEvidenceConnection(evidenceTools: List<ResolvedAgentTool>, lifecycle: Boolean): String? =
+        evidenceTools.filter { it.nativeGitHub }.mapNotNull { it.connectionUid }.distinct().singleOrNull().takeIf { lifecycle }
+
+    private fun prepareGitHubTaskEvidenceIdentity(evidenceTools: List<ResolvedAgentTool>, connectionUid: String?): Pair<List<ResolvedAgentTool>, String> {
+        val identityTools = evidenceTools.filter { it.nativeGitHub && it.connectionUid == connectionUid }
+        val identity = identityTools.map { it.authorizationIdentity }.distinct().singleOrNull()?.takeIf(String::isNotBlank).orEmpty()
+        return identityTools to identity
+    }
+
+    private fun prepareGitHubTaskEvidenceDefinitions(evidenceTools: List<ResolvedAgentTool>): List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> =
+        evidenceTools.filter { tool -> tool.nativeGitHub }.map { tool -> tool.tool.definition }
 
     // Keep these non-inline stages under the existing prepareGitHubTaskEvidence DEX guard.
     private fun prepareGitHubTaskEvidenceTrustedTools(evidenceTools: List<ResolvedAgentTool>, catalogName: String?): Set<String> =
@@ -7536,6 +7609,80 @@ class ChatRepositoryImpl(
                     } ?: invocation
                 }
         }
+        suspend fun openPrimarySessionRoute(
+            turns: List<ConversationTurn>,
+            kind: String,
+            textOnly: Boolean,
+            invocationPlatform: PlatformV2,
+            constraints: RequestConstraints,
+            objectiveScope: dev.chungjungsoo.gptmobile.data.agent.TaskObjectiveScope,
+            advertisedTools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition>,
+            privateTurn: Boolean
+        ): AgentProviderSession {
+            val privateTextOnly = privateTurn && platform.compatibleType != ClientType.LITERT_LM
+            suspend fun providerSession(sessionTurns: List<ConversationTurn>, profile: PlatformV2): AgentProviderSession =
+                providerSessions.openSession(sessionTurns, profile, if (privateTextOnly) constraints.withoutTools() else constraints, taskObjective = objectiveScope) {
+                    dev.chungjungsoo.gptmobile.data.agent.provider.LocalProviderSessionOptions(
+                        tools = if (!constraints.allowTools || privateTextOnly) emptyList() else effectiveTools.filter { objectiveScope.permits(it.tool.definition) }.map(::bindGitHubTarget),
+                        fallbackSystemPrompt = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.compose(liveToolSystemPrompt(platform.systemPrompt, emptyList(), compact = true, deferCapabilities = true, researchReport = chatToolConfig?.research?.researchToggle == true), chatToolConfig?.voiceResponsePolicy).orEmpty(),
+                        advertisedTools = if (privateTextOnly) emptyList() else advertisedTools,
+                        progressSettings = progressSettings,
+                        githubMode = taskScope.usesRepositoryIntelligence && !textOnly
+                    )
+                }
+
+            val durableGatewayBinding = (dev.chungjungsoo.gptmobile.data.agent.provider.gatewayTaskRole(kind) || kind == "synthesis") && agentRunDao.getById(runId) != null
+            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.mark(runId, "provider_session_admission")
+            val routedSession = if (privateTurn && platform.compatibleType != ClientType.LITERT_LM) {
+                val store = requireNotNull(privacyMode)
+                dev.chungjungsoo.gptmobile.data.privacy.PrivateLocalToolSession(
+                    store,
+                    invocationPlatform,
+                    turns,
+                    if (!constraints.allowTools) emptyList() else effectiveTools.map { it.tool }.filter { objectiveScope.permits(it.definition) }
+                ) { privateTurns, privateProfile ->
+                    if (store.effectiveSnapshot(true).requireVerifiedRetention || store.verifier.verify(privateProfile).route != null) {
+                        dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
+                            .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
+                    } else {
+                        dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
+                    }
+                }
+            } else {
+                providerSession(turns, invocationPlatform)
+            }
+            val normalized = if (constraints.sourceTranslation) {
+                dev.chungjungsoo.gptmobile.data.agent.SourceTranslationSession(routedSession)
+            } else {
+                routedSession.let { session ->
+                    if (!privateTurn && platform.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) && !session.handlesToolsInternally) {
+                        dev.chungjungsoo.gptmobile.data.agent.provider.LocalNativeToolFrameSession(session)
+                    } else {
+                        session
+                    }
+                }.withNormalizedAssistantText(latestUser?.content.orEmpty())
+            }
+            val generationReady = if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null) {
+                normalized
+            } else {
+                normalized.withProviderGenerationAdmission {
+                    primaryProviderAdmissionFailure(platform, latestUser?.chatId, writerFailures.blocked(platform))?.let { failure ->
+                        ProviderEvent.Failed(failure.message, progressDeadline = failure.progressDeadline, errorCode = failure.errorCode, providerLimit = failure.providerLimit, taskOutcome = failure.taskOutcome, failureDetails = failure.failureDetails, invocationId = failure.invocationId)
+                    }
+                }
+            }
+            return generationReady.withGatewayTaskMetadataBinding(kind) { metadata ->
+                // This must precede the review flow's dispatcher buffer. A
+                // continuation can reopen before public metadata is consumed.
+                // Ephemeral non-persisted sessions retain their adapter binding;
+                // a stored run must still own its message before replacing a job.
+                if (durableGatewayBinding) {
+                    check(agentRunDao.bindGatewayJob(runId, requireNotNull(metadata.jobId), platform.apiUrl) == 1) {
+                        "GATEWAY_JOB_UNAVAILABLE: The current run no longer owns its Gateway task binding."
+                    }
+                }
+            }.let { dev.chungjungsoo.gptmobile.data.diagnostics.withProviderFailureReceipts(it, runId, invocationPlatform, kind) }
+        }
         suspend fun openPrimarySession(
             turns: List<dev.chungjungsoo.gptmobile.data.context.ConversationTurn>,
             kind: String = if (runId.startsWith("combined-synthesis:")) "synthesis" else "primary",
@@ -7602,69 +7749,7 @@ class ChatRepositoryImpl(
                 }
             }
             AppLogRecorder.record("Context", "REQUEST_BUDGET · runId=$runId · requestKind=$kind · phase=initial_advertisement · authorizedTools=${if (textOnly) 0 else preparedContext.authorizedTools.size} · advertisedSchema=see_WIRE_SCHEMA · pendingProtocolTokens=$protocolTokens · preparedPromptTokens=$preparedPromptTokens · nextToolResultReserveTokens=${constraints.nextToolResultReserveTokens} · ${costs.diagnostic()}", if (preparedPromptTokens > 131_072) "W" else "I")
-            val privateTextOnly = privateTurn && platform.compatibleType != ClientType.LITERT_LM
-            suspend fun providerSession(sessionTurns: List<ConversationTurn>, profile: PlatformV2): AgentProviderSession =
-                providerSessions.openSession(sessionTurns, profile, if (privateTextOnly) constraints.withoutTools() else constraints, taskObjective = objectiveScope) {
-                    dev.chungjungsoo.gptmobile.data.agent.provider.LocalProviderSessionOptions(
-                        tools = if (!constraints.allowTools || privateTextOnly) emptyList() else effectiveTools.filter { objectiveScope.permits(it.tool.definition) }.map(::bindGitHubTarget),
-                        fallbackSystemPrompt = dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePresentation.compose(liveToolSystemPrompt(platform.systemPrompt, emptyList(), compact = true, deferCapabilities = true, researchReport = chatToolConfig?.research?.researchToggle == true), chatToolConfig?.voiceResponsePolicy).orEmpty(),
-                        advertisedTools = if (privateTextOnly) emptyList() else advertisedTools,
-                        progressSettings = progressSettings,
-                        githubMode = taskScope.usesRepositoryIntelligence && !textOnly
-                    )
-                }
-
-            val durableGatewayBinding = (dev.chungjungsoo.gptmobile.data.agent.provider.gatewayTaskRole(kind) || kind == "synthesis") && agentRunDao.getById(runId) != null
-            kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.mark(runId, "provider_session_admission")
-            val routedSession = if (privateTurn && platform.compatibleType != ClientType.LITERT_LM) {
-                val store = requireNotNull(privacyMode)
-                dev.chungjungsoo.gptmobile.data.privacy.PrivateLocalToolSession(
-                    store,
-                    invocationPlatform,
-                    turns,
-                    if (!constraints.allowTools) emptyList() else effectiveTools.map { it.tool }.filter { objectiveScope.permits(it.definition) }
-                ) { privateTurns, privateProfile ->
-                    if (store.effectiveSnapshot(true).requireVerifiedRetention || store.verifier.verify(privateProfile).route != null) {
-                        dev.chungjungsoo.gptmobile.data.privacy.PrivateInferenceSession(store.verifier, store, privateProfile, privateTurns, constraints.withoutTools()) { privacyAlternatives(platform) }
-                            .withRemoteInferenceAdmission(dev.chungjungsoo.gptmobile.data.research.researchHash(privateProfile.apiUrl))
-                    } else {
-                        dev.chungjungsoo.gptmobile.data.privacy.maskedProviderSession(store, privateProfile, privateTurns, ::providerSession)
-                    }
-                }
-            } else {
-                providerSession(turns, invocationPlatform)
-            }
-            val normalized = if (constraints.sourceTranslation) {
-                dev.chungjungsoo.gptmobile.data.agent.SourceTranslationSession(routedSession)
-            } else {
-                routedSession.let { session ->
-                    if (!privateTurn && platform.compatibleType in setOf(ClientType.LLAMA, ClientType.OLLAMA) && !session.handlesToolsInternally) {
-                        dev.chungjungsoo.gptmobile.data.agent.provider.LocalNativeToolFrameSession(session)
-                    } else {
-                        session
-                    }
-                }.withNormalizedAssistantText(latestUser?.content.orEmpty())
-            }
-            val generationReady = if (kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.GitHubTransportResumeContext] == null) {
-                normalized
-            } else {
-                normalized.withProviderGenerationAdmission {
-                    primaryProviderAdmissionFailure(platform, latestUser?.chatId, writerFailures.blocked(platform))?.let { failure ->
-                        ProviderEvent.Failed(failure.message, progressDeadline = failure.progressDeadline, errorCode = failure.errorCode, providerLimit = failure.providerLimit, taskOutcome = failure.taskOutcome, failureDetails = failure.failureDetails, invocationId = failure.invocationId)
-                    }
-                }
-            }
-            val raw = generationReady.withGatewayTaskMetadataBinding(kind) { metadata ->
-                // This must precede the review flow's dispatcher buffer. A
-                // continuation can reopen before public metadata is consumed.
-                // Ephemeral non-persisted sessions retain their adapter binding;
-                // a stored run must still own its message before replacing a job.
-                if (durableGatewayBinding) {
-                    check(agentRunDao.bindGatewayJob(runId, requireNotNull(metadata.jobId), platform.apiUrl) == 1) {
-                        "GATEWAY_JOB_UNAVAILABLE: The current run no longer owns its Gateway task binding."
-                    }
-                }
-            }.let { dev.chungjungsoo.gptmobile.data.diagnostics.withProviderFailureReceipts(it, runId, invocationPlatform, kind) }
+            val raw = openPrimarySessionRoute(turns, kind, textOnly, invocationPlatform, constraints, objectiveScope, advertisedTools, privateTurn)
             val preparedSearch = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.sourceCount?.let { it > 0 } == true
             val observed = object : AgentProviderSession by raw {
                 override val hasPreparedSearchEvidence: Boolean = preparedSearch

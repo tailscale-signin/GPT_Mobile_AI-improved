@@ -31,7 +31,10 @@ internal class VoiceChatSessionObservations(
     val chatModels: State<Map<String, String>>,
     val speakingNotification: State<VoicePlaybackNotice?>,
     val savedPreferences: State<VoicePreferences?>,
-    val setupPlans: State<Map<VoiceSetupPreset, VoiceSetupPlan>?>
+    val setupPlans: State<Map<VoiceSetupPreset, VoiceSetupPlan>?>,
+    val approvals: State<List<dev.chungjungsoo.gptmobile.data.permissions.ToolApproval>>,
+    val inputs: State<List<dev.chungjungsoo.gptmobile.data.agent.tool.McpInputRequest>>,
+    val consent: State<ChatViewModel.FreeToolConsentRequest?>
 )
 
 /** Collection stays under the same composition and LifecycleOwner as the voice screen. */
@@ -58,7 +61,10 @@ internal fun rememberVoiceChatSessionObservations(
     chatModels = model.chatPlatformModels.collectAsStateWithLifecycle(),
     speakingNotification = runtimeOwner.background.notification.collectAsStateWithLifecycle(),
     savedPreferences = voiceSettings.preferences.collectAsStateWithLifecycle(),
-    setupPlans = voiceSettings.setupPlans.collectAsStateWithLifecycle()
+    setupPlans = voiceSettings.setupPlans.collectAsStateWithLifecycle(),
+    approvals = model.pendingToolApprovals.collectAsStateWithLifecycle(emptyList()),
+    inputs = model.pendingMcpInput.collectAsStateWithLifecycle(),
+    consent = model.pendingFreeToolConsent.collectAsStateWithLifecycle()
 )
 
 internal class VoiceChatRuntimeObservations(

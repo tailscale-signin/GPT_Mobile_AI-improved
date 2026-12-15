@@ -1,0 +1,51 @@
+{
+  "restore_preferences": {
+    "unchanged": true,
+    "sha256": "a9769b172596068e675acd8795e8b988a70424da1b43b71ba7aef7ddbc70db03",
+    "effects": 1
+  },
+  "translation_factories": {
+    "unchanged": true,
+    "sha256": "fa36e1c20d54b93258daae678c91a62e0deb7a9d214781514dcb2b64bbf77f3d",
+    "effects": 2
+  },
+  "draft_preparation": {
+    "unchanged": true,
+    "sha256": "ab2f08d63fed44482ba21a87043873e0ef3bec54dff54c6874cb242b75dcfcf1",
+    "effects": 2
+  },
+  "feedback": {
+    "unchanged": true,
+    "sha256": "cc728e86f761bbbc976fec7ffa73a9c3b2d46bc976d3700aeb64c12b3b540c10",
+    "effects": 3
+  },
+  "route_retry_draft": {
+    "unchanged": true,
+    "sha256": "3f655f8f9f85c4c55d9c9a65e163879b41cda80848785b120964a495e3011b19",
+    "effects": 3
+  },
+  "foreground_lifecycle": {
+    "unchanged": true,
+    "sha256": "7d9e55cc04aa92965a2f11e6e205eea37fac705ed9a14f4f6f2dca95f3726270",
+    "effects": 4
+  },
+  "automatic_playback": {
+    "unchanged": true,
+    "sha256": "a9d604c746407b4a59a2e849687ec4902d73b5afd96f726501b47a55e92a8e0f",
+    "effects": 1
+  },
+  "manual_replay": {
+    "unchanged": true,
+    "sha256": "f44b663992f3825a20316e8a06f9bf951620fad5aa88a560c6aac27b12037db1",
+    "effects": 0
+  },
+  "chat_collector_bindings": {
+    "unchanged": 49,
+    "State_handles_preserved": true
+  },
+  "pending_approval_callbacks": {
+    "unchanged": 5,
+    "shared_scope_projection": "ChatPendingInteractions"
+  },
+  "limits": "Source equivalence and bounded declaration regression only; no full Android compile, device execution or DEX measurement."
+}

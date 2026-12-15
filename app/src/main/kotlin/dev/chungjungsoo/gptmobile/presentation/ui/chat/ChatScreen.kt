@@ -261,18 +261,19 @@ private fun ChatScreenContent(
     viewportHeight: Dp
 ) {
     val startup = rememberChatStartupExperience(chatViewModel)
+    val observations = rememberChatScreenObservations(chatViewModel)
     val voiceControls = dev.chungjungsoo.gptmobile.presentation.ui.voice.LocalVoiceMessageControls.current
     fun submitQuestion() {
         if (voiceControls != null) chatViewModel.askVoiceQuestion() else chatViewModel.askQuestion()
     }
-    val chatRoom by chatViewModel.chatRoom.collectAsStateWithLifecycle()
+    val chatRoom by observations.conversation.chatRoom
     dev.chungjungsoo.gptmobile.presentation.common.PrivateConversationScreenProtection(chatRoom.id, chatRoom.privacyModeLocked)
-    val agentRunsById by chatViewModel.agentRunsById.collectAsStateWithLifecycle()
-    val providerWaitDeadlines by chatViewModel.providerWaitDeadlines.collectAsStateWithLifecycle()
-    val featureSettings by chatViewModel.featureSettings.collectAsStateWithLifecycle()
-    val chatToolConfig by chatViewModel.chatToolConfig.collectAsStateWithLifecycle()
-    val sendPreparation by chatViewModel.sendPreparation.collectAsStateWithLifecycle()
-    val gatewayModelPreparation by chatViewModel.gatewayModelPreparation.collectAsStateWithLifecycle()
+    val agentRunsById by observations.conversation.agentRunsById
+    val providerWaitDeadlines by observations.conversation.providerWaitDeadlines
+    val featureSettings by observations.conversation.featureSettings
+    val chatToolConfig by observations.conversation.chatToolConfig
+    val sendPreparation by observations.composer.sendPreparation
+    val gatewayModelPreparation by observations.composer.gatewayModelPreparation
     var gatewayReadinessOpen by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     val gatewayReadiness = remember(gatewayModelPreparation) { gatewayModelPreparation.values.toList() }
     if (showTopBar && gatewayReadinessOpen && gatewayReadiness.isNotEmpty()) {
@@ -290,11 +291,17 @@ private fun ChatScreenContent(
     }
     val snackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
     ChatScreenLifecycleEffects(chatViewModel, snackbarHost, onOpenConversation)
+    val allInputRequests by observations.decisions.allInputRequests
+    val allApprovals by observations.decisions.allApprovals
+    val pendingInteractions = chatPendingInteractions(chatRoom.id, agentRunsById, allApprovals, allInputRequests)
+    val inputRequests = pendingInteractions.inputRequests
+    val approvals = pendingInteractions.approvals
     ChatPendingDialogs(
         chatViewModel = chatViewModel,
         chatId = chatRoom.id,
         githubEnabled = chatToolConfig.github != null,
-        agentRunsById = agentRunsById,
+        inputRequests = inputRequests,
+        approvals = approvals,
         gatewayModelPreparation = gatewayModelPreparation,
         profileAttributionColors = featureSettings.profileAttributionColors,
         onProfileSettings = onProfileSettings
@@ -303,11 +310,11 @@ private fun ChatScreenContent(
     val systemChatMargin = 16.dp
     val maximumUserChatBubbleWidth = (viewportWidth - systemChatMargin).coerceAtLeast(0.dp) * 0.8F
     val maximumOpponentChatBubbleWidth = (viewportWidth - systemChatMargin).coerceAtLeast(0.dp)
-    val hasOlderHistory by chatViewModel.olderHistoryAvailable.collectAsStateWithLifecycle()
-    val hasNewerHistory by chatViewModel.newerHistoryAvailable.collectAsStateWithLifecycle()
-    val latestHistoryJump by chatViewModel.latestHistoryJump.collectAsStateWithLifecycle()
-    val groupedMessages by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
-    val invocationDiagnostics by chatViewModel.invocationDiagnostics.collectAsStateWithLifecycle()
+    val hasOlderHistory by observations.conversation.hasOlderHistory
+    val hasNewerHistory by observations.conversation.hasNewerHistory
+    val latestHistoryJump by observations.conversation.latestHistoryJump
+    val groupedMessages by observations.conversation.groupedMessages
+    val invocationDiagnostics by observations.conversation.invocationDiagnostics
     val invocationsByRun = remember(invocationDiagnostics) { invocationDiagnostics.groupBy { it.parentRunId } }
     val runsByTurn = remember(agentRunsById) { agentRunsById.values.groupBy { it.userMessageId } }
     val hasTargetMessage = chatViewModel.targetMessageId > 0
@@ -364,17 +371,17 @@ private fun ChatScreenContent(
     var showStatistics by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
     var showOutline by rememberSaveable { mutableStateOf(false) }
     var pendingJumpKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val isLoaded by chatViewModel.isLoaded.collectAsStateWithLifecycle()
-    val intelligencePreferenceReady by chatViewModel.voiceRoomReady.collectAsStateWithLifecycle()
-    val intelligenceConversationIdentity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
+    val isLoaded by observations.conversation.isLoaded
+    val intelligencePreferenceReady by observations.composer.intelligencePreferenceReady
+    val intelligenceConversationIdentity by observations.composer.intelligenceConversationIdentity
     val composerDiagnostics = rememberComposerInputDiagnostics(chatViewModel.question)
-    val activeAgentRuns by chatViewModel.activeAgentRuns.collectAsStateWithLifecycle()
-    val runNoticesById by chatViewModel.runNoticesById.collectAsStateWithLifecycle()
-    val toolEventsByRun by chatViewModel.toolEventsByRun.collectAsStateWithLifecycle()
-    val indexStates by chatViewModel.indexStates.collectAsStateWithLifecycle()
-    val loadingStates by chatViewModel.loadingStates.collectAsStateWithLifecycle()
+    val activeAgentRuns by observations.conversation.activeAgentRuns
+    val runNoticesById by observations.conversation.runNoticesById
+    val toolEventsByRun by observations.conversation.toolEventsByRun
+    val indexStates by observations.conversation.indexStates
+    val loadingStates by observations.conversation.loadingStates
 
-    val pendingReplies by chatViewModel.pendingReplies.collectAsStateWithLifecycle()
+    val pendingReplies by observations.conversation.pendingReplies
     var dismissedRecovery by rememberSaveable(chatRoom.id) { mutableStateOf<String?>(null) }
     val recoveryTurn = groupedMessages.assistantMessages.lastIndex
     val blockedResponse = groupedMessages.assistantMessages.lastOrNull()?.withIndex()?.firstOrNull { (_, message) ->
@@ -398,30 +405,29 @@ private fun ChatScreenContent(
             }
         )
     }
-    val disabledPlatformUids by chatViewModel.disabledPlatformUids.collectAsStateWithLifecycle()
-    val nextMessageProfileUid by chatViewModel.nextMessageProfileUid.collectAsStateWithLifecycle()
-    val activePlatformUids by chatViewModel.activePlatformUids.collectAsStateWithLifecycle()
-    val chatPlatformModels by chatViewModel.chatPlatformModels.collectAsStateWithLifecycle()
+    val disabledPlatformUids by observations.composer.disabledPlatformUids
+    val nextMessageProfileUid by observations.composer.nextMessageProfileUid
+    val activePlatformUids by observations.composer.activePlatformUids
+    val chatPlatformModels by observations.composer.chatPlatformModels
     val activePlatformUidSet = remember(activePlatformUids) { activePlatformUids.toSet() }
-    val messageEditSession by chatViewModel.messageEditSession.collectAsStateWithLifecycle()
-    val isSelectTextSheetOpen by chatViewModel.isSelectTextSheetOpen.collectAsStateWithLifecycle()
-    val selectedAttachments by chatViewModel.selectedAttachments.collectAsStateWithLifecycle()
-    val pendingPrompts by chatViewModel.pendingPrompts.collectAsStateWithLifecycle()
-    val followUpProgress by chatViewModel.followUpProgress.collectAsStateWithLifecycle()
-    val queuedPromptCount by chatViewModel.queuedPromptCount.collectAsStateWithLifecycle()
-    val attachmentNotice by chatViewModel.attachmentNotice.collectAsStateWithLifecycle()
+    val messageEditSession by observations.composer.messageEditSession
+    val isSelectTextSheetOpen by observations.composer.isSelectTextSheetOpen
+    val selectedAttachments by observations.composer.selectedAttachments
+    val pendingPrompts by observations.composer.pendingPrompts
+    val followUpProgress by observations.composer.followUpProgress
+    val queuedPromptCount by observations.composer.queuedPromptCount
+    val attachmentNotice by observations.composer.attachmentNotice
     var inspectedWorkflow by remember(chatRoom.id) { mutableStateOf<dev.chungjungsoo.gptmobile.data.database.entity.AgentRun?>(null) }
     ChatSavedWorkflowInspectionDialog(chatViewModel, inspectedWorkflow, agentRunsById, chatRoom.id) { inspectedWorkflow = null }
     ChatQueuedJobInspectionDialog(chatViewModel)
-    val needsLocalNetworkAccess by chatViewModel.needsLocalNetworkAccess.collectAsStateWithLifecycle()
-    val appEnabledPlatforms by chatViewModel.enabledPlatformsInApp.collectAsStateWithLifecycle()
-    val appAllPlatforms by chatViewModel.platformsInApp.collectAsStateWithLifecycle()
+    val appEnabledPlatforms by observations.composer.appEnabledPlatforms
+    val appAllPlatforms by observations.composer.appAllPlatforms
     LaunchedEffect(chatRoom.id, appAllPlatforms, groupedMessages.userMessages.size, groupedMessages.assistantMessages.size) { chatViewModel.resumeBranchIfReady() }
-    val gatewayWriteBlocker by chatViewModel.gatewayWriteBlocker.collectAsStateWithLifecycle()
-    val gatewayQueueState by chatViewModel.gatewayQueueState.collectAsStateWithLifecycle()
-    val githubDecisions by chatViewModel.githubDecisions.collectAsStateWithLifecycle()
-    val githubDecisionHistory by chatViewModel.githubDecisionHistory.collectAsStateWithLifecycle()
-    val githubWaiting by chatViewModel.waitingGitHubDecisions.collectAsStateWithLifecycle()
+    val gatewayWriteBlocker by observations.composer.gatewayWriteBlocker
+    val gatewayQueueState by observations.composer.gatewayQueueState
+    val githubDecisions by observations.decisions.githubDecisions
+    val githubDecisionHistory by observations.decisions.githubDecisionHistory
+    val githubWaiting by observations.decisions.githubWaiting
     ChatGatewayConversationEffects(chatViewModel, chatRoom.id, chatRoom.isTemporary, chatToolConfig.github != null)
     val githubDecisionScope = chatToolConfig.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
     val scopedGitHubDecisions = remember(githubDecisions, chatRoom.id, githubDecisionScope) { githubDecisions.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } }
@@ -434,15 +440,15 @@ private fun ChatScreenContent(
     val nativeDecisions = LocalGitHubNativeDecisions.current
     val turnDecisions = rememberGitHubTurnDecisions(transcriptDecisions, nativeDecisions, groupedMessages.userMessages, pendingPrompts)
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
-    val debugMode by chatViewModel.debugMode.collectAsStateWithLifecycle()
-    val debugMemorySources by chatViewModel.debugMemorySources.collectAsStateWithLifecycle()
-    val researchSessions by chatViewModel.researchSessions.collectAsStateWithLifecycle()
-    val researchExecutions by chatViewModel.researchExecutionState.collectAsStateWithLifecycle()
-    val researchControls by chatViewModel.researchRootControls.collectAsStateWithLifecycle()
-    val researchStorageRecovery by chatViewModel.researchStorageRecovery.collectAsStateWithLifecycle()
+    val debugMode by observations.research.debugMode
+    val debugMemorySources by observations.research.debugMemorySources
+    val researchSessions by observations.research.researchSessions
+    val researchExecutions by observations.research.researchExecutions
+    val researchControls by observations.research.researchControls
+    val researchStorageRecovery by observations.research.researchStorageRecovery
     val researchStorageProblems = remember(researchStorageRecovery, chatRoom.id) { researchStorageRecovery.values.filter { it.chatId == chatRoom.id } }
     ChatResearchReviewDialogs(chatViewModel, chatRoom.id)
-    val researchProfileStatistics by chatViewModel.researchProfileStatistics.collectAsStateWithLifecycle()
+    val researchProfileStatistics by observations.research.researchProfileStatistics
     LaunchedEffect(chatRoom.id) { chatViewModel.loadResearchHistory(chatRoom.id) }
     val enabledPlatformLookup = remember(appAllPlatforms) { appAllPlatforms.associateBy { it.uid } }
     val enabledProfileUids = remember(appEnabledPlatforms) { appEnabledPlatforms.mapTo(mutableSetOf()) { it.uid } }
@@ -558,36 +564,7 @@ private fun ChatScreenContent(
     if (showTopBar) androidx.activity.compose.BackHandler(onBack = onBackFromChat)
     var previousMessageCount by rememberSaveable { mutableIntStateOf(groupedMessages.userMessages.size) }
     var previousLastUserId by rememberSaveable { mutableStateOf(groupedMessages.userMessages.lastOrNull()?.id) }
-    var requestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
-    var sendAfterNotificationPermission by rememberSaveable { mutableStateOf(false) }
-    var sendAfterLocalNetworkPermission by rememberSaveable { mutableStateOf(false) }
-    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted && sendAfterLocalNetworkPermission) {
-            submitQuestion()
-        } else if (!granted) {
-            Toast.makeText(context, R.string.local_network_permission_required, Toast.LENGTH_SHORT).show()
-        }
-        sendAfterLocalNetworkPermission = false
-    }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        requestedNotificationPermission = true
-        if (sendAfterNotificationPermission) {
-            if (needsLocalNetworkAccess &&
-                Build.VERSION.SDK_INT >= 37 &&
-                ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-            ) {
-                sendAfterLocalNetworkPermission = true
-                localNetworkPermissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
-            } else {
-                submitQuestion()
-            }
-        }
-        sendAfterNotificationPermission = false
-    }
+    val submitWithPermissions = rememberChatQuestionSubmission(chatViewModel, observations.composer.needsLocalNetworkAccess, ::submitQuestion)
 
     val scope = rememberCoroutineScope()
     LaunchedEffect(pendingJumpKey, firstVisibleTurn, historyHeaderCount) {
@@ -614,10 +591,6 @@ private fun ChatScreenContent(
             exportScope = scope,
             onDismiss = { showExportOptions = false }
         )
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        chatViewModel.refreshLocalNetworkRequirement()
     }
 
     LaunchedEffect(isLoaded, groupedMessages.userMessages.size, visibleTurnCount, historyHeaderCount, pendingPrompts.size, combinedTargetSelected) {
@@ -1554,21 +1527,7 @@ private fun ChatScreenContent(
                             }
                         }
                     ) {
-                        if (!requestedNotificationPermission &&
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            sendAfterNotificationPermission = true
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else if (needsLocalNetworkAccess &&
-                            Build.VERSION.SDK_INT >= 37 &&
-                            ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            sendAfterLocalNetworkPermission = true
-                            localNetworkPermissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
-                        } else {
-                            submitQuestion()
-                        }
+                        submitWithPermissions()
                     }
                     if (chatViewModel.enabledPlatformsInChat.size > 1 || chatRoom.conversationMode == ConversationMode.COMBINED) {
                         val dockTurn = bottomProfileTurn
@@ -1706,6 +1665,66 @@ private fun ChatScreenContent(
 
 /** Independent composition groups keep lifecycle and dialog code outside the oversized screen method. */
 @Composable
+private fun rememberChatQuestionSubmission(
+    chatViewModel: ChatViewModel,
+    localNetworkRequired: androidx.compose.runtime.State<Boolean>,
+    submitQuestion: () -> Unit
+): () -> Unit {
+    val context = LocalContext.current
+    val needsLocalNetworkAccess by localNetworkRequired
+    var requestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+    var sendAfterNotificationPermission by rememberSaveable { mutableStateOf(false) }
+    var sendAfterLocalNetworkPermission by rememberSaveable { mutableStateOf(false) }
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted && sendAfterLocalNetworkPermission) {
+            submitQuestion()
+        } else if (!granted) {
+            Toast.makeText(context, R.string.local_network_permission_required, Toast.LENGTH_SHORT).show()
+        }
+        sendAfterLocalNetworkPermission = false
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        requestedNotificationPermission = true
+        if (sendAfterNotificationPermission) {
+            if (needsLocalNetworkAccess &&
+                Build.VERSION.SDK_INT >= 37 &&
+                ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+            ) {
+                sendAfterLocalNetworkPermission = true
+                localNetworkPermissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+            } else {
+                submitQuestion()
+            }
+        }
+        sendAfterNotificationPermission = false
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        chatViewModel.refreshLocalNetworkRequirement()
+    }
+    return {
+        if (!requestedNotificationPermission &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            sendAfterNotificationPermission = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (needsLocalNetworkAccess &&
+            Build.VERSION.SDK_INT >= 37 &&
+            ContextCompat.checkSelfPermission(context, PERMISSION_ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            sendAfterLocalNetworkPermission = true
+            localNetworkPermissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
+        } else {
+            submitQuestion()
+        }
+    }
+}
+
+@Composable
 private fun ChatScreenLifecycleEffects(
     chatViewModel: ChatViewModel,
     snackbarHost: androidx.compose.material3.SnackbarHostState,
@@ -1813,7 +1832,8 @@ private fun ChatPendingDialogs(
     chatViewModel: ChatViewModel,
     chatId: Int,
     githubEnabled: Boolean,
-    agentRunsById: Map<String, AgentRun>,
+    inputRequests: List<dev.chungjungsoo.gptmobile.data.agent.tool.McpInputRequest>,
+    approvals: List<dev.chungjungsoo.gptmobile.data.permissions.ToolApproval>,
     gatewayModelPreparation: Map<String, GatewayModelPreparationState>,
     profileAttributionColors: Map<String, ProfileColorIdentity>,
     onProfileSettings: (String) -> Unit
@@ -1841,13 +1861,9 @@ private fun ChatPendingDialogs(
         onProfileSettings,
         openProfileBilling
     )
-    val allInputRequests by chatViewModel.pendingMcpInput.collectAsStateWithLifecycle()
-    val inputRequests = allInputRequests.filter { request -> request.runId?.let { agentRunsById[it]?.chatId } == chatId }
     inputRequests.firstOrNull()?.takeIf { !githubEnabled }?.let {
         McpInputDialog(it, respond = chatViewModel::respondMcpInput)
     }
-    val allApprovals by chatViewModel.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
-    val approvals = allApprovals.filter { approval -> agentRunsById[approval.runId]?.chatId == chatId }
     approvals.firstOrNull()?.takeIf { !githubEnabled }?.let { approval ->
         ToolApprovalDialog(
             approval = approval,

@@ -60,7 +60,9 @@ class BuildStabilityTest(unittest.TestCase):
                     )
                     body = '\n'.join((command(dex), command(gate), command(native), package_command))
                     result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', body], cwd=workspace,
-                                            env=dict(os.environ, GITHUB_SHA=COMMIT), capture_output=True, text=True, timeout=20)
+                                            env=dict(os.environ, GITHUB_SHA=COMMIT,
+                                                     GITHUB_STEP_SUMMARY=str(workspace / 'summary.md')),
+                                            capture_output=True, text=True, timeout=20)
                     self.assertEqual(expected_code, result.returncode, result.stdout + result.stderr)
                     calls = [json.loads(row) for row in (workspace / 'gradle-calls.jsonl').read_text().splitlines()]
                     self.assertEqual(expected_calls, len(calls))
@@ -71,6 +73,7 @@ class BuildStabilityTest(unittest.TestCase):
                     reports = list((workspace / 'build/reports/project-dex').glob('*.json'))
                     self.assertEqual(1, len(reports))
                     self.assertEqual('FAIL' if expected_code else 'PASS', json.loads(reports[0].read_text())['status'])
+                    self.assertIn('Project DEX method headroom', (workspace / 'summary.md').read_text())
 
     def test_failed_candidates_have_separate_artifacts_and_no_qualification_bypass(self):
         for workflow in ('build-apk.yml', 'ui-review-apk.yml', 'pr-validation.yml', 'unsigned-release-build.yml'):

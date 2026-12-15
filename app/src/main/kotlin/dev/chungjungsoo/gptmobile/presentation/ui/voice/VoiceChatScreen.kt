@@ -43,7 +43,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
@@ -71,12 +70,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ToolPluginId
 import dev.chungjungsoo.gptmobile.data.voice.KokoroModelVariant
@@ -89,7 +86,6 @@ import dev.chungjungsoo.gptmobile.data.voice.MediaPipeSpeechVoices
 import dev.chungjungsoo.gptmobile.data.voice.PocketPortugal
 import dev.chungjungsoo.gptmobile.data.voice.SpeechLanguages
 import dev.chungjungsoo.gptmobile.data.voice.VoiceCpuSchedulingPolicy
-import dev.chungjungsoo.gptmobile.data.voice.VoiceDraftPreparation
 import dev.chungjungsoo.gptmobile.data.voice.VoiceLanguageOutput
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMessageIdentity
 import dev.chungjungsoo.gptmobile.data.voice.VoiceMicrophoneAction
@@ -111,7 +107,6 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceResponsePolicy
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSpeechBackend
 import dev.chungjungsoo.gptmobile.data.voice.VoiceState
 import dev.chungjungsoo.gptmobile.data.voice.VoiceSynthesisPreferences
-import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationLanguageStatus
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPair
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationPlaybackSelection
 import dev.chungjungsoo.gptmobile.data.voice.VoiceTranslationTarget
@@ -124,7 +119,6 @@ import dev.chungjungsoo.gptmobile.presentation.ui.chat.resolvePlatformModel
 import dev.chungjungsoo.gptmobile.presentation.ui.home.NewChatRevealPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -446,9 +440,6 @@ private fun VoiceChatSessionScreen(
     val saveError by observations.saveError
     val features by observations.features
     val messages by observations.messages
-    val runs by observations.runs
-    val stoppedRuns by observations.stoppedRuns
-    val toolEvents by observations.toolEvents
     val profiles by observations.profiles
     val activeProfiles by observations.activeProfiles
     val room by observations.room
@@ -470,9 +461,9 @@ private fun VoiceChatSessionScreen(
     var chatView by savedState.chatView
     val selectedProfile = activeProfiles.singleOrNull()?.let { uid -> profiles.singleOrNull { it.uid == uid && it.enabled } }
         ?.let { resolvePlatformModel(it, chatModels) }
-    val approvals by model.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
-    val inputs by model.pendingMcpInput.collectAsStateWithLifecycle()
-    val consent by model.pendingFreeToolConsent.collectAsStateWithLifecycle()
+    val approvals by observations.approvals
+    val inputs by observations.inputs
+    val consent by observations.consent
     val retainedTranscript by savedState.retainedTranscript
     val retainedTranslationSource by savedState.retainedTranslationSource
     val retainedReply by savedState.retainedReply
@@ -500,9 +491,7 @@ private fun VoiceChatSessionScreen(
     SideEffect { session.holdAudio(benchmarkOwnership.value != null) }
     val tuningConfiguration = runtime.tuningConfiguration
     val playback = runtime.playback
-    val replyProjection = runtime.replyProjection
     var playbackPrimed by transientState.playbackPrimed
-    var playbackTick by transientState.playbackTick
     var translationReplayGeneration by transientState.translationReplayGeneration
     var activeMessage by runtime.activeMessage
     var manualMessage by runtime.manualMessage
@@ -512,11 +501,12 @@ private fun VoiceChatSessionScreen(
     val state by runtimeObservations.state
     VoiceRetainedSessionStateEffect(savedState, state)
     val enabled = features.isToolPluginEnabled(ToolPluginId.VOICE_CHAT)
-    val savedPreferences by observations.savedPreferences
     val setupPlans by observations.setupPlans
     var preferencesApplied by transientState.preferencesApplied
-    val currentEnabled by rememberUpdatedState(enabled && loaded && roomReady && backend.loaded)
-    val currentReadyForNewWork by rememberUpdatedState(preferencesApplied)
+    val enabledForCallbacks = rememberUpdatedState(enabled && loaded && roomReady && backend.loaded)
+    val currentEnabled by enabledForCallbacks
+    val readinessForCallbacks = rememberUpdatedState(preferencesApplied)
+    val currentReadyForNewWork by readinessForCallbacks
     var permission by transientState.permission
     var listenAfterPermission by savedState.listenAfterPermission
     var permissionRequestInFlight by savedState.permissionRequestInFlight
@@ -556,7 +546,6 @@ private fun VoiceChatSessionScreen(
     var translationPair by transientState.translationPair
     val portugueseSettingsVoice = portugueseSettingsVoiceId(translationMode, translationPair, backendOwner.selectedPortugueseVoiceId())
     val portugueseSettingsModel = backend.portugueseModelForVoice(portugueseSettingsVoice)
-    val portugueseModelStatuses = backend.portugueseModels.mapValues { it.value.status }
     val portugueseReplayPackReady = portugueseReplayPackAvailable(backend.portugueseModels, backend.portugueseModel)
     var translationSetupNotice by transientState.translationSetupNotice
     var translationFactories by transientState.translationFactories
@@ -620,18 +609,7 @@ private fun VoiceChatSessionScreen(
     var spokenReplies by savedState.spokenReplies
     var buttonSounds by savedState.buttonSounds
     val feedback = transientState.feedback
-    LaunchedEffect(feedback, buttonSounds) {
-        if (buttonSounds) feedback.prepareStart()
-    }
-    DisposableEffect(session, feedback) {
-        onDispose {
-            session.microphoneFeedback = null
-            session.automaticListeningAvailable = { false }
-            session.stopAutomaticListening()
-            feedback.close()
-        }
-    }
-    SideEffect { session.microphoneFeedback = if (buttonSounds) feedback::start else null }
+    VoiceChatFeedbackEffects(runtime, savedState, transientState)
     var rate by savedState.rate
     var pause by savedState.pause
     var performance by savedState.performance
@@ -642,73 +620,20 @@ private fun VoiceChatSessionScreen(
     var modelChangeRunning by transientState.modelChangeRunning
     var modelChangeError by transientState.modelChangeError
     var tuning by transientState.tuning
-    var preferencesInitialized by savedState.preferencesInitialized
     VoiceChatProfilePreflightEffect(model, observations, selectedProfile, lifecycleObservation, enabled, savedState, transientState)
-    LaunchedEffect(savedPreferences, runtime, backend.loaded) {
-        val saved = savedPreferences ?: return@LaunchedEffect
-        if (!preferencesApplied && backend.loaded) {
-            tuning = saved.tuning
-            synthesis = saved.synthesis
-            replyLanguage = if (saved.replyLanguageExplicit) saved.replyLanguage else backend.synthesisProfile(saved.synthesis).tag
-            replyOutput = if (saved.replyLanguageExplicit) saved.replyOutput else VoiceLanguageOutput.defaultForLanguage(replyLanguage)
-            portugueseProfile = saved.portugueseProfile
-            backendOwner.configurePortuguese(portugueseProfile)
-            if (replyLanguage == "pt-PT" && replyOutput == VoiceLanguageOutput.SPOKEN) {
-                backend.selectReplyLanguage(replyLanguage, synthesis, backendOwner::selectStreamingVoice, {}, backendOwner::selectBackend)
-            }
-            translationMode = saved.translationMode
-            translationPair = saved.translationPair.copy(portugueseProfile = portugueseProfile).normalized()
-            translationSetupNotice = saved.translationSetupNotice
-            if (!preferencesInitialized) {
-                language = saved.language
-                recognitionBackend = saved.recognitionBackend
-                recognitionModel = saved.recognitionModel
-                recognitionCompute = saved.recognitionCompute
-                recognitionComputeAutomatic = saved.recognitionComputeAutomatic
-                recognitionThreads = saved.recognitionThreads
-                captions = saved.captions
-                editBeforeSend = saved.review
-                spokenReplies = saved.spokenReplies
-                buttonSounds = saved.buttonSounds
-                rate = saved.rate
-                pause = saved.pause
-                performance = saved.performance
-                speakWhileGenerating = saved.speakWhileGenerating
-                kokoroBucket = saved.kokoroBucket
-                incrementalSpeech = saved.incrementalSpeech
-                nativeModelVariant = saved.nativeModelVariant
-                kokoroVoice = synthesis.nativeVoice(saved.kokoroVoice)
-                kokoroThreads = saved.kokoroThreads
-                preferencesInitialized = true
-            }
-            audio.recognitionBackend = captureBackend()
-            audio.requireLocalOutput = outputSelection().requireLocalOutput
-            localRecognition.configure(VoiceRecognitionConfiguration(recognitionModel, recognitionCompute, recognitionThreads, recognitionComputeAutomatic).supported())
-            localRecognition.languageTag = captureLanguage()
-            localRecognition.automaticLanguages = captureLanguages()
-            systemAudio.translationLanguages = captureLanguages()
-            tuningConfiguration.apply(tuning, outputSpeechProfile().dictionaryLanguage, java.util.Locale.forLanguageTag(captureLanguage()).language)
-            audio.kokoroVoice = portuguesePlaybackToken(kokoroVoice, outputSelection().factory)
-            kokoroOutput?.configureThreads(kokoroThreads)
-            kokoroOutput?.configurePacing(pause, performance)
-            kokoroOutput?.configureCaptionAlignment(captions)
-            session.performanceMode = performance
-            session.speakWhileGenerating = speakWhileGenerating
-            session.preferNaturalSpeechPhrases = outputSelection().factory.selectedBackend == VoiceSpeechBackend.PORTUGUESE_CPU
-            if (session.states.value.speaker != (spokenReplies && outputSelection().canSpeak) && (spokenReplies && outputSelection().canSpeak || !session.states.value.awaitingReply)) session.speaker()
-            // Configure before permitting the first listen, including after restoring the screen.
-            systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
-            model.voiceReplyPolicy = translationOutput?.target?.responsePolicy?.takeIf { translationMode }
-                ?: VoiceResponsePolicy.forLanguage(replyLanguage, translationMode, portugueseProfile)
-            model.voicePortuguesePlayback = acceptedPortugueseSettings(model.voiceReplyPolicy)
-            systemAudio.languageTag = captureLanguage()
-            systemAudio.allowOnlineSpeech = false
-            systemAudio.speechRate = rate
-            session.editBeforeSend = editBeforeSend
-            session.translationOnly = translationMode
-            preferencesApplied = true
-        }
-    }
+    VoiceChatRestorePreferencesEffect(
+        model = model,
+        backendOwner = backendOwner,
+        runtime = runtime,
+        observations = observations,
+        savedState = savedState,
+        transientState = transientState,
+        captureBackend = ::captureBackend,
+        captureLanguage = ::captureLanguage,
+        captureLanguages = ::captureLanguages,
+        outputSelection = ::outputSelection,
+        acceptedPortugueseSettings = ::acceptedPortugueseSettings
+    )
     val recognitionReady = if (translationMode && translationPair.requiresExplicitSource && translationPair.sourceLanguage == null) {
         false
     } else if (captureBackend() == VoiceRecognitionBackend.LOCAL_MOONSHINE) {
@@ -822,92 +747,19 @@ private fun VoiceChatSessionScreen(
         messages.userMessages.any { message ->
             message.timeline.any { it.voiceResponsePolicy?.translationOnly == true }
         }
-    LaunchedEffect(preferencesApplied, translationPlaybackNeeded) {
-        if (preferencesApplied && translationPlaybackNeeded) backendOwner.refreshTranslationModel()
-    }
-    LaunchedEffect(preferencesApplied, translationPlaybackNeeded, translationPair, translationModel?.status, backend.portugueseModel?.status, portugueseModelStatuses, backend.pocketPortugalModel?.status, translationFactorySettings(), translationFactories.generation) {
-        translationFactories = translationFactories.cleared()
-        val pair = translationPair.validated() ?: return@LaunchedEffect
-        if (!preferencesApplied || !translationPlaybackNeeded) return@LaunchedEffect
-        val request = translationFactories.preparation(translationFactorySettings(), pair)
-        try {
-            val targets = listOfNotNull(pair.targetFor(pair.baseLanguage), pair.targetFor(pair.translationLanguage)).filter { it.canSpeak && backend.translationModelReady(it.targetLanguage, it.voiceId) }
-            val prepared = buildMap {
-                for (target in targets) {
-                    val factory = prepareTranslationVoiceOrText(target, spokenReplies, null) {
-                        backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
-                    }
-                    if (factory != null) put(translationVoiceKey(target), factory)
-                }
-            }
-            currentCoroutineContext().ensureActive()
-            translationFactories = translationFactories.publish(request, translationFactorySettings(), translationPair.validated(), prepared)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Submission retains the utterance and shows the actionable model-install error.
-        }
-    }
-    SideEffect {
-        session.prepareDraft = if (translationMode && preferencesApplied) {
-            { text, complete ->
-                val pair = translationPair.validated()
-                if (pair == null) {
-                    complete(VoiceDraftPreparation(rejection = "Choose two different languages in Translation languages, then send your saved words."))
-                } else if (pair.requiresExplicitSource && pair.sourceLanguage == null) {
-                    complete(VoiceDraftPreparation(rejection = "Choose which Portuguese variety you are speaking in Translation languages, then send your saved words."))
-                } else {
-                    settingsScope.launch {
-                        try {
-                            val recognizedLanguage = if (pair.sourceLanguage == null) {
-                                session.recognizedLanguageFor(text, listOf(pair.baseLanguage, pair.translationLanguage))
-                            } else {
-                                null
-                            }
-                            val detected = if (pair.sourceLanguage == null && recognizedLanguage == null) {
-                                runtimeOwner.detectTranslationLanguage(text, listOf(pair.baseLanguage, pair.translationLanguage))
-                            } else {
-                                null
-                            }
-                            val target = pair.resolve(pair.sourceLanguage ?: recognizedLanguage ?: detected?.languageTag?.takeIf { detected.status == VoiceTranslationLanguageStatus.DETECTED })
-                            if (target == null) {
-                                complete(VoiceDraftPreparation(rejection = "The spoken language is unclear. Choose the spoken language in Translation languages, then send your saved words."))
-                            } else {
-                                val factory = prepareTranslationVoiceOrText(target, spokenReplies, translationFactories[translationVoiceKey(target)]) {
-                                    backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
-                                }
-                                currentCoroutineContext().ensureActive()
-                                complete(
-                                    VoiceDraftPreparation(commit = {
-                                        applyTranslationOutput(target, factory)
-                                        model.voiceReplyPolicy = target.responsePolicy
-                                        model.voicePortuguesePlayback = acceptedPortugueseSettings(target.responsePolicy)
-                                    })
-                                )
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            complete(VoiceDraftPreparation(rejection = "Could not resolve the translation direction. Choose the spoken language in Translation languages, then send your saved words."))
-                        }
-                    }
-                }
-            }
-        } else if (preferencesApplied) {
-            { _, complete ->
-                complete(
-                    VoiceDraftPreparation(commit = {
-                        translationOutput = null
-                        portugueseOutput = null
-                        applyAudioConfiguration()
-                    })
-                )
-            }
-        } else {
-            null
-        }
-    }
-    DisposableEffect(session) { onDispose { session.prepareDraft = null } }
+    VoiceChatTranslationPreparationEffects(backendOwner, observations, savedState, transientState, translationPlaybackNeeded)
+    VoiceChatDraftPreparationEffect(
+        model = model,
+        runtimeOwner = runtimeOwner,
+        backendOwner = backendOwner,
+        runtime = runtime,
+        settingsScope = settingsScope,
+        savedState = savedState,
+        transientState = transientState,
+        applyTranslationOutput = ::applyTranslationOutput,
+        acceptedPortugueseSettings = ::acceptedPortugueseSettings,
+        applyAudioConfiguration = ::applyAudioConfiguration
+    )
     SideEffect {
         if (preferencesApplied) applyAudioConfiguration()
     }
@@ -917,22 +769,7 @@ private fun VoiceChatSessionScreen(
     var route by transientState.route
     var routeOpen by transientState.routeOpen
     var remaining by transientState.remaining
-    DisposableEffect(audio, session) {
-        systemAudio.routeChanged = {
-            session.pause("audio_route_changed")
-            route = systemAudio.routeName()
-        }
-        onDispose { systemAudio.routeChanged = null }
-    }
-    LaunchedEffect(state.retryAtMillis, lifecycleState) {
-        while (state.retryAtMillis > 0 && lifecycleState == Lifecycle.State.RESUMED) {
-            remaining = ((state.retryAtMillis - System.nanoTime() / 1_000_000 + 999) / 1000).coerceAtLeast(0).toInt()
-            session.tick()
-            delay(250)
-        }
-        remaining = 0
-    }
-    LaunchedEffect(state.transcript) { draft = state.transcript }
+    VoiceChatRouteAndRetryEffects(runtime, runtimeObservations, savedState, transientState, lifecycleObservation)
     val voiceScreenActive = enabled && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen && !benchmarkRunning
     val foregroundVoice = voiceScreenActive && roomReady
     val automaticListeningReady = foregroundVoice && voiceReady && preferencesApplied && recognitionReady && approvals.isEmpty() && inputs.isEmpty() && consent == null
@@ -1142,283 +979,53 @@ private fun VoiceChatSessionScreen(
             end()
         }
     }
-    DisposableEffect(lifecycle, session, benchmarkOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    runtimeOwner.resume()
-                    permission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    session.holdAudio(benchmarkOwnership.value != null)
-                    session.access(currentEnabled, permission, true, readyForNewWork = currentReadyForNewWork)
-                }
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    session.stopAutomaticListening()
-                    if (!permissionRequestInFlight) cancelListeningIntent()
-                    if (event == Lifecycle.Event.ON_STOP) benchmarkOwner.cancel()
-                    refreshMutedBaseline = true
-                    kokoroOutput?.cancelPrewarm()
-                    session.access(currentEnabled, permission, false, readyForNewWork = currentReadyForNewWork)
-                    systemAudio.releaseRecognition(preservePlayback = session.backgroundPlayback)
-                    runtimeOwner.pause(runtime)
-                }
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            benchmarkOwner.cancel()
-            refreshMutedBaseline = true
-            kokoroOutput?.cancelPrewarm()
-            session.access(currentEnabled, permission, false, readyForNewWork = currentReadyForNewWork)
-            systemAudio.releaseRecognition(preservePlayback = session.backgroundPlayback)
-            runtimeOwner.pause(runtime)
-        }
-    }
-    LaunchedEffect(currentEnabled, currentReadyForNewWork, voiceReady, lifecycleState, permission, listenAfterPermission, recognitionReady, settingsOpen, routeOpen, benchmarkRunning) {
-        session.holdAudio(benchmarkOwnership.value != null)
-        session.access(currentEnabled, permission, lifecycleState == Lifecycle.State.RESUMED, readyForNewWork = currentReadyForNewWork)
-        if (listenAfterPermission && permission && lifecycleState == Lifecycle.State.RESUMED && voiceReady && preferencesApplied) {
-            listenAfterPermission = false
-            if (!settingsOpen && !routeOpen && recognitionReady && session.state.microphoneAction == VoiceMicrophoneAction.LISTEN) listen()
-        }
-    }
-    LaunchedEffect(session, room.id, loaded, roomReady, initialChatView, automaticListeningReady, chatView, messages, state.phase, speakingNotification?.token) {
-        if (!loaded || !roomReady || room.id <= 0) return@LaunchedEffect
-        // Read the loaded room's live history, not a possibly older Compose collector snapshot.
-        val currentMessages = model.groupedMessages.value
-        val newConversation = !initialChatView && currentMessages.userMessages.isEmpty() && currentMessages.assistantMessages.all { it.isEmpty() }
-        if (listeningEntry.take(automaticListeningReady && !chatView && !runtimeOwner.background.playingElsewhere(runtime), newConversation, session.states.value)) listen()
-    }
-    LaunchedEffect(admission) {
-        val accepted = admission ?: return@LaunchedEffect
-        session.admission(accepted.stage, accepted.reason, accepted.requestId)
-    }
-    val canOfferOpening = foregroundVoice &&
-        voiceReady &&
-        preferencesApplied &&
-        spokenReplies &&
-        ordinaryCanSpeak() &&
-        speakWhileGenerating &&
-        !translationMode &&
-        tuning.spokenAcknowledgments &&
-        state.speaker &&
-        !manualMessage &&
-        !room.privacyModeLocked &&
-        approvals.isEmpty() &&
-        inputs.isEmpty() &&
-        consent == null &&
-        !runtimeOwner.background.playingElsewhere(runtime) &&
-        (state.phase == VoicePhase.THINKING && state.awaitingReply || chatView && state.phase == VoicePhase.PAUSED)
-    val openingPlan = remember(canOfferOpening, room.id, selectedProfile?.uid, admission, state.transcript, chatView, messages, runs, toolEvents, replyLanguage) {
-        if (canOfferOpening) voiceOpeningPlan(admission, state.transcript, chatView, room.id, selectedProfile.uid, messages, runs, toolEvents, replyLanguage) else null
-    }
-    val dueOpening = rememberDueVoiceOpening(openingPlan)
-    LaunchedEffect(loaded, roomReady, messages, runs, stoppedRuns, admission, dueOpening, speakingNotification?.token, enabled, backend.loaded, spokenReplies, speakWhileGenerating, preferencesApplied, lifecycleState, state.phase, state.awaitingReply, settingsOpen, routeOpen, refreshMutedBaseline, playbackTick, benchmarkRunning, approvals.isEmpty(), inputs.isEmpty(), consent, chatView, translationFactories, translationMode, translationPair, replyLanguage, replyOutput, backend.portugueseModel?.status, portugueseModelStatuses, backend.pocketPortugalModel?.status, translationModel?.status) {
-        if (!loaded || !roomReady || benchmarkOwnership.value != null) return@LaunchedEffect
-        // Restoration publishes messages before loaded=true. Read the current flow snapshot so
-        // separate Compose collectors cannot accidentally prime from an empty history.
-        val messageSnapshot = model.groupedMessages.value
-        val runSnapshot = model.agentRunsById.value
-        val replies = replyProjection.update(messageSnapshot.assistantMessages, runSnapshot) { runSnapshot[it]?.status }
-        val outputAdmission = VoicePlaybackAdmission(
-            foreground = enabled && preferencesApplied && lifecycleState == Lifecycle.State.RESUMED && !settingsOpen && !routeOpen,
-            backendLoaded = backend.loaded,
-            autoplayAllowed = spokenReplies && !refreshMutedBaseline && session.automaticAudioAvailable()
-        )
-        playback.stopRuns(model.stoppedVoiceRuns.value)
-        playback.observe(replies.filterNot { it.identity.runId in model.stoppedVoiceRuns.value }, autoplay = outputAdmission.observeAutoplay)
-        playbackPrimed = playback.initialized
-        if (!outputAdmission.canDeliver) return@LaunchedEffect
-        refreshMutedBaseline = false
-        playback.retireSuperseded()?.let { identity ->
-            session.supersedeMessage(identity.key)
-            activeMessage = null
-            manualMessage = false
-        }
-        val currentSession = session.states.value
-        if (manualMessage) {
-            if (currentSession.awaitingReply || currentSession.phase in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) return@LaunchedEffect
-            manualMessage = false
-            activeMessage = null
-            playback.finish()
-        }
-        if (playback.active != null && !currentSession.awaitingReply && currentSession.phase !in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) {
-            playback.finish()
-            activeMessage = null
-        }
-        if (playback.active == null) {
-            // Recheck live ownership after the grace period. A filled reply always wins admission.
-            val opening = dueOpening?.takeIf {
-                voiceOpeningPlan(model.voiceAdmission.value, currentSession.transcript, chatView, room.id, selectedProfile?.uid, messageSnapshot, runSnapshot, model.toolEventsByRun.value, replyLanguage) == it
-            }
-            val candidate = playback.peek(opening?.identity) ?: return@LaunchedEffect
-            val preparationOwner = session.automaticPlaybackPreparationOwner() ?: return@LaunchedEffect
-            fun ownsAutomaticPreparation(): Boolean = session.ownsAutomaticPlaybackPreparation(preparationOwner) &&
-                currentEnabled &&
-                preferencesApplied &&
-                backendOwner.state.value.loaded &&
-                lifecycle.currentState == Lifecycle.State.RESUMED &&
-                !settingsOpen &&
-                !routeOpen &&
-                benchmarkOwnership.value == null
-            var allowCandidateSpeech = candidate.readAloud
-            if (candidate.readAloud) {
-                // Message and run flows can publish separately. Missing source metadata is
-                // not evidence that this is ordinary speech in the previous output language.
-                when (val selection = selectTranslationPlayback(acceptedVoicePolicy(candidate.identity), translationPair, translationOutput?.target, acceptedPortuguesePlayback(candidate.identity))) {
-                    VoiceTranslationPlaybackSelection.MissingPolicy -> return@LaunchedEffect
-                    VoiceTranslationPlaybackSelection.IncompatiblePair -> {
-                        // Settings may have changed since admission. Preserve text and release the queue;
-                        // do not infer a different language or play it with an unrelated voice.
-                        allowCandidateSpeech = false
-                        translationSetupNotice = "This translation uses an earlier language pair. Select its original languages to replay it."
-                        if (acceptedVoicePolicy(candidate.identity)?.targetLanguageTag == "pt-PT") {
-                            applyPortugueseOutput(null, null)
-                        }
-                    }
-                    is VoiceTranslationPlaybackSelection.Translated -> {
-                        val target = selection.target
-                        val acceptedOutput = translationOutput?.takeIf { it.target == target }
-                        val ticket = translationReplayGeneration
-                        val cached = acceptedOutput?.factory?.takeIf { it.isReady() }
-                            ?: translationFactories[translationVoiceKey(target)]
-                        val factory = prepareTranslationVoiceOrText(target, spokenReplies, cached) {
-                            backendOwner.translationFactory(target.targetLanguage, target.voiceId, target.portugueseProfile)
-                        }
-                        currentCoroutineContext().ensureActive()
-                        // A suspended preparation cannot consume a newer reply or replace stopped playback.
-                        if (ticket != translationReplayGeneration || !ownsAutomaticPreparation() || playback.peek(opening?.identity)?.identity != candidate.identity) return@LaunchedEffect
-                        applyTranslationOutput(target, factory)
-                    }
-                    VoiceTranslationPlaybackSelection.Ordinary -> {
-                        val accepted = acceptedPortuguesePlayback(candidate.identity)
-                        if (accepted != null) {
-                            val ticket = translationReplayGeneration
-                            val factory = portugueseOutput?.takeIf { it.accepted == accepted }?.factory?.takeIf { it.isReady() } ?: if (accepted.canSpeak) {
-                                try {
-                                    backendOwner.translationFactory("pt-PT", accepted.voiceId, accepted.profile)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            } else {
-                                null
-                            }
-                            currentCoroutineContext().ensureActive()
-                            if (ticket != translationReplayGeneration || !ownsAutomaticPreparation() || playback.peek(opening?.identity)?.identity != candidate.identity) return@LaunchedEffect
-                            applyPortugueseOutput(accepted, factory)
-                        } else if (acceptedVoicePolicy(candidate.identity)?.targetLanguageTag == "pt-PT") {
-                            applyPortugueseOutput(null, null)
-                        } else {
-                            translationOutput = null
-                            portugueseOutput = null
-                            applyAudioConfiguration()
-                            kokoroOutput?.configureEngine(outputSelection().factory)
-                        }
-                    }
-                }
-            } else {
-                // Muted replies still own their actual translated destination and readable text.
-                val policy = acceptedVoicePolicy(candidate.identity) ?: return@LaunchedEffect
-                val selected = selectTranslationPlayback(policy, translationPair, translationOutput?.target, acceptedPortuguesePlayback(candidate.identity))
-                if (selected is VoiceTranslationPlaybackSelection.Translated) {
-                    applyTranslationOutput(selected.target, null)
-                } else if (selected == VoiceTranslationPlaybackSelection.IncompatiblePair) {
-                    translationSetupNotice = "This translation uses an earlier language pair. Select its original languages to replay it."
-                } else if (policy.targetLanguageTag == "pt-PT") {
-                    applyPortugueseOutput(null, null)
-                }
-            }
-            if (!ownsAutomaticPreparation()) return@LaunchedEffect
-            val next = playback.next(opening?.identity) ?: return@LaunchedEffect
-            val acceptedPolicy = acceptedVoicePolicy(next.identity)
-            val readAloud = allowCandidateSpeech &&
-                next.readAloud &&
-                (acceptedPolicy?.targetLanguageTag != "pt-PT" || acceptedPortuguesePlayback(next.identity) != null) &&
-                outputSelection().canSpeak &&
-                (acceptedPolicy?.targetLanguageTag?.let { voiceReplyCanSpeak(it, VoiceLanguageOutput.SPOKEN, outputSpeechProfile()) } ?: true)
-            val source = if (acceptedPolicy?.translationOnly == true) {
-                val run = runSnapshot[next.identity.runId]
-                messageSnapshot.userMessages.firstOrNull { user ->
-                    run != null &&
-                        run.chatId == room.id &&
-                        run.assistantMessageId == next.identity.messageId &&
-                        user.chatId == run.chatId &&
-                        user.id == run.userMessageId &&
-                        user.timeline.any { it.voiceResponsePolicy?.translationOnly == true }
-                }?.content
-            } else {
-                null
-            }
-            if (!session.beginMessage(next.identity.key, diagnosticRunId = next.identity.runId, readAloud = readAloud, translationSource = source, continueListeningAfterTextOnly = spokenReplies && next.readAloud && !readAloud, playbackOwner = playbackReceiptOwner(next.identity))) {
-                playback.finish()
-                return@LaunchedEffect
-            }
-            activeMessage = next.identity.takeIf { readAloud }
-            retainMessage(next.identity)
-            if (opening != null && next.identity == opening.identity && next.text.isBlank() && !next.complete && readAloud) {
-                session.offerOpening(next.identity.key, opening.cue)
-            }
-        }
-        val pending = playback.active
-        if (pending?.complete == true) {
-            replyProjection.pendingTerminal(pending.identity.messageId)?.let { observation ->
-                val observedMessage = observation.source
-                val speakerAtRead = session.states.value.speaker
-                val reportReadFailure = session.terminalReadFailureReporter(pending.identity.key)
-                val terminal = try {
-                    model.terminalVoiceReply(pending.identity.messageId, pending.identity.runId, observedMessage.ownershipFence)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    if (playback.active != pending || manualMessage) return@LaunchedEffect
-                    reportReadFailure(error)
-                    return@LaunchedEffect
-                } ?: return@LaunchedEffect
-                currentCoroutineContext().ensureActive()
-                val currentMessage = model.groupedMessages.value.assistantMessages.asSequence().flatten().firstOrNull { it.id == pending.identity.messageId }
-                if (!enabled ||
-                    lifecycle.currentState != Lifecycle.State.RESUMED ||
-                    settingsOpen ||
-                    routeOpen ||
-                    benchmarkOwnership.value != null ||
-                    manualMessage ||
-                    playback.active != pending ||
-                    session.states.value.speaker != speakerAtRead ||
-                    currentMessage == null ||
-                    currentMessage.currentRunId != pending.identity.runId ||
-                    currentMessage.ownershipFence != observedMessage.ownershipFence
-                ) {
-                    return@LaunchedEffect
-                }
-                // Separate Room collectors may still expose an old blank/prefix row with a
-                // new terminal status. Only the matching durable publication is delivered.
-                playback.terminalUpdate(
-                    pending,
-                    dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(terminal.message.content),
-                    failed = terminal.run.status != AgentRunStatus.COMPLETED
-                )?.let { next ->
-                    val failure = terminal.message.timeline.lastOrNull { it.profileFailure != null }?.profileFailure
-                        ?: terminal.run.terminalError?.let { dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(it) }
-                    session.reply(next.identity.key, next.text, next.failed, failure, terminalStatus = terminal.run.status)
-                }
-                observation.terminalPublished = true
-            }
-        } else {
-            playback.update()?.let { next -> session.streamReply(next.identity.key, next.text) }
-        }
-        val deliveredState = session.states.value
-        if (!deliveredState.awaitingReply && deliveredState.phase !in setOf(VoicePhase.PREPARING, VoicePhase.SPEAKING)) {
-            playback.finish()
-            activeMessage = null
-            // Silent completions may begin and end PAUSED in one main-thread turn. Advance
-            // queued responses explicitly instead of relying on a transient Compose phase.
-            if (playback.hasPending) playbackTick++
-        }
-    }
+    VoiceChatForegroundEffects(
+        model = model,
+        runtimeOwner = runtimeOwner,
+        benchmarkOwner = benchmarkOwner,
+        runtime = runtime,
+        observations = observations,
+        runtimeObservations = runtimeObservations,
+        savedState = savedState,
+        transientState = transientState,
+        lifecycle = lifecycle,
+        lifecycleObservation = lifecycleObservation,
+        enabledForCallbacks = enabledForCallbacks,
+        readinessForCallbacks = readinessForCallbacks,
+        voiceReady = voiceReady,
+        recognitionReady = recognitionReady,
+        benchmarkRunning = benchmarkRunning,
+        initialChatView = initialChatView,
+        automaticListeningReady = automaticListeningReady,
+        listen = ::listen,
+        cancelListeningIntent = ::cancelListeningIntent
+    )
+    VoiceChatReplyPlaybackEffect(
+        model = model,
+        runtimeOwner = runtimeOwner,
+        backendOwner = backendOwner,
+        runtime = runtime,
+        observations = observations,
+        runtimeObservations = runtimeObservations,
+        savedState = savedState,
+        transientState = transientState,
+        lifecycle = lifecycle,
+        lifecycleObservation = lifecycleObservation,
+        selectedProfile = selectedProfile,
+        foregroundVoice = foregroundVoice,
+        voiceReady = voiceReady,
+        enabledForCallbacks = enabledForCallbacks,
+        benchmarkRunning = benchmarkRunning,
+        ordinaryCanSpeak = ::ordinaryCanSpeak,
+        outputSelection = ::outputSelection,
+        applyAudioConfiguration = ::applyAudioConfiguration,
+        applyTranslationOutput = ::applyTranslationOutput,
+        applyPortugueseOutput = ::applyPortugueseOutput,
+        acceptedVoicePolicy = ::acceptedVoicePolicy,
+        acceptedPortuguesePlayback = ::acceptedPortuguesePlayback,
+        playbackReceiptOwner = ::playbackReceiptOwner,
+        retainMessage = ::retainMessage
+    )
     val waitingApproval = approvals.isNotEmpty() || inputs.isNotEmpty() || consent != null
     val profileName = profiles.firstOrNull { it.uid in activeProfiles }?.let { it.name.ifBlank { it.model } } ?: "Your AI profile"
     val status = voiceChatSessionStatus(

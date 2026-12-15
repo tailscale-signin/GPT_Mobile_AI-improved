@@ -502,40 +502,11 @@ class AgentToolResolver @Inject constructor(
             emptyMap()
         }
         if (mcpGroups.isNotEmpty()) {
-            val mcpResults = coroutineScope {
-                mcpGroups.map { mcpBindings ->
-                    async {
-                        val connection = requireNotNull(mcpBindings.first().connection)
-                        try {
-                            val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
-                            val requestedPreflight = cachedCataloguesOnly && connection.connectionUid in requestedCatalogs
-                            suspend fun load(cached: Boolean, awaitRequestedSource: Boolean = false) = resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cached, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel, awaitRequestedSource = awaitRequestedSource)
-                            val tools = if (requestedPreflight && !livePreflight) {
-                                // The manager retains its application-owned producer;
-                                // this interactive wait cannot stall ready native tools.
-                                kotlinx.coroutines.withTimeoutOrNull(8_000L) { load(false, awaitRequestedSource = true) } ?: load(true)
-                            } else {
-                                load(cachedCataloguesOnly && !livePreflight)
-                            }
-                            tools to null
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (error: DispatchPolicyChangedException) {
-                            throw error
-                        } catch (error: dev.chungjungsoo.gptmobile.data.agent.RequiredToolReadinessFailure) {
-                            throw error
-                        } catch (error: Exception) {
-                            val health = mcpClientManager.healthSnapshot(connection.connectionUid)
-                            val failure = mcpFailurePresentation(error, health)
-                            val event = if (failure.waitingForRecovery) "TOOL_RESOLUTION_WAITING_RECOVERY" else "TOOL_RESOLUTION_FAILED"
-                            if (catalogOmissions.changed(connection.connectionUid, mcpBindings.mapTo(hashSetOf()) { it.binding.toolName }, "${failure.outcome}:${failure.errorCode}")) {
-                                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ToolCatalog", "$event · connection=${connection.connectionUid} · ${failure.diagnosticSummary} · reason=${error.javaClass.simpleName} · cachedOnly=$cachedCataloguesOnly · health=${health.state}", if (failure.waitingForRecovery) "I" else "W")
-                            }
-                            emptyList<ResolvedAgentTool>() to "${connection.name}: ${failure.message}"
-                        }
-                    }
-                }.awaitAll()
-            }
+            val mcpResults = resolveMcpGroups(
+                mcpGroups, featureSettings, profileUid, userMessage, chatToolConfig,
+                voiceCatalogue, profileSources, requestedModel, repositoryPreflight,
+                requestedCatalogs, cachedCataloguesOnly
+            )
             mcpResults.forEach { (tools, error) ->
                 resolved += tools
                 error?.let(onConnectionError)
@@ -586,6 +557,83 @@ class AgentToolResolver @Inject constructor(
         nativeGraphFallbacks.set(finalized.filter { it.nativeGitHub && it.realToolName == "github_context" })
         routineDecisionTools.set(finalized.filter { it.nativeGitHub })
         if (inventoryNativeOnly) return finalized
+        return attachResolvedCatalog(
+            finalized, profileUid, platform, consentPlatform, featureSettings,
+            chatToolConfig, userMessage, bindings, profileSources, requestedModel,
+            cachedCataloguesOnly, allowRemoteMcp, freeProfile, disableRemote,
+            disableLocal, hasGitHubRepositoryContext, onConnectionError, ::discoveryAllowed
+        )
+    }
+
+    /** Acquire each admitted connection before composing the final authorized catalog. */
+    private suspend fun resolveMcpGroups(
+        mcpGroups: List<List<AgentToolBindingWithConnection>>,
+        featureSettings: AppFeatureSettings,
+        profileUid: String,
+        userMessage: MessageV2?,
+        chatToolConfig: ChatMcpToolConfig?,
+        voiceCatalogue: VoiceCatalogueScope?,
+        profileSources: Map<String?, ProfileInventorySource>,
+        requestedModel: String?,
+        repositoryPreflight: Boolean,
+        requestedCatalogs: Set<String>,
+        cachedCataloguesOnly: Boolean
+    ): List<Pair<List<ResolvedAgentTool>, String?>> = coroutineScope {
+        mcpGroups.map { mcpBindings ->
+            async {
+                val connection = requireNotNull(mcpBindings.first().connection)
+                try {
+                    val livePreflight = repositoryPreflight && connection.requiresGitHubRepositoryPreflight(chatToolConfig?.github?.connectionUid)
+                    val requestedPreflight = cachedCataloguesOnly && connection.connectionUid in requestedCatalogs
+                    suspend fun load(cached: Boolean, awaitRequestedSource: Boolean = false) = resolveMcpTools(connection, mcpBindings, featureSettings, profileUid, cached, userMessage, chatToolConfig?.github, sessionMetadata = voiceCatalogue?.connections?.contains(connection.connectionUid) == true, inventorySource = profileSources[connection.connectionUid], inventoryModel = requestedModel, awaitRequestedSource = awaitRequestedSource)
+                    val tools = if (requestedPreflight && !livePreflight) {
+                        // The manager retains its application-owned producer;
+                        // this interactive wait cannot stall ready native tools.
+                        kotlinx.coroutines.withTimeoutOrNull(8_000L) { load(false, awaitRequestedSource = true) } ?: load(true)
+                    } else {
+                        load(cachedCataloguesOnly && !livePreflight)
+                    }
+                    tools to null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: DispatchPolicyChangedException) {
+                    throw error
+                } catch (error: dev.chungjungsoo.gptmobile.data.agent.RequiredToolReadinessFailure) {
+                    throw error
+                } catch (error: Exception) {
+                    val health = mcpClientManager.healthSnapshot(connection.connectionUid)
+                    val failure = mcpFailurePresentation(error, health)
+                    val event = if (failure.waitingForRecovery) "TOOL_RESOLUTION_WAITING_RECOVERY" else "TOOL_RESOLUTION_FAILED"
+                    if (catalogOmissions.changed(connection.connectionUid, mcpBindings.mapTo(hashSetOf()) { it.binding.toolName }, "${failure.outcome}:${failure.errorCode}")) {
+                        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("ToolCatalog", "$event · connection=${connection.connectionUid} · ${failure.diagnosticSummary} · reason=${error.javaClass.simpleName} · cachedOnly=$cachedCataloguesOnly · health=${health.state}", if (failure.waitingForRecovery) "I" else "W")
+                    }
+                    emptyList<ResolvedAgentTool>() to "${connection.name}: ${failure.message}"
+                }
+            }
+        }.awaitAll()
+    }
+
+    /** Add progressive discovery only after every initial tool has passed authorization. */
+    private suspend fun attachResolvedCatalog(
+        finalized: List<ResolvedAgentTool>,
+        profileUid: String,
+        platform: PlatformV2?,
+        consentPlatform: PlatformV2?,
+        featureSettings: AppFeatureSettings,
+        chatToolConfig: ChatMcpToolConfig?,
+        userMessage: MessageV2?,
+        bindings: List<AgentToolBindingWithConnection>,
+        profileSources: Map<String?, ProfileInventorySource>,
+        requestedModel: String?,
+        cachedCataloguesOnly: Boolean,
+        allowRemoteMcp: Boolean,
+        freeProfile: Boolean,
+        disableRemote: Boolean,
+        disableLocal: Boolean,
+        hasGitHubRepositoryContext: Boolean,
+        onConnectionError: (String) -> Unit,
+        discoveryAllowed: (AgentToolBindingWithConnection) -> Boolean
+    ): List<ResolvedAgentTool> {
         recordToolRegistry(profileUid, platform, chatToolConfig, userMessage, finalized)
         val catalogTask = githubCatalogTask(profileUid, userMessage, hasGitHubRepositoryContext)
         val githubTaskScope = dev.chungjungsoo.gptmobile.data.agent.GitHubTaskScope.fromTools(userMessage?.content.orEmpty(), chatToolConfig?.github, finalized)

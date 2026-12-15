@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
@@ -27,20 +28,27 @@ COMMIT = '0123456789abcdef0123456789abcdef01234567'
 def executable_fixture(definitions, references=()):
     """Add bounded real code_item bodies to the independent JNI DEX fixture.
 
-    Every fixture signature is ()V. References without class-data definitions
+    Plain-name fixtures use ()V; (name, signature) keys declare actual overloads.
+    References without class-data definitions
     stay in method_ids, allowing a regression for the false-positive lookup.
     """
-    classes = {owner: {'methods': [(name, '()V', 9) for name in methods]}
+    def key(value):
+        return value if isinstance(value, tuple) else (value, '()V')
+
+    def prototype(signature):
+        arguments, result = signature[1:].split(')')
+        return result, tuple(re.findall(r'\[*L[^;]+;|\[*[BCDFIJSZ]', arguments))
+
+    classes = {owner: {'methods': [(*key(name), 9) for name in methods]}
                for owner, methods in definitions.items()}
     declared = {}
     for owner, name in references:
         declared.setdefault(owner, {'methods': []})['methods'].append((name, '()V', 9))
     data = bytearray(dex_fixture(classes, declared))
-    # With a single shared prototype, DEX method identifiers sort by owner/name.
     method_ids = {row: index for index, row in enumerate(sorted({
-        *((owner, name) for owner, methods in definitions.items() for name in methods),
-        *references,
-    }))}
+        *((owner, *key(name)) for owner, methods in definitions.items() for name in methods),
+        *((owner, name, '()V') for owner, name in references),
+    }, key=lambda row: (row[0], row[1], prototype(row[2]))))}
 
     def emit(content, aligned=False):
         if aligned:
@@ -60,8 +68,8 @@ def executable_fixture(definitions, references=()):
             )
         content = bytearray(uleb(0) + uleb(0) + uleb(len(methods)) + uleb(0))
         previous = 0
-        for name in sorted(methods):
-            identifier = method_ids[(owner, name)]
+        for name in sorted(methods, key=lambda value: method_ids[(owner, *key(value))]):
+            identifier = method_ids[(owner, *key(name))]
             content.extend(uleb(identifier - previous) + uleb(9) + uleb(bodies[name]))
             previous = identifier
         struct.pack_into('<I', data, class_table + index * 32 + 24, emit(content))
@@ -87,6 +95,37 @@ class ChatMethodSizeTest(unittest.TestCase):
 
     def report(self, *dexes):
         return SIZE.report_apk(self.archive(*dexes), COMMIT)
+
+    def test_actual_prototypes_distinguish_overloads_and_reject_invalid_indices(self):
+        definitions = {SCREEN: {('overloaded', '()V'): 12, ('overloaded', '(I[Ljava/lang/String;)I'): 13}}
+        payload = executable_fixture(definitions)
+        rows, _ = SIZE.dex_methods(payload, 'classes.dex', all_methods=True)
+        self.assertEqual({'()V': 12, '(I[Ljava/lang/String;)I': 13},
+                         {row['signature']: row['code_units'] for row in rows})
+        corrupted = bytearray(payload)
+        method_table = struct.unpack_from('<I', corrupted, 92)[0]
+        struct.pack_into('<H', corrupted, method_table + 2, 65535)
+        with self.assertRaisesRegex(ValueError, 'prototype index'):
+            SIZE.dex_methods(bytes(corrupted), 'classes.dex', all_methods=True)
+        corrupted = bytearray(payload)
+        prototype_table = struct.unpack_from('<I', corrupted, 76)[0]
+        struct.pack_into('<I', corrupted, prototype_table + 8, len(corrupted) + 4)
+        with self.assertRaises(ValueError):
+            SIZE.dex_methods(bytes(corrupted), 'classes.dex', all_methods=True)
+
+    def test_packaged_headroom_tiers_keep_the_original_rejection_boundary(self):
+        for units, tier, status in ((11999, 'healthy', 'PASS'), (12000, 'refactor', 'PASS'),
+                                    (13999, 'refactor', 'PASS'), (14000, 'critical', 'PASS'),
+                                    (16382, 'critical', 'PASS'), (16383, 'oversized', 'FAIL')):
+            with self.subTest(units=units):
+                report = self.report(executable_fixture(primary_definitions(units)))
+                self.assertEqual(status, report['status'])
+                row = report['largest_methods'][0]
+                self.assertEqual(tier, row['headroom_tier'])
+                self.assertEqual(14000 - units, row['code_units_before_warning'])
+                self.assertEqual(16383 - units, row['code_units_before_rejection'])
+                self.assertEqual('app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt',
+                                 row['source_file_candidate'])
 
     def test_all_methods_measures_obfuscated_owners_and_exclusive_limit(self):
         apk = self.archive(executable_fixture({'La;': {'invokeSuspend': 16382}}))

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "baseBranch": "main",
+  "baseSha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "sourceBranch": "feature/windows-native-benchmark-kit",
+  "sourceSha": "ce9c5ffb868d2e48cd9b7515d3d74db983a9defa",
+  "workingBranch": "dex-safe-architecture",
+  "intent": "Preserve existing functionality while separating oversized UI, provider, resolver and synthesis stages; retain compiled DEX gates and merge the qualified current PR head to main.",
+  "authorization": "User requested implementation and merge to main.",
+  "state": "pre-submission checkpoint",
+  "qualification": {
+    "local": "Canonical fast PASS:1691 tests,10 skips; focused DEX56 and benchmark127 overlap; actual chat projection JUnit2 passed",
+    "compiledDex": "Hosted measurement pending at this checkpoint",
+    "currentHeadRequiredChecks": "pending",
+    "merge": "pending"
+  },
+  "concurrency": "Reconcile remote branch and base before push and merge; preserve all concurrent commits.",
+  "nextAction": "Publish the validated tree to the existing PR, qualify the exact current head, and merge to main with an expected-head lease."
+}

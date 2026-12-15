@@ -18,6 +18,8 @@ import zipfile
 
 
 ART_CODE_UNIT_LIMIT = 65535 // 4
+TARGET_CODE_UNITS = 12_000
+HEADROOM_WARNING_CODE_UNITS = 14_000
 CHAT = 'Ldev/chungjungsoo/gptmobile/presentation/ui/chat/'
 VOICE = 'Ldev/chungjungsoo/gptmobile/presentation/ui/voice/'
 SCREEN = CHAT + 'ChatScreenKt;'
@@ -33,6 +35,39 @@ GATEWAY_RECOVERY_METHODS = (
     'parkUnavailableGatewayResult', 'inspectSavedGatewayResult', 'savedGatewayRecoveryError',
     'publishSavedGatewayResult', 'notifyRecoveredGatewayResult', 'retainGatewayRecoveryOutcome',
 )
+
+
+def headroom_tier(units):
+    if units >= ART_CODE_UNIT_LIMIT:
+        return 'oversized'
+    if units >= HEADROOM_WARNING_CODE_UNITS:
+        return 'critical'
+    if units >= TARGET_CODE_UNITS:
+        return 'refactor'
+    return 'healthy'
+
+
+def annotate_headroom(row):
+    units = row['code_units']
+    row.update(
+        headroom_tier=headroom_tier(units),
+        code_units_before_target=TARGET_CODE_UNITS - units,
+        code_units_before_warning=HEADROOM_WARNING_CODE_UNITS - units,
+        code_units_before_rejection=ART_CODE_UNIT_LIMIT - units,
+    )
+    # Descriptors suggest the Kotlin source owner, not an executed source map.
+    # Top-level facade and coroutine names are lowered by the Kotlin compiler.
+    owner = row['class']
+    prefix = 'Ldev/chungjungsoo/gptmobile/'
+    if owner.startswith(prefix) and owner.endswith(';'):
+        stem = owner[1:-1].split('$', 1)[0]
+        row['source_file_candidate'] = 'app/src/main/kotlin/' + stem.removesuffix('Kt') + '.kt'
+    return row
+
+
+def headroom_counts(rows):
+    return {tier: sum(row['headroom_tier'] == tier for row in rows)
+            for tier in ('healthy', 'refactor', 'critical', 'oversized')}
 
 
 def measured_method(owner, method):
@@ -170,6 +205,32 @@ def dex_methods(data, dex_name, all_methods=False):
             raise ValueError('Invalid DEX type index')
         return string(word(word(68) + index * 4))
 
+    @lru_cache(maxsize=8192)
+    def prototype(index):
+        if index >= word(72):
+            raise ValueError('Invalid DEX prototype index')
+        entry = word(76) + index * 12
+        result = type_name(word(entry + 4))
+        parameters = word(entry + 8)
+        arguments = []
+        length = len(result) + 2
+        if length > MAX_NAME_BYTES:
+            raise ValueError('DEX method signature exceeds the bounded audit size')
+        if parameters:
+            if parameters < 112 or parameters % 4:
+                raise ValueError('Invalid DEX prototype parameter offset')
+            count = word(parameters)
+            if count > 65535:
+                raise ValueError('DEX prototype parameter count exceeds the bounded audit size')
+            region(parameters + 4, count * 2)
+            for position in range(count):
+                argument = type_name(short(parameters + 4 + position * 2))
+                length += len(argument)
+                if length > MAX_NAME_BYTES:
+                    raise ValueError('DEX method signature exceeds the bounded audit size')
+                arguments.append(argument)
+        return '(' + ''.join(arguments) + ')' + result
+
     rows, owners = [], set()
     for index in range(word(96)):
         entry = word(100) + index * 32
@@ -219,7 +280,7 @@ def dex_methods(data, dex_name, all_methods=False):
                     continue
                 rows.append({
                     'dex': dex_name, 'class': owner,
-                    'method': method_name,
+                    'method': method_name, 'signature': prototype(short(method + 2)),
                     'code_units': units, 'dex_instruction_bytes': units * 2,
                 })
     return rows, owners
@@ -283,6 +344,8 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
         'source_commit': source_commit,
         'source_commit_provenance': 'CI GITHUB_SHA or explicit caller argument; APK bytes are independently hashed',
         'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
+        'target_code_units': TARGET_CODE_UNITS,
+        'headroom_warning_code_units': HEADROOM_WARNING_CODE_UNITS,
         'art_warning_condition': 'code_item.insns_size >= UINT16_MAX / 4',
         'measurement': '16-bit DEX code units, including variable-width instructions and payloads',
         'scope': ['chat UI and generated classes', 'voice UI and generated classes', 'Agent coordinator, execution, Gateway recovery and generated classes', 'Agent runner, tool batch phases and generated classes', 'Tool execution budget, prepared-call phases and generated classes', 'OpenAI provider transport, extracted phases and generated classes'],
@@ -299,7 +362,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
         primary = {name: [row for row in rows if primary_method(row, name)]
                    for name in ('ChatScreen', 'ChatScreenContent')}
         for row in rows:
-            row['code_units_before_warning'] = ART_CODE_UNIT_LIMIT - row['code_units']
+            annotate_headroom(row)
         oversized = [row for row in rows if row['code_units'] >= ART_CODE_UNIT_LIMIT]
         errors = [f'Expected one actual {name} definition, found {len(found)}; wrappers are insufficient'
                   for name, found in primary.items() if len(found) != 1]
@@ -333,6 +396,7 @@ def report_apk(apk, source_commit=None, require_gateway_recovery=False, require_
             'dex_files': dex_names, 'method_count': len(rows),
             'primary_methods': primary, 'oversized_methods': oversized,
             'largest_methods': rows[:25], 'errors': errors,
+            'headroom_counts': headroom_counts(rows),
             'status': 'FAIL' if errors or oversized else 'PASS',
         })
     except (OSError, ValueError, IndexError, struct.error, zipfile.BadZipFile, RuntimeError) as error:
@@ -347,6 +411,8 @@ def report_all_apk(apk, source_commit=None, mapping_path=None):
         'source_commit': source_commit,
         'source_commit_provenance': 'CI checkout revision; package independently hashed',
         'exclusive_max_code_units': ART_CODE_UNIT_LIMIT,
+        'target_code_units': TARGET_CODE_UNITS,
+        'headroom_warning_code_units': HEADROOM_WARNING_CODE_UNITS,
         'measurement': '16-bit DEX code units (code_item.insns_size)',
         'scope': ['all executable packaged methods, including dependencies and R8-generated code'],
         'limitation': 'Static DEX measurement; not evidence of device ART performance or source attribution',
@@ -362,11 +428,12 @@ def report_all_apk(apk, source_commit=None, mapping_path=None):
         if not rows:
             raise ValueError('No executable methods found')
         for row in rows:
-            row['code_units_before_warning'] = ART_CODE_UNIT_LIMIT - row['code_units']
+            annotate_headroom(row)
         oversized = [row for row in rows if row['code_units'] >= ART_CODE_UNIT_LIMIT]
         report.update({
             'dex_files': dex_names, 'method_count': len(rows),
             'oversized_methods': oversized, 'largest_methods': rows[:25],
+            'headroom_counts': headroom_counts(rows),
             'errors': [], 'status': 'FAIL' if oversized else 'PASS',
         })
         if mapping_path is not None:

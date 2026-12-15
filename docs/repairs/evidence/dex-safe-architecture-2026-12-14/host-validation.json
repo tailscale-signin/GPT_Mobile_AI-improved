@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "sourceParent": "ce9c5ffb868d2e48cd9b7515d3d74db983a9defa",
+  "canonicalFast": {
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1691,
+    "passed": 1681,
+    "skipped": 10,
+    "failures": 0,
+    "logSha256": "7e3b31ef1bfd0f64f2f8ed6129e8f3c7796a2f82cb1243335d6899298c762bf2"
+  },
+  "initialCanonicalAttempt": {
+    "testsRun": 1691,
+    "skipped": 10,
+    "failures": 1,
+    "failure": "stale expected retained-route-runtime-observation-v3 versus production version4; corrected only expected label, preserving stronger paired ownership controls"
+  },
+  "focusedDexTests": 56,
+  "benchmarkQualificationTests": 127,
+  "chatPendingInteractionTests": 2,
+  "countsOverlap": "The focused Python suites are included in the canonical count; do not add them.",
+  "localAndroid": "Not admitted by unchanged 8960 MiB memory/cgroup guard; no production compilation or DEX measurement claimed.",
+  "sourceSha256": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner.kt": "012f227893911dfc9e9027e71f6de5d7feaa95b5be862800071b5d7c7b86d5d0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter.kt": "34a628b74a5a17bd2b2f38cf117333d94842702006330e0e8270fc7996678752",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt": "62603681d8d06fc00933645af6bb556fef980ce197527ac3726c845e9dedb0ff",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/audit/AppAuditSourceInventory.kt": "17853ba3f67aedccb4c2e4c364e45f842c7eaf40afe50e6075885e2e1e6996c2",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt": "2cac07c9c1f5cc67e7f4914ba23b7426f0d40b7a66ec667663c40db2cad4e37a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractions.kt": "754c1596586594c6c690e709b5619a6bfa6255cb87a735e07a63f6beb1a83690",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "afd67bbc2c5c0428e70195c38d82df89a1c8907ce15a3d1fb29c853c51daf2e0",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt": "bb7a666884531368b48d79c840816fcc80f7f044ca8b1d445ca665dc785e498c",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatLifecycleEffects.kt": "3f76b3a39b0b29b8a95cc4f69ea47437336b55c856c8b076cf70d636f6d4562a",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatPreferenceEffects.kt": "1a089107057ec4e7786b0afe7723a38b7b5ad0d7b37da5b42f5aab724e18e30e",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatReplyPlaybackEffect.kt": "3df330b506e06bcae8664570ecc6f11935ba0d278bdaa0421a37b0f0977c6e79",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreen.kt": "64448c5c81640151361b22e0fbd601dc5f446efed4b96eb361cf44fcf8f80689",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatSessionObservations.kt": "a6aee7db915a16bb3469daf9af5c564dee1cb4818789b784294140e4a4ae171b",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatPendingInteractionsTest.kt": "b1b312a4d2678185c38c1ff3ae921bfe84faa6ba33adef836bca00805718a743",
+    "docs/architecture/feature-map.json": "44788367f853b007d6f1349870dea3430626da71dafcc55e757279eae53a0f6a",
+    "docs/architecture/feature-map.source.json": "f96ecb5a74bfbbb9466fc7a8c0a6e34413959dc757d5d886f2838ef18ee61c64",
+    "scripts/check_chat_method_size.py": "b0ad2e0465c02153be2aff91c778fb1313161b0e433cb8c397c62aa074e4a55f",
+    "scripts/check_project_dex.py": "de9b7bc63c23dd7fb1fe612b70362423fb2206d1447eb3e88266847cb1e8ed91",
+    "scripts/check_research_dispatch_size.py": "96aef95cfb2d06e7b018e700e3eb6a9084059b134da8403d7f5c525077be75d0",
+    "scripts/tests/test_benchmark_export_qualification.py": "7a4acf096280f91fff038e97f5b1ba5336c75e3184ffe0226212edd98737ca35",
+    "scripts/tests/test_build_stability.py": "715efc95af4d073eaa86fd2f75ce4378b5278dd7657dd90507c11218096cbff1",
+    "scripts/tests/test_chat_method_size.py": "e1897c5e92d43c99f73afc385cedccfe642ea242c3b6d9c3ccd299017af06317",
+    "scripts/tests/test_combined_dispatch_size.py": "f0e7f7eab982db44bcbe97d44c1fb8547ceb955a5330f58a7fbe89d3d10628aa",
+    "scripts/tests/test_project_dex.py": "82a2a899b9d63a619e61e394c28685132d3f3898495186cdc4232ad77b18b812"
+  }
+}

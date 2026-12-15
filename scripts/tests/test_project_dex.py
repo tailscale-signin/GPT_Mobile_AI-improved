@@ -1,11 +1,14 @@
 import contextlib
+import copy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_project_dex as project
@@ -28,6 +31,134 @@ class ProjectDexTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return data
+
+    def baseline(self, report):
+        path = self.root / 'baseline.json'
+        path.write_text(json.dumps(report))
+        return {'baseline': path, 'baseline_commit': COMMIT,
+                'baseline_sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    def test_tiers_warning_and_rejection_headroom_are_independent(self):
+        for units, tier in ((11999, 'healthy'), (12000, 'refactor'), (13999, 'refactor'),
+                            (14000, 'critical'), (16382, 'critical'), (16383, 'oversized')):
+            with self.subTest(units=units):
+                self.write(units)
+                report = project.inspect_project_dex(self.directory, COMMIT)
+                row = report['largest_methods'][0]
+                self.assertEqual(tier, row['headroom_tier'])
+                self.assertEqual(12000 - units, row['code_units_before_target'])
+                self.assertEqual(14000 - units, row['code_units_before_warning'])
+                self.assertEqual(16383 - units, row['code_units_before_rejection'])
+                self.assertEqual(3, report['headroom_counts'][tier])
+                self.assertEqual('FAIL' if units == 16383 else 'PASS', report['status'])
+
+    def test_without_a_baseline_growth_is_unknown_and_all_methods_are_retained(self):
+        self.write(extra={project.REQUIRED_CLASSES[0]: {f'execute{i}': 50 for i in range(40)}})
+        report = project.inspect_project_dex(self.directory, COMMIT)
+        self.assertEqual('PASS', report['status'])
+        self.assertEqual('NOT_SUPPLIED', report['comparison']['status'])
+        self.assertEqual(42, len(report['method_sizes']))
+        self.assertEqual(25, len(report['largest_methods']))
+        self.assertNotIn('delta_code_units', report['largest_methods'][0])
+        self.assertIn('Baseline: **unknown**', project.summary_text(report))
+
+    def test_pinned_baseline_compares_actual_overloads_without_inventing_rename_growth(self):
+        owner = 'Ldev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver;'
+        self.write(11900, extra={owner: {('resolve', '()V'): 500, ('resolve', '(I)V'): 12000, 'removed': 10}})
+        selected = self.baseline(project.inspect_project_dex(self.directory, COMMIT))
+        self.write(14000, extra={owner: {('resolve', '()V'): 1500, ('resolve', '(I)V'): 11000, 'new': 15000}})
+        report = project.inspect_project_dex(self.directory, 'f' * 40, **selected)
+        self.assertEqual('PASS', report['status'], report)
+        comparison = report['comparison']
+        self.assertEqual('COMPARED', comparison['status'])
+        self.assertEqual(COMMIT, comparison['baseline_source_commit'])
+        self.assertEqual(5, comparison['matched_methods'])
+        self.assertEqual(4, comparison['increased_methods'])
+        self.assertEqual(1, comparison['decreased_methods'])
+        self.assertEqual(1, comparison['new_method_identities'])
+        self.assertEqual(1, comparison['removed_method_identities'])
+        actual = {row['signature']: row for row in report['largest_methods'] if row['method'] == 'resolve'}
+        self.assertEqual(1000, actual['()V']['delta_code_units'])
+        self.assertEqual(-1000, actual['(I)V']['delta_code_units'])
+        new = next(row for row in report['largest_methods'] if row['method'] == 'new')
+        self.assertIsNone(new['baseline_code_units'])
+        self.assertIsNone(new['delta_code_units'])
+        self.assertEqual('NEW_IDENTITY', new['baseline_match'])
+
+    def test_missing_stale_or_tampered_baseline_pins_fail_closed(self):
+        self.write()
+        selected = self.baseline(project.inspect_project_dex(self.directory, COMMIT))
+        cases = (
+            dict(selected, baseline_commit=None), dict(selected, baseline_sha256=None),
+            dict(selected, baseline_commit='main'), dict(selected, baseline_commit='f' * 40),
+            dict(selected, baseline_sha256='0' * 64), dict(selected, baseline=None),
+        )
+        for candidate in cases:
+            with self.subTest(candidate=candidate):
+                report = project.inspect_project_dex(self.directory, 'f' * 40, **candidate)
+                self.assertEqual('ERROR', report['status'])
+                self.assertEqual('PASS', report['dex_measurement_status'])
+                self.assertEqual(3, report['method_count'])
+                self.assertTrue(report['errors'])
+
+    def test_malformed_or_incompatible_baselines_cannot_be_selected(self):
+        self.write()
+        original = project.inspect_project_dex(self.directory, COMMIT)
+        cases = [dict(original, schema_version=1), dict(original, schema_version=2.0), dict(original, status='FAIL'),
+                 dict(original, errors=['failed']), dict(original, oversized_methods=[{}]),
+                 dict(original, scope_fingerprint='0' * 64), dict(original, build_variant='release'),
+                 dict(original, exclusive_max_code_units=20000), dict(original, method_count=2),
+                 dict(original, method_sizes=original['method_sizes'][:1]),
+                 dict(original, method_sizes=original['method_sizes'] * 2, method_count=6),
+                 dict(original, dex_files=[]), dict(original, inventory_method_count=2)]
+        for key, value in (('code_units', True), ('code_units', 16383), ('signature', '(V)V'),
+                           ('signature', '()'), ('class', 'Lunrelated/Other;'), ('method', '')):
+            candidate = copy.deepcopy(original)
+            candidate['method_sizes'][0][key] = value
+            cases.append(candidate)
+        for index, candidate in enumerate(cases):
+            with self.subTest(case=index):
+                report = project.inspect_project_dex(self.directory, 'f' * 40, **self.baseline(candidate))
+                self.assertEqual('ERROR', report['status'])
+                self.assertEqual('PASS', report['dex_measurement_status'])
+
+    def test_baseline_error_preserves_actual_oversized_measurement(self):
+        self.write()
+        selected = self.baseline(project.inspect_project_dex(self.directory, COMMIT))
+        selected['baseline_sha256'] = '0' * 64
+        self.write(17000)
+        report = project.inspect_project_dex(self.directory, 'f' * 40, **selected)
+        self.assertEqual('ERROR', report['status'])
+        self.assertEqual('FAIL', report['dex_measurement_status'])
+        self.assertEqual(17000, report['oversized_methods'][0]['code_units'])
+
+    def test_duplicate_json_keys_and_missing_artifacts_fail_closed(self):
+        self.write()
+        selected = self.baseline(project.inspect_project_dex(self.directory, COMMIT))
+        path = selected['baseline']
+        path.write_text(path.read_text().replace('"status": "PASS"', '"status": "FAIL", "status": "PASS"', 1))
+        selected['baseline_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+        report = project.inspect_project_dex(self.directory, 'f' * 40, **selected)
+        self.assertEqual('ERROR', report['status'])
+        self.assertIn('Duplicate key', report['errors'][0])
+        path.unlink()
+        report = project.inspect_project_dex(self.directory, 'f' * 40, **selected)
+        self.assertEqual('ERROR', report['status'])
+
+    def test_cli_retains_complete_inventory_but_prints_bounded_diagnostics_and_summary(self):
+        self.write(14000)
+        output = self.root / 'report.json'
+        summary = self.root / 'summary.md'
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = project.main([str(self.directory), '--source-commit', COMMIT,
+                                 '--report', str(output), '--summary', str(summary)])
+        self.assertEqual(0, code)
+        self.assertEqual(3, len(json.loads(output.read_text())['method_sizes']))
+        self.assertNotIn('method_sizes', json.loads(stdout.getvalue()))
+        self.assertIn('critical', summary.read_text())
+        self.assertIn('Baseline: **unknown**', summary.read_text())
+        self.assertIn('0 / 2,383', summary.read_text())
 
     def test_actual_code_units_use_the_unchanged_art_boundary(self):
         for units, status in ((14_000, 'PASS'), (16_382, 'PASS'), (16_383, 'FAIL'), (16_446, 'FAIL')):
@@ -88,7 +219,9 @@ class ProjectDexTest(unittest.TestCase):
     def test_nested_agp_output_and_cli_failure_report(self):
         self.write(16_446, name='0/classes.dex')
         output = self.root / 'reports/project-dex.json'
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()), patch.dict(os.environ, {
+            'GITHUB_STEP_SUMMARY': str(self.root / 'failure-summary.md'),
+        }):
             code = project.main([str(self.directory), '--source-commit', COMMIT, '--report', str(output)])
         self.assertEqual(1, code)
         report = json.loads(output.read_text())

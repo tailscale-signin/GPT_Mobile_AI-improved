@@ -39,6 +39,9 @@ class CombinedDispatchSizeTest(unittest.TestCase):
                 (repository + ';', 'restoreGitHubTaskExecutionPolicy'),
                 (repository + ';', 'access$restoreGitHubTaskExecutionPolicy'),
                 (repository + '$restoreGitHubTaskExecutionPolicy$1;', 'invokeSuspend'),
+                (SIZE.COMBINED_PLANNER + ';', 'freezeAndPersistEvidence'),
+                (SIZE.COMBINED_PLANNER + ';', 'freezeAndPersistSnapshot'),
+                (SIZE.COMBINED_PLANNER + '$FutureExtractedPhase;', 'invokeSuspend'),
             ):
                 for units, rejected in ((16382, False), (16383, True)):
                     with self.subTest(owner=owner, method=method, code_units=units):
@@ -121,5 +124,5 @@ class CombinedDispatchSizeTest(unittest.TestCase):
 
     def test_guard_uses_art_code_units_and_does_not_match_unrelated_names(self):
         self.assertEqual(16383, SIZE.ART_CODE_UNIT_LIMIT)
-        self.assertFalse(SIZE.is_dispatch_method(SIZE.COMBINED_PLANNER + ';', 'prepareFallback'))
+        self.assertTrue(SIZE.is_dispatch_method(SIZE.COMBINED_PLANNER + ';', 'prepareFallback'))
         self.assertFalse(SIZE.is_dispatch_method('Lother/Planner;', 'prepare'))

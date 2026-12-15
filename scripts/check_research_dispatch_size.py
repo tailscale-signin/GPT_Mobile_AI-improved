@@ -43,11 +43,9 @@ DISPATCH_STAGES = (
 
 def is_dispatch_method(descriptor, name):
     if descriptor.startswith(COMBINED_PLANNER):
-        stages = ('prepare', 'freezeAndPersist', 'persistFrozenHandoff')
-        return name in stages or any(
-            name == 'access$' + stage or descriptor.startswith(COMBINED_PLANNER + '$' + stage + '$')
-            for stage in stages
-        )
+        # Every extracted helper and generated continuation stays inside the
+        # measured scope. Required entry-point checks below remain separate.
+        return True
     if descriptor.startswith(AGENT_PREFIXES):
         return True
     if not descriptor.startswith('Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl'):

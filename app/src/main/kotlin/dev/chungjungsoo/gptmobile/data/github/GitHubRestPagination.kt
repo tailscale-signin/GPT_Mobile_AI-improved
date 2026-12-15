@@ -82,6 +82,22 @@ internal class GitHubRestPagination {
         }
         // A last-page relation may not invent a next-page recipe, but it can
         // disprove a terminal claim or contradict an otherwise valid next link.
+        // A previous-page link is also evidence about the current collection.
+        // Reject contradictory or foreign navigation rather than treating it as
+        // a terminal observation when no next link is present.
+        val previousEntries = links.filter { it.groupValues[2].split(' ').any { relation -> relation.equals("prev", true) } }
+        if (previousEntries.size > 1) invalid = true
+        previousEntries.singleOrNull()?.let { entry ->
+            val target = runCatching { URI(entry.groupValues[1]) }.getOrNull()
+            val params = target?.let(::query)
+            val previous = params?.get("page")?.singleOrNull()?.toIntOrNull() ?: if (params != null && "page" !in params) 1 else null
+            if (target == null ||
+                !sameOrigin(current, target) ||
+                !sameEndpoint(current, target, origin, authentication) ||
+                params?.minus("page") != args.minus("page") ||
+                number <= 1 || previous != number - 1
+            ) invalid = true
+        }
         lastEntries.singleOrNull()?.let { entry ->
             val target = runCatching { URI(entry.groupValues[1]) }.getOrNull()
             val params = target?.let(::query)

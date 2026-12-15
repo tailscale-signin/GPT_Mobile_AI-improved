@@ -136,7 +136,8 @@ internal object ToolArgumentValidator {
         val selectors = catalog?.singleActionSelectors(arguments).orEmpty()
         val operation = toolName.githubOperationFamily()
         val selector = selectorProblem(operation, arguments, schema)
-        val receipt = rejectionReceipt(operation, arguments, schema, validationErrors, selector)
+        val prConstraints = ciRejections.takeIf { operation == "github_pr" }.orEmpty()
+        val receipt = rejectionReceipt(operation, arguments, schema, validationErrors, selector, prConstraints)
         val jobRead = if (selector?.field == "job_id") ciJobDiscovery(arguments) else null
         val selectJobRead = jobRead != null && errors(jobRead, schema).isNotEmpty()
         val correction = when {
@@ -280,11 +281,12 @@ internal object ToolArgumentValidator {
                     val ci = ciRejections.takeIf { toolName.githubOperationFamily() == "github_ci" }.orEmpty()
                         .filter { it.fields.isNotEmpty() && it.fields.all(declaredFields::contains) }
                     if (ci.isNotEmpty()) put("semantic_ci_rules", JsonArray(ci.map { it.rule.name }.distinct().sorted().map(::JsonPrimitive)))
+                    val prFields = prConstraints.flatMap { it.fields }.filter { it in declaredFields && it in IssueReportIncidentCapsule.fieldNames }
                     val missingWatchSelector = operation == "github_watch_checks" && "view_cursor" !in arguments && GitHubOperationArguments.watchSelectors.none(arguments::containsKey) && !GitHubOperationArguments.wholeCommitWatch(arguments)
                     val watchFields = if (missingWatchSelector) GitHubOperationArguments.watchSelectors else emptyList()
                     val fields = (
                         unknownFields + nestedUnknown.filter { it in IssueReportIncidentCapsule.fieldNames } +
-                            effectiveReadRules.flatMap { it.fields.asList() } + ci.flatMap { it.fields } + watchFields
+                            effectiveReadRules.flatMap { it.fields.asList() } + ci.flatMap { it.fields } + prFields + watchFields
                         ).distinct().sorted()
                     if (fields.isNotEmpty()) put("validation_field_names", JsonArray(fields.take(12).map(::JsonPrimitive)))
                 }
@@ -294,7 +296,7 @@ internal object ToolArgumentValidator {
     }
 
     /** Typed cause and constraint classes; no argument values enter public diagnostic fields. */
-    private fun rejectionReceipt(operation: String, arguments: JsonObject, schema: JsonObject, validationErrors: List<String>, selector: SelectorProblem?): JsonObject {
+    private fun rejectionReceipt(operation: String, arguments: JsonObject, schema: JsonObject, validationErrors: List<String>, selector: SelectorProblem?, prConstraints: Set<GitHubOperationArguments.CiRejection>): JsonObject {
         val properties = (schema["properties"] as? JsonObject).orEmpty()
         val missing = (schema["required"] as? JsonArray).orEmpty().filterIsInstance<JsonPrimitive>()
             .filter { it.isString && it.content !in arguments }.map { it.content }.toMutableSet()
@@ -306,6 +308,22 @@ internal object ToolArgumentValidator {
         selector?.let { if (it.missing) missing += it.field else invalid += it.field }
         val classes = linkedSetOf<String>()
         validate(arguments, schema, "$", 0, classes)
+        for (constraint in prConstraints) {
+            for (field in constraint.fields) {
+                if (field !in properties) continue
+                if (field !in arguments) {
+                    missing += field
+                    classes += "MISSING_REQUIRED"
+                } else {
+                    invalid += field
+                    classes += when (constraint.rule) {
+                        GitHubOperationArguments.CiRule.MISSING_SELECTOR -> "EMPTY_STRING"
+                        GitHubOperationArguments.CiRule.POSITIVE_ID -> "OUT_OF_RANGE"
+                        else -> "COMPOSITE_CONSTRAINT"
+                    }
+                }
+            }
+        }
         if (operation == "github_context" && arguments["action"] == JsonPrimitive("repositories") && "view_cursor" !in arguments && "query" in properties) {
             when (val query = arguments["query"]) {
                 null -> {

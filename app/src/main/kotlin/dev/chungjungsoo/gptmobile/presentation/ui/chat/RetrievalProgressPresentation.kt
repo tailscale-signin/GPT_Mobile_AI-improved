@@ -14,17 +14,23 @@ internal data class RetrievalProgressPresentation(
     val inference: String,
     val cloud: String,
     val verification: String,
-    val measurementNote: String?
+    val measurementNote: String?,
+    val sourceCoverage: String? = null,
+    val costScope: String? = null
 )
 
 /** Only the versioned, top-level tool receipt is presented; source documents stay source data. */
 internal fun retrievalProgressPresentation(toolName: String, modelToolName: String, result: String?, executionReceipt: JsonObject? = null): RetrievalProgressPresentation? {
-    executionReceipt?.let { retrievalProgressPresentation(toolName, modelToolName, it.toString()) }?.let { return it }
     val supported = setOf("web_search", "crawler", "read_url", "read_file_slice")
     if (listOf(toolName, modelToolName).none { it.substringAfterLast("__").lowercase(Locale.ROOT) in supported }) return null
-    if (result == null || result.length > 1_048_576) return null
-    val envelope = runCatching { Json.parseToJsonElement(result) as? JsonObject }.getOrNull() ?: return null
-    val receipt = envelope["retrieval"] as? JsonObject ?: return null
+    val receipt = if (executionReceipt?.containsKey("retrieval") == true) {
+        // A malformed or newer checkpoint must not fall back to conflicting display data.
+        executionReceipt["retrieval"] as? JsonObject
+    } else {
+        if (result == null || result.length > 1_048_576) return null
+        val envelope = runCatching { Json.parseToJsonElement(result) as? JsonObject }.getOrNull()
+        envelope?.get("retrieval") as? JsonObject
+    } ?: return null
     if (receipt.string("source") != "retrieval_intelligence" || receipt.number("schemaVersion") != 1L) return null
     val pageBasis = receipt.string("pageCountBasis")
     val peakBasis = receipt.string("inferencePeakBasis")
@@ -42,6 +48,7 @@ internal fun retrievalProgressPresentation(toolName: String, modelToolName: Stri
     val admitted = receipt.number("admittedInferenceSlots")?.takeIf { it in 1..8 }?.toString() ?: "unknown"
     val stage = when (receipt.string("stage")) {
         "PLAN" -> "Planning queries"
+        "RANK" -> "Ranking sources"
         "ACQUISITION" -> "Acquiring evidence"
         "EXTRACT", "EXTRACTION" -> "Extracting evidence"
         "REVIEW" -> "Reviewing claims"
@@ -49,8 +56,11 @@ internal fun retrievalProgressPresentation(toolName: String, modelToolName: Stri
         "COMPLETE" -> "Finished"
         else -> "Reported activity"
     }
-    val status = when (receipt.string("state")) {
-        "READY", "PLAN", "EXTRACT", "REVIEW", "GAPS" -> null
+    val state = receipt.string("state")
+    val status = when (state) {
+        "READY", "PLAN", "RANK", "EXTRACT", "REVIEW", "GAPS" -> null
+        "ACQUISITION_FAILED" -> "Search failed. Check the source connection and tool permissions before trying again."
+        "PARTIAL_ACQUISITION" -> "Some follow-up searches failed. Only available sources are included."
         "MODEL_UNAVAILABLE" -> "The selected AI profile was unavailable. Evidence preparation may be incomplete."
         "POLICY_CHANGED" -> "Retrieval paused because its permissions or settings changed."
         "INVALID_MODEL_OUTPUT" -> "An AI response could not be used. Evidence preparation may be incomplete."
@@ -64,13 +74,33 @@ internal fun retrievalProgressPresentation(toolName: String, modelToolName: Stri
         "REVIEWED_WITH_CITATION_CHECKS" -> "Quote matches checked; AI review is not independent."
         "PARTIAL_REVIEW" -> "Some claims remain unreviewed. AI review is not independent."
         "REVIEW_FOUND_ISSUES" -> "Review found unsupported claims or contradictions. Evidence requires further checking."
+        "SNIPPETS_ONLY" -> "Search snippets only. Page contents were not checked."
         "DISABLED" -> "Verification disabled."
         "UNAVAILABLE" -> "Verification unavailable."
         "NOT_RUN" -> "Verification has not run."
         else -> "Verification status unavailable."
     }
+    val retained = receipt.number("retainedSourceCount")?.takeIf { it <= Int.MAX_VALUE }
+    val projected = receipt.number("projectedSourceCount")
+    val heading = when {
+        state == "ACQUISITION_FAILED" -> "Search failed"
+        state in setOf("CANCELED", "CANCELLED") -> "Retrieval canceled"
+        state == "POLICY_CHANGED" -> "Retrieval paused"
+        stage == "Finished" && status != null -> "Retrieval incomplete"
+        else -> "Retrieval intelligence · $stage"
+    }
     return RetrievalProgressPresentation(
-        heading = "Retrieval intelligence · $stage",
+        heading = heading,
+        sourceCoverage = if (retained != null && projected != null && projected < retained) {
+            "$projected of $retained retained sources selected before the answer budget was applied."
+        } else {
+            null
+        },
+        costScope = if (receipt.string("cloudBudgetScope") == "HELPER_INFERENCE_ONLY") {
+            "Helper model costs only. Search services and the final answer are excluded."
+        } else {
+            null
+        },
         status = status,
         acquisition = "${receipt.count("queries")} queries · $pages · ${receipt.count("uniqueSources")} unique sources",
         inference = if (receipt.string("workerCountBasis") == "COMPLETED_MODEL_RESPONSES") {

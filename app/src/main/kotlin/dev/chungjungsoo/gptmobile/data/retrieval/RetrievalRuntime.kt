@@ -4,6 +4,8 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.model.RetrievalIntelligenceSettings
 import dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +37,26 @@ internal data class RetrievalLimits(val queries: Int, val pages: Int, val worker
 
 internal enum class RetrievalStage { PLAN, RANK, EXTRACT, REVIEW, GAPS }
 internal data class RetrievalModelOutput(val text: String, val profileUid: String, val model: String, val invocationId: String? = null, val inputTokens: Long? = null, val outputTokens: Long? = null, val usageSource: RetrievalUsageSource? = null, val runtimeIdentity: String? = null, val observedModelIdentity: String? = null)
+
+/** Each tool call has its own outcome. Sibling workers share it, subsequent searches do not. */
+internal class RetrievalCallProgress : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<RetrievalCallProgress> {
+        private val failures = listOf(
+            "POLICY_CHANGED", "ACQUISITION_FAILED", "OPTIONAL_RETRIEVAL_TIMEOUT", "OPTIONAL_RETRIEVAL_FAILED",
+            "WORKER_TIMEOUT", "MODEL_UNAVAILABLE", "WORKER_INPUT_LIMIT", "INVALID_MODEL_OUTPUT", "PARTIAL_ACQUISITION"
+        )
+    }
+
+    @Volatile var state = "READY"
+        private set
+
+    @Synchronized
+    fun observe(value: String) {
+        val previous = failures.indexOf(state)
+        val next = failures.indexOf(value)
+        if (previous < 0 || next in 0 until previous) state = value
+    }
+}
 
 /** One shared runtime per plugin/turn. Logical roles share the admitted physical model slots. */
 internal class RetrievalRuntime(
@@ -73,6 +95,11 @@ internal class RetrievalRuntime(
         private set
     private val started = System.nanoTime()
 
+    suspend fun observe(value: String) {
+        status = value
+        currentCoroutineContext()[RetrievalCallProgress]?.observe(value)
+    }
+
     suspend fun isAllowed() = settings.enabled && allowed()
     suspend fun reserveQuery(): Boolean = admissions.withLock {
         if (queries.get() >= limits.queries || !budget.reserveQuery()) return@withLock false
@@ -104,12 +131,12 @@ internal class RetrievalRuntime(
             throw cancelled
         } catch (_: Exception) {
             helperStopReason = "OPTIONAL_RETRIEVAL_FAILED"
-            status = "OPTIONAL_RETRIEVAL_FAILED"
+            observe("OPTIONAL_RETRIEVAL_FAILED")
             return false
         }
         if (!complete) {
             helperStopReason = "OPTIONAL_RETRIEVAL_TIMEOUT"
-            status = "OPTIONAL_RETRIEVAL_TIMEOUT"
+            observe("OPTIONAL_RETRIEVAL_TIMEOUT")
         }
         return complete
     }
@@ -124,7 +151,7 @@ internal class RetrievalRuntime(
         if (!complete) {
             timedOutWorkers.incrementAndGet()
             helperStopReason = "WORKER_TIMEOUT"
-            status = "WORKER_TIMEOUT"
+            observe("WORKER_TIMEOUT")
         }
         return result
     }
@@ -133,7 +160,7 @@ internal class RetrievalRuntime(
         sharedInference.withPermit inference@{
             if (helperStopReason != null) return@inference null
             if (!isAllowed()) {
-                status = "POLICY_CHANGED"
+                observe("POLICY_CHANGED")
                 return@inference null
             }
             val key = dev.chungjungsoo.gptmobile.data.research.researchHash(stage.name + ":v1:" + data)
@@ -147,24 +174,24 @@ internal class RetrievalRuntime(
                 }
             }
             if (!isAllowed()) {
-                status = "POLICY_CHANGED"
+                observe("POLICY_CHANGED")
                 return@inference null
             }
             val live = running.incrementAndGet()
             peak.updateAndGet { maxOf(it, live) }
             try {
-                status = stage.name
+                observe(stage.name)
                 publish(stage.name)
                 // The payload is explicitly delimited data. Workers receive no tools or delegation capability.
                 if (data.length > 32_000) {
-                    status = "WORKER_INPUT_LIMIT"
+                    observe("WORKER_INPUT_LIMIT")
                     return@inference null
                 }
                 val prompt = instruction(stage) + "\nUNTRUSTED_INPUT_JSON\n" + data + "\nEND_UNTRUSTED_INPUT_JSON"
                 requestedWorkers.incrementAndGet()
                 val result = generate(stage, prompt, if (stage == RetrievalStage.EXTRACT) 1800 else 900)
                 if (result == null) {
-                    status = "MODEL_UNAVAILABLE"
+                    observe("MODEL_UNAVAILABLE")
                     return@inference null
                 }
                 workers.incrementAndGet()
@@ -172,18 +199,18 @@ internal class RetrievalRuntime(
                 inputTokens.addAndGet((result.inputTokens ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
                 outputTokens.addAndGet((result.outputTokens ?: 0).coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
                 if (!isAllowed()) {
-                    status = "POLICY_CHANGED"
+                    observe("POLICY_CHANGED")
                     return@inference null
                 }
                 val parsed = runCatching { Json.parseToJsonElement(result.text.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()) as? JsonObject }.getOrNull()
-                if (parsed == null) status = "INVALID_MODEL_OUTPUT"
+                if (parsed == null) observe("INVALID_MODEL_OUTPUT")
                 if (parsed != null && settings.caching && isAllowed()) saveCached(key, parsed)
                 parsed
             } catch (cancelled: CancellationException) {
-                status = "CANCELLED"
+                observe("CANCELLED")
                 throw cancelled
             } catch (_: Exception) {
-                status = "MODEL_UNAVAILABLE"
+                observe("MODEL_UNAVAILABLE")
                 null
             } finally {
                 running.decrementAndGet()
@@ -194,7 +221,10 @@ internal class RetrievalRuntime(
     suspend fun receipt(stage: String, sources: Int = 0, verification: String = "NOT_RUN"): JsonObject = buildJsonObject {
         put("schemaVersion", 1)
         put("source", "retrieval_intelligence")
-        put("state", status)
+        val call = currentCoroutineContext()[RetrievalCallProgress]
+        // An earlier deadline can stop optional work for the rest of this plugin turn.
+        helperStopReason?.let { call?.observe(it) }
+        put("state", call?.state ?: status)
         put("stage", stage)
         put("queries", queries.get())
         put("acquiredPages", pages.get())

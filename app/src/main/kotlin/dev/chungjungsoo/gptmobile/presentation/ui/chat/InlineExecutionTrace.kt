@@ -204,7 +204,7 @@ fun InlineExecutionTrace(
                         }
                         Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                     }
-                    retrievalProgress?.let { RetrievalProgressCard(it, Modifier.padding(top = 8.dp)) }
+                    retrievalProgress?.let { RetrievalProgressCard(it, Modifier.padding(top = 8.dp), expanded = expanded) }
                     AnimatedVisibility(
                         visible = expanded,
                         enter = expandVertically(defaultSpatialSpec()) + fadeIn(fastEffectsSpec()),

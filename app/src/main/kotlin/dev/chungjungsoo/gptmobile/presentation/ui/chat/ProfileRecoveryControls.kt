@@ -104,6 +104,7 @@ internal fun ProfileRecoveryActions(
     onRetry: () -> Unit,
     enabled: Boolean = true,
     failureDetail: String = "",
+    failureCategory: String? = null,
     onInspectCheckpoint: (() -> Unit)? = null
 ) {
     val now by dev.chungjungsoo.gptmobile.presentation.common.freeProviderClock()
@@ -148,12 +149,12 @@ internal fun ProfileRecoveryActions(
                 TextButton(onClick = onSettings, enabled = enabled) { Text("Change settings for $profileName") }
             }
             ProfileRecoveryKind.SETTINGS -> {
-                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, failureDetail)
+                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(failureCategory, failureDetail)
                 Text(advice?.explanation ?: "Change the rejected configuration before starting a new request. Saved replies and tool results remain.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onSettings, enabled = enabled) { Text("Change settings for $profileName") }
             }
             ProfileRecoveryKind.CHECKPOINT -> {
-                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(null, failureDetail)
+                val advice = dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(failureCategory, failureDetail)
                 Text(advice?.title ?: "Review saved work", style = MaterialTheme.typography.labelMedium)
                 Text(advice?.explanation ?: "Inspect the retained task and its supported recovery action before continuing.", style = MaterialTheme.typography.bodySmall)
                 onInspectCheckpoint?.let { inspect -> TextButton(onClick = inspect, enabled = enabled) { Text("Inspect saved task") } }

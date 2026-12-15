@@ -34,11 +34,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
 import dev.chungjungsoo.gptmobile.data.database.entity.ChatRoomV2
 import dev.chungjungsoo.gptmobile.presentation.common.GlassBackdropHost
 import dev.chungjungsoo.gptmobile.presentation.common.glassBackdropSource
@@ -110,6 +112,38 @@ class ComposerControlsInstrumentedTest {
             assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT), selections)
             assertEquals(0, sent)
             assertEquals(draft, input.text.toString())
+        }
+    }
+
+    @Test
+    fun messageSettingsKeepLengthAcrossProfileResetAndRefreshPreview() {
+        val effort = mutableStateOf<IntelligenceEffort?>(null)
+        val length = mutableStateOf(ResponseDetail.NORMAL)
+        composeRule.setContent {
+            MaterialTheme {
+                IntelligenceEffortControls(
+                    effort = effort.value,
+                    onSelect = { effort.value = it },
+                    leadingActions = {},
+                    trailingActions = {},
+                    answerDetail = length.value,
+                    onSelectAnswerDetail = { length.value = it },
+                    onResetEffort = { effort.value = null },
+                    profilePreview = { level, _ -> Text("Preview ${level?.title ?: "default"}") }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        composeRule.onNodeWithTag("chat_answer_detail_detailed").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chat_profile_preview").performScrollTo().performClick()
+        composeRule.onNodeWithText("Preview default").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_effort_setting_pro").performScrollTo().performClick()
+        composeRule.onNodeWithText("Preview Pro").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_effort_default").performScrollTo().performClick()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.runOnIdle {
+            assertEquals(null, effort.value)
+            assertEquals(ResponseDetail.DETAILED, length.value)
         }
     }
 

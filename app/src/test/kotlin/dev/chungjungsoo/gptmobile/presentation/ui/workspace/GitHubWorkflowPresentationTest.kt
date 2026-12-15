@@ -24,6 +24,12 @@ class GitHubWorkflowPresentationTest {
         val stopped = run(AgentRunStatus.PARTIAL).copy(terminalError = "GITHUB_VERIFICATION_INTERNAL_ERROR")
         val snapshot = GitHubWorkflowPresentation.snapshot(stopped, emptyList(), true, verdict)
         assertEquals(listOf(TaskRecoveryAction.RESUME_VERIFICATION), snapshot.recovery)
+        assertEquals(TaskRecoveryAction.RESUME_VERIFICATION, snapshot.inspectionAction())
+        assertEquals(null, snapshot.copy(approvalRequired = true).inspectionAction())
+        assertEquals(null, snapshot.copy(inconsistentRequirements = true).inspectionAction())
+        assertEquals(null, snapshot.copy(unresolvedActivity = true).inspectionAction())
+        assertEquals(null, snapshot.copy(reconciliationRequired = true).inspectionAction())
+        assertEquals(null, snapshot.copy(recovery = listOf(TaskRecoveryAction.RETRY_FAILED_STAGE)).inspectionAction())
         assertEquals("RESUME_VERIFICATION", snapshot.effectiveRecoveryAction)
         assertEquals("Resume verification", snapshot.recoveryLabel)
         assertTrue(GitHubWorkflowPresentation.snapshot(stopped.copy(synthesisSnapshot = "accepted combined turn"), emptyList(), true, verdict).recovery.isEmpty())
@@ -71,11 +77,31 @@ class GitHubWorkflowPresentationTest {
         assertFalse(view.verificationAvailable)
     }
 
+    @Test fun completionCannotOverrideUnconfirmedRemoteOperationsOrPendingApproval() {
+        for (field in listOf(
+            """"requires_reconciliation":true""",
+            """"execution_ledger":{"unresolved_remote_outcomes":1}""",
+            """"execution_ledger":{"pending_approvals":[{"id":"approval"}]}"""
+        )) {
+            val verdict = Json.parseToJsonElement("""{"completion_verified":true,"evidence_retention_complete":true,"requirements":[{"requirement":"Check","status":"PASSED"}],$field}""") as JsonObject
+            val snapshot = GitHubWorkflowPresentation.snapshot(run(), emptyList(), true, verdict)
+            assertEquals(GitHubAcceptanceStatus.BLOCKED, snapshot.acceptance)
+            assertTrue(snapshot.reconciliationRequired || snapshot.approvalRequired)
+            assertTrue(snapshot.recovery.isEmpty())
+            assertFalse(snapshot.providerRetrySchedulable)
+        }
+    }
+
     @Test fun savedVerifierRequiresCompleteEvidenceForPass() {
         val verdict = Json.parseToJsonElement("""{"completion_verified":true,"evidence_retention_complete":true,"requirements":[{"requirement":"Fix and test","status":"PASSED"}]}""") as kotlinx.serialization.json.JsonObject
         val verified = GitHubWorkflowPresentation.snapshot(run(), emptyList(), true, verdict)
         assertEquals(GitHubAcceptanceStatus.PASS, verified.acceptance)
         assertTrue(verified.recovery.isEmpty())
+        val pending = event("running", status = ToolEventStatus.RUNNING)
+        val unfinished = GitHubWorkflowPresentation.snapshot(run(), listOf(pending), true, verdict)
+        assertEquals(GitHubAcceptanceStatus.BLOCKED, unfinished.acceptance)
+        assertEquals(null, unfinished.inspectionAction())
+        assertEquals(GitHubAcceptanceStatus.BLOCKED, GitHubWorkflowPresentation.snapshot(run(), emptyList(), false, verdict).acceptance)
         val missing = GitHubWorkflowPresentation.snapshot(run(), emptyList(), true, verdict, evidenceReadFailed = true)
         assertEquals(GitHubAcceptanceStatus.BLOCKED, missing.acceptance)
         assertEquals(GitHubAcceptanceStatus.BLOCKED, missing.criteria.single().status)

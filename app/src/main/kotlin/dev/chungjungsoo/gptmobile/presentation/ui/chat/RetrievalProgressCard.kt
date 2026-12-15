@@ -20,7 +20,7 @@ internal fun ToolEvent.retrievalProgressPresentation(displayResult: String?): Re
     retrievalProgressPresentation(toolName, modelToolName, displayResult, ToolResultCheckpoint.execution(this))
 
 @Composable
-internal fun RetrievalProgressCard(presentation: RetrievalProgressPresentation, modifier: Modifier = Modifier) {
+internal fun RetrievalProgressCard(presentation: RetrievalProgressPresentation, modifier: Modifier = Modifier, expanded: Boolean = true) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("retrieval_progress_receipt"),
         shape = RoundedCornerShape(12.dp),
@@ -29,11 +29,14 @@ internal fun RetrievalProgressCard(presentation: RetrievalProgressPresentation, 
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(presentation.heading, style = MaterialTheme.typography.labelLarge)
             presentation.status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            listOf(presentation.acquisition, presentation.inference, presentation.cloud, presentation.verification).forEach {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            presentation.measurementNote?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(presentation.acquisition, style = MaterialTheme.typography.bodySmall)
+            presentation.sourceCoverage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text(presentation.verification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (expanded) {
+                Text(presentation.inference, style = MaterialTheme.typography.bodySmall)
+                presentation.measurementNote?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                Text(presentation.cloud, style = MaterialTheme.typography.bodySmall)
+                presentation.costScope?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             }
         }
     }

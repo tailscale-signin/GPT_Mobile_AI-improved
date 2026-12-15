@@ -1200,6 +1200,12 @@ class ProgressiveToolCatalog(
                     executionReceipt = buildJsonObject {
                         put("failed_stage", "tool_precheck")
                         put("phase", "PRECHECK_REJECTED")
+                        val field = if (tool == null) "names" else "action"
+                        put("validation_error_count", 1)
+                        put("invalid_field_count", 1)
+                        put("invalid_fields", JsonArray(listOf(JsonPrimitive(field))))
+                        put("validation_field_names", JsonArray(listOf(JsonPrimitive(field))))
+                        put("invalid_field_classes", JsonArray(listOf(JsonPrimitive(if (tool == null) "COMPOSITE_CONSTRAINT" else "INVALID_ENUM"))))
                         put("reason_code", "TOOL_ARGUMENT_CONSTRAINT_REJECTED")
                         put("dispatched", false)
                         put("retryable", false)

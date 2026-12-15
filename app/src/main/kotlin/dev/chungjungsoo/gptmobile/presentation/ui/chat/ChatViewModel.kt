@@ -68,6 +68,7 @@ import dev.chungjungsoo.gptmobile.data.voice.VoiceTurnAdmission
 import dev.chungjungsoo.gptmobile.presentation.StartupRecoveryGate
 import dev.chungjungsoo.gptmobile.presentation.ui.setup.DownloadedLocalModelOption
 import dev.chungjungsoo.gptmobile.presentation.ui.thinking.ThinkingParser
+import dev.chungjungsoo.gptmobile.presentation.ui.workspace.inspectionAction
 import dev.chungjungsoo.gptmobile.util.AttachmentPayloadCache
 import dev.chungjungsoo.gptmobile.util.ChatToolUtils
 import dev.chungjungsoo.gptmobile.util.FileUtils
@@ -1403,8 +1404,13 @@ class ChatViewModel @Inject constructor(
                 conversationDelegation = config.delegation?.let { currentFeatures.conversationDelegation + (room.id to it) } ?: currentFeatures.conversationDelegation
             )
             if (!room.isTemporary) {
-                config.intelligenceEffort?.let { next = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveIntelligenceEffort(next, room.id, _combinedConversationIdentity.value, it) }
-                config.answerDetail?.let { next = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveAnswerDetail(next, room.id, _combinedConversationIdentity.value, it) }
+                next = dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveComposerSettings(
+                    next,
+                    room.id,
+                    _combinedConversationIdentity.value,
+                    config.intelligenceEffort,
+                    config.answerDetail
+                )
             }
             next
         }
@@ -2724,16 +2730,14 @@ class ChatViewModel @Inject constructor(
     /** Reject a stale dialog callback before changing the current composer or its saved settings. */
     internal fun applyComposerIntelligenceEffort(
         owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner,
-        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort,
-        answerDetail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail? = null
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?
     ) {
         if (!composerIntelligenceOwnerMatches(owner)) return
-        setConversationIntelligenceEffort(effort)
-        answerDetail?.let(::setConversationAnswerDetail)
+        setComposerSettings(effort, _chatToolConfig.value.answerDetail)
     }
 
     internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail) {
-        if (composerIntelligenceOwnerMatches(owner)) setConversationAnswerDetail(detail)
+        if (composerIntelligenceOwnerMatches(owner)) setComposerSettings(_chatToolConfig.value.intelligenceEffort, detail)
     }
 
     private fun composerIntelligenceOwnerMatches(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner): Boolean {
@@ -2781,18 +2785,22 @@ class ChatViewModel @Inject constructor(
             _toolEventsByRun.value
         )
         if (current != expected) return
-        setConversationIntelligenceEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP)
+        setComposerSettings(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, _chatToolConfig.value.answerDetail)
         question.edit { append(DEEPER_FOLLOW_UP_DRAFT) }
     }
 
     /** Affects future admissions only; already queued work retains its accepted configuration. */
-    fun setConversationIntelligenceEffort(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort) {
+    private fun setComposerSettings(
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?,
+        detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail?
+    ) {
         if (!_voiceRoomReady.value || _roomLoadError.value != null) return
-        _chatToolConfig.update { it.copy(intelligenceEffort = effort) }
+        _chatToolConfig.update { it.copy(intelligenceEffort = effort, answerDetail = detail) }
         val room = _chatRoom.value
         if (room.isTemporary) return
         if (room.id <= 0) {
-            savedStateHandle["draftIntelligenceEffort"] = effort.name
+            savedStateHandle["draftIntelligenceEffort"] = effort?.name ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.DRAFT_PROFILE_DEFAULT
+            savedStateHandle["draftAnswerDetail"] = detail?.name
             return
         }
         val expectedIdentity = _combinedConversationIdentity.value
@@ -2800,43 +2808,19 @@ class ChatViewModel @Inject constructor(
             try {
                 conversationDelegationMutex.withLock {
                     settingRepository.mutateFeatureSettings { latest ->
-                        dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveIntelligenceEffort(
+                        dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveComposerSettings(
                             latest,
                             room.id,
                             expectedIdentity,
-                            effort
+                            effort,
+                            detail
                         )
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _attachmentNotice.value = "Could not save intelligence effort for this conversation. Your current selection is kept."
-            }
-        }
-    }
-
-    fun setConversationAnswerDetail(detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail) {
-        if (!_voiceRoomReady.value || _roomLoadError.value != null) return
-        _chatToolConfig.update { it.copy(answerDetail = detail) }
-        val room = _chatRoom.value
-        if (room.isTemporary) return
-        if (room.id <= 0) {
-            savedStateHandle["draftAnswerDetail"] = detail.name
-            return
-        }
-        val expectedIdentity = _combinedConversationIdentity.value
-        viewModelScope.launch {
-            try {
-                conversationDelegationMutex.withLock {
-                    settingRepository.mutateFeatureSettings { latest ->
-                        dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle.saveAnswerDetail(latest, room.id, expectedIdentity, detail)
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _attachmentNotice.value = "Could not save answer length for this conversation. Your current selection is kept."
+                _attachmentNotice.value = "Could not save effort and answer length. Your selections still apply in this session."
             }
         }
     }
@@ -3226,9 +3210,39 @@ class ChatViewModel @Inject constructor(
 
     private var gitHubWorkflowRecoveryJob: kotlinx.coroutines.Job? = null
 
+    /** Inspection reads the same saved evidence as recovery. It never authorizes a later action. */
+    internal suspend fun loadSavedWorkflow(
+        run: dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+    ): dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowSnapshot? {
+        if (run.chatId != _chatRoom.value.id) return null
+        val evidence = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            diagnosticWorkspace?.let { dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.load(it, run) }
+        } ?: return null
+        val current = _agentRunsById.value[run.runId] ?: return null
+        if (current.chatId != _chatRoom.value.id || !dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(run, current)) return null
+        if (_chatToolConfig.value.github == null && !evidence.hasSavedTask) return null
+        return evidence.snapshot
+    }
+
     /** A workspace recovery action targets one saved run, never an unrelated latest message. */
     fun recoverGitHubRun(runId: String, action: dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction) {
+        recoverWorkflow(runId, action, null)
+    }
+
+    internal fun recoverInspectedWorkflow(expected: dev.chungjungsoo.gptmobile.data.database.entity.AgentRun, action: dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction) {
+        recoverWorkflow(expected.runId, action, expected)
+    }
+
+    private fun recoverWorkflow(
+        runId: String,
+        action: dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction,
+        inspected: dev.chungjungsoo.gptmobile.data.database.entity.AgentRun?
+    ) {
         val run = _agentRunsById.value[runId] ?: return
+        if (inspected != null && !dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(inspected, run)) {
+            _attachmentNotice.value = "This response changed. Review the current saved work before resuming."
+            return
+        }
         if (run.chatId != _chatRoom.value.id || isGenerationBusy() || gitHubWorkflowRecoveryJob?.isActive == true) {
             _attachmentNotice.value = "Wait for the current request to finish before resuming this workflow."
             return
@@ -3255,7 +3269,11 @@ class ChatViewModel @Inject constructor(
             }
             // Older ordinary chats may own a native workflow without a GitHub display context.
             // Its durable task is retained; normal retry admission still checks today's tool policy.
-            if ((_chatToolConfig.value.github == null && !evidence.hasSavedTask) || action !in evidence.snapshot.recovery) {
+            if ((_chatToolConfig.value.github == null && !evidence.hasSavedTask) ||
+                action !in evidence.snapshot.recovery ||
+                inspected != null &&
+                evidence.snapshot.inspectionAction() != action
+            ) {
                 _attachmentNotice.value = "This recovery action is no longer available. Open Status to review the saved workflow."
                 return@launch
             }
@@ -3795,7 +3813,7 @@ class ChatViewModel @Inject constructor(
         val userMessage = _groupedMessages.value.userMessages.getOrNull(turnIndex) ?: return
         val previousRun = currentAssistantMessage.currentRunId?.let { _agentRunsById.value[it] }
         val failureDetails = previousRun?.terminalError ?: currentAssistantMessage.timeline.lastOrNull { it.runError != null }?.runError
-        val recordedFailure = currentAssistantMessage.timeline.lastOrNull { it.profileFailure != null }?.profileFailure
+        val recordedFailure = currentAssistantMessage.timeline.lastOrNull { it.profileFailure != null || it.taskVerificationFailure != null }?.profileFailure
         val interruptedResponse = showsInterruptedResponseControls(previousRun?.status, recordedFailure ?: failureDetails?.let { ProfileFailureRecord.classify(it) })
         if (previousRun?.gatewayJobId != null && dev.chungjungsoo.gptmobile.data.agent.GatewayOutcomeRecovery.canReadSavedResult(previousRun)) {
             viewModelScope.launch {
@@ -4784,9 +4802,9 @@ class ChatViewModel @Inject constructor(
                         if (wasNewConversation) _chatToolConfig.value.research?.let(::setConversationResearch)
                         if (wasNewConversation) _chatToolConfig.value.reasoning?.let(::setConversationReasoning)
                         if (wasNewConversation) {
-                            _chatToolConfig.value.intelligenceEffort?.let(::setConversationIntelligenceEffort)
+                            val selected = _chatToolConfig.value
+                            setComposerSettings(selected.intelligenceEffort, selected.answerDetail)
                             savedStateHandle.remove<String>("draftIntelligenceEffort")
-                            _chatToolConfig.value.answerDetail?.let(::setConversationAnswerDetail)
                             savedStateHandle.remove<String>("draftAnswerDetail")
                         }
                         if (wasNewConversation && _chatToolConfig.value.delegation != null) {

@@ -138,6 +138,7 @@ internal fun CombinedFailuresDialog(
                                 onRetry = { onRetry(failure.userMessageId, failure.profileUid) },
                                 enabled = !failure.retrying,
                                 failureDetail = failure.details,
+                                failureCategory = failure.category,
                                 onInspectCheckpoint = failure.attemptId?.let { id -> { onInspectSavedTask(id) } }
                             )
                         }

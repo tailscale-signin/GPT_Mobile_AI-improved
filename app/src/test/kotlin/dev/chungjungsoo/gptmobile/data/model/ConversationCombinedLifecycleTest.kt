@@ -79,6 +79,19 @@ class ConversationCombinedLifecycleTest {
         )
     }
 
+    @Test fun composerAppliesLengthAndEffortTogetherAndCanRestoreTheProfileDefault() {
+        val selected = ConversationCombinedLifecycle.saveComposerSettings(original, 4, "source", IntelligenceEffort.PRO, ResponseDetail.CONCISE)
+        assertEquals(IntelligenceEffort.PRO, selected.conversationIntelligenceEffort[4])
+        assertEquals(ResponseDetail.CONCISE, selected.conversationAnswerDetail[4])
+        val reset = ConversationCombinedLifecycle.saveComposerSettings(selected, 4, "source", null, ResponseDetail.DETAILED)
+        assertFalse(4 in reset.conversationIntelligenceEffort)
+        assertEquals(ResponseDetail.DETAILED, reset.conversationAnswerDetail[4])
+        assertEquals(null, ConversationCombinedLifecycle.restoreIntelligenceEffort(reset, 0, false, ConversationCombinedLifecycle.DRAFT_PROFILE_DEFAULT))
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveComposerSettings(selected, 4, "stale", null, ResponseDetail.NORMAL) }.isFailure)
+        val deleting = ConversationCombinedLifecycle.prepareDeletion(selected, 4)
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveComposerSettings(deleting, 4, "source", null, ResponseDetail.NORMAL) }.isFailure)
+    }
+
     @Test fun effortRestoreSeparatesSavedLegacyDraftAndTemporaryRooms() {
         for (effort in IntelligenceEffort.entries) {
             val state = original.copy(conversationIntelligenceEffort = mapOf(4 to effort))

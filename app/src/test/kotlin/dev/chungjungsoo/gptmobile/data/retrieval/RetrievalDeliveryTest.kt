@@ -98,6 +98,50 @@ class RetrievalDeliveryTest {
         assertTrue(normalizedSearchSources(Json.parseToJsonElement("""{"sources":[{"url":"file:///etc/passwd"},{"url":"https://secret@example.org/"}]}""")).isEmpty())
     }
 
+    @Test fun acquisitionFailureKeepsTheOriginalErrorAndDoesNotDispatchHelpers() = runBlocking {
+        var calls = 0
+        val failed = result("first").copy(isError = true, errorCode = "SOURCE_UNAVAILABLE", dispatched = false)
+        val worker = runtime(generate = { _, _, _ ->
+            calls++
+            null
+        })
+        val observed = RetrievalIntelligenceTool(tool { _, _ -> failed }, worker, "project evidence", true).execute("first", arguments())
+        assertEquals("SOURCE_UNAVAILABLE", observed.errorCode)
+        assertTrue(observed.isError)
+        assertFalse(observed.dispatched)
+        assertEquals(failed.content, observed.content)
+        assertEquals(0, calls)
+        assertEquals(JsonPrimitive("ACQUISITION_FAILED"), observed.executionReceipt!!.getValue("retrieval").jsonObject["state"])
+    }
+
+    @Test fun laterSuccessfulWorkerCannotEraseFailureOrLeakItIntoTheNextCall() = runBlocking {
+        val worker = runtime(stageMillis = 1000, generate = { stage, _, _ ->
+            if (stage == RetrievalStage.PLAN) null else RetrievalModelOutput("{}", "local", "model")
+        })
+        withContext(RetrievalCallProgress()) {
+            assertNull(worker.infer(RetrievalStage.PLAN, "{}"))
+            assertTrue(worker.infer(RetrievalStage.EXTRACT, "{}") != null)
+            assertEquals(JsonPrimitive("MODEL_UNAVAILABLE"), worker.receipt("COMPLETE")["state"])
+        }
+        withContext(RetrievalCallProgress()) {
+            assertEquals(JsonPrimitive("READY"), worker.receipt("COMPLETE")["state"])
+        }
+    }
+
+    @Test fun followUpSearchFailureKeepsTheInitialEvidenceAndReportsPartialAcquisition() = runBlocking {
+        val worker = runtime(queries = 2, stageMillis = 1000, optionalMillis = 2000, generate = { stage, _, _ ->
+            RetrievalModelOutput(if (stage == RetrievalStage.PLAN) """{"queries":["next search"]}""" else "{}", "local", "model")
+        })
+        val search = tool { id, request ->
+            if (request["query"] == JsonPrimitive("next search")) error("Offline")
+            result(id)
+        }
+        val observed = RetrievalIntelligenceTool(search, worker, "project evidence", true).execute("call", arguments())
+        assertFalse(observed.isError)
+        assertEquals(1, normalizedSearchSources(body(observed)).size)
+        assertEquals(JsonPrimitive("PARTIAL_ACQUISITION"), body(observed).getValue("retrieval").jsonObject["state"])
+    }
+
     @Test fun helperTimeoutDeliversAcquiredSourcesAndStopsFurtherWorkerAttempts() = runBlocking {
         var attempts = 0
         val worker = runtime(generate = { _, _, _ ->

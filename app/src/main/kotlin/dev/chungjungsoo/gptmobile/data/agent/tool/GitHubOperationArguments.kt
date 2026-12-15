@@ -193,7 +193,7 @@ internal object GitHubOperationArguments {
         }
         fun ciError(rule: CiRule, fields: Set<String>, message: String) {
             errors += message
-            if (operation == "github_ci") ciRejections?.add(CiRejection(rule, fields))
+            if (operation == "github_ci" || operation == "github_pr") ciRejections?.add(CiRejection(rule, fields))
         }
         fun required(vararg keys: String) {
             keys.filter { text(it).isBlank() }.forEach { ciError(CiRule.MISSING_SELECTOR, setOf(it), "$it is required") }

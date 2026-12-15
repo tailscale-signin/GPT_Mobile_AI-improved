@@ -470,6 +470,26 @@ private fun ChatScreenContent(
     val followUpProgress by chatViewModel.followUpProgress.collectAsStateWithLifecycle()
     val queuedPromptCount by chatViewModel.queuedPromptCount.collectAsStateWithLifecycle()
     val attachmentNotice by chatViewModel.attachmentNotice.collectAsStateWithLifecycle()
+    var inspectedWorkflow by remember(chatRoom.id) { mutableStateOf<dev.chungjungsoo.gptmobile.data.database.entity.AgentRun?>(null) }
+    inspectedWorkflow?.let { expected ->
+        val current = agentRunsById[expected.runId]
+        if (current != null &&
+            current.chatId == chatRoom.id &&
+            dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(expected, current)
+        ) {
+            SavedWorkflowDialog(
+                run = current,
+                load = chatViewModel::loadSavedWorkflow,
+                onRecover = { action ->
+                    inspectedWorkflow = null
+                    chatViewModel.recoverInspectedWorkflow(expected, action)
+                },
+                onClose = { inspectedWorkflow = null }
+            )
+        } else {
+            LaunchedEffect(expected) { inspectedWorkflow = null }
+        }
+    }
     val queuedJobInspection by chatViewModel.queuedJobInspection.collectAsStateWithLifecycle()
     queuedJobInspection?.let { result ->
         dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog(onDismissRequest = chatViewModel::dismissQueuedJobInspection, title = { Text("Saved task details") }, text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(result) } }, confirmButton = { TextButton(onClick = chatViewModel::dismissQueuedJobInspection) { Text("Close") } })
@@ -1190,6 +1210,7 @@ private fun ChatScreenContent(
                                     onCheckCombinedQueuedJob = chatViewModel::checkCombinedQueuedJob,
                                     onCheckQueuedRun = chatViewModel::checkQueuedJob,
                                     onInspectSavedTask = chatViewModel::inspectSavedTask,
+                                    onReviewWorkflow = { inspectedWorkflow = it },
                                     onUseCombinedReply = chatViewModel::useCombinedReply,
                                     onInspectContext = onInspectContext?.let { inspect ->
                                         { run -> inspect(chatRoom.id, run) }
@@ -1513,11 +1534,6 @@ private fun ChatScreenContent(
                         chatRoom.isTemporary
                     )
                     val effortEnabled = intelligencePreferenceReady && sendPreparation.isEmpty()
-                    val configuredProfiles = remember(
-                        chatRoom, appAllPlatforms, activePlatformUids, disabledPlatformUids, chatPlatformModels,
-                        nextMessageProfileUid, chatToolConfig, featureSettings, groupedMessages.userMessages,
-                        chatViewModel.question.text.toString()
-                    ) { chatViewModel.configuredComposerProfiles() }
                     val deeperTarget = if (effortEnabled &&
                         isIdle &&
                         !chatRoom.isTemporary &&
@@ -1589,30 +1605,41 @@ private fun ChatScreenContent(
                             key(effortOwner, effortEnabled) {
                                 IntelligenceEffortControls(
                                     effort = chatToolConfig.intelligenceEffort,
-                                    onSelect = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, it) },
                                     answerDetail = chatToolConfig.answerDetail ?: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.NORMAL,
-                                    onApplySettings = { effort, detail -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort, detail) },
+                                    onSelect = { effort -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort) },
+                                    onResetEffort = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, null) },
                                     onSelectAnswerDetail = { detail -> chatViewModel.applyComposerAnswerDetail(effortOwner, detail) },
-                                    appliedReasoningSummary = run {
+                                    profilePreview = { selectedEffort, dismiss ->
+                                        val configuredProfiles = remember(
+                                            chatRoom, appAllPlatforms, activePlatformUids, disabledPlatformUids, chatPlatformModels,
+                                            nextMessageProfileUid, chatToolConfig, featureSettings, groupedMessages.userMessages,
+                                            chatViewModel.question.text.toString()
+                                        ) { chatViewModel.configuredComposerProfiles() }
                                         if (configuredProfiles.isEmpty()) {
-                                            "No available profile configuration for this message. Review the selected profiles and Combined settings."
-                                        } else {
-                                            "Configured profile settings\n" + configuredProfiles.joinToString("\n\n") { profile ->
-                                                val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
-                                                    profile.reasoning,
-                                                    featureSettings.profileReasoningPreferences[profile.uid],
-                                                    featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
-                                                )
-                                                profile.name + "\n" + dev.chungjungsoo.gptmobile.presentation.ui.setting.effectiveProfileSettings(
-                                                    profile,
-                                                    preference,
-                                                    chatToolConfig.intelligenceEffort,
-                                                    chatToolConfig.reasoning
-                                                ).summary
+                                            Text(stringResource(R.string.composer_profiles_unavailable), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        configuredProfiles.forEach { profile ->
+                                            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                                                profile.reasoning,
+                                                featureSettings.profileReasoningPreferences[profile.uid],
+                                                featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
+                                            )
+                                            val preview = dev.chungjungsoo.gptmobile.presentation.ui.setting.effectiveProfileSettings(
+                                                profile,
+                                                preference,
+                                                selectedEffort,
+                                                chatToolConfig.reasoning
+                                            )
+                                            Text(profile.name, style = MaterialTheme.typography.titleSmall)
+                                            Text(preview.summary, style = MaterialTheme.typography.bodySmall)
+                                            TextButton(onClick = {
+                                                dismiss()
+                                                onProfileSettings(profile.uid)
+                                            }) {
+                                                Text(stringResource(R.string.composer_edit_profile, profile.name))
                                             }
                                         }
                                     },
-                                    onOpenProfileSettings = configuredProfiles.firstOrNull()?.let { profile -> { onProfileSettings(profile.uid) } },
                                     enabled = effortEnabled,
                                     leadingActions = leadingActions,
                                     trailingActions = trailingActions,
@@ -2249,6 +2276,7 @@ internal fun ChatMessagePair(
     onCheckCombinedQueuedJob: (Int) -> Unit = {},
     onCheckQueuedRun: (String) -> Unit = {},
     onInspectSavedTask: (String) -> Unit = {},
+    onReviewWorkflow: ((dev.chungjungsoo.gptmobile.data.database.entity.AgentRun) -> Unit)? = null,
     onUseCombinedReply: (Int, String) -> Unit = { _, _ -> },
     onInspectContext: ((String) -> Unit)? = null,
     onFavoriteClick: (Int, Int) -> Unit,
@@ -2455,9 +2483,12 @@ internal fun ChatMessagePair(
         }
     }
     val responseFailure = savedFailure.takeUnless { awaitingGitHubDelivery }
+    // The typed notice and runError can be stored in separate timeline entries.
+    val failureNotice = responseFailure?.let {
+        assistantTimeline.lastOrNull { item -> item.profileFailure != null || item.taskVerificationFailure != null }
+    }
     val responseFailureRecord = responseFailure?.let { error ->
-        assistantTimeline.lastOrNull { it.runError == error }?.profileFailure
-            ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(error)
+        failureNotice?.profileFailure ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(error)
     }
     val interruptedResponse = showsInterruptedResponseControls(agentRun?.status, responseFailureRecord)
     val gatewayAdmission = gatewayAdmissionPresentation(responseFailureRecord)
@@ -2465,7 +2496,24 @@ internal fun ChatMessagePair(
         ?.let(enabledPlatformLookup::get)
     val approvalRetryBlock = gitHubApprovalRetryBlock(responseFailure, approvalCardOrReceipt)
     val reviewRetryBlock = approvalRetryBlock ?: dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.reviewRetryBlock(responseFailure)
-    val responseRecoveryKind = responseFailure?.let { profileRecoveryKind(dev.chungjungsoo.gptmobile.data.agent.ProfileFailureRecord.classify(it).category, it) } ?: ProfileRecoveryKind.NONE
+    val responseRecoveryKind = responseFailureRecord?.let { profileRecoveryKind(it.category, responseFailure.orEmpty()) } ?: ProfileRecoveryKind.NONE
+    val reviewWorkflow = if (onReviewWorkflow != null &&
+        agentRun != null &&
+        !hasCombinedTabs &&
+        !isSourceResponse &&
+        !waitingForProvider &&
+        !waitingForApproval &&
+        !awaitingGitHubDelivery &&
+        gatewayAdmission == null &&
+        responseRecoveryKind == ProfileRecoveryKind.NONE &&
+        (failureNotice?.taskVerificationFailure != null || responseFailureRecord?.isTaskVerification == true) &&
+        (githubTask != null || currentResearchTools().github != null) &&
+        agentRun.status in setOf(AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED, AgentRunStatus.FAILED)
+    ) {
+        { onReviewWorkflow(agentRun) }
+    } else {
+        null
+    }
     val gitHubChat = githubTask != null || currentResearchTools().github != null
     val commitDecision = remember(gitHubChat, message.content, nativeDecisions) { if (gitHubChat) gitHubCommitDecisionBubble(message.content, nativeDecisions) else null }
     val visiblePrompt = remember(gitHubChat, message.content) {
@@ -2629,6 +2677,7 @@ internal fun ChatMessagePair(
                             .widthIn(max = maximumOpponentChatBubbleWidth),
                         canEdit = canUseChat && isIdle && !isSourceResponse,
                         canRetry = !waitingForProvider &&
+                            reviewWorkflow == null &&
                             gatewayAdmission == null &&
                             responseRecoveryKind == ProfileRecoveryKind.NONE &&
                             if (isCombinedConversation) {
@@ -2797,6 +2846,10 @@ internal fun ChatMessagePair(
                                 if (isActiveMessage) {
                                     TextButton(onClick = { onContinueWithTime(messageIndex, selectedPlatformUid) }, enabled = isIdle && canUseChat) { Text("Continue for 10 minutes") }
                                 }
+                            } else if (reviewWorkflow != null && approvalRetryBlock == null) {
+                                TextButton(onClick = reviewWorkflow, modifier = Modifier.testTag("chat_review_workflow")) {
+                                    Text("Review requirements and saved work")
+                                }
                             } else if (gatewayAdmission == null && responseRecoveryKind == ProfileRecoveryKind.NONE && approvalRetryBlock == null) {
                                 if (interruptedResponse && agentRun != null) {
                                     Button(onClick = { onRetry(messageIndex, displayPlatformIndex) }, enabled = isIdle && canUseChat && reviewRetryBlock == null) { Text("Resume") }
@@ -2818,6 +2871,7 @@ internal fun ChatMessagePair(
                                     onRetry = { onRetry(messageIndex, displayPlatformIndex) },
                                     enabled = isIdle && canUseChat,
                                     failureDetail = error,
+                                    failureCategory = responseFailureRecord?.category,
                                     onInspectCheckpoint = selectedRunId?.let { id -> { onInspectSavedTask(id) } }
                                 )
                             }

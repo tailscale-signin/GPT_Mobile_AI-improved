@@ -77,7 +77,7 @@ internal class RetrievalIntelligenceTool(
             },
             requestedRoutes = JsonArray(listOfNotNull(runtime.settings.defaultProfile, runtime.settings.fallbackProfile).map { Json.encodeToJsonElement(it) })
         )
-        return withContext(if (search) trial else trial + runtime.pageAdmission()) {
+        return withContext(RetrievalCallProgress() + if (search) trial else trial + runtime.pageAdmission()) {
             try {
                 val result = if (!runtime.isAllowed()) {
                     acquire(callId, arguments)
@@ -110,7 +110,13 @@ internal class RetrievalIntelligenceTool(
         val query = arguments.string("query").ifBlank { userQuery }.take(3000)
         if (!runtime.reserveQuery()) return exhausted(callId)
         val initial = acquire(callId, arguments)
-        if (initial.isError) return initial
+        if (initial.isError) {
+            // Preserve the original failure, dispatch flags and retry policy. Do not run helpers.
+            runtime.observe("ACQUISITION_FAILED")
+            val sources = normalizedSearchSources(payload(initial)).size
+            val receipt = runtime.receipt("COMPLETE", sources, "NOT_RUN")
+            return initial.copy(executionReceipt = JsonObject(initial.executionReceipt.orEmpty() + ("retrieval" to receipt)))
+        }
         val lists = mutableListOf<RetrievalRankedList>()
         addList(lists, "q0", payload(initial))
         var ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
@@ -154,6 +160,7 @@ internal class RetrievalIntelligenceTool(
                                     // Commit every completed acquisition before a sibling or
                                     // optional worker can time out. No successful evidence is
                                     // dependent on awaitAll completing for the entire batch.
+                                    if (result.isError) runtime.observe("PARTIAL_ACQUISITION")
                                     observations.withLock {
                                         if (!result.isError || normalizedSearchSources(payload(result)).isNotEmpty()) addList(lists, "q${round + 1}:$index", payload(result))
                                         acquired = acquired.copy(
@@ -165,6 +172,7 @@ internal class RetrievalIntelligenceTool(
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (_: Exception) {
+                                    runtime.observe("PARTIAL_ACQUISITION")
                                     null
                                 }
                             }

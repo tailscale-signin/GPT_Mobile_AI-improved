@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,31 @@ class RetrievalProgressPresentationTest {
         assertTrue(presentation.inference.contains("observed peak 1 requests in flight"))
         assertTrue(presentation.measurementNote!!.contains("Backend inference concurrency was not measured"))
         assertFalse(presentation.acquisition.contains("pages acquired"))
+    }
+
+    @Test
+    fun distinguishesSnippetLookupSourceCoverageAndHelperCosts() {
+        val lookup = present(
+            "verification" to JsonPrimitive("SNIPPETS_ONLY"),
+            "state" to JsonPrimitive("RANK"),
+            "projectedSourceCount" to JsonPrimitive(24),
+            "retainedSourceCount" to JsonPrimitive(47),
+            "cloudBudgetScope" to JsonPrimitive("HELPER_INFERENCE_ONLY")
+        )
+        assertNull(lookup.status)
+        assertTrue(lookup.verification.contains("snippets only"))
+        assertTrue(lookup.sourceCoverage!!.contains("24 of 47"))
+        assertTrue(lookup.costScope!!.contains("Helper model"))
+        assertNull(present("retainedSourceCount" to JsonPrimitive(3)).sourceCoverage)
+    }
+
+    @Test
+    fun failuresStayDistinctAndARejectedCheckpointCannotBeOverriddenByDisplayData() {
+        assertEquals("Retrieval incomplete", present("state" to JsonPrimitive("PARTIAL_ACQUISITION")).heading)
+        assertEquals("Search failed", present("state" to JsonPrimitive("ACQUISITION_FAILED")).heading)
+        assertEquals("Retrieval paused", present("state" to JsonPrimitive("POLICY_CHANGED")).heading)
+        val newer = Json.parseToJsonElement(envelope("schemaVersion" to JsonPrimitive(2))).jsonObject
+        assertNull(retrievalProgressPresentation("web_search", "web_search", envelope(), newer))
     }
 
     @Test

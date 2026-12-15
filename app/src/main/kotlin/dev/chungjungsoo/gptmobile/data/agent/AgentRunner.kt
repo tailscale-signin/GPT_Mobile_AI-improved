@@ -4253,7 +4253,7 @@ class AgentRunner(
         )
         if (!tool.managesExecutionBudget) {
             val errors = ToolArgumentValidator.errors(arguments, tool.definition.inputSchema)
-            if (errors.isNotEmpty()) return contractIdentity.attach(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, call.arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog()), executed = false)
+            if (errors.isNotEmpty()) return contractIdentity.attach(requireNotNull(kotlinx.coroutines.currentCoroutineContext()[ToolArgumentRepairScope]).budget.rejection(call.callId, tool.definition, arguments, errors, searchValidationOwner = tool.searchValidationOwner, catalog = tool.argumentCatalog()), executed = false)
         }
         val replayableRead = replayableRead(call.copy(arguments = arguments), tool)
         val phoneInterruption = PhoneIndexInterruption(call)

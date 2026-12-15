@@ -18,6 +18,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubActionSchemaTest {
+    @Test fun readOnlyContextAcceptsObservedShapesWithValidValuesOnBothFacades() {
+        val base = Json.parseToJsonElement("""{"owner":"owner","repo":"repo","action":"context","pull_number":2651}""") as JsonObject
+        val sized = JsonObject(base + ("per_page" to JsonPrimitive(100)))
+        for (name in listOf("github_pr", "github_pr_inspect")) {
+            val executor = GitHubOperationTool.definition(name)
+            val selected = requireNotNull(GitHubActionSchema.project(executor, "context"))
+            for (arguments in listOf(base, sized, JsonObject(sized + ("page" to JsonPrimitive(1))))) {
+                val errors = ToolArgumentValidator.admission(arguments, selected, executor).second + GitHubOperationArguments.errors("github_pr", arguments)
+                assertTrue("$name $errors", errors.isEmpty())
+            }
+        }
+    }
+
+    @Test fun prInventoryRejectionsDescribeFieldsAndOmitPrivateValuesAndCiRules() {
+        val arguments = Json.parseToJsonElement("""{"owner":"private-owner","repo":"repo","action":"context","pull_number":2651,"review_inventory":true,"page":1}""") as JsonObject
+        val schema = GitHubOperationTool.definition("github_pr_inspect").inputSchema
+        val violations = linkedSetOf<GitHubOperationArguments.CiRejection>()
+        val errors = GitHubOperationArguments.errors("github_pr", arguments, ciRejections = violations)
+        val result = ToolArgumentValidator.rejection("inventory", "github_pr_inspect", arguments, schema, errors, ciRejections = violations)
+        val receipt = requireNotNull(result.executionReceipt)
+        assertFalse(result.dispatched)
+        assertTrue(JsonPrimitive("page") in receipt["invalid_fields"] as JsonArray)
+        assertTrue(JsonPrimitive("expected_head_sha") in receipt["missing_fields"] as JsonArray)
+        assertTrue(JsonPrimitive("expected_base_sha") in receipt["missing_fields"] as JsonArray)
+        assertFalse("semantic_ci_rules" in receipt)
+        assertFalse("private-owner" in receipt.toString())
+    }
+
     @Test fun malformedPrInventoryOffersAnExactReadOnlyRecoveryWithoutGuessingPins() {
         val name = "github_pr_inspect__selected"
         val definition = GitHubOperationTool.definition("github_pr_inspect", name)

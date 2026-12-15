@@ -25,16 +25,30 @@ object ConversationCombinedLifecycle {
         current: AppFeatureSettings,
         chatId: Int,
         expectedIdentity: String,
-        effort: IntelligenceEffort
+        effort: IntelligenceEffort?
     ): AppFeatureSettings {
         require(chatId > 0 && expectedIdentity.isNotBlank())
         check(current.conversationIdentities[chatId] == expectedIdentity) { "The conversation identity changed." }
         check(chatId !in current.combinedSettingsDeletions) { "The conversation is being deleted." }
         return current.copy(
-            conversationIntelligenceEffort = current.conversationIntelligenceEffort + (chatId to effort),
+            conversationIntelligenceEffort = if (effort == null) current.conversationIntelligenceEffort - chatId else current.conversationIntelligenceEffort + (chatId to effort),
             deferredConversationIntelligenceEffort = current.deferredConversationIntelligenceEffort - expectedIdentity
         )
     }
+
+    /** Save both controls under the same room identity and settings transaction. */
+    fun saveComposerSettings(
+        current: AppFeatureSettings,
+        chatId: Int,
+        expectedIdentity: String,
+        effort: IntelligenceEffort?,
+        detail: ResponseDetail?
+    ): AppFeatureSettings {
+        val updated = saveIntelligenceEffort(current, chatId, expectedIdentity, effort)
+        return if (detail == null) updated else saveAnswerDetail(updated, chatId, expectedIdentity, detail)
+    }
+
+    const val DRAFT_PROFILE_DEFAULT = "PROFILE_DEFAULT"
 
     /** Temporary rooms never restore a persisted or saved-state effort preference. */
     fun restoreIntelligenceEffort(
@@ -45,6 +59,7 @@ object ConversationCombinedLifecycle {
     ): IntelligenceEffort? = when {
         temporary -> IntelligenceEffort.BALANCED
         chatId > 0 -> current.conversationIntelligenceEffort[chatId]
+        draftEffortName == DRAFT_PROFILE_DEFAULT -> null
         else -> IntelligenceEffort.entries.firstOrNull { it.name == draftEffortName } ?: IntelligenceEffort.BALANCED
     }
 

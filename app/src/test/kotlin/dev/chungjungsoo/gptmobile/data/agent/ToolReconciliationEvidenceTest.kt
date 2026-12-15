@@ -81,6 +81,21 @@ class ToolReconciliationEvidenceTest {
         assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
     }
 
+    @Test fun compactedObservedDebtStillBlocksReplayableReadAndPreservesPartialOutput() {
+        val result = AgentToolResult("retained", ToolResultContent.Text("Retained source"), false)
+        val debt = ObservedExecutionOutcome(
+            effect = ToolOperationEffect.READ_ONLY,
+            recovery = ObservedExecutionOutcome.Recovery.RECONCILE,
+            unresolvedOperations = 1
+        )
+        val compacted = result.copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, debt.toJson()) })
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(compacted, replayableRead = true))
+        val settled = result.copy(executionReceipt = buildJsonObject {
+            put(ObservedExecutionOutcome.FIELD, debt.copy(recovery = ObservedExecutionOutcome.Recovery.NONE, unresolvedOperations = 0).toJson())
+        })
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(settled, replayableRead = true))
+    }
+
     @Test fun settledReadAndUnqualifiedReadTransportFailureDoNotAcquireReconciliationDebt() {
         val settled = AgentToolResult("settled", ToolResultContent.Text("Observed source"), false)
         assertFalse(ToolReconciliationEvidence.requiresReconciliation(settled, replayableRead = true))

@@ -282,4 +282,75 @@ class AppAssistedSearchTest {
         assertTrue(packet.contains("https://example.org/source/1"))
         assertFalse(packet.contains("source/20"))
     }
+
+    @Test fun compactionReportsCapacityWithoutThrowingAndKeepsWholeUnicode() {
+        val source = buildJsonObject {
+            put("title", "Orion launch")
+            put("url", "https://example.org/launch")
+            put("snippet", "a".repeat(199) + "😀")
+        }
+        for (budget in listOf(Int.MIN_VALUE, -1, 0, 1, 40)) {
+            assertEquals(AppAssistedSearch.EvidenceCompaction.InsufficientCapacity, AppAssistedSearch.compactEvidenceResult("Orion", listOf(source), budget))
+        }
+        val longUrl = buildJsonObject {
+            put("url", "https://example.org/" + "x".repeat(5000))
+            put("snippet", "Orion launch confirmed.")
+        }
+        assertEquals(AppAssistedSearch.EvidenceCompaction.InsufficientCapacity, AppAssistedSearch.compactEvidenceResult("Orion", listOf(longUrl), 2200))
+        val task = "x".repeat(179) + "😀"
+        for (budget in 0..2400) {
+            val packet = AppAssistedSearch.compactEvidence(task, listOf(source), budget)
+            assertTrue(packet.length <= budget)
+            assertTrue(packet.toByteArray(Charsets.UTF_8).size <= budget * 3)
+            assertEquals(packet, packet.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+        }
+        assertTrue(AppAssistedSearch.compactEvidence(task, listOf(source), 1999).isNotEmpty())
+    }
+
+    @Test fun blankFetchedBodyRetainsPreviewAheadOfTitleOnlyDiscovery() {
+        val discovery = buildJsonObject { put("url", "https://example.org/") }
+        for (page in listOf(null, "", " \t\n")) {
+            val source = buildJsonObject {
+                put("url", "https://example.org/launch")
+                put("snippet", "Orion launch confirmed.")
+                page?.let { put("pageText", it) }
+            }
+            val packet = AppAssistedSearch.compactEvidence("Orion", listOf(discovery, source), 1000, 1)
+            assertTrue(packet.contains("https://example.org/launch"))
+            assertTrue(packet.contains("Orion launch confirmed."))
+        }
+    }
+
+    @Test fun acquiredSourcesWithInsufficientContextProduceOneTypedFailure() = runBlocking {
+        val search = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>()
+        io.mockk.coEvery { search.execute(any(), any()) } coAnswers {
+            dev.chungjungsoo.gptmobile.data.agent.AgentToolResult(
+                firstArg(),
+                dev.chungjungsoo.gptmobile.data.agent.ToolResultContent.Json(
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"results":[{"title":"Launch update","url":"https://example.org/launch","snippet":"Orion launch confirmed."}]}""")
+                ),
+                false
+            )
+        }
+        val trace = mockk<ToolTraceSession>()
+        val started = mockk<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent>()
+        io.mockk.every { started.sequence } returns 0
+        io.mockk.coEvery { trace.start(any()) } returns started
+        io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
+        val events = mutableListOf<ApiState>()
+        val resolved = dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(search, null, "Search", "web_search", "web_search")
+        val state = AppSearchContext()
+        val packet = kotlinx.coroutines.withContext(state) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 0, events::add)
+        }
+        assertEquals(null, packet)
+        val failure = events.filterIsInstance<ApiState.Error>().single()
+        assertEquals("CONTEXT_CAPACITY_EXCEEDED", failure.errorCode)
+        assertEquals("PARTIAL", failure.taskOutcome)
+        assertEquals(JsonPrimitive(true), failure.failureDetails?.get("partial_output_preserved"))
+        assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
+        assertEquals(1, state.sourceCount)
+        assertEquals("", state.preparedEvidence)
+        io.mockk.coVerify(exactly = 1) { search.execute(any(), any()) }
+    }
 }

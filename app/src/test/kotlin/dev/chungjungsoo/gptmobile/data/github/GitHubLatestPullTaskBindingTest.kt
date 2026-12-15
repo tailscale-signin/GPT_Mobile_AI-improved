@@ -151,6 +151,15 @@ class GitHubLatestPullTaskBindingTest {
         rejected("GITHUB_TASK_SOURCE_SCHEMA_REQUIRED") { scope.sourceArguments(request, narrow, json("""{"query":"bug"}"""), rows(), tools) }
     }
 
+    @Test fun headChangeRetainsItsTypedFailureAndRequiresFreshMetadata() {
+        val code = "GITHUB_PR_HEAD_CHANGED"
+        assertEquals(code, GitHubFailurePolicy.recordedCode("Read failed: $code"))
+        assertTrue(GitHubFailurePolicy.requiresCorrection(code))
+        val hint = GitHubFailurePolicy.recoveryHint(code)
+        assertTrue(hint.contains("same selected pull request"))
+        assertTrue(hint.contains("do not retry stale inventory arguments"))
+    }
+
     @Test fun resumeKeepsItsSelectedPrAndUpdatesOnlyItsObservedRevision() {
         val original = rows()
         val selected = requireNotNull(scope.sourceBinding(request, original, tools))

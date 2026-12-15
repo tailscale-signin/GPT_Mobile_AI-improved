@@ -1183,6 +1183,46 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         self.assertIs(result["runs"]["n"]["checks"]["unexpectedUnits"], False)
         self.assertEqual("MISSED", result["benchmarkTargetStatus"])
 
+    def test_unit_qualification_requires_consistent_terminal_generation(self):
+        self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
+        for fields, valid in (
+                ({}, True),
+                ({"providerHttpStatus": 200}, True),
+                ({"providerHttpStatus": 299, "finishReason": "stop"}, True),
+                ({"providerHttpStatus": 401}, False),
+                ({"providerHttpStatus": 429}, False),
+                ({"providerHttpStatus": 503}, False),
+                ({"providerHttpStatus": True}, False),
+                ({"providerHttpStatus": 200.0}, False),
+                ({"providerHttpStatus": "200"}, False),
+                ({"finishReason": "length"}, False),
+                ({"finishReason": " "}, False),
+                ({"rounds": [{"reportedModelIds": ["test-model"], "finishReason": "length"},
+                             {"reportedModelIds": ["test-model"], "finishReason": "stop"}]}, False),
+                ({"rounds": [{"reportedModelIds": ["test-model"], "finishReason": False}]}, False),
+                ({"failure": {"code": "OUTPUT_BUDGET_EXHAUSTED"}}, False),
+                ({"assistedOutcome": {"repair": {"finishReason": "max_tokens"}}}, False)):
+            with self.subTest(fields=fields):
+                reports = copy.deepcopy(self.three)
+                run = reports[1]["runs"][0]
+                fixture, sample = run["caseManifest"][0], run["samples"][0]
+                sample.update(fields)
+                original = copy.deepcopy(reports)
+                self.assertEqual(0 if valid else None,
+                                 qualification.unexpected_unit_observations(fixture, sample))
+                if not valid:
+                    self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
+                self.assertEqual(original, reports)
+        # A genuinely incorrect answer on a completed generation is still
+        # eligible for independent unit observations, without rewriting its grade.
+        run = copy.deepcopy(self.three[1]["runs"][0])
+        fixture, sample = run["caseManifest"][0], run["samples"][0]
+        sample.update(outcome="FAILED", providerHttpStatus=200)
+        answer = next(iter(sample["intelligenceSemantics"]["answerObservations"].values()))
+        answer.update(semanticValueMatch=True, reason="UNEXPECTED_UNIT", originalValueGrade=False)
+        self.assertEqual(1, qualification.unexpected_unit_observations(fixture, sample))
+        self.assertEqual("FAILED", sample["outcome"])
+
     def test_semantic_observation_requires_exact_positive_fixture_version(self):
         self.assertEqual("MET", self.qualify(self.three)["benchmarkTargetStatus"])
         for manifest_version, receipt_version in (
@@ -1212,7 +1252,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         del sample["intelligenceSemantics"]["fixtureVersion"]
         self.assertIsNone(qualification.unexpected_unit_observations(fixture, sample))
         self.assertIsNone(self.qualify(reports)["runs"]["n"]["checks"]["unexpectedUnits"])
-        self.assertEqual("retained-semantic-observation-v3", self.qualify(self.three)["unitEvidencePolicy"])
+        self.assertEqual("retained-semantic-observation-v4", self.qualify(self.three)["unitEvidencePolicy"])
 
     def test_completed_export_binds_optional_original_semantic_grade(self):
         reports = copy.deepcopy(self.three)

@@ -943,7 +943,8 @@ def fixture_question_ids(fixture):
 def unexpected_unit_observations(fixture, sample):
     """Count only settled, consistent observations from the owned diagnostic vocabulary."""
     if (not terminal_dispatch_evidence(sample) or sample.get("outcome") not in ("PASSED", "FAILED")
-            or (sample.get("answerTruncated") is not None and sample.get("answerTruncated") is not False)):
+            or output_cutoff_observation(sample) is not False
+            or not successful_transport_status_consistent(sample)):
         return None
     evidence = sample.get("intelligenceSemantics")
     version = fixture.get("fixtureSetVersion")
@@ -1712,7 +1713,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "visibleBudgetEvidencePolicy": "retained-output-cutoff-observation-v4",
             "strictOutcomeEvidencePolicy": "retained-strict-grade-consistency-v2",
             "cohortPolicyEvidence": "retained-execution-policy-consistency-v3",
-            "unitEvidencePolicy": "retained-semantic-observation-v3",
+            "unitEvidencePolicy": "retained-semantic-observation-v4",
             "workflowEvidencePolicy": "retained-workflow-inventory-v7",
             "completedSummaryEvidencePolicy": "typed-completed-summary-v2",
             "gradingContractEvidencePolicy": "retained-grading-measurement-contract-v1",

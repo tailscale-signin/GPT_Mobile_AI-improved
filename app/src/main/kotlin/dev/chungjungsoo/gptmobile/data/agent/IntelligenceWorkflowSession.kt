@@ -374,6 +374,9 @@ internal class IntelligenceWorkflowSession(
             val restoredCorrections = linkedSetOf<String>()
             restoreKeys("completedChecks", REVIEW_ROLE, restoredChecks)
             restoreKeys("correctionsApplied", REPAIR_ROLE, restoredCorrections)
+            // Applied corrections and their completed reviews are persisted together.
+            // Stage-only recovery may omit both lists, but cannot claim an applied correction alone.
+            require(restoredCorrections.all { it.replaceFirst("repair:", "review:") in restoredChecks })
             stages.addAll(restoredStages)
             completedChecks.addAll(restoredChecks)
             correctionsApplied.addAll(restoredCorrections)

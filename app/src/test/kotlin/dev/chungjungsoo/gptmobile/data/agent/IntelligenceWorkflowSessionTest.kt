@@ -482,6 +482,55 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun restoredAppliedCorrectionRequiresMatchingAppliedReviewReceipt() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val fixture = Fixture(effort)
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> answer("corrected answer", "repair-call")
+                    else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+                }
+            }
+            fixture.session().streamRound(emptyList(), emptyList()).toList()
+            val checkpoint = requireNotNull(fixture.saved)
+            val corrections = checkpoint.getValue("correctionsApplied") as JsonArray
+            assertEquals(1, corrections.size)
+            val correctionKey = corrections.single().jsonPrimitive.content
+            val reviewKey = correctionKey.replaceFirst("repair:", "review:")
+            val completedChecks = checkpoint.getValue("completedChecks") as JsonArray
+            assertTrue(JsonPrimitive(reviewKey) in completedChecks)
+            val malformedCheckpoints = listOf(
+                JsonObject(checkpoint - "completedChecks"),
+                JsonObject(checkpoint + ("completedChecks" to JsonArray(completedChecks.filterNot { it == JsonPrimitive(reviewKey) })))
+            )
+            for (malformed in malformedCheckpoints) {
+                fixture.saved = malformed
+                val before = fixture.trace.toList()
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(before + "primary", fixture.trace)
+                assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                assertEquals(ProviderEvent.Completed, events.last())
+                assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                assertEquals(0, session.receipt().correctionsApplied)
+                assertEquals(malformed, fixture.saved)
+            }
+            // Older stage-only checkpoints and intact receipts remain reusable.
+            for (valid in listOf(JsonObject(checkpoint - "completedChecks" - "correctionsApplied"), checkpoint)) {
+                fixture.saved = valid
+                val before = fixture.trace.toList()
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(before + "primary", fixture.trace)
+                assertEquals(listOf("corrected answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                assertEquals(1, session.receipt().correctionsApplied)
+                assertFalse("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+            }
+        }
+    }
+
+    @Test
     fun unavailableCheckpointPreventsPrivateDispatch() = runBlocking {
         val fixture = Fixture()
         fixture.failSave = true

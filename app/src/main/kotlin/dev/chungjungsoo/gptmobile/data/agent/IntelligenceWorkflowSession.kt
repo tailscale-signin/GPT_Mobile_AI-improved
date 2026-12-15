@@ -345,6 +345,15 @@ internal class IntelligenceWorkflowSession(
                 } else {
                     require("output" !in item && "invocationId" !in item)
                 }
+                if (role == REPAIR_ROLE) {
+                    // A correction must follow a completed review of the same candidate and evidence.
+                    val reviewKey = key.replaceFirst("repair:", "review:")
+                    val review = restoredStages.firstOrNull { it.text("key") == reviewKey && it.text("status") == "COMPLETED" }
+                    requireNotNull(review)
+                    val (_, candidateDigest, evidenceDigest) = reviewKey.split(':')
+                    val verdict = parseReview(review.text("output"), candidateDigest, evidenceDigest)?.text("verdict")
+                    require(verdict in setOf("REVISE", "INSUFFICIENT_EVIDENCE"))
+                }
                 require(restoredStages.none { it.text("key") == item.text("key") })
                 restoredStages += item
             }

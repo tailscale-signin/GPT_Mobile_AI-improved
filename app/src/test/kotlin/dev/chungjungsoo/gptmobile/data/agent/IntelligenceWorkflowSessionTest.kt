@@ -426,6 +426,60 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun restoredCorrectionRequiresPriorCompletedNonConsistentReviewOfSameCandidateAndEvidence() = runBlocking {
+        for (effort in listOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+            val fixture = Fixture(effort)
+            fixture.response = { role, instruction ->
+                when (role) {
+                    IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                    IntelligenceWorkflowSession.REPAIR_ROLE -> answer("corrected answer", "repair-call")
+                    else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+                }
+            }
+            fixture.session().streamRound(emptyList(), emptyList()).toList()
+            val checkpoint = requireNotNull(fixture.saved)
+            val records = checkpoint.getValue("stages") as JsonArray
+            val repair = records.single { it.jsonObject.text("role") == IntelligenceWorkflowSession.REPAIR_ROLE }.jsonObject
+            val reviewKey = repair.text("key").replaceFirst("repair:", "review:")
+            val review = records.single { it.jsonObject.text("key") == reviewKey }.jsonObject
+            val payload = Json.parseToJsonElement(review.text("output")).jsonObject
+            val consistent = JsonObject(payload + mapOf("verdict" to JsonPrimitive("CONSISTENT"), "issues" to JsonArray(emptyList())))
+            val failed = JsonObject((review - "output" - "invocationId") + ("status" to JsonPrimitive("FAILED")))
+            val mutations = listOf(
+                records.filterNot { it == review },
+                records.filterNot { it == review } + review,
+                records.map { if (it == review) failed else it },
+                records.map { if (it == review) JsonObject(review + ("output" to JsonPrimitive(consistent.toString()))) else it }
+            )
+            for (mutation in mutations) {
+                val malformed = JsonObject(checkpoint + mapOf(
+                    "stages" to JsonArray(mutation),
+                    "completedChecks" to JsonArray(emptyList()),
+                    "correctionsApplied" to JsonArray(emptyList())
+                ))
+                fixture.saved = malformed
+                val before = fixture.trace.toList()
+                val session = fixture.session()
+                val events = session.streamRound(emptyList(), emptyList()).toList()
+                assertEquals(before + "primary", fixture.trace)
+                assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+                assertEquals(ProviderEvent.Completed, events.last())
+                assertTrue("CHECKPOINT_UNAVAILABLE" in session.receipt().unresolvedReasons)
+                assertEquals(0, session.receipt().correctionsApplied)
+                assertEquals(malformed, fixture.saved)
+            }
+            fixture.saved = checkpoint
+            val before = fixture.trace.toList()
+            val restored = fixture.session()
+            val events = restored.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(before + "primary", fixture.trace)
+            assertEquals(listOf("corrected answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+            assertEquals(1, restored.receipt().correctionsApplied)
+            assertFalse("CHECKPOINT_UNAVAILABLE" in restored.receipt().unresolvedReasons)
+        }
+    }
+
+    @Test
     fun unavailableCheckpointPreventsPrivateDispatch() = runBlocking {
         val fixture = Fixture()
         fixture.failSave = true

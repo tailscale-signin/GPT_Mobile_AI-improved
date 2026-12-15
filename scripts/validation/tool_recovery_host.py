@@ -144,13 +144,15 @@ abstract class GitHubOperationTool: dev.chungjungsoo.gptmobile.data.agent.AgentT
  fun nativeArguments(name: String, arguments: JsonObject): JsonObject? { check(name == "github_write" || !name.startsWith("github")); return null }
 } }
 ''')
+add(base+'github/GitHubTaskIntentScope.kt')
 port('GitHubPorts.kt','''package dev.chungjungsoo.gptmobile.data.github
 import kotlin.coroutines.*
 import kotlinx.serialization.json.JsonObject
 class GitHubPlanningContext
 object GitHubTaskIntent { fun compile(value: String): JsonObject = error("GitHub task intent outside fixture") }
-class GitHubTaskIntentScope(intent: JsonObject, parent: GitHubTaskIntentScope?): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<GitHubTaskIntentScope> }
-object GitHubIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean): String? = error("GitHub intent admission outside fixture") }
+class GitHubReadValidation(reason: String, details: JsonObject) : IllegalArgumentException(reason)
+object GitHubMcpIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject): String? = error("MCP intent admission outside fixture") }
+object GitHubIntentAdmission { fun rejection(intent: JsonObject, tool: String, arguments: JsonObject, deferRetainedTargets: Boolean = false): String? = error("GitHub intent admission outside fixture") }
 object GitHubChecklistBudget { fun ordinaryVerificationReserve(limit: Int, pending: Int): Int = error("GitHub checklist outside fixture") }
 object GitHubRepositoryStateStore { fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) } }
 object GitHubEvidenceProjection { fun retainedCheckPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub page outside fixture"); fun retainedCiPage(original: JsonObject, maxBytes: Int): JsonObject = error("GitHub CI page outside fixture") }

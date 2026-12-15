@@ -47,6 +47,118 @@ RELEASE_153_PUBLIC_INPUTS = (
 )
 RELEASE_153_OBJECT_SIZES = {identity: size for _name, _path, identity, size in RELEASE_153_PUBLIC_INPUTS}
 
+DECEMBER_14_MOCKK_ARTIFACT = "mockk-agent-api-jvm-1.14.11.jar"
+DECEMBER_14_SLF4J_1_ARTIFACT = "slf4j-api-1.7.30.jar"
+DECEMBER_14_SLF4J_2_ARTIFACT = "slf4j-api-2.0.19.jar"
+DECEMBER_14_SOURCE_BLOB = "ec002a3fad84190034e0f9031659c8874e81929a"
+# Frozen public declarations from the 84 fully redacted December 14 history findings.
+# These Git objects prove their metadata roles; they do not requalify historical runs.
+DECEMBER_14_DEPENDENCY_INPUTS = (('docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/capability-intelligence/receipt.json',
+  'd12686b591c985984cfc84f46f9185a9d7b5ae3e',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/diagnostic-processing/receipt.json',
+  '64539619a6b89a6ccc14cd8c2866fbdf8616d2dc',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/mcp-sdk/receipt.json',
+  '0c1a70df95bc9acba591d3c4e38f26a74efb7708',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-evidence-prerequisite/dependency-verification.json',
+  'b275fc16d34a69b3015f90cd9630d0149483011b',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-routing-2026-12-14/gateway-delivery-receipt.json',
+  'adf630ad45a489c72bf0572a0a824a5e893fc241',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/gateway-delivery-receipt.json',
+  '44399492f28a524c9e00f9704915a4f2e0f42b2d',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-gateway-delivery-receipt.json',
+  '3fa6f30a57349c942531face3ac4a4d3dc6dfefb',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/pre-research-search-receipt.json',
+  '9e7ba5ce0bd3dc34bca4ae4e6080625083d4aea7',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/diagnostic-routing-combined-2026-12-14/search-receipt.json',
+  'b4af07f551246d7653d0ae1346616f3bbd93dd81',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/capability-intelligence-integrated/receipt.json',
+  'ef3dbefc879dd3f68c73b324728f0043e99e00b0',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-final/receipt.json',
+  '49bccba8ffec474920cf43237b8c21df6fd618d8',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/ci-log-integrated/receipt.json',
+  '4af7683ea3ac3bf64b0b886fceb1a861691dbd1e',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/diagnostic-processing-final/receipt.json',
+  '0031a31d78058610bd88d9b33c58bf84d926a1d3',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/incident-revision-final/receipt.json',
+  '48e7fd8858d4e4a92748ce3c29382cfde35a4ab9',
+  (DECEMBER_14_MOCKK_ARTIFACT, DECEMBER_14_SLF4J_1_ARTIFACT, DECEMBER_14_SLF4J_2_ARTIFACT)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/retrieval-attachment/receipt.json',
+  '18a299014f1653179241cf3cc3bd90e9b7e1a1fa',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/execution-intelligence-2026-12-14/search-transport-final/receipt.json',
+  '747797b413f98fc81713a91187811f2383a237bd',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/open-issues-3755-3814-2026-12-14/budget-validation/gateway-baseline/receipt.json',
+  '59f65f7210371ad997f9256889626f17c66f47ef',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/open-issues-3755-3814-2026-12-14/final-dispatch/receipt.json',
+  '85a88b6125630555c387fa6f6c5443a2890d701d',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-dispatch-tests/receipt.json',
+  '406e555c22cc813a13db9e80ce266da012f054f0',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/open-issues-3755-3814-2026-12-14/source-retrieval-tests/receipt.json',
+  'cdcae731bdaad3a23949cfa0dfd5da48f4dd5bdf',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/answer-delivery-merged-7b.json',
+  '2fbf9f24158ae28bafc75c6b34cad831bc336b1b',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/answer-delivery.json',
+  '0638eff0a2db45f1fba3f3f8cdcd6bb038c1e4ec',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/app-search-dispatch.json',
+  'ff4b62c7a65e3cdc2946540316b2153b8b061fbf',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/native-reader-http-merged-7b.json',
+  'bd3ed2f3795ad1f194fc8cbec262dcac3375cd46',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/native-reader-http.json',
+  '5a240da6c3acb2e7b5c616c306a3ea42824da9cc',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/search-provider-policy-merged-7b.json',
+  '627639614ed0b111d2f5aba79a6b110a468bab99',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/search-crawler-2026-12-14/search-provider-policy.json',
+  'baa6f4f8e46a7c50a324cd446066fc8c822afaa0',
+  (DECEMBER_14_SLF4J_2_ARTIFACT,)),
+ ('docs/repairs/evidence/ux-enhancements-2026-12-14/ci-followup/composer-host-current/receipt.json',
+  '02b9aa1ef675c1b693b109a9d33cf4110da1da9e',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/evidence/ux-enhancements-2026-12-14/composer-host/receipt.json',
+  '59a223ac41ac973886faa0868d6165d3ce3c9c06',
+  (DECEMBER_14_MOCKK_ARTIFACT,)),
+ ('docs/repairs/ux-composer-2026-12-14-host.json',
+  '59a223ac41ac973886faa0868d6165d3ce3c9c06',
+  (DECEMBER_14_MOCKK_ARTIFACT,)))
+DECEMBER_14_CLASS_INPUTS = (('docs/repairs/evidence/diagnostic-intelligence-2026-12-14-1435/research-backup/receipt.json',
+  'c5f34dc669a1dad4b570ab6f2b5a598262dea483',
+  '175d61446ceecb015021ab338d132cc1e06930bf'),
+ ('docs/repairs/evidence/research-intelligence-2026-12-14/backup-host/receipt.json',
+  '4c0575632615bbf8a3569c48f7bd3c24be9ca097',
+  'ff00327bc9395d9d4849ba61873216b188cbcfdb'))
+DECEMBER_14_CLASS_FIELDS = ('dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDenied.class',
+ 'dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDeniedKt.class',
+ 'dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.class',
+ 'dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace$Key.class')
+DECEMBER_14_SOURCE_INPUT = ('docs/architecture/feature-map.json',
+ '8853374755cfc76694138b5600eb719ca3509b7e',
+ 'app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl.kt',
+ DECEMBER_14_SOURCE_BLOB)
+DECEMBER_14_DRIVER_INPUT = ('scripts/validation/gateway_answer_delivery_host.py', '8c4821fcf49a2583b019222b2c391db34afbff08')
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "8.30.1"
 NATIVE_PATH = "local-kokoro-runtime/src/testHost/kokoro_native_profile_lifecycle.py"
@@ -815,6 +927,7 @@ def architecture_history_fixture_objects():
         objects[identity] = verified_public_object(identity, "blob")
     objects.update(_recovery_pins.history_fixture_objects(ROOT, verified_public_object))
     objects.update(release_153_history_objects())
+    objects.update(december_14_history_objects())
     return objects
 
 
@@ -986,6 +1099,125 @@ def release_153_declaration_cases(alternate_digest):
     if len(retained) != 57 or not all(retained):
         raise ValueError("release_153_archived_source_hash_binding")
     append("archived_source_hash", "archive", field, value)
+    return cases
+
+
+def december_14_history_objects():
+    """Retain every frozen receipt and producer in the isolated integrity fixture."""
+    identities = {identity for _path, identity, _fields in DECEMBER_14_DEPENDENCY_INPUTS}
+    identities.update(identity for _path, *pair in DECEMBER_14_CLASS_INPUTS for identity in pair)
+    identities.update((DECEMBER_14_SOURCE_INPUT[1], DECEMBER_14_SOURCE_INPUT[3],
+                       DECEMBER_14_DRIVER_INPUT[1]))
+    return {identity: verified_public_object(identity, "blob") for identity in identities}
+
+
+def december_14_declaration_cases(alternate_digest):
+    """Bind the 42 exact metadata lines without exempting arbitrary hashes or receipts.
+
+    Compiled class bytes are not retained. Their frozen receipt and matching
+    producer establish their checksum role, not fresh host execution evidence.
+    """
+    objects = december_14_history_objects()
+    pins = {}
+    for artifact in ElementTree.parse(ROOT / VERIFICATION_PATH).getroot().findall(".//{*}artifact"):
+        pins.setdefault(artifact.get("name"), set()).update(
+            item.get("value") for item in artifact.findall("{*}sha256"))
+    cases = []
+
+    def append(path, raw, field, value):
+        if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value) is None:
+            raise ValueError("december_14_digest_shape")
+        pattern = r"\s*" + re.escape(json.dumps(field)) + r"\s*:\s*" + re.escape(json.dumps(value)) + r",?\s*"
+        exact = [line for line in raw.decode().splitlines() if re.fullmatch(pattern, line)]
+        if len(exact) != 1:
+            raise ValueError("december_14_exact_declaration")
+        cases.extend(strict_public_declaration_cases(
+            "december_14_" + str(len(cases) // 10), path, field, value, exact[0], alternate_digest))
+
+    def values_for_field(document, field):
+        values = []
+        if isinstance(document, dict):
+            for key, value in document.items():
+                if key == field:
+                    values.append(value)
+                values.extend(values_for_field(value, field))
+        elif isinstance(document, list):
+            for value in document:
+                values.extend(values_for_field(value, field))
+        return values
+
+    for path, identity, fields in DECEMBER_14_DEPENDENCY_INPUTS:
+        raw = objects[identity]
+        document = json.loads(raw)
+        for field in fields:
+            values = values_for_field(document, field)
+            if len(values) != 1 or values[0] not in pins.get(field, set()):
+                raise ValueError("december_14_dependency_pin")
+            append(path, raw, field, values[0])
+
+    path, inventory, field, source = DECEMBER_14_SOURCE_INPUT
+    if json.loads(objects[inventory])["file_blobs"].get(field) != source:
+        raise ValueError("december_14_source_blob_binding")
+    # verified_public_object checked the Git blob identity of the actual source bytes.
+    append(path, objects[inventory], field, source)
+
+    digest_expression = ast.parse("lambda raw: hashlib.sha256(raw).hexdigest()", mode="eval").body
+    class_expression = ast.parse(
+        "{str(path.relative_to(evidence_classes)): sha(path.read_bytes()) "
+        "for path in sorted(evidence_classes.rglob('*')) if path.is_file()}", mode="eval").body
+    for path, inventory, producer in DECEMBER_14_CLASS_INPUTS:
+        receipt = json.loads(objects[inventory])
+        runner = objects[producer]
+        if receipt.get("runner_sha256") != hashlib.sha256(runner).hexdigest():
+            raise ValueError("december_14_class_producer_binding")
+        tree = ast.parse(runner)
+        digests = [node.value for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                   and any(isinstance(target, ast.Name) and target.id == "sha" for target in node.targets)]
+        projections = [value for node in ast.walk(tree) if isinstance(node, ast.Dict)
+                       for key, value in zip(node.keys, node.values)
+                       if isinstance(key, ast.Constant) and key.value == "evidence_class_sha256"]
+        if (len(digests) != 1 or ast.dump(digests[0]) != ast.dump(digest_expression)
+                or len(projections) != 1 or ast.dump(projections[0]) != ast.dump(class_expression)):
+            raise ValueError("december_14_class_hash_producer")
+        for field in DECEMBER_14_CLASS_FIELDS:
+            append(path, objects[inventory], field, receipt["evidence_class_sha256"][field])
+
+    path, identity = DECEMBER_14_DRIVER_INPUT
+    raw = objects[identity]
+    tree = ast.parse(raw)
+    names = [node for node in tree.body if isinstance(node, ast.Assign)
+             and any(isinstance(target, ast.Name) and target.id == "names" for target in node.targets)]
+    if len(names) != 1:
+        raise ValueError("december_14_driver_artifact_names")
+    artifacts = ast.literal_eval(names[0].value)
+    if (not isinstance(artifacts, list) or len(artifacts) != 19 or len(set(artifacts)) != 19
+            or not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]+\.jar", value)
+                       and value in pins for value in artifacts)):
+        raise ValueError("december_14_driver_artifact_names")
+    consumer = ast.parse("[args.dependencies.resolve() / name for name in names]", mode="eval").body
+    jars = [node.value for node in tree.body if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "jars" for target in node.targets)]
+    if len(jars) != 1 or ast.dump(jars[0]) != ast.dump(consumer):
+        raise ValueError("december_14_driver_dependency_consumer")
+    if names[0].lineno != names[0].end_lineno:
+        raise ValueError("december_14_driver_complete_line")
+    exact = raw.decode().splitlines()[names[0].lineno - 1]
+    adjacent = '"apiKey": "' + alternate_digest + '",'
+    name = "december_14_driver"
+    cases.extend([
+        (name + "_exact", path, exact, 0),
+        (name + "_different_value", path, 'names = ["api_key", "' + alternate_digest + '"]', 1),
+        (name + "_different_path", path + ".other", exact, 1),
+        (name + "_different_field", path, exact.replace("names", "other_names", 1), 1),
+        (name + "_prefix_content", path, "unrelated " + exact, 1),
+        (name + "_trailing_content", path, exact + " # unrelated", 1),
+        (name + "_secret_before", path, adjacent + "\n" + exact, 1),
+        (name + "_secret_after", path, exact + "\n" + adjacent, 1, 3),
+        (name + "_trailing_credential", path, exact + " " + adjacent, 2),
+        (name + "_preceding_credential", path, adjacent + " " + exact, 2),
+    ])
+    if len(cases) != 420:
+        raise ValueError("december_14_declaration_count")
     return cases
 
 
@@ -1485,6 +1717,9 @@ def main():
         summary["portuguesePublisherBytesVerified"] = args.portuguese_tokenizer is not None
         cases.extend(architecture_declaration_cases(alternate_digest))
         summary["architectureSourceFingerprintsVerified"] = 13
+        cases.extend(december_14_declaration_cases(alternate_digest))
+        summary["december14PublicMetadataLinesVerified"] = 42
+        summary["december14CompiledClassBytesReproduced"] = False
         summary["retainedControlCount"] = len(cases)
         batched = [{"name": case[0], "path": case[1], "line": case[2],
                     "expected": [("generic-api-key", case[4] if len(case) > 4 else 2)] * case[3]}

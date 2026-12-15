@@ -101,5 +101,215 @@
     "projectDexBeforeNativeCompilation": "PASS",
     "nativeAndPackagedDex": "pending at this checkpoint",
     "limitation": "This is not qualification of later concurrent branch revisions or a packaged APK pass."
+  },
+  "hostedPackagedCheckpoint": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "mergeCheckout": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+    "runId": 49466090202,
+    "jobId": 152277598120,
+    "artifactId": 16846138476,
+    "artifactSha256": "82752954f4668530188dcfa3c27dc001c3681d8c397dbccab5cf1fb221ca62e4",
+    "conclusion": "success",
+    "projectMethodCount": 32766,
+    "projectHeadroom": {
+      "healthy": 32753,
+      "refactor": 13,
+      "critical": 0,
+      "oversized": 0
+    },
+    "targetMethods": [
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner;",
+        "method": "freezeAndPersist",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPlanner$SynthesisHandoff;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 8470
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapter$openSession$3$streamPlannedRound$1;",
+        "method": "invokeSuspend",
+        "signature": "(Ljava/lang/Object;)Ljava/lang/Object;",
+        "code_units": 8524
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver;",
+        "method": "resolve",
+        "signature": "(Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function1;Ljava/lang/String;ZLjava/lang/String;ZZLkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12074
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$streamPrimaryAnswer$4;",
+        "method": "invokeSuspend$openPrimarySession",
+        "signature": "(Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/context/ContextPlan;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;Ldev/chungjungsoo/gptmobile/data/rag/FactRecall;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlinx/coroutines/channels/ProducerScope;Ldev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints;Ldev/chungjungsoo/gptmobile/data/agent/TaskObjectiveScope;Ljava/lang/String;ZLjava/util/List;Ldev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard;Ldev/chungjungsoo/gptmobile/data/agent/ProgressDeadlineSettings;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/context/TokenBudgetSettings;ZLjava/util/Set;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/functions/Function0;Ldev/chungjungsoo/gptmobile/data/agent/TaskObjectiveLineage;Ldev/chungjungsoo/gptmobile/data/agent/GitHubTaskScope;Ldev/chungjungsoo/gptmobile/data/github/GitHubRepositoryContext;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/github/GitHubReadReference;Ljava/lang/String;Lkotlin/jvm/internal/Ref$ObjectRef;ILjava/util/concurrent/atomic/AtomicReference;Ljava/util/concurrent/atomic/AtomicReference;Lkotlin/jvm/functions/Function1;Ljava/util/List;Ljava/lang/String;ZLjava/lang/Integer;Ldev/chungjungsoo/gptmobile/data/agent/CombinedExecutionContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl$RestoredGatewayHandoff;Ldev/chungjungsoo/gptmobile/data/context/ContextPlan;Ljava/util/List;Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12058
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "delegateToProfile",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/functions/Function1;ZLjava/util/List;Ldev/chungjungsoo/gptmobile/data/model/ChatMcpToolConfig;Ljava/util/concurrent/atomic/AtomicInteger;Lkotlin/jvm/functions/Function2;Ljava/util/List;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 8632
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl;",
+        "method": "prepareGitHubTaskEvidence",
+        "signature": "(Ldev/chungjungsoo/gptmobile/data/database/entity/PlatformV2;Ldev/chungjungsoo/gptmobile/data/database/entity/MessageV2;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/github/GitHubConversationContext;Ljava/util/List;Ldev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog;Ldev/chungjungsoo/gptmobile/data/context/RequestAuthorizationGuard;Ljava/lang/String;Ljava/lang/String;Ldev/chungjungsoo/gptmobile/data/agent/GitHubTaskScope;Ldev/chungjungsoo/gptmobile/data/github/GitHubNextActionMode;Ljava/lang/Integer;IIZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        "code_units": 12346
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenKt;",
+        "method": "ChatScreenContent-AVZxkVM",
+        "signature": "(Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ZFFZLjava/lang/Integer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;FFLandroidx/compose/runtime/Composer;III)V",
+        "code_units": 13333
+      },
+      {
+        "class": "Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatScreenKt;",
+        "method": "VoiceChatSessionScreen",
+        "signature": "(Lkotlin/jvm/functions/Function0;Ldev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoicePreferencesViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceModelStores;ZLdev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceChatDestinations;Lkotlin/jvm/functions/Function2;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRuntimeViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceBackendViewModel;Ldev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceSpeechBenchmarkViewModel;Landroidx/compose/runtime/Composer;I)V",
+        "code_units": 13970
+      }
+    ],
+    "packagedAudits": [
+      {
+        "apk": "app-arm64-v8a-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 264611776,
+        "apk_sha256": "6dcb49de9ef3d99c4c117dec3e79f387a27fff78013e850acf3266e988b46ddd",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      },
+      {
+        "apk": "app-universal-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 339793965,
+        "apk_sha256": "ce8cf5368a5a67f1525c69a816cf819d3fc54761fc90d3793839cbc5fb623bcc",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      },
+      {
+        "apk": "app-x86_64-debug.apk",
+        "status": "PASS",
+        "source_commit": "815e8b1cdd83c405d0be843ed31e43cef935f1de",
+        "apk_bytes": 183741164,
+        "apk_sha256": "5641150e2845afb31a197f9bf3a82a2a6d61edfa81f4f668897e938519ad0dd3",
+        "method_count": 28576,
+        "headroom_counts": {
+          "healthy": 28574,
+          "refactor": 2,
+          "critical": 0,
+          "oversized": 0
+        }
+      }
+    ],
+    "baselineComparison": {
+      "status": "NOT_SUPPLIED",
+      "reason": "No pinned qualified baseline supplied; method growth is unknown"
+    },
+    "qualificationBoundary": "Named Android build only; subsequent branch revisions require their own checks. Static DEX audit is not a device-performance measurement."
+  },
+  "credentialHistoryRepair": {
+    "schemaVersion": 1,
+    "sourceHead": "941d5948bdc70e86541a37b689b1c0a0035d0e82",
+    "sourceFailure": {
+      "workflowRun": 49466090129,
+      "job": 152281719178,
+      "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+      "rule": "generic-api-key",
+      "findingCount": 84,
+      "distinctCompleteSourceLines": 42,
+      "identityReportComplete": true
+    },
+    "classification": {
+      "approvedDependencyChecksumFindings": 64,
+      "matchingSourceGitBlobFindings": 2,
+      "producerBoundCompiledClassChecksumFindings": 16,
+      "publicArtifactFilenameListFindings": 2
+    },
+    "scope": {
+      "exactPathAndCompleteLinePairs": 42,
+      "newScannerControls": 420,
+      "historyOptionsUnchanged": true,
+      "defaultRulesEnabled": true,
+      "unknownFindingsRemainFailures": true
+    },
+    "proofLimits": {
+      "compiledClassBytesReproduced": false,
+      "compiledClassMetadataRole": "immutable receipt bytes and checksum-matching historical producer",
+      "completeReachableHistoryLocallyQualified": false,
+      "historyQualificationReason": "Full wrapper interrupted during patch-stream preflight in blob:none promisor checkout; no local complete-history pass is claimed. Hosted exact-head gate remains required."
+    },
+    "verification": {
+      "scannerVersion": "8.30.1",
+      "scannerArchiveSha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+      "pinnedControlBatchPassed": true,
+      "pinnedControlCount": 4415,
+      "retainedUnprovenControlsDetected": 2,
+      "directUnitTests": {
+        "passed": 21,
+        "failed": 0
+      },
+      "newChangedSourceScan": {
+        "passed": true,
+        "findings": 0
+      },
+      "historyIntegrityPassed": true,
+      "historyIntegrityCases": [
+        {
+          "case": "intact_history",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "pinControls": 4415,
+          "pinControlsPassed": true,
+          "scannerCompleted": true,
+          "passed": true
+        },
+        {
+          "case": "missing_historical_blob",
+          "exitCode": 128,
+          "gitFatalObserved": true,
+          "pinControls": 0,
+          "pinControlsPassed": false,
+          "scannerCompleted": false,
+          "passed": true,
+          "filenamePreflightExitCode": 0
+        },
+        {
+          "case": "restored_historical_blob",
+          "exitCode": 0,
+          "gitFatalObserved": false,
+          "pinControls": 4415,
+          "pinControlsPassed": true,
+          "scannerCompleted": true,
+          "passed": true
+        }
+      ],
+      "gitDiffCheckPassed": true
+    },
+    "changedFileSha256": {
+      ".gitleaks.toml": "d66541e226654c5ad78afecad772e2d26e4ac52995a3b0e822665a5059e070f7",
+      "scripts/test_gitleaks_model_pin.py": "75b8704573ec441a235721b7bcf78d87be7460f8945da79ab83ad175abc11464",
+      "scripts/tests/test_gitleaks_method_label.py": "7ab4ac1ce7e7f0bb18f72b698f3afd40f2c65eaf4788c7b4b1eeff4995b1ed11"
+    }
+  },
+  "credentialRepairCanonicalFast": {
+    "sourceParent": "941d5948bdc70e86541a37b689b1c0a0035d0e82",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1700,
+    "passed": 1690,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 100.522,
+    "logSha256": "4d4e27a36d2d2379331dd25a671742959ef1a7602d19b0dbea5f0b36a6d38e79"
   }
 }

@@ -228,5 +228,95 @@ class GitleaksRelease153PinTest(unittest.TestCase):
                 PINS.verified_public_object(identity, "blob")
 
 
+class GitleaksDecember14PinTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.objects = PINS.december_14_history_objects()
+        cls.alternate = hashlib.sha256(b"unapproved December 14 scanner fixture").hexdigest()
+
+    def cases(self, changes=None):
+        with mock.patch.object(PINS, "december_14_history_objects", return_value=self.objects | (changes or {})):
+            return PINS.december_14_declaration_cases(self.alternate)
+
+    def test_all_42_lines_have_independent_exact_and_nine_adversarial_scanner_controls(self):
+        cases = self.cases()
+        self.assertEqual(420, len(cases))
+        self.assertEqual(420, len({case[0] for case in cases}))
+        for start in range(0, len(cases), 10):
+            self.assertEqual([0, 1, 1, 1, 1, 1, 1, 1, 2, 2],
+                             [case[3] for case in cases[start:start + 10]])
+            self.assertEqual(3, cases[start + 7][4])
+
+    def test_each_exception_requires_one_exact_path_and_complete_field_value_line(self):
+        config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
+        self.assertIs(config["extend"]["useDefault"], True)
+        rule = next(row for row in config["rules"] if row["id"] == "generic-api-key")
+        cases = self.cases()
+        for start in range(0, len(cases), 10):
+            exact = cases[start]
+            entries = [row for row in rule["allowlists"]
+                       if row.get("regexTarget") == "line"
+                       and any(re.search(pattern, exact[1]) for pattern in row.get("paths", []))
+                       and any(re.search(pattern, exact[2]) for pattern in row.get("regexes", []))]
+            self.assertEqual(1, len(entries), exact[0])
+            entry = entries[0]
+            self.assertEqual(("AND", "line", 1, 1),
+                             (entry["condition"], entry["regexTarget"], len(entry["paths"]), len(entry["regexes"])))
+            for case in cases[start + 1:start + 10]:
+                with self.subTest(case=case[0]):
+                    self.assertFalse(re.search(entry["paths"][0], case[1])
+                                     and re.search(entry["regexes"][0], case[2]))
+
+    def test_dependency_checksums_must_match_the_approved_artifact_pin(self):
+        _path, identity, fields = PINS.DECEMBER_14_DEPENDENCY_INPUTS[0]
+        raw = self.objects[identity]
+        field = fields[0]
+        match = re.search(rb'"' + re.escape(field.encode()) + rb'": "([0-9a-f]{64})"', raw)
+        self.assertIsNotNone(match)
+        changed = raw.replace(match[1], self.alternate.encode())
+        with self.assertRaisesRegex(ValueError, "december_14_dependency_pin"):
+            self.cases({identity: changed})
+
+    def test_source_fingerprint_cannot_drift_from_its_immutable_source_blob(self):
+        _path, identity, _field, source = PINS.DECEMBER_14_SOURCE_INPUT
+        changed = self.objects[identity].replace(source.encode(), self.alternate[:40].encode())
+        with self.assertRaisesRegex(ValueError, "december_14_source_blob_binding"):
+            self.cases({identity: changed})
+
+    def test_class_receipt_requires_the_original_hashing_producer(self):
+        _path, inventory, producer = PINS.DECEMBER_14_CLASS_INPUTS[0]
+        with self.assertRaisesRegex(ValueError, "december_14_class_producer_binding"):
+            self.cases({producer: self.objects[producer] + b"\n"})
+        changed = self.objects[producer].replace(b"sha(path.read_bytes())", b"str(path)")
+        self.assertNotEqual(self.objects[producer], changed)
+        receipt = json.loads(self.objects[inventory])
+        receipt["runner_sha256"] = hashlib.sha256(changed).hexdigest()
+        with self.assertRaisesRegex(ValueError, "december_14_class_hash_producer"):
+            self.cases({producer: changed, inventory: json.dumps(receipt).encode()})
+
+    def test_artifact_name_list_and_its_dependency_consumer_must_remain_public(self):
+        _path, identity = PINS.DECEMBER_14_DRIVER_INPUT
+        source = self.objects[identity]
+        variants = (
+            source.replace(b"kotlin-compiler-embeddable-2.4.20.jar", self.alternate.encode()),
+            source.replace(b"args.dependencies.resolve() / name for name in names",
+                           b"'header' + name for name in names"),
+        )
+        for changed in variants:
+            self.assertNotEqual(source, changed)
+            with self.assertRaisesRegex(ValueError, "december_14_driver_"):
+                self.cases({identity: changed})
+
+    def test_unavailable_immutable_input_cannot_generate_passing_controls(self):
+        with mock.patch.object(PINS, "verified_public_object", side_effect=FileNotFoundError):
+            with self.assertRaises(FileNotFoundError):
+                PINS.december_14_declaration_cases(self.alternate)
+
+    def test_isolated_integrity_fixture_includes_every_new_immutable_input(self):
+        objects = PINS.architecture_history_fixture_objects()
+        self.assertTrue(self.objects.keys() <= objects.keys())
+        self.assertTrue(all(raw == objects[identity] for identity, raw in self.objects.items()))
+
+
 if __name__ == "__main__":
     unittest.main()

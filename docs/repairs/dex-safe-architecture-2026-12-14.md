@@ -62,6 +62,34 @@ qualified source; absence of a baseline must remain explicit.
 
 ## Integration repairs
 
+### Measured build result
+
+[APK run 49466090202](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49466090202/job/152277598120)
+passed compilation, native builds, packaging and packaged method audits for
+`c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063` (CI merge checkout
+`815e8b1cdd83c405d0be843ed31e43cef935f1de`). The audit artifact SHA-256 is
+`82752954f4668530188dcfa3c27dc001c3681d8c397dbccab5cf1fb221ca62e4`.
+
+| Entry point | Earlier failed build | Refactored build |
+| --- | ---: | ---: |
+| Chat screen content | 16,962 | 13,333 |
+| Voice session screen | 15,965 | 13,970 |
+| Tool resolution | 15,860 | 12,074 |
+| LiteRT planned streaming round | 15,576 | 8,524 |
+| Profile delegation | 15,510 | 8,632 |
+| Combined evidence freezing/persistence | 14,226 | 8,470 |
+| Primary session opening | 14,204 | 12,058 |
+| GitHub task evidence preparation | 12,732 | 12,346 |
+
+Values are 16-bit DEX code units. The intermediate audit measured 32,766 scoped
+methods: 32,753 below the target, 13 advisory, zero critical and zero oversized.
+The narrower packaged audit measured 28,576 methods in each ARM64, x86-64 and
+universal APK; each passed with two advisory methods and no critical or oversized
+methods. The earlier failed measurements are a descriptive comparison, not a
+qualified baseline supplied to the new baseline-comparison gate. Later branch
+revisions still require their own CI; these are static size measurements rather
+than device-performance results.
+
 The follow-up review on `445d2f18ac` found four more references left outside
 their declaration scope by the earlier dialog extraction: reasoning recovery,
 delegation recovery, free-tool consent and the profile billing callback. These
@@ -75,6 +103,27 @@ qualification and advanced its evidence policy to version 5. Its retained
 version assertion is synchronized with that policy; all 128 benchmark
 qualification tests pass, including the new driver/backend context regression.
 The production qualifier and acceptance gates remain unchanged by this repair.
+
+### Credential-history false positives
+
+The [repository-contract job](https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/49466090129/job/152281719178)
+completed its credential scan with 84 findings across 42 complete source lines.
+Each finding was traced to approved dependency checksums, an independently
+verified Git source-object identity, compiled-class metadata bound to its
+immutable original receipt and hashing producer, or a list of public JAR names.
+The class bytes were not reproduced; that evidence establishes the metadata's
+role, rather than a new binary qualification.
+
+The generic-key rule now has 42 exact-path and complete-line exceptions. Default
+rules and history options remain enabled. Changed fields, values or paths and
+adjacent credential text remain subject to detection. Pinned Gitleaks 8.30.1
+passed all 4,415 scanner controls, including 420 new cases and both retained
+unproven negative controls. All 21 direct provenance/configuration tests passed,
+and the changed-source snapshot had zero findings. The history-integrity fixture
+passed its intact, missing-blob and restored-blob cases; missing history still
+stops before the scanner. The full local scan was interrupted while hydrating
+historical blobs in the partial clone. Its hosted, final-commit history scan
+remains a required qualification; no full local history pass is claimed.
 
 The staged release inventory also omitted 118 exact paths already present in the
 inspected branch: the accepted OpenRouter host-routing/search-failure changes,

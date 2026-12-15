@@ -4,6 +4,264 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# BEGIN VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
+# Exact paths and complete lines only: approved dependency digests, source blob IDs,
+# immutable producer-bound class digests, and one verified public JAR filename list.
+# Every line has real-scanner controls for changed values, fields, paths and nearby credentials.
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature\-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":"ec002a3fad84190034e0f9031659c8874e81929a",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/capability\-intelligence/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/diagnostic\-processing/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/mcp\-sdk/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDenied\.class":\ "9cdd8eb80525574e7ef5a6d74066f50eba556467fb6265ba7017ecee6900e73c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDeniedKt\.class":\ "e0cedea185a90b0d675e5d7f52fea1fd810068eb0ae992d4f37370cb8dcd5efa",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate\.class":\ "250d508202758f5c09a114d8dcecd6cf32dad40bd0e3bf6bd2a5f7989fd3ef05",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-backup/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace\$Key\.class":\ "e56186c9a4ab8e8247058225ba978ef77ec169a9951adef197ce9b33449b6d99",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-intelligence\-2026\-12\-14\-1435/research\-evidence\-prerequisite/dependency\-verification\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-2026\-12\-14/gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/pre\-research\-gateway\-delivery\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/pre\-research\-search\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/diagnostic\-routing\-combined\-2026\-12\-14/search\-receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/capability\-intelligence\-integrated/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/ci\-log\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/ci\-log\-integrated/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/diagnostic\-processing\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-1\.7\.30\.jar":\ "cdba07964d1bb40a0761485c6b1e8c2f8fd9eb1d19c53928ac0d7f9510105c57",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/incident\-revision\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb"\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/retrieval\-attachment/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/execution\-intelligence\-2026\-12\-14/search\-transport\-final/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/budget\-validation/gateway\-baseline/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/final\-dispatch/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/source\-dispatch\-tests/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/open\-issues\-3755\-3814\-2026\-12\-14/source\-retrieval\-tests/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDenied\.class":\ "9cdd8eb80525574e7ef5a6d74066f50eba556467fb6265ba7017ecee6900e73c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/agent/SavedEvidenceAccessDeniedKt\.class":\ "e0cedea185a90b0d675e5d7f52fea1fd810068eb0ae992d4f37370cb8dcd5efa",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate\.class":\ "250d508202758f5c09a114d8dcecd6cf32dad40bd0e3bf6bd2a5f7989fd3ef05",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/research\-intelligence\-2026\-12\-14/backup\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"dev/chungjungsoo/gptmobile/data/research/ResearchStageTrace\$Key\.class":\ "e56186c9a4ab8e8247058225ba978ef77ec169a9951adef197ce9b33449b6d99",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/answer\-delivery\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/answer\-delivery\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/app\-search\-dispatch\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/native\-reader\-http\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/native\-reader\-http\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/search\-provider\-policy\-merged\-7b\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/search\-crawler\-2026\-12\-14/search\-provider\-policy\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"slf4j\-api\-2\.0\.19\.jar":\ "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ux\-enhancements\-2026\-12\-14/ci\-followup/composer\-host\-current/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/ux\-enhancements\-2026\-12\-14/composer\-host/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/ux\-composer\-2026\-12\-14\-host\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"mockk\-agent\-api\-jvm\-1\.14\.11\.jar":\ "9459d7eb7694b6e0039e19f7d1a89dfc7ae1fa782ff8d38f2952bda1ffa39242",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^scripts/validation/gateway_answer_delivery_host\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*names\ =\ \['kotlin\-compiler\-embeddable\-2\.4\.20\.jar',\ 'kotlin\-stdlib\-2\.4\.20\.jar',\ 'kotlin\-reflect\-2\.4\.10\.jar',\ 'kotlin\-script\-runtime\-2\.4\.20\.jar',\ 'annotations\-23\.0\.0\.jar',\ 'kotlinx\-coroutines\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-coroutines\-test\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-core\-jvm\-1\.11\.0\.jar',\ 'kotlinx\-serialization\-json\-jvm\-1\.11\.0\.jar',\ 'junit\-4\.13\.2\.jar',\ 'hamcrest\-core\-1\.3\.jar',\ 'mockk\-jvm\-1\.14\.11\.jar',\ 'mockk\-core\-jvm\-1\.14\.11\.jar',\ 'mockk\-dsl\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-jvm\-1\.14\.11\.jar',\ 'mockk\-agent\-api\-jvm\-1\.14\.11\.jar',\ 'byte\-buddy\-1\.18\.2\.jar',\ 'byte\-buddy\-agent\-1\.18\.2\.jar',\ 'objenesis\-3\.4\.jar'\]\s*$''']
+# END VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
+
 # Each matching line is a single filename-to-digest entry produced by the
 # Gateway manifest or a source inventory. Other fields and rules still scan.
 [[rules.allowlists]]

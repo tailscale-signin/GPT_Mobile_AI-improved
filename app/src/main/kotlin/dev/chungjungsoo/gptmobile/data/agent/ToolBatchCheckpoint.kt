@@ -110,12 +110,12 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
     internal suspend fun matchesMemoryWait(expected: MemoryToolCheckpoint): Boolean =
         binding == expected.binding && memoryWaitCheckpoint() == expected
 
-    @Serializable private data class Call(val id: String, val name: String, val arguments: JsonObject, val originalInvocationFingerprint: String? = null, val originalInvocation: ProviderToolInvocation? = null, val originalProviderName: String? = null, val originalProviderArguments: JsonObject? = null, val reportedModelId: String? = null, val wireEvidence: ProviderWireEvidence? = null) {
+    @Serializable private data class Call(val id: String, val name: String, val arguments: JsonObject, val originalInvocationFingerprint: String? = null, val originalInvocation: ProviderToolInvocation? = null, val originalProviderName: String? = null, val originalProviderArguments: JsonObject? = null, val reportedModelId: String? = null, val wireEvidence: ProviderWireEvidence? = null, val localReadReason: String? = null) {
         fun event(): ProviderEvent.ToolCall {
             require((originalProviderName == null) == (originalProviderArguments == null)) { "Tool recovery journal has an incomplete provider call." }
             val legacy = originalProviderName?.let { ProviderToolInvocation(it, requireNotNull(originalProviderArguments)) }
             require(originalInvocation == null || legacy == null || originalInvocation == legacy) { "Tool recovery journal has conflicting provider calls." }
-            return ProviderEvent.ToolCall(id, name, arguments, originalInvocationFingerprint, originalInvocation ?: legacy, reportedModelId, wireEvidence)
+            return ProviderEvent.ToolCall(id, name, arguments, originalInvocationFingerprint, originalInvocation ?: legacy, reportedModelId, wireEvidence, localReadReason)
         }
     }
 
@@ -888,7 +888,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         val entries = state.entries.toMutableMap()
         calls.forEach { call ->
             if (call.originalInvocation != null) call.providerInvocation()
-            val row = Call(call.callId, call.name, call.arguments, call.originalInvocationFingerprint, call.originalInvocation, reportedModelId = call.reportedModelId, wireEvidence = call.wireEvidence)
+            val row = Call(call.callId, call.name, call.arguments, call.originalInvocationFingerprint, call.originalInvocation, reportedModelId = call.reportedModelId, wireEvidence = call.wireEvidence, localReadReason = call.localReadReason)
             require(entries[call.callId]?.call?.let { it.event() == call } != false) { "Tool call ID changed its operation; dispatch rejected." }
             entries.putIfAbsent(call.callId, Entry(row))
         }
@@ -904,7 +904,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
         val restored = locked {
             val state = read()
             val entry = requireNotNull(state.entries[call.callId])
-            require(entry.call.event() == call)
+            require(entry.call.event() == call) { "Tool checkpoint call identity changed before dispatch." }
             when {
                 entry.result != null -> entry.result.restore(call.callId)
                 coordination.activeClaims.containsKey(call.callId) -> ToolResultEnvelope.error(call.callId, "TOOL_EXECUTION_IN_PROGRESS", "This operation already has an active execution owner. Its result will be retained; no concurrent attempt was dispatched.")

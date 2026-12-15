@@ -26,6 +26,56 @@ class ToolRecoveryOwnershipTest {
     private fun call(id: String = "read") = ProviderEvent.ToolCall(id, "read_source", JsonObject(emptyMap()))
     private fun success(id: String) = AgentToolResult(id, ToolResultContent.Text("retained evidence"), false)
 
+    @Test fun nativeReadReasonsSurviveQueuedCompletedAndCompactedCheckpoints() = runBlocking {
+        val directory = Files.createTempDirectory("saved-read-reason").toFile()
+        try {
+            for (reason in listOf("FIRST_READ", "ISSUED_UNREAD_RANGE", "ADVANCED_DELIVERED_RANGE", "ALREADY_DELIVERED_RANGE", "EXPLICIT_REREAD", "FAILED_DELIVERY", "CHANGED_REPRESENTATION")) {
+                val file = directory.resolve("$reason.json")
+                val owner = ToolBatchCheckpoint(file, "accepted-run")
+                val read = call().copy(localReadReason = reason).captureProviderInvocation()
+                owner.enqueue(listOf(read))
+                assertEquals(read, ToolBatchCheckpoint(file, "accepted-run").recoverySnapshot().pending.single())
+                var dispatches = 0
+                val result = owner.execute(read, replayableRead = true) {
+                    dispatches++
+                    success(read.callId)
+                }
+                assertFalse(result.isError)
+                owner.compact()
+                val restored = ToolBatchCheckpoint(file, "accepted-run")
+                val exchange = restored.recoverySnapshot().completedExchanges.single()
+                assertEquals(read, exchange.calls.single())
+                assertEquals(reason, exchange.calls.single().localReadReason)
+                assertTrue(restored.execute(read, replayableRead = true) { error("Completed saved read was dispatched again") }.sharedResult)
+                assertEquals(1, dispatches)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun changedNativeReadReasonCannotReplaceTheEnqueuedCallIdentity() = runBlocking {
+        val owner = ToolBatchCheckpoint(null, "accepted-run")
+        val read = call().copy(localReadReason = "ISSUED_UNREAD_RANGE")
+        owner.enqueue(listOf(read))
+        var dispatches = 0
+        val failure = runCatching {
+            owner.execute(read.copy(localReadReason = "EXPLICIT_REREAD"), replayableRead = true) {
+                dispatches++
+                success(read.callId)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, dispatches)
+        assertEquals(read, owner.recoverySnapshot().pending.single())
+        assertEquals(0, owner.dispatchedCount())
+        owner.execute(read, replayableRead = true) {
+            dispatches++
+            success(read.callId)
+        }
+        assertEquals(1, dispatches)
+    }
+
     @Test fun capabilityWaitCapturesOnlyAnUnstartedTaskUnderTheJournalOwner() = runBlocking {
         val directory = Files.createTempDirectory("capability-wait").toFile()
         try {

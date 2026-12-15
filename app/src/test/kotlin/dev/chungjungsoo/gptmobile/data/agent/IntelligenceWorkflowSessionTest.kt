@@ -581,7 +581,8 @@ class IntelligenceWorkflowSessionTest {
     fun consistentReviewCannotOverruleExplicitOutputContractAcrossRestore() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             for (valid in listOf(false, true)) {
-                val fixture = Fixture(effort, "Inspect the supplied record. Return only JSON.")
+                val fixture = Fixture(effort, "Inspect the supplied document. Return only JSON.")
+                assertTrue("The output-contract fixture must exercise a scheduled review", fixture.policy.reviewPasses > 0)
                 val candidate = if (valid) "{\"answer\":19}" else "The answer is 19."
                 fixture.primary = { answer(candidate, "primary-call") }
                 repeat(2) {

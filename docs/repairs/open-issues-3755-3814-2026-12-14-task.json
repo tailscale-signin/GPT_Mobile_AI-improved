@@ -68,7 +68,7 @@
     3814
   ],
   "intent": "Inspect every open issue, implement remaining repairs on the latest draft branch, verify prior fixes, and close each issue after concrete action with explicit validation limits, as requested by the maintainer.",
-  "status": "repairs_verified_ready_for_publication_and_issue_closure",
+  "status": "all_60_issues_closed_after_verified_action",
   "closure_policy": "Action-based closure authorized by maintainer; closure does not claim handset, external-network, Android CI, merge or publication qualification.",
   "workstreams": {
     "budget_gateway": [
@@ -243,6 +243,17 @@
       "receipt": "docs/repairs/evidence/open-issues-3755-3814-2026-12-14/canonical-fast.json",
       "scope": "Unchanged canonical host-only gate with shell tracing for progress; no Android compile or device validation.",
       "source_head": "2b3246cfc4b8d74f5518decda9606533a2c49164"
+    },
+    {
+      "command": "GitHub live open and recently closed issue inventories",
+      "result": "passed",
+      "verified_at": "2026-12-15T01:47:19.501Z",
+      "intake_issues_verified_closed": 60,
+      "remaining_open_issues": 0,
+      "open_pull_requests": [
+        2651
+      ],
+      "closure_comment_count": 60
     }
   ],
   "issue_actions": [
@@ -254,7 +265,11 @@
       "reported_error": "TOOL_BUDGET_EXHAUSTED",
       "operation": "web_search",
       "action_group": "issues_3755_3756",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720286021,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3755#issuecomment-7720286021",
+      "closed_at": "2026-12-15T01:44:45Z",
+      "state_reason": "completed"
     },
     {
       "number": 3756,
@@ -264,7 +279,11 @@
       "reported_error": "TOOL_BUDGET_EXHAUSTED",
       "operation": "web_search",
       "action_group": "issues_3755_3756",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720293705,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3756#issuecomment-7720293705",
+      "closed_at": "2026-12-15T01:45:08Z",
+      "state_reason": "completed"
     },
     {
       "number": 3757,
@@ -274,7 +293,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720294333,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3757#issuecomment-7720294333",
+      "closed_at": "2026-12-15T01:45:10Z",
+      "state_reason": "completed"
     },
     {
       "number": 3758,
@@ -284,7 +307,11 @@
       "reported_error": "CONTEXT_CAPACITY_EXCEEDED",
       "operation": null,
       "action_group": "issues_3758",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720294940,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3758#issuecomment-7720294940",
+      "closed_at": "2026-12-15T01:45:12Z",
+      "state_reason": "completed"
     },
     {
       "number": 3759,
@@ -294,7 +321,11 @@
       "reported_error": "CONTEXT_CAPACITY_EXCEEDED",
       "operation": null,
       "action_group": "issues_3759",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720295471,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3759#issuecomment-7720295471",
+      "closed_at": "2026-12-15T01:45:13Z",
+      "state_reason": "completed"
     },
     {
       "number": 3760,
@@ -304,7 +335,11 @@
       "reported_error": "CHAT_FAILED",
       "operation": null,
       "action_group": "issues_3760",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720296028,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3760#issuecomment-7720296028",
+      "closed_at": "2026-12-15T01:45:15Z",
+      "state_reason": "completed"
     },
     {
       "number": 3761,
@@ -314,7 +349,11 @@
       "reported_error": "CHAT_FAILED",
       "operation": null,
       "action_group": "issues_3761",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720296571,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3761#issuecomment-7720296571",
+      "closed_at": "2026-12-15T01:45:17Z",
+      "state_reason": "completed"
     },
     {
       "number": 3762,
@@ -324,7 +363,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720297182,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3762#issuecomment-7720297182",
+      "closed_at": "2026-12-15T01:45:18Z",
+      "state_reason": "completed"
     },
     {
       "number": 3763,
@@ -334,7 +377,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720297671,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3763#issuecomment-7720297671",
+      "closed_at": "2026-12-15T01:45:20Z",
+      "state_reason": "completed"
     },
     {
       "number": 3764,
@@ -344,7 +391,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720298227,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3764#issuecomment-7720298227",
+      "closed_at": "2026-12-15T01:45:21Z",
+      "state_reason": "completed"
     },
     {
       "number": 3765,
@@ -354,7 +405,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720298726,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3765#issuecomment-7720298726",
+      "closed_at": "2026-12-15T01:45:23Z",
+      "state_reason": "completed"
     },
     {
       "number": 3766,
@@ -364,7 +419,11 @@
       "reported_error": "GATEWAY_CAPABILITY_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3757_3762_3763_3764_3765_3766",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720299312,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3766#issuecomment-7720299312",
+      "closed_at": "2026-12-15T01:45:25Z",
+      "state_reason": "completed"
     },
     {
       "number": 3767,
@@ -374,7 +433,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": null,
       "action_group": "issues_3767",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720299930,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3767#issuecomment-7720299930",
+      "closed_at": "2026-12-15T01:45:26Z",
+      "state_reason": "completed"
     },
     {
       "number": 3768,
@@ -384,7 +447,11 @@
       "reported_error": "TOOL_UNAVAILABLE",
       "operation": null,
       "action_group": "issues_3768",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720300505,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3768#issuecomment-7720300505",
+      "closed_at": "2026-12-15T01:45:28Z",
+      "state_reason": "completed"
     },
     {
       "number": 3769,
@@ -394,7 +461,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_pr",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720301188,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3769#issuecomment-7720301188",
+      "closed_at": "2026-12-15T01:45:30Z",
+      "state_reason": "completed"
     },
     {
       "number": 3770,
@@ -404,7 +475,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_pr",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720301716,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3770#issuecomment-7720301716",
+      "closed_at": "2026-12-15T01:45:32Z",
+      "state_reason": "completed"
     },
     {
       "number": 3771,
@@ -414,7 +489,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_ci",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720302272,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3771#issuecomment-7720302272",
+      "closed_at": "2026-12-15T01:45:33Z",
+      "state_reason": "completed"
     },
     {
       "number": 3772,
@@ -424,7 +503,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_ci",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720302825,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3772#issuecomment-7720302825",
+      "closed_at": "2026-12-15T01:45:35Z",
+      "state_reason": "completed"
     },
     {
       "number": 3773,
@@ -434,7 +517,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_context",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720303326,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3773#issuecomment-7720303326",
+      "closed_at": "2026-12-15T01:45:37Z",
+      "state_reason": "completed"
     },
     {
       "number": 3774,
@@ -444,7 +531,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_context",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720303926,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3774#issuecomment-7720303926",
+      "closed_at": "2026-12-15T01:45:39Z",
+      "state_reason": "completed"
     },
     {
       "number": 3775,
@@ -454,7 +545,11 @@
       "reported_error": "GITHUB_CIRCUIT_OPEN",
       "operation": "github_context",
       "action_group": "issues_3775",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720308160,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3775#issuecomment-7720308160",
+      "closed_at": "2026-12-15T01:45:51Z",
+      "state_reason": "completed"
     },
     {
       "number": 3776,
@@ -464,7 +559,11 @@
       "reported_error": "GITHUB_PAGINATION_INCOMPLETE",
       "operation": "github_context",
       "action_group": "issues_3776",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720308786,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3776#issuecomment-7720308786",
+      "closed_at": "2026-12-15T01:45:53Z",
+      "state_reason": "completed"
     },
     {
       "number": 3777,
@@ -474,7 +573,11 @@
       "reported_error": "GITHUB_TASK_INCOMPLETE",
       "operation": null,
       "action_group": "issues_3777",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720309263,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3777#issuecomment-7720309263",
+      "closed_at": "2026-12-15T01:45:54Z",
+      "state_reason": "completed"
     },
     {
       "number": 3778,
@@ -484,7 +587,11 @@
       "reported_error": "SERIALIZATION_ERROR",
       "operation": null,
       "action_group": "issues_3778_3779_3780",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720309827,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3778#issuecomment-7720309827",
+      "closed_at": "2026-12-15T01:45:56Z",
+      "state_reason": "completed"
     },
     {
       "number": 3779,
@@ -494,7 +601,11 @@
       "reported_error": "SERIALIZATION_ERROR",
       "operation": null,
       "action_group": "issues_3778_3779_3780",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720310348,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3779#issuecomment-7720310348",
+      "closed_at": "2026-12-15T01:45:58Z",
+      "state_reason": "completed"
     },
     {
       "number": 3780,
@@ -504,7 +615,11 @@
       "reported_error": "SERIALIZATION_ERROR",
       "operation": null,
       "action_group": "issues_3778_3779_3780",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720310946,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3780#issuecomment-7720310946",
+      "closed_at": "2026-12-15T01:45:59Z",
+      "state_reason": "completed"
     },
     {
       "number": 3781,
@@ -514,7 +629,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720311411,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3781#issuecomment-7720311411",
+      "closed_at": "2026-12-15T01:46:01Z",
+      "state_reason": "completed"
     },
     {
       "number": 3782,
@@ -524,7 +643,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720311963,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3782#issuecomment-7720311963",
+      "closed_at": "2026-12-15T01:46:03Z",
+      "state_reason": "completed"
     },
     {
       "number": 3783,
@@ -534,7 +657,11 @@
       "reported_error": "DISPATCH_POLICY_CHANGED",
       "operation": null,
       "action_group": "issues_3783_3784",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720312465,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3783#issuecomment-7720312465",
+      "closed_at": "2026-12-15T01:46:04Z",
+      "state_reason": "completed"
     },
     {
       "number": 3784,
@@ -544,7 +671,11 @@
       "reported_error": "DISPATCH_POLICY_CHANGED",
       "operation": null,
       "action_group": "issues_3783_3784",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720313023,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3784#issuecomment-7720313023",
+      "closed_at": "2026-12-15T01:46:06Z",
+      "state_reason": "completed"
     },
     {
       "number": 3785,
@@ -554,7 +685,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720313592,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3785#issuecomment-7720313592",
+      "closed_at": "2026-12-15T01:46:07Z",
+      "state_reason": "completed"
     },
     {
       "number": 3786,
@@ -564,7 +699,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720314149,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3786#issuecomment-7720314149",
+      "closed_at": "2026-12-15T01:46:09Z",
+      "state_reason": "completed"
     },
     {
       "number": 3787,
@@ -574,7 +713,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720314632,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3787#issuecomment-7720314632",
+      "closed_at": "2026-12-15T01:46:11Z",
+      "state_reason": "completed"
     },
     {
       "number": 3788,
@@ -584,7 +727,11 @@
       "reported_error": "GITHUB_TASK_INCOMPLETE",
       "operation": null,
       "action_group": "issues_3788_3807",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720315211,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3788#issuecomment-7720315211",
+      "closed_at": "2026-12-15T01:46:12Z",
+      "state_reason": "completed"
     },
     {
       "number": 3789,
@@ -594,7 +741,11 @@
       "reported_error": "NETWORK_TIMEOUT",
       "operation": "web_search",
       "action_group": "issues_3789_3790",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720315737,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3789#issuecomment-7720315737",
+      "closed_at": "2026-12-15T01:46:14Z",
+      "state_reason": "completed"
     },
     {
       "number": 3790,
@@ -604,7 +755,11 @@
       "reported_error": "NETWORK_TIMEOUT",
       "operation": "web_search",
       "action_group": "issues_3789_3790",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720316204,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3790#issuecomment-7720316204",
+      "closed_at": "2026-12-15T01:46:17Z",
+      "state_reason": "completed"
     },
     {
       "number": 3791,
@@ -614,7 +769,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": null,
       "action_group": "issues_3791",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720317127,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3791#issuecomment-7720317127",
+      "closed_at": "2026-12-15T01:46:18Z",
+      "state_reason": "completed"
     },
     {
       "number": 3792,
@@ -624,7 +783,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3781_3782_3785_3786_3787_3792",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720317706,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3792#issuecomment-7720317706",
+      "closed_at": "2026-12-15T01:46:20Z",
+      "state_reason": "completed"
     },
     {
       "number": 3793,
@@ -634,7 +797,11 @@
       "reported_error": "GITHUB_TASK_INCOMPLETE",
       "operation": null,
       "action_group": "issues_3793",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720318331,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3793#issuecomment-7720318331",
+      "closed_at": "2026-12-15T01:46:22Z",
+      "state_reason": "completed"
     },
     {
       "number": 3794,
@@ -644,7 +811,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": null,
       "action_group": "issues_3794",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720318936,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3794#issuecomment-7720318936",
+      "closed_at": "2026-12-15T01:46:24Z",
+      "state_reason": "completed"
     },
     {
       "number": 3795,
@@ -654,7 +825,11 @@
       "reported_error": "CHAT_FAILED",
       "operation": null,
       "action_group": "issues_3795",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720319601,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3795#issuecomment-7720319601",
+      "closed_at": "2026-12-15T01:46:26Z",
+      "state_reason": "completed"
     },
     {
       "number": 3796,
@@ -664,7 +839,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": "github_pr",
       "action_group": "issues_3796_3797_3798_3799_3800",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720320214,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3796#issuecomment-7720320214",
+      "closed_at": "2026-12-15T01:46:28Z",
+      "state_reason": "completed"
     },
     {
       "number": 3797,
@@ -674,7 +853,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": "github_pr",
       "action_group": "issues_3796_3797_3798_3799_3800",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720320705,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3797#issuecomment-7720320705",
+      "closed_at": "2026-12-15T01:46:29Z",
+      "state_reason": "completed"
     },
     {
       "number": 3798,
@@ -684,7 +867,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": "github_pr",
       "action_group": "issues_3796_3797_3798_3799_3800",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720321164,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3798#issuecomment-7720321164",
+      "closed_at": "2026-12-15T01:46:31Z",
+      "state_reason": "completed"
     },
     {
       "number": 3799,
@@ -694,7 +881,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": "github_pr",
       "action_group": "issues_3796_3797_3798_3799_3800",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720321732,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3799#issuecomment-7720321732",
+      "closed_at": "2026-12-15T01:46:32Z",
+      "state_reason": "completed"
     },
     {
       "number": 3800,
@@ -704,7 +895,11 @@
       "reported_error": "INVALID_ARGUMENTS",
       "operation": "github_pr",
       "action_group": "issues_3796_3797_3798_3799_3800",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720322177,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3800#issuecomment-7720322177",
+      "closed_at": "2026-12-15T01:46:34Z",
+      "state_reason": "completed"
     },
     {
       "number": 3801,
@@ -714,7 +909,11 @@
       "reported_error": "GITHUB_EVIDENCE_REQUIRED",
       "operation": null,
       "action_group": "issues_3801_3805",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720322687,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3801#issuecomment-7720322687",
+      "closed_at": "2026-12-15T01:46:35Z",
+      "state_reason": "completed"
     },
     {
       "number": 3802,
@@ -724,7 +923,11 @@
       "reported_error": "APP_ERROR",
       "operation": "web_search",
       "action_group": "issues_3802_3803",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720323774,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3802#issuecomment-7720323774",
+      "closed_at": "2026-12-15T01:46:38Z",
+      "state_reason": "completed"
     },
     {
       "number": 3803,
@@ -734,7 +937,11 @@
       "reported_error": "APP_ERROR",
       "operation": "web_search",
       "action_group": "issues_3802_3803",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720324353,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3803#issuecomment-7720324353",
+      "closed_at": "2026-12-15T01:46:40Z",
+      "state_reason": "completed"
     },
     {
       "number": 3804,
@@ -744,7 +951,11 @@
       "reported_error": "RECONCILIATION_REQUIRED",
       "operation": null,
       "action_group": "issues_3804",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720324850,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3804#issuecomment-7720324850",
+      "closed_at": "2026-12-15T01:46:42Z",
+      "state_reason": "completed"
     },
     {
       "number": 3805,
@@ -754,7 +965,11 @@
       "reported_error": "GITHUB_TASK_INCOMPLETE",
       "operation": null,
       "action_group": "issues_3801_3805",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720325471,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3805#issuecomment-7720325471",
+      "closed_at": "2026-12-15T01:46:44Z",
+      "state_reason": "completed"
     },
     {
       "number": 3806,
@@ -764,7 +979,11 @@
       "reported_error": "GITHUB_RUN_INTERRUPTED",
       "operation": null,
       "action_group": "issues_3806",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720325942,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3806#issuecomment-7720325942",
+      "closed_at": "2026-12-15T01:46:45Z",
+      "state_reason": "completed"
     },
     {
       "number": 3807,
@@ -774,7 +993,11 @@
       "reported_error": "GITHUB_TASK_INCOMPLETE",
       "operation": null,
       "action_group": "issues_3788_3807",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720326428,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3807#issuecomment-7720326428",
+      "closed_at": "2026-12-15T01:46:46Z",
+      "state_reason": "completed"
     },
     {
       "number": 3808,
@@ -784,7 +1007,11 @@
       "reported_error": "GITHUB_TRANSIENT_NETWORK",
       "operation": "github_issue",
       "action_group": "issues_3769_3770_3771_3772_3773_3774_3808",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720326945,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3808#issuecomment-7720326945",
+      "closed_at": "2026-12-15T01:46:48Z",
+      "state_reason": "completed"
     },
     {
       "number": 3809,
@@ -794,7 +1021,11 @@
       "reported_error": "NETWORK_TIMEOUT",
       "operation": "web_search",
       "action_group": "issues_3809_3810",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720327561,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3809#issuecomment-7720327561",
+      "closed_at": "2026-12-15T01:46:50Z",
+      "state_reason": "completed"
     },
     {
       "number": 3810,
@@ -804,7 +1035,11 @@
       "reported_error": "NETWORK_TIMEOUT",
       "operation": "web_search",
       "action_group": "issues_3809_3810",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720328085,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3810#issuecomment-7720328085",
+      "closed_at": "2026-12-15T01:46:52Z",
+      "state_reason": "completed"
     },
     {
       "number": 3811,
@@ -814,7 +1049,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3811_3812_3813_3814",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720328590,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3811#issuecomment-7720328590",
+      "closed_at": "2026-12-15T01:46:53Z",
+      "state_reason": "completed"
     },
     {
       "number": 3812,
@@ -824,7 +1063,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3811_3812_3813_3814",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720329335,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3812#issuecomment-7720329335",
+      "closed_at": "2026-12-15T01:46:56Z",
+      "state_reason": "completed"
     },
     {
       "number": 3813,
@@ -834,7 +1077,11 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3811_3812_3813_3814",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720329876,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3813#issuecomment-7720329876",
+      "closed_at": "2026-12-15T01:46:57Z",
+      "state_reason": "completed"
     },
     {
       "number": 3814,
@@ -844,10 +1091,615 @@
       "reported_error": "SOURCE_UNAVAILABLE",
       "operation": "web_search",
       "action_group": "issues_3811_3812_3813_3814",
-      "status": "awaiting_remote_closure"
+      "status": "closed_after_action",
+      "comment_id": 7720330381,
+      "comment_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3814#issuecomment-7720330381",
+      "closed_at": "2026-12-15T01:46:59Z",
+      "state_reason": "completed"
     }
   ],
-  "closure_receipts": [],
+  "closure_receipts": [
+    {
+      "number": 3755,
+      "comment_id": 7720286021,
+      "group": "issues_3755_3756",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:44:45Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3755"
+    },
+    {
+      "number": 3756,
+      "comment_id": 7720293705,
+      "group": "issues_3755_3756",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:08Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3756"
+    },
+    {
+      "number": 3757,
+      "comment_id": 7720294333,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:10Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3757"
+    },
+    {
+      "number": 3758,
+      "comment_id": 7720294940,
+      "group": "issues_3758",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:12Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3758"
+    },
+    {
+      "number": 3759,
+      "comment_id": 7720295471,
+      "group": "issues_3759",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:13Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3759"
+    },
+    {
+      "number": 3760,
+      "comment_id": 7720296028,
+      "group": "issues_3760",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:15Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3760"
+    },
+    {
+      "number": 3761,
+      "comment_id": 7720296571,
+      "group": "issues_3761",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:17Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3761"
+    },
+    {
+      "number": 3762,
+      "comment_id": 7720297182,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:18Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3762"
+    },
+    {
+      "number": 3763,
+      "comment_id": 7720297671,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:20Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3763"
+    },
+    {
+      "number": 3764,
+      "comment_id": 7720298227,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:21Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3764"
+    },
+    {
+      "number": 3765,
+      "comment_id": 7720298726,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:23Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3765"
+    },
+    {
+      "number": 3766,
+      "comment_id": 7720299312,
+      "group": "issues_3757_3762_3763_3764_3765_3766",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:25Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3766"
+    },
+    {
+      "number": 3767,
+      "comment_id": 7720299930,
+      "group": "issues_3767",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:26Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3767"
+    },
+    {
+      "number": 3768,
+      "comment_id": 7720300505,
+      "group": "issues_3768",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:28Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3768"
+    },
+    {
+      "number": 3769,
+      "comment_id": 7720301188,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:30Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3769"
+    },
+    {
+      "number": 3770,
+      "comment_id": 7720301716,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:32Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3770"
+    },
+    {
+      "number": 3771,
+      "comment_id": 7720302272,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:33Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3771"
+    },
+    {
+      "number": 3772,
+      "comment_id": 7720302825,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:35Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3772"
+    },
+    {
+      "number": 3773,
+      "comment_id": 7720303326,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:37Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3773"
+    },
+    {
+      "number": 3774,
+      "comment_id": 7720303926,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:39Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3774"
+    },
+    {
+      "number": 3775,
+      "comment_id": 7720308160,
+      "group": "issues_3775",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:51Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3775"
+    },
+    {
+      "number": 3776,
+      "comment_id": 7720308786,
+      "group": "issues_3776",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:53Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3776"
+    },
+    {
+      "number": 3777,
+      "comment_id": 7720309263,
+      "group": "issues_3777",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:54Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3777"
+    },
+    {
+      "number": 3778,
+      "comment_id": 7720309827,
+      "group": "issues_3778_3779_3780",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:56Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3778"
+    },
+    {
+      "number": 3779,
+      "comment_id": 7720310348,
+      "group": "issues_3778_3779_3780",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:58Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3779"
+    },
+    {
+      "number": 3780,
+      "comment_id": 7720310946,
+      "group": "issues_3778_3779_3780",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:45:59Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3780"
+    },
+    {
+      "number": 3781,
+      "comment_id": 7720311411,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:01Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3781"
+    },
+    {
+      "number": 3782,
+      "comment_id": 7720311963,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:03Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3782"
+    },
+    {
+      "number": 3783,
+      "comment_id": 7720312465,
+      "group": "issues_3783_3784",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:04Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3783"
+    },
+    {
+      "number": 3784,
+      "comment_id": 7720313023,
+      "group": "issues_3783_3784",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:06Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3784"
+    },
+    {
+      "number": 3785,
+      "comment_id": 7720313592,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:07Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3785"
+    },
+    {
+      "number": 3786,
+      "comment_id": 7720314149,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:09Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3786"
+    },
+    {
+      "number": 3787,
+      "comment_id": 7720314632,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:11Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3787"
+    },
+    {
+      "number": 3788,
+      "comment_id": 7720315211,
+      "group": "issues_3788_3807",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:12Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3788"
+    },
+    {
+      "number": 3789,
+      "comment_id": 7720315737,
+      "group": "issues_3789_3790",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:14Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3789"
+    },
+    {
+      "number": 3790,
+      "comment_id": 7720316204,
+      "group": "issues_3789_3790",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:17Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3790"
+    },
+    {
+      "number": 3791,
+      "comment_id": 7720317127,
+      "group": "issues_3791",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:18Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3791"
+    },
+    {
+      "number": 3792,
+      "comment_id": 7720317706,
+      "group": "issues_3781_3782_3785_3786_3787_3792",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:20Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3792"
+    },
+    {
+      "number": 3793,
+      "comment_id": 7720318331,
+      "group": "issues_3793",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:22Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3793"
+    },
+    {
+      "number": 3794,
+      "comment_id": 7720318936,
+      "group": "issues_3794",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:24Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3794"
+    },
+    {
+      "number": 3795,
+      "comment_id": 7720319601,
+      "group": "issues_3795",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:26Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3795"
+    },
+    {
+      "number": 3796,
+      "comment_id": 7720320214,
+      "group": "issues_3796_3797_3798_3799_3800",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:28Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3796"
+    },
+    {
+      "number": 3797,
+      "comment_id": 7720320705,
+      "group": "issues_3796_3797_3798_3799_3800",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:29Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3797"
+    },
+    {
+      "number": 3798,
+      "comment_id": 7720321164,
+      "group": "issues_3796_3797_3798_3799_3800",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:31Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3798"
+    },
+    {
+      "number": 3799,
+      "comment_id": 7720321732,
+      "group": "issues_3796_3797_3798_3799_3800",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:32Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3799"
+    },
+    {
+      "number": 3800,
+      "comment_id": 7720322177,
+      "group": "issues_3796_3797_3798_3799_3800",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:34Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3800"
+    },
+    {
+      "number": 3801,
+      "comment_id": 7720322687,
+      "group": "issues_3801_3805",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:35Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3801"
+    },
+    {
+      "number": 3802,
+      "comment_id": 7720323774,
+      "group": "issues_3802_3803",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:38Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3802"
+    },
+    {
+      "number": 3803,
+      "comment_id": 7720324353,
+      "group": "issues_3802_3803",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:40Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3803"
+    },
+    {
+      "number": 3804,
+      "comment_id": 7720324850,
+      "group": "issues_3804",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:42Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3804"
+    },
+    {
+      "number": 3805,
+      "comment_id": 7720325471,
+      "group": "issues_3801_3805",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:44Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3805"
+    },
+    {
+      "number": 3806,
+      "comment_id": 7720325942,
+      "group": "issues_3806",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:45Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3806"
+    },
+    {
+      "number": 3807,
+      "comment_id": 7720326428,
+      "group": "issues_3788_3807",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:46Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3807"
+    },
+    {
+      "number": 3808,
+      "comment_id": 7720326945,
+      "group": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:48Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3808"
+    },
+    {
+      "number": 3809,
+      "comment_id": 7720327561,
+      "group": "issues_3809_3810",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:50Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3809"
+    },
+    {
+      "number": 3810,
+      "comment_id": 7720328085,
+      "group": "issues_3809_3810",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:52Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3810"
+    },
+    {
+      "number": 3811,
+      "comment_id": 7720328590,
+      "group": "issues_3811_3812_3813_3814",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:53Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3811"
+    },
+    {
+      "number": 3812,
+      "comment_id": 7720329335,
+      "group": "issues_3811_3812_3813_3814",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:56Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3812"
+    },
+    {
+      "number": 3813,
+      "comment_id": 7720329876,
+      "group": "issues_3811_3812_3813_3814",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:57Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3813"
+    },
+    {
+      "number": 3814,
+      "comment_id": 7720330381,
+      "group": "issues_3811_3812_3813_3814",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-15T01:46:59Z",
+      "source_commit": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+      "url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/issues/3814"
+    }
+  ],
   "ci_preflight_repair": {
     "job_id": 152165425602,
     "head": "ac8ffc0cecca912f351baf69662eb24fad61a204",
@@ -891,7 +1743,7 @@
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
         "7e770790e968351ce8fee070af3dc25b16f91718",
-        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+        "31aa59b15adbba14a728b9484d7c777904a9092a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionBudget.kt",
@@ -909,7 +1761,11 @@
         }
       ],
       "limitation": "Host tests execute the real budget and projection owners with declared platform ports. They do not execute physical search providers, Android lifecycle, or the original device run.",
-      "id": "issues_3755_3756"
+      "id": "issues_3755_3756",
+      "local_implementation_commits": [
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -941,7 +1797,9 @@
         }
       ],
       "limitation": "No test opens a physical socket. The reports do not establish why the selected LAN/server was unavailable. Phone-to-server connectivity, Android wait persistence and a subsequent successful live inference remain unverified.",
-      "id": "issues_3757_3762_3763_3764_3765_3766"
+      "id": "issues_3757_3762_3763_3764_3765_3766",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -951,7 +1809,7 @@
       "action": "Reviewed current adaptive context planning and the caller-owned GitHub prompt floor. Fresh regression qualification verifies that the captured aggregate can fit by reducing only adaptive output/result reserves while retaining mandatory request/schema input and estimated safety; an explicit output limit still rejects instead of being silently reduced.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+        "31aa59b15adbba14a728b9484d7c777904a9092a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
@@ -969,7 +1827,11 @@
         }
       ],
       "limitation": "The diagnostic aggregate is reproduced; the original raw prompt was not retained in the issue. The host fixture covers empty-history/tool planning, not full Android repository wiring or provider token accounting. Conservative context capacity is not inflated without confirmation.",
-      "id": "issues_3758"
+      "id": "issues_3758",
+      "local_implementation_commits": [
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -979,7 +1841,7 @@
       "action": "Audited the current adaptive planner and GitHub optional-boilerplate prompt floor and added the exact larger-aggregate negative regression. The allocator must retain mandatory user/project/schema input and safety; a truly mandatory oversized request requires the owned prompt floor to remove optional boilerplate or confirmed larger capacity, not silent clipping or a fabricated route cap.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+        "31aa59b15adbba14a728b9484d7c777904a9092a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ContextBudgetService.kt",
@@ -998,7 +1860,11 @@
         }
       ],
       "limitation": "The report omits original input bytes, so optional versus mandatory portions cannot be reconstructed. This action verifies safe planning and identifies the remaining condition; it does not claim every 2,851-token mandatory payload succeeds on a conservative 4,096-token route.",
-      "id": "issues_3759"
+      "id": "issues_3759",
+      "local_implementation_commits": [
+        "e5c05155666d4de1d57efa41e37a6cdf56e87779"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1007,7 +1873,7 @@
       "observed_cause": "The historical CHAT_FAILED report contained no producer code, invocation identity or causal failure details. Its upstream provider cause cannot be recovered from that record. Current bare ProviderEvent.Failed events could still reach terminal publication without a useful boundary code.",
       "action": "Added a terminal-only observed-invocation fallback after all existing connection, protocol and output-limit recovery decisions. Otherwise bare failures now retain their original message/invocation identity and report PROVIDER_INVOCATION_FAILED at model_invocation with original provider code ABSENT. The fallback invents no dispatch, acceptance, HTTP status, exception or reconciliation facts and grants no replay. Typed evidence, waits/progress, and declared complete/partial outcomes bypass it unchanged.",
       "implementation_commits": [
-        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+        "226103c8c4b233901dcc87327cb6de2327bb1b27"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
@@ -1040,7 +1906,11 @@
         }
       ],
       "limitation": "This fixes loss of boundary diagnostics and preserves recovery ownership. It cannot reconstruct or claim repair of the unknown historical provider cause. The helper host fixture is not an AgentRunner/Android execution test.",
-      "id": "issues_3760"
+      "id": "issues_3760",
+      "local_implementation_commits": [
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1050,7 +1920,7 @@
       "action": "Audited the retained acceptance outcome and freshly qualified the existing selected-profile, no-tools explanation and answer-delivery owners. Failed or incomplete generation does not become a successful explanation; selected invocation/usage identity and durable completion are checked before publication. The new terminal failure fallback improves bare-event provenance where applicable. Required fixtures and acceptance criteria remain visible rather than being marked successful.",
       "implementation_commits": [
         "059ba968d2b3385887af31e69f70963c4d3ead42",
-        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+        "226103c8c4b233901dcc87327cb6de2327bb1b27"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubExplanationGeneration.kt",
@@ -1077,7 +1947,11 @@
         }
       ],
       "limitation": "No original provider cause is identifiable, and this action does not fulfill the original run\u2019s 74 unverified acceptance criteria or manufacture missing fixtures/identities. The issue can be closed under the requested action-based resolution rule while those task requirements remain explicit.",
-      "id": "issues_3761"
+      "id": "issues_3761",
+      "local_implementation_commits": [
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1097,7 +1971,9 @@
         "github-catalog-verification/receipt.json: 9 tests passed; removal of current-version guard causes 1 expected failure. Includes currentIssuedVersionPreservesExactNamesAndLimitsSelectionToLocalInspection and staleUnissuedOrWrongTypedVersionsDoNotRecover."
       ],
       "limitation": "Host policy scope; full catalog/provider/Android integration was not replayed. Stale, hidden, malformed, cross-connection and acquisition selectors remain refused.",
-      "id": "issues_3767"
+      "id": "issues_3767",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1117,7 +1993,9 @@
         "Catalog host: 9 policy tests and stale-version negative control passed. ProgressiveToolCatalog recovery integration tests were inspected, not executed in the host slice."
       ],
       "limitation": "A genuine inventory change remains a valid reason to restart. This audit does not claim the original live connection inventory stayed unchanged.",
-      "id": "issues_3768"
+      "id": "issues_3768",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1145,7 +2023,9 @@
         "github-transport-verification/fixed-receipt.json: 31 tests passed across complete scheduler/circuit/retry owners and exact native GitHubTool transport methods, with synthetic HTTP/authentication/cache/accounting boundaries."
       ],
       "limitation": "External DNS was not repaired or measured. The host test does not prove connectivity on the affected device; no live network, Android transport or durable retry-ledger qualification. GitHubReadRetryTest native Android integration was inspected but excluded by the host harness.",
-      "id": "issues_3769_3770_3771_3772_3773_3774_3808"
+      "id": "issues_3769_3770_3771_3772_3773_3774_3808",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1165,7 +2045,9 @@
         "github-transport-verification/fixed-receipt.json: 31 tests passed."
       ],
       "limitation": "A real unresolved DNS outage can still leave a circuit open. The host suite validates state-machine and routing behavior, not recovery of the affected service.",
-      "id": "issues_3775"
+      "id": "issues_3775",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1184,7 +2066,9 @@
         "Source-reviewed sparseBranchInventoryIdentifiesTheFirstMissingPage, traversalPageLimitStopsBeforeDispatchAndRetainsIncompleteCoverage, and branchPageCannotCountTheSameNameAgainWhenItsHeadMoves. Related issue-page restart host policies passed; those issue-specific tests are not branch integration qualification."
       ],
       "limitation": "The original traversal cannot be reproduced from the redacted report. Branch pagination integration tests were not executed in this host slice, and no new branch behavior was introduced.",
-      "id": "issues_3776"
+      "id": "issues_3776",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1204,7 +2088,9 @@
         "github-verification-checkpoint/receipt.json: 28 checkpoint/deadline/terminal policy tests passed; includes fallbackRestoresEveryAcceptedCriterionWithoutInventingProofOrChangingTheContract, aNonemptySubsetCannotSilentlyRetireOtherAcceptedObligations and originalCausalIdentitySurvivesGenericAndMissingProviderClassification."
       ],
       "limitation": "No missing workflow source was acquired from the original remote run. The host tests do not execute full session/Room/provider admission or Android persistence.",
-      "id": "issues_3777"
+      "id": "issues_3777",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1289,7 +2175,9 @@
           "search_dispatched_attempt_count": null
         }
       ],
-      "id": "issues_3778_3779_3780"
+      "id": "issues_3778_3779_3780",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1303,8 +2191,8 @@
       "observed_cause": "Older chat reports at 866c2ab record SOURCE_UNAVAILABLE for web_search and omit dispatch, retry/reconciliation and causal tool identity, so they do not establish the remote engine failure mechanism.",
       "action": "Added causal tool identity, original bounded failure tag, actual dispatch and receipt-derived reconciliation/retry data at the app-assisted chat boundary. Preserved authoritative source acquisition and existing multi-engine fallback, distinguished successful empty results from transport failure, and validated healthy fallback without unbounded retries. Unresolved previews remain retained but cannot open optional work or the answer writer.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
-        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "e718c88e56d42ac38404aacb995ea832371e9f4a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1426,7 +2314,12 @@
           "search_dispatched_attempt_count": null
         }
       ],
-      "id": "issues_3781_3782_3785_3786_3787_3792"
+      "id": "issues_3781_3782_3785_3786_3787_3792",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1456,7 +2349,9 @@
         }
       ],
       "limitation": "No claim is made that a real plugin policy change should be ignored or that the exact historical settings difference was a false positive. Full native policy/session integration and device resume behavior remain unverified.",
-      "id": "issues_3783_3784"
+      "id": "issues_3783_3784",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1483,7 +2378,9 @@
         "github-verification-checkpoint/receipt.json: 28 tests passed. Status acceptance integration test sources were inspected, not executed in these slices."
       ],
       "limitation": "The redacted reports do not identify which CI read failed. No full provider/device replay was performed, and #3806 was not asserted as the cause of these separate runs. Missing receipts still prevent a completed-task claim.",
-      "id": "issues_3788_3807"
+      "id": "issues_3788_3807",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1493,8 +2390,8 @@
       "observed_cause": "Paired old tool/chat NETWORK_TIMEOUT reports from the same run. The tool report was dispatched and its original-code hash matches the bounded native TIMEOUT tag; recovery/dispatch detail was lost at the chat boundary.",
       "action": "Preserved timeout identity and actual dispatch through the chat boundary. Existing native recovery vetoes now also govern user-facing retry guidance; report stages use accepted tool_execution/tool_precheck enums. Regression tests cover six veto/unknown-outcome forms, exact cause/call propagation, and no extra replay.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
-        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "e718c88e56d42ac38404aacb995ea832371e9f4a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1549,7 +2446,12 @@
           "search_dispatched_attempt_count": null
         }
       ],
-      "id": "issues_3789_3790"
+      "id": "issues_3789_3790",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1567,7 +2469,9 @@
         "Source-reviewed searchActionWithoutNamesPreservesQueryAndUsesOnlyLocalDiscovery and searchAliasPreservesNamedActionsAndRejectsConflictingOrMalformedSelectors. Catalog-selection policy host tests passed; full ProgressiveToolCatalog integration was not run."
       ],
       "limitation": "The report does not expose the action/query values. The supported search alias is verified in source; unrelated unknown actions remain refused.",
-      "id": "issues_3791"
+      "id": "issues_3791",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1589,7 +2493,9 @@
         "33 claim repair/intelligence tests and 28 verification checkpoint/terminal tests passed. Exact-head status integration tests were source-reviewed only."
       ],
       "limitation": "The missing current-head checks were not fetched from the reported repository/device. A protection 404 alone is not treated as proof that no policy exists, and six verified requirements do not satisfy the seventh.",
-      "id": "issues_3793"
+      "id": "issues_3793",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1607,7 +2513,9 @@
         "Source-reviewed mixedActionSelectionOffersLocalContractLookupWithoutDroppingAnyRequestedName, splitOneSupportedLocalActionAcrossExactNamesWithoutDispatchingAnyRepositoryOperation, and unsupportedKnownActionDoesNotAcquireColdConnectionsAndRetainsTypedRecovery."
       ],
       "limitation": "Original argument values were not retained; full selector integration was not executed. The audit does not classify every schema rejection as a defect.",
-      "id": "issues_3794"
+      "id": "issues_3794",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1616,7 +2524,7 @@
       "observed_cause": "A read-only CI task retained a generic CHAT_FAILED original failure without causal evidence; CI_OBSERVATION remained blocked and no draft was extracted.",
       "action": "Reviewed the causal fallback and incomplete-acceptance boundary, and executed tests proving original typed identity survives a generic/missing classifier while obligations remain retained. Flagged the generic provider classification to the provider-fallback owner for the concurrent #3760 repair. The new terminal diagnostic fallback additionally identifies a wholly untyped model-invocation failure after existing recovery decisions; typed acceptance details and unknown historical causes remain unchanged.",
       "implementation_commits": [
-        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+        "226103c8c4b233901dcc87327cb6de2327bb1b27"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubCausalFailure.kt",
@@ -1632,7 +2540,11 @@
         "Integrated intelligence: 145 passing tests, including the new terminal fallback helper; full native AgentRunner integration remains hosted qualification."
       ],
       "limitation": "The report explicitly says causal evidence unavailable. No provider failure subtype or connection to #3760 can be proven.",
-      "id": "issues_3795"
+      "id": "issues_3795",
+      "local_implementation_commits": [
+        "283bc4d4ec6725861c93df566e52cbddd2e7fa5c"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1657,7 +2569,9 @@
         "Source-reviewed readOnlyContextAcceptsObservedShapesWithValidValuesOnBothFacades, prInventoryRejectionsDescribeFieldsAndOmitPrivateValuesAndCiRules, and malformedPrInventoryOffersAnExactReadOnlyRecoveryWithoutGuessingPins. These full schema/admission tests were not executed in the scoped host harnesses."
       ],
       "limitation": "Raw action and selector values are absent from the original reports, so the specific invalid constraint cannot be reconstructed. Existing repair cap, private-value redaction, revision pins and later-cursor protections remain intact.",
-      "id": "issues_3796_3797_3798_3799_3800"
+      "id": "issues_3796_3797_3798_3799_3800",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1679,7 +2593,9 @@
         "33 claim repair/intelligence tests and 28 checkpoint/deadline/terminal tests passed. Full criterion/EvidencePolicy integration remains outside these host slices."
       ],
       "limitation": "No new execution evidence for the original tasks was available. Closure can record this verification action under the user instruction; it must not claim the original tasks met their missing requirements.",
-      "id": "issues_3801_3805"
+      "id": "issues_3801_3805",
+      "local_implementation_commits": [],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1689,8 +2605,8 @@
       "observed_cause": "Both pre-dispatch web_search APP_ERROR reports have retryable=false, requiresReconciliation=false, and the domain-separated original-code hash for SEARCH_EFFORT_EXHAUSTED. A legitimate local search cap was missing its public diagnostic alias. Related focused and broad search paths also mislabeled an already-spent allowance as missing engines.",
       "action": "Added the exact reporting alias SEARCH_EFFORT_EXHAUSTED -> TOOL_BUDGET_EXHAUSTED while retaining the authoritative original tool result/receipt. Added exact same-call native precheck recognition with zero dispatch and no backoff advice. Focused and broad acquisition now report the spent allowance without dispatching, resetting, or increasing its cap. App guidance names the search allowance and retains the original bounded cause instead of suggesting a network retry.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
-        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "e718c88e56d42ac38404aacb995ea832371e9f4a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1752,7 +2668,12 @@
           "matched_bounded_original_code": "SEARCH_EFFORT_EXHAUSTED"
         }
       ],
-      "id": "issues_3802_3803"
+      "id": "issues_3802_3803",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1761,7 +2682,7 @@
       "observed_cause": "One tracked dispatched call retained an identified unresolved outcome and RECONCILIATION_REQUIRED; its original operation identity is hashed in the report.",
       "action": "Reviewed retained-debt precedence and executed current reconciliation/checkpoint tests. Explicit unresolved outcomes remain stronger than static read traits or later generic failures; mutation replay is blocked until a trusted receipt resolves the original call. Coordinated with source recovery: #3802/#3803 were pre-dispatch effort stops and are not themselves proof that this earlier debt was settled. The current app-assisted search repair excludes unsettled child results from reusable caches. Debt from later verification or page reads stops further acquisition and writer completion, evicts the preview cache, and preserves earlier evidence in the retained trace.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolReconciliationEvidence.kt",
@@ -1778,7 +2699,11 @@
         "Final integration on 2b3246cfc4: 61 search acquisition tests, 104 recovery tests, 8 original dispatch methods and 8 context reservation tests passed. Current bound source hashes verified; see final-search, final-recovery and final-dispatch receipts."
       ],
       "limitation": "The report cannot establish whether the tracked operation was a write or a read. No live outcome reconciliation was performed; its retained debt must not be cleared merely because a ticket is closed. The separate search-child reconciliation repair may improve future read failures without proving this original call settled.",
-      "id": "issues_3804"
+      "id": "issues_3804",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1787,7 +2712,7 @@
       "observed_cause": "IllegalArgumentException at ToolBatchCheckpoint.execute identity comparison. ProviderEvent.ToolCall.localReadReason was omitted from the serialized checkpoint Call; reconstruction changed a valid native saved-read call before dispatch.",
       "action": "Added nullable localReadReason to the checkpoint representation, persisted it at enqueue and restored it when rebuilding the ToolCall. Kept the strict identity equality fence, with a useful failure message. Added regressions for all seven native read reasons across queue/reopen/execute/compaction/reopen, exact result reuse without redispatch, and rejection of a changed reason before dispatch or budget charging.",
       "implementation_commits": [
-        "816b54764a5139a1cf607264d9625d59b417e671"
+        "2c354971245dcdf31b5ed2a98596e5d712082ce8"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -1799,7 +2724,11 @@
         "ktlint 1.3.1 on both edited Kotlin files and git diff --check passed."
       ],
       "limitation": "Nullable default preserves old journal compatibility and existing unknown-write fences; old journals cannot recover metadata that was never saved. Tests use the complete persistence/checkpoint owners with explicit host AtomicFile/compaction/backend ports; no Android power-loss/DEX/full AgentRunner qualification.",
-      "id": "issues_3806"
+      "id": "issues_3806",
+      "local_implementation_commits": [
+        "816b54764a5139a1cf607264d9625d59b417e671"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1809,8 +2738,8 @@
       "observed_cause": "Paired reports at 52e7f7f: tool TIMEOUT is dispatched=true, retryable=false, requiresReconciliation=true, while chat incorrectly advertises retryable=true and drops the unresolved receipt and dispatch state.",
       "action": "Propagated conservative receipt vetoes to app-assisted delivery. An unresolved timeout now produces RECONCILIATION_REQUIRED with retryable=false, actual dispatch, exact causal tool call and accepted tool_reconciliation phase. The same barrier covers later verification and page-reading children; partial previews cannot erase debt, become reusable Instant evidence, or enter the answer writer.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
-        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "e718c88e56d42ac38404aacb995ea832371e9f4a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1865,7 +2794,12 @@
           "search_dispatched_attempt_count": null
         }
       ],
-      "id": "issues_3809_3810"
+      "id": "issues_3809_3810",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+      ],
+      "disposition": "closed_after_documented_action"
     },
     {
       "issue_numbers": [
@@ -1877,8 +2811,8 @@
       "observed_cause": "Newer tool/chat SOURCE_UNAVAILABLE pairs at 52e7f7f. Tool receipts report NO_ENGINE_SUCCEEDED, original code SEARCH_PROVIDERS_UNAVAILABLE, one dispatched attempt out of four or two attempts, retryable=false and requiresReconciliation=true. Chat advertises retryable=true and loses reconciliation/dispatch evidence.",
       "action": "Preserved actual aggregate outcome and conservative recovery evidence at the chat boundary, stopped optional verification/page work and final synthesis when any initial or later child remains unresolved, retained already acquired previews/pages, and excluded unresolved results from both aggregate and Instant evidence caches. Successful settled empty searches continue to explain that no matching sources were found.",
       "implementation_commits": [
-        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
-        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+        "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "e718c88e56d42ac38404aacb995ea832371e9f4a"
       ],
       "paths": [
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
@@ -1968,7 +2902,12 @@
           "search_dispatched_attempt_count": null
         }
       ],
-      "id": "issues_3811_3812_3813_3814"
+      "id": "issues_3811_3812_3813_3814",
+      "local_implementation_commits": [
+        "aa3675f47db0e40e91a62096a4262e776bfe07f6",
+        "2b3246cfc4b8d74f5518decda9606533a2c49164"
+      ],
+      "disposition": "closed_after_documented_action"
     }
   ],
   "peer_reviews": [
@@ -1999,5 +2938,74 @@
     "repair": "Unresolved verification/page debt bypasses optional follow-up admission, evicts the current shared-cache key, and suppresses completedEvidence cache augmentation. A later Instant turn must acquire fresh evidence.",
     "tests": "All final source hashes verified:61 acquisition tests,104 recovery tests,8 original dispatch methods and8 context tests passed; final-search, final-recovery and final-dispatch receipts."
   },
-  "frozen_source_head": "2b3246cfc4b8d74f5518decda9606533a2c49164"
+  "frozen_source_head": "2b3246cfc4b8d74f5518decda9606533a2c49164",
+  "closure_verified_at": "2026-12-15T01:47:19.501Z",
+  "closed_issue_verification": {
+    "expected": 60,
+    "verified": 60,
+    "missing": []
+  },
+  "open_issue_count_after_closure": 0,
+  "remote_repair_commits": [
+    "2c354971245dcdf31b5ed2a98596e5d712082ce8",
+    "31aa59b15adbba14a728b9484d7c777904a9092a",
+    "226103c8c4b233901dcc87327cb6de2327bb1b27",
+    "2ac95d6b482339ec50be7f2bfae1edcf1ffa85b2",
+    "a4c92c4709f480b188d5ab16cb98a4c339628049",
+    "e718c88e56d42ac38404aacb995ea832371e9f4a"
+  ],
+  "published_frozen_source_head": "e718c88e56d42ac38404aacb995ea832371e9f4a",
+  "publication": {
+    "method": "Authenticated GitHub Git database API; the local shell checkout had no push credential.",
+    "published_head": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+    "published_tree": "7eddf45093dba56cc3d5ba0924cafff7b123c35d",
+    "local_source_head": "aa3580e198d6b4e5a993f91eda9c113d893a9c44",
+    "all_uploaded_blob_identities_verified": true,
+    "uploaded_blob_count": 113,
+    "all_commit_trees_equal_local_trees": true,
+    "expected_previous_head": "53fcc82ee69ff3f38eef27a654defcf797af9c40",
+    "force": false,
+    "commit_mapping": {
+      "816b54764a5139a1cf607264d9625d59b417e671": {
+        "remote": "2c354971245dcdf31b5ed2a98596e5d712082ce8",
+        "tree": "abaf241516f5c5ebbd3c9ffe33f52050465d66fb",
+        "parent": "53fcc82ee69ff3f38eef27a654defcf797af9c40"
+      },
+      "e5c05155666d4de1d57efa41e37a6cdf56e87779": {
+        "remote": "31aa59b15adbba14a728b9484d7c777904a9092a",
+        "tree": "3afa36640ddcf0f7d00ae6c4b59d50da9ba8f58a",
+        "parent": "2c354971245dcdf31b5ed2a98596e5d712082ce8"
+      },
+      "283bc4d4ec6725861c93df566e52cbddd2e7fa5c": {
+        "remote": "226103c8c4b233901dcc87327cb6de2327bb1b27",
+        "tree": "764deb4504d01bc10c5c01df70b310dbf1c6f8a4",
+        "parent": "31aa59b15adbba14a728b9484d7c777904a9092a"
+      },
+      "3839754eb7e567f81bd608d697c2c9d7bd1aaf3c": {
+        "remote": "2ac95d6b482339ec50be7f2bfae1edcf1ffa85b2",
+        "tree": "33f86e15ee8522d75a92a79f28c17c39ad0a9da2",
+        "parent": "226103c8c4b233901dcc87327cb6de2327bb1b27"
+      },
+      "aa3675f47db0e40e91a62096a4262e776bfe07f6": {
+        "remote": "a4c92c4709f480b188d5ab16cb98a4c339628049",
+        "tree": "c9d884785f1464ac8ed27518ba29c27a2efb6aaf",
+        "parent": "2ac95d6b482339ec50be7f2bfae1edcf1ffa85b2"
+      },
+      "04376c2e0901f518d818a402e19109c689e88184": {
+        "remote": "6d2ad4e6bca6c600005fc1f2bd948563bbec7474",
+        "tree": "6f80afc9e3ed3b2f4fc5d226d5881fbd51038488",
+        "parent": "a4c92c4709f480b188d5ab16cb98a4c339628049"
+      },
+      "2b3246cfc4b8d74f5518decda9606533a2c49164": {
+        "remote": "e718c88e56d42ac38404aacb995ea832371e9f4a",
+        "tree": "f39e22cf348546004561bf967a97f36beb17970f",
+        "parent": "6d2ad4e6bca6c600005fc1f2bd948563bbec7474"
+      },
+      "aa3580e198d6b4e5a993f91eda9c113d893a9c44": {
+        "remote": "b33f76f7e3a08dfb1b9ba0370c5d027f73919c74",
+        "tree": "7eddf45093dba56cc3d5ba0924cafff7b123c35d",
+        "parent": "e718c88e56d42ac38404aacb995ea832371e9f4a"
+      }
+    }
+  }
 }

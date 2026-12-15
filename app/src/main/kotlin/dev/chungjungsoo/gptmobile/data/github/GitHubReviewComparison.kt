@@ -842,7 +842,12 @@ internal object GitHubReviewComparison {
                     } else {
                         null
                     }
-                    val detail = if (retry) "The pinned PR inventory is saved. Resume to recheck access and continue from the first missing page." else "The PR file read stopped. Restore its recorded prerequisite."
+                    val detail = when {
+                        lastFailure.text("error_code") == "GITHUB_PR_HEAD_CHANGED" ->
+                            "The selected PR revision changed. Refresh metadata for this same PR and rebuild the pinned comparison; retained pages belong to the old revision."
+                        retry -> "The pinned PR inventory is saved. Resume to recheck access and continue from the first missing page."
+                        else -> "The PR file read stopped. Restore its recorded prerequisite."
+                    }
                     return state("PR_INVENTORY_INTERRUPTED", detail, resume, cause)
                 }
                 val dispatch = call("github_pr", arguments)

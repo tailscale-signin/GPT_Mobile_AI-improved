@@ -70,7 +70,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertTrue(requireNotNull(state.evidenceReceipt).verificationSearches > 0)
         assertTrue(requireNotNull(policy.receipt().effectiveEngineLimit) >= policy.usedSearches)
         assertTrue(requireNotNull(evidence).contains("Page excerpt: Orion Example has died"))
-        assertEquals("EVIDENCE_READY_FOR_REVIEW", state.evidenceReceipt?.evidenceStatus)
+        assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
+        assertTrue("CORROBORATING_PUBLISHER_MISSING" in requireNotNull(state.evidenceReceipt).unresolvedReasons)
         assertEquals("NOT_ESTABLISHED_BY_ACQUISITION", state.evidenceReceipt?.factualVerification)
     }
 
@@ -102,7 +103,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 listOf(
                     tool("adequate-$effort", "web_search") { id, _ ->
                         attempts++
-                        result(id, listOf(source("https://apnews.com/adequate", "Orion Example has died at age 71, according to his family.")))
+                        result(id, listOf(source("https://weather.gc.ca/adequate", "Toronto weather currently sunny with a temperature of 20°C.")))
                     },
                     tool("unneeded-$effort", "web_search") { _, _ ->
                         unusedCalls++
@@ -118,7 +119,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val evidence = withContext(state + policy) {
                 AppAssistedSearch.prepare(
-                    listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                    listOf(MessageV2(content = "Current weather in Toronto?", platformType = null)),
                     listOf(ResolvedAgentTool(aggregate, null, "Aggregate", "web_search", "web_search")),
                     trace(),
                     "adequate-$effort",
@@ -194,7 +195,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() {
-        for ((effort, pages) in listOf(IntelligenceEffort.BALANCED to 1, IntelligenceEffort.DEEP to 2, IntelligenceEffort.PRO to 3)) {
+        for ((effort, pages) in listOf(IntelligenceEffort.BALANCED to 2, IntelligenceEffort.DEEP to 2, IntelligenceEffort.PRO to 3)) {
             val initial = (1..6).map { source("https://publisher$it.example/article", "Technology comparison preview $it") }
             var reads = 0
             val search = aggregateSearch("depth-$effort", initial)
@@ -475,8 +476,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("sources", JsonArray(sources)) }), false)
         }
         val cache = AppAssistedSearch.CacheAccess("normalized-contract-${System.nanoTime()}") { true }
-        repeat(2) { index ->
-            val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        listOf(IntelligenceEffort.FAST, IntelligenceEffort.INSTANT, IntelligenceEffort.PRO).forEachIndexed { index, level ->
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
             // The synthetic aggregate coordinates its owned acquisition, matching
             // the real retrieval wrapper used by the Instant path.
             val aggregate = search.copy(
@@ -499,9 +500,128 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             }
             assertTrue(requireNotNull(evidence).contains("Orion Example has died"))
             assertEquals(2, state.sourceCount)
-            assertEquals(index, policy.cacheHits)
+            assertEquals(if (index == 0) 0 else 1, policy.cacheHits)
+            if (level == IntelligenceEffort.PRO) {
+                assertEquals(null, state.cachedStatus)
+                assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
+            }
         }
         assertEquals(1, dispatches)
+    }
+
+    suspend fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() {
+        val query = buildJsonObject { put("query", "Is Orion Example dead?") }
+        val invoked = mutableListOf<String>()
+        val engines = listOf("auth", "cooldown", "refused", "empty", "healthy").map { name ->
+            tool("receipt-$name", "web_search") { id, _ ->
+                invoked += name
+                when (name) {
+                    "refused" -> AgentToolResult(id, ToolResultContent.Text("Connection unavailable"), true, errorCode = "UNAVAILABLE", dispatched = false)
+                    "empty" -> result(id, emptyList())
+                    "healthy" -> result(id, listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family.")))
+                    else -> error("Known unhealthy engine was invoked")
+                }
+            }.copy(searchPreflight = {
+                when (name) {
+                    "auth" -> "authentication_failed"
+                    "cooldown" -> "cooldown"
+                    else -> null
+                }
+            })
+        }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val aggregate = MultiEngineSearchTool(engines, ownerRoute = "receipt-test")
+        assertFalse(withContext(policy) { aggregate.execute("preflight", query) }.isError)
+        assertEquals(listOf("refused", "empty", "healthy"), invoked)
+        assertEquals(2, policy.usedSearches)
+        assertEquals(2, policy.receipt().physicalDispatches)
+        assertEquals(1, policy.receipt().logicalQueries)
+        assertEquals(1, policy.receipt().preflightSkips)
+        // A fresh aggregate on the same route should remember which engine supplied evidence.
+        invoked.clear()
+        val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(next) { MultiEngineSearchTool(engines, ownerRoute = "receipt-test").execute("next", query) }
+        assertEquals(listOf("healthy"), invoked)
+    }
+
+    suspend fun healthyColdEngineGetsEnoughTimeAndCooldownExpires() {
+        val query = buildJsonObject { put("query", "Is Orion Example dead?") }
+        var cooling = true
+        var attempts = 0
+        val primary = tool("recover-primary", "web_search") { id, _ ->
+            attempts++
+            kotlinx.coroutines.delay(1_800)
+            result(id, listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family.")))
+        }.copy(searchPreflight = { if (cooling) "cooldown" else null })
+        val backup = tool("recover-secondary", "web_search") { id, _ -> result(id, emptyList()) }
+        val aggregate = MultiEngineSearchTool(listOf(primary, backup), policy = SearchMergePolicy(reuseIdenticalRequests = false))
+        val first = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        withContext(first) { aggregate.execute("during", query) }
+        assertEquals(0, attempts)
+        assertEquals(1, first.receipt().physicalDispatches)
+        cooling = false
+        val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        assertFalse(withContext(next) { aggregate.execute("after", query) }.isError)
+        assertEquals(1, attempts)
+        assertEquals(1, next.receipt().physicalDispatches)
+    }
+
+    suspend fun proReadsTwoOriginsAndStopsAfterUsefulCorroboration() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val state = AppSearchContext()
+        val seen = mutableListOf<JsonObject>()
+        val engine = tool("pro-origin", "web_search") { id, args ->
+            seen += args
+            val independent = args["query"].toString().contains("independent report")
+            val report = if (independent) {
+                source("https://reuters.com/b", "Orion Example died yesterday, his publicist confirmed independently.")
+            } else {
+                source("https://apnews.com/a", "Orion Example has died, according to the family statement.")
+            }
+            result(id, listOf(report))
+        }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine)), null, "Aggregate", "web_search", "web_search")
+        val reads = mutableSetOf<String>()
+        val page = reader { id, args ->
+            assertTrue(policy.reservePage())
+            reads += args["url"].toString()
+            AgentToolResult(id, ToolResultContent.Text("Orion Example has died. Publisher report ${reads.size} and an additional passage."), false)
+        }
+        val cache = AppAssistedSearch.CacheAccess("two-origins-${System.nanoTime()}") { true }
+        withContext(policy + state) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(search, page),
+                trace(),
+                "pro-origin",
+                8000,
+                {},
+                policy,
+                cache
+            )
+        }
+        assertEquals(2, seen.size)
+        assertEquals(2, seen.distinct().size)
+        assertEquals(2, reads.size)
+        assertEquals(1, state.evidenceReceipt?.verificationSearches)
+        assertEquals("EVIDENCE_READY_FOR_REVIEW", state.evidenceReceipt?.evidenceStatus)
+        assertEquals("NOT_ESTABLISHED_BY_ACQUISITION", state.evidenceReceipt?.factualVerification)
+        val warm = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        withContext(warm + AppSearchContext()) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
+                listOf(search, page),
+                trace(),
+                "warm-pro",
+                8000,
+                {},
+                warm,
+                cache
+            )
+        }
+        assertEquals(1, warm.cacheHits)
+        assertEquals(0, warm.usedSearches)
+        assertEquals(2, seen.size)
     }
 
     private fun aggregateSearch(name: String, sources: List<JsonObject>): ResolvedAgentTool {

@@ -22,24 +22,21 @@ internal data class SearchEvidenceContract(
         fun resolve(task: String, policy: AdaptiveWebSearch?, initial: List<JsonObject>): SearchEvidenceContract {
             val effort = policy?.effort
             val deep = effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)
+            val pro = effort == IntelligenceEffort.PRO
+            val material = pro && materialClaim.containsMatchIn(task)
             val focused = AuthoritativeSearchEvidence.focusedLookup(task)
             val explicit = AuthoritativeSearchEvidence.verificationRequested(task)
             val conflict = AuthoritativeSearchEvidence.conflicts(task, initial)
             val sufficient = AuthoritativeSearchEvidence.sufficient(task, initial)
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
             val target = when {
+                deep && broad -> if (pro) 3 else 2
+                material || deep && (explicit || conflict) -> if (pro) 2 else 1
                 sufficient && !explicit && !conflict && (!deep || focused) -> 0
-                deep && broad -> if (effort == IntelligenceEffort.PRO) 3 else 2
+                effort == IntelligenceEffort.BALANCED && broad -> 2
                 else -> 1
             }
-            val usefulLimit = when (effort) {
-                IntelligenceEffort.INSTANT -> 1
-                IntelligenceEffort.FAST -> 2
-                IntelligenceEffort.BALANCED -> 2
-                IntelligenceEffort.DEEP -> 4
-                IntelligenceEffort.PRO -> 8
-                null -> 2
-            }
+            val usefulLimit = effort?.budget?.pages ?: 2
             return SearchEvidenceContract(
                 task,
                 effort,
@@ -51,9 +48,38 @@ internal data class SearchEvidenceContract(
                     else -> 1600
                 },
                 target,
-                explicit || conflict,
-                deep
+                explicit || conflict || material || deep && broad,
+                deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)
             )
+        }
+
+        private val materialClaim = Regex("""(?i)\b(?:dead|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
+
+        /** Collapse wire copies across query variants as well as within one search.
+         * Preserve distinct or conflicting reports even when they share a topic. */
+        fun distinctEvidence(task: String, sources: List<JsonObject>): List<JsonObject> {
+            val urls = HashSet<String>()
+            val reports = mutableListOf<Pair<JsonObject, SnippetFingerprint>>()
+            val comparison = SearchMergePolicy()
+            for (source in sources) {
+                val key = canonicalSearchUrl(source.text("url"))
+                if (!urls.add(key)) continue
+                val snippet = source.text("snippet")
+                val fingerprint = SnippetFingerprint.create(snippet, source.text("title"), source.text("publishedDate").ifBlank { null })
+                if (reports.any { (other, prior) ->
+                        val duplicate = snippet.length >= 80 &&
+                            snippet.equals(other.text("snippet"), ignoreCase = true) ||
+                            !fingerprint.truncated &&
+                            !prior.truncated &&
+                            fingerprint.match(prior, comparison) != null
+                        duplicate && !AuthoritativeSearchEvidence.conflicts(task, listOf(other, source))
+                    }
+                ) {
+                    continue
+                }
+                reports += source to fingerprint
+            }
+            return reports.map { it.first }
         }
 
         /** Conservative publisher grouping. A count of groups is never a claim of independent reporting. */
@@ -77,7 +103,11 @@ internal data class SearchEvidenceContract(
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&
             (requiresCorroboration || automaticReview && !AuthoritativeSearchEvidence.sufficient(task, sources)) &&
-            (AuthoritativeSearchEvidence.conflicts(task, sources) || sources.mapNotNull(::publisher).distinct().size < 2)
+            (AuthoritativeSearchEvidence.conflicts(task, sources) || supportedPublishers(sources) < 2)
+
+    private fun supportedPublishers(sources: List<JsonObject>): Int = distinctEvidence(task, sources)
+        .filter { it.text("snippet").isNotBlank() || it.text("pageText").isNotBlank() }
+        .mapNotNull(::publisher).distinct().size
 
     fun assess(
         sources: List<JsonObject>,
@@ -91,7 +121,13 @@ internal data class SearchEvidenceContract(
         val reasons = buildList {
             if (sources.isEmpty()) add("NO_SOURCES")
             if (pages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
-            if (requiresCorroboration && publishers < 2) add("CORROBORATING_PUBLISHER_MISSING")
+            if (requiresCorroboration && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
+            if (requiresCorroboration &&
+                minimumPageReads >= 2 &&
+                supportedPublishers(sources.filter { it.text("pageText").isNotBlank() }) < 2
+            ) {
+                add("INDEPENDENT_PAGE_EVIDENCE_MISSING")
+            }
             if (AuthoritativeSearchEvidence.conflicts(task, sources)) add("SOURCE_CONFLICT_UNRESOLVED")
             if (sources.isNotEmpty() && titleOnly == sources.size) add("TITLE_ONLY_EVIDENCE")
         }

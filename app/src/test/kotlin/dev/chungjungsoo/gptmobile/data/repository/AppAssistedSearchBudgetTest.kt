@@ -301,9 +301,12 @@ class AppAssistedSearchBudgetTest {
                     assertTrue(budget.admitPlannedOutputAllowance(AppSearchResultReservation.bytes(plan, settings)))
                 }
             )
-            assertEquals(listOf("admission", "engine"), order)
+            // High seeks corroboration for the lone unqualified snippet. Both
+            // calls must spend the same allowance following a single admission.
+            val expectedCalls = if (effort == IntelligenceEffort.BALANCED) 2 else 1
+            assertEquals(listOf("admission") + List(expectedCalls) { "engine" }, order)
             assertTrue(requireNotNull(evidence).contains("Retained search snippet."))
-            assertEquals(2, budget.usedCalls())
+            assertEquals(1 + expectedCalls, budget.usedCalls())
             assertEquals(AppSearchResultReservation.bytes(plan, settings), budget.remainingOutputBytes())
             assertEquals(null, budget.snapshot().resultBytesLimit)
             assertFalse(budget.admitPlannedOutputAllowance(8192))
@@ -414,7 +417,7 @@ class AppAssistedSearchBudgetTest {
         for (effort in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.filter { it != instant }) {
             assertEquals(null, lookup(effort).cachedStatus)
         }
-        assertEquals(6, calls)
+        assertEquals(2, calls)
     }
 
     @Test fun insufficientConcurrentEvidenceDoesNotSatisfyAnotherTurn() = runBlocking {

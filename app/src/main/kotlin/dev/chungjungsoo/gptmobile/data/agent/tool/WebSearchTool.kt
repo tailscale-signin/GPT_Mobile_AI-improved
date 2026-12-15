@@ -125,6 +125,15 @@ class WebSearchTool(
     ) : IllegalStateException("Search outcome ${outcome.name}; HTTP ${status ?: "unknown"}; cached=$cached; cooldownUntil=$cooldownUntil")
     private data class AutoAttempt(val results: List<JsonObject>? = null, val failure: RouteFailure? = null)
     private val lastAutoFailure = autoFailureRecords.computeIfAbsent(autoSearchBlockedUntilMs) { java.util.concurrent.atomic.AtomicReference<RouteFailure?>() }
+
+    /** Live, credential-scoped admission, including the built-in public route. */
+    internal fun preflight(): String? = when {
+        config.provider == WebSearchProvider.AUTO -> if (!config.allowLocalSearch && clock.millis() < autoSearchBlockedUntilMs.get()) "cooldown" else null
+        config.bearerToken.isBlank() || clock.millis() < authenticationBlockedUntilMs.get() -> "authentication_failed"
+        dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.retryAfterMillis(config.endpointUrl) > 0 -> "cooldown"
+        else -> null
+    }
+
     fun resetAccessFailureAfterRepair() {
         authenticationBlockedUntilMs.set(0)
         accessFailureRecords.remove(authenticationBlockKey())

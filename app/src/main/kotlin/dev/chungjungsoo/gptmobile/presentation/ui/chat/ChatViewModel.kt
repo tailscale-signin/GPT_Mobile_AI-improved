@@ -1641,10 +1641,14 @@ class ChatViewModel @Inject constructor(
             val settings = featureSettings.value
             tools.copy(
                 profileReasoningPreferences = _platformsInApp.value.associate { profile ->
-                    profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                    val captured = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
                         profile.reasoning,
                         settings.profileReasoningPreferences[profile.uid],
                         settings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == ClientType.LLAMA }
+                    )
+                    profile.uid to dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.forSlider(
+                        captured,
+                        tools.intelligenceEffort.takeUnless { attempt.voiceResponsePolicy?.translationOnly == true }
                     )
                 }
             )

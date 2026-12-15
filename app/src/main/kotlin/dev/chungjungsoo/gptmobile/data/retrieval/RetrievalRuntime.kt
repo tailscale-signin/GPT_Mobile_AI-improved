@@ -22,14 +22,27 @@ import kotlinx.serialization.json.put
 internal data class RetrievalLimits(val queries: Int, val pages: Int, val workers: Int, val rounds: Int, val slots: Int, val sources: Int = pages) {
     companion object {
         fun forEffort(effort: IntelligenceEffort?, settings: RetrievalIntelligenceSettings): RetrievalLimits {
-            val selected = when (effort ?: IntelligenceEffort.BALANCED) {
-                IntelligenceEffort.INSTANT -> RetrievalLimits(1, 2, 2, 1, 1, 3)
-                IntelligenceEffort.FAST -> RetrievalLimits(3, 2, 2, 2, 1, 5)
-                IntelligenceEffort.BALANCED -> RetrievalLimits(6, 2, 2, 3, 2, 5)
-                IntelligenceEffort.DEEP -> RetrievalLimits(10, 50, 8, 5, 2, 24)
-                IntelligenceEffort.PRO -> RetrievalLimits(20, 100, 8, 8, 2, 50)
+            val level = effort ?: IntelligenceEffort.BALANCED
+            val budget = level.budget
+            val selected = RetrievalLimits(
+                if (level == IntelligenceEffort.INSTANT) 1 else budget.searches,
+                budget.pages,
+                budget.parallelism,
+                when (level) {
+                    IntelligenceEffort.INSTANT -> 1
+                    IntelligenceEffort.FAST -> 2
+                    IntelligenceEffort.BALANCED -> 3
+                    IntelligenceEffort.DEEP -> 5
+                    IntelligenceEffort.PRO -> 8
+                },
+                if (budget.parallelism <= 2) 1 else 2,
+                budget.results
+            )
+            val policy = if (settings.strategy == RetrievalStrategy.FAST) {
+                selected.copy(queries = 1, pages = minOf(2, selected.pages), workers = minOf(2, selected.workers), rounds = 1, slots = 1, sources = minOf(5, selected.sources))
+            } else {
+                selected
             }
-            val policy = if (settings.strategy == RetrievalStrategy.FAST) RetrievalLimits(1, 2, 2, 1, 1, minOf(5, selected.sources)) else selected
             return policy.copy(pages = minOf(policy.pages, settings.maxPages), workers = minOf(policy.workers, settings.acquisitionWorkers), slots = minOf(policy.slots, settings.inferenceSlots))
         }
     }

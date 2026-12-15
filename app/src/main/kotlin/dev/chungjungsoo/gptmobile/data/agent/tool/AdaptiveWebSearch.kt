@@ -21,16 +21,73 @@ internal class AdaptiveWebSearch(
     val searchAllowed: Boolean = true
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AdaptiveWebSearch> {
-        fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = when (effort) {
-            IntelligenceEffort.INSTANT -> AdaptiveWebSearch(effort, 2, 2, 3, 2_800, searchAllowed)
-            IntelligenceEffort.FAST -> AdaptiveWebSearch(effort, 3, 2, 5, 6_000, searchAllowed)
-            IntelligenceEffort.BALANCED -> AdaptiveWebSearch(effort, 6, 2, 5, 10_000, searchAllowed)
-            IntelligenceEffort.DEEP -> AdaptiveWebSearch(effort, 16, 50, 12, 12_000, searchAllowed)
-            IntelligenceEffort.PRO -> AdaptiveWebSearch(effort, 128, 100, 20, 12_000, searchAllowed)
-            null -> null
+        fun forEffort(effort: IntelligenceEffort?, searchAllowed: Boolean = true): AdaptiveWebSearch? = effort?.let {
+            val budget = it.budget
+            AdaptiveWebSearch(it, budget.searches, budget.pages, budget.results, budget.searchMillis, searchAllowed)
         }
     }
 
+    val enginePermits = kotlinx.coroutines.sync.Semaphore(effort.budget.parallelism)
+
+    @Volatile private var acceptedContext: Int? = null
+
+    @Volatile private var acceptedOutput: Int? = null
+
+    @Volatile private var acceptedTools: Int? = null
+
+    @Volatile private var serializedOutput: Int? = null
+
+    @Volatile private var requestedEffort: IntelligenceEffort? = null
+
+    @Volatile private var sentReasoning: Boolean? = null
+
+    @Volatile private var acknowledged: String? = null
+
+    fun accepted(context: Int, output: Int, tools: Int) {
+        acceptedContext = context
+        acceptedOutput = output
+        acceptedTools = tools
+    }
+
+    fun configured(output: Int?, requested: IntelligenceEffort?, sent: Boolean?) {
+        serializedOutput = output
+        acknowledged = null
+        observedControl(requested, sent)
+    }
+
+    // Streaming adapters deliver control evidence after the output envelope.
+    fun observedControl(requested: IntelligenceEffort?, sent: Boolean?) {
+        requestedEffort = requested
+        sentReasoning = sent
+    }
+
+    fun acknowledged(value: String?) {
+        if (value in setOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")) acknowledged = value
+    }
+
+    private val queries = AtomicInteger()
+    private val evaluations = AtomicInteger()
+    private val preflightSkips = AtomicInteger()
+    private val transports = AtomicInteger()
+    private val unknown = AtomicInteger()
+    fun query() {
+        queries.incrementAndGet()
+    }
+    fun evaluated() {
+        evaluations.incrementAndGet()
+    }
+    fun skipped() {
+        preflightSkips.incrementAndGet()
+    }
+    fun transport() {
+        transports.incrementAndGet()
+    }
+    fun uncertain() {
+        unknown.incrementAndGet()
+    }
+    fun releaseUnused() {
+        check(engineAttempts.decrementAndGet() >= 0)
+    }
     private val engineAttempts = AtomicInteger()
     private val pageAttempts = AtomicInteger()
     private val reusedEvidence = AtomicInteger()
@@ -76,7 +133,23 @@ internal class AdaptiveWebSearch(
         answeredFromCache.get(),
         effectiveEngineLimit?.let { maxOf(it, usedSearches).coerceAtMost(dispatches) },
         effectivePageLimit?.let { maxOf(it, usedPages).coerceAtMost(pages) },
-        evidence
+        evidence,
+        queries.get(),
+        evaluations.get(),
+        transports.get(),
+        preflightSkips.get(),
+        unknown.get(),
+        sources,
+        effort.budget.context,
+        effort.budget.output,
+        timeoutMillis,
+        acceptedContext,
+        acceptedOutput,
+        acceptedTools,
+        serializedOutput,
+        requestedEffort,
+        sentReasoning,
+        acknowledged
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)
@@ -103,8 +176,26 @@ internal class ReservedSearchAttempt private constructor(
     }
 
     private val available = AtomicBoolean(true)
-    fun claim(policy: AdaptiveWebSearch): Boolean =
-        owner === policy && policy.searchAllowed && available.compareAndSet(true, false)
+
+    fun claim(policy: AdaptiveWebSearch): Boolean {
+        if (owner !== policy || !policy.searchAllowed || !available.compareAndSet(true, false)) return false
+        owner.transport()
+        return true
+    }
+
+    /** Only an explicit pre-dispatch refusal can return an unused permit. A native
+     * transport claim, opaque timeout or cancellation can never be refunded. */
+    fun finish(dispatched: Boolean?) {
+        if (!available.compareAndSet(true, false)) return
+        when (dispatched) {
+            false -> {
+                owner.skipped()
+                owner.releaseUnused()
+            }
+            true -> owner.transport()
+            null -> owner.uncertain()
+        }
+    }
 }
 
 internal suspend fun admitSearchTransport(): Boolean {
@@ -112,7 +203,11 @@ internal suspend fun admitSearchTransport(): Boolean {
     val reservation = context[ReservedSearchAttempt]
     val policy = context[AdaptiveWebSearch] ?: return reservation == null
     if (!policy.searchAllowed) return false
-    return reservation?.claim(policy) == true || policy.reserveSearch()
+    if (reservation?.claim(policy) == true) return true
+    if (!policy.reserveSearch()) return false
+    if (reservation == null) policy.evaluated()
+    policy.transport()
+    return true
 }
 
 /** App-assisted retrieval checks snippet sufficiency before opening any pages itself. */
@@ -263,6 +358,13 @@ internal object AuthoritativeSearchEvidence {
         val normalized = query.lowercase(Locale.ROOT)
         val publishers = mutableMapOf<String, String>()
         for (source in sources) {
+            // Never replay an automatic answer from a declared syndication.
+            if (listOf("originalUrl", "syndicatedFrom", "canonicalUrl").any { key ->
+                    text(source, key).isNotBlank() && text(source, key) != text(source, "url")
+                }
+            ) {
+                continue
+            }
             val domain = preferredDomains(normalized).firstOrNull { matches(host(source), setOf(it)) } ?: continue
             val title = text(source, "title").trim()
             val snippet = text(source, "snippet")

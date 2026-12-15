@@ -14,6 +14,11 @@ class ProfileReasoningPreferenceTest {
         val legacy = ProfileReasoningPolicy.capture(false, null)
         assertEquals(ReasoningMode.OFF, legacy.mode)
         assertEquals(ReasoningPreferenceOrigin.LEGACY_PROFILE, legacy.origin)
+        assertEquals(legacy, ProfileReasoningPolicy.forSlider(legacy, null))
+        val pro = dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        assertEquals(ReasoningMode.AUTO, ProfileReasoningPolicy.forSlider(legacy, pro).mode)
+        val pinned = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
+        assertEquals(pinned, ProfileReasoningPolicy.forSlider(pinned, pro))
         assertTrue(legacy.explanation.contains("older saved setting"))
         val user = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER)
         assertEquals(user, ProfileReasoningPolicy.capture(true, user, ReasoningMode.ON))

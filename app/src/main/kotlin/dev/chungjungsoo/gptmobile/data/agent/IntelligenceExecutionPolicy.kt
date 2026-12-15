@@ -107,10 +107,11 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val literalReply = Regex("""(?i)(?:reply|respond)\s+with\s+exactly\s+[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,255}\s+and\s+nothing\s+else[.!]?""")
         private val literalJson = Regex("""(?is)Return\s+(?:only|exactly)\s+this\s+JSON\s+(?:object|value)(?:,\s+without\s+(?:markdown|Markdown or explanation))?:\s*(.+)""")
         private val code = Regex("(?i)\\b(?:debug|implement|refactor|compile|compiler|unit tests?|bug|stack trace|source code|pull request)\\b|```(?:kotlin|python|java|javascript|typescript|cpp|rust)")
-        private val document = Regex("(?i)\\b(?:attached|attachment|documents?|pdf|spreadsheet|contract clauses?|transcript)\\b")
+        private val document = Regex("(?i)\\b(?:attached|attachment|documents?|pdf|spreadsheet|contract clauses?|transcript|supplied record|return only json)\\b")
         private val research = Regex("(?i)\\b(?:research|investigate|sources|papers|studies|literature|cross.check|fact.check)\\b")
         private val reasoning = Regex("(?i)\\b(?:solve|prove|calculate|derive|equation|compare|design|plan|evaluate|trade.offs?|pros and cons|constraints|logic)\\b")
         private val composition = Regex("(?i)^(?:please\\s+)?(?:write|draft|compose|rewrite|translate|summari[sz]e)\\b")
+        private val material = Regex("""(?i)\b(?:dead|died|alive|passed away|disputed|controversial|retracted|safety|recall|medical|dosage|legal|financial|investment|election|verify|corroborate)\b""")
         private val fact = Regex("(?i)^(?:is|are|was|were|who|when|where|what|how many)\\b")
 
         fun classify(task: String): IntelligenceTaskKind {
@@ -119,7 +120,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 text.isEmpty() || greeting.matches(text) || literalRequest(text) -> IntelligenceTaskKind.CONVERSATION
                 code.containsMatchIn(text) -> IntelligenceTaskKind.CODE
                 document.containsMatchIn(text) -> IntelligenceTaskKind.DOCUMENT
-                research.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
+                research.containsMatchIn(text) || material.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
                 reasoning.containsMatchIn(text) -> IntelligenceTaskKind.REASONING
                 composition.containsMatchIn(text) -> IntelligenceTaskKind.COMPOSITION
                 text.length <= 200 && fact.containsMatchIn(text) -> IntelligenceTaskKind.FACT_LOOKUP
@@ -144,7 +145,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
             effort == IntelligenceEffort.PRO -> 2
             effort == IntelligenceEffort.DEEP -> 1
-            effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT) -> 1
+            effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT, IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
             else -> 0
         }
 
@@ -174,7 +175,13 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
-            val planning = eligible && effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) && callLimit >= 2
+            val planning = eligible &&
+                callLimit >= 2 &&
+                (
+                    effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) ||
+                        effort == IntelligenceEffort.BALANCED &&
+                        taskKind == IntelligenceTaskKind.RESEARCH
+                    )
             val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0
             val reviews = minOf(desiredReviews, (callLimit - if (planning) 1 else 0).coerceAtLeast(0))
             val effectiveTools = effectiveToolCalls ?: IntelligenceEffortController.toolAllowance(effort, hardToolCalls, requiredToolCalls)

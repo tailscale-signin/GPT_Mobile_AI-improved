@@ -17,7 +17,7 @@ import org.junit.Test
 
 class AdaptiveWebSearchTest {
     @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
-        val limits = listOf(2 to 2, 3 to 2, 6 to 2, 16 to 50, 128 to 100)
+        val limits = listOf(2 to 1, 3 to 2, 6 to 5, 12 to 12, 32 to 30)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
             val results = (1..160).map {
@@ -75,6 +75,57 @@ class AdaptiveWebSearchTest {
             }
             assertEquals(owner.dispatches, owner.usedSearches)
         }
+    }
+
+    @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
+        val levels = IntelligenceEffort.entries
+        assertEquals(listOf(3, 8, 20, 40, 100), levels.map { it.budget.results })
+        assertEquals(listOf(3, 5, 16, 32, 64), levels.map { it.ordinaryToolCalls })
+        assertEquals(listOf(4096, 8192, 16384, 32768, 65536), levels.map { it.budget.generation(1048576, 0, 64).first })
+        assertEquals(listOf(768, 1536, 4096, 8192, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })
+        for (level in levels) {
+            val budget = level.budget
+            assertEquals(2048 to 500, budget.generation(2048, 500, 100, detailed = true))
+            assertEquals(budget.output / 2, budget.generation(1048576, 0, 60, concise = true).second)
+            assertTrue(budget.generation(1048576, 0, 80_000).first > 80_000)
+        }
+    }
+
+    @Test fun budgetAndWireEvidenceStayDistinctUntilTheProviderAcknowledgesEffort() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val start = policy.receipt()
+        policy.accepted(32768, 8192, 12)
+        policy.configured(4096, null, null)
+        assertNull(policy.receipt().providerRequestEffort)
+        policy.observedControl(IntelligenceEffort.PRO, true)
+        val actual = policy.receipt()
+        assertEquals(IntelligenceEffort.PRO, actual.providerRequestEffort)
+        assertNull(start.acceptedOutput)
+        assertEquals(16384, start.outputTarget)
+        assertEquals(8192, actual.acceptedOutput)
+        assertEquals(4096, actual.serializedOutput)
+        assertEquals(12, actual.generalToolLimit)
+        assertEquals(true, actual.reasoningControlSent)
+        assertNull(actual.acknowledgedReasoning)
+        policy.acknowledged("untrusted text")
+        assertNull(policy.receipt().acknowledgedReasoning)
+        policy.acknowledged("high")
+        assertEquals("high", policy.receipt().acknowledgedReasoning)
+        policy.configured(null, null, null)
+        assertNull(policy.receipt().acknowledgedReasoning)
+    }
+
+    @Test fun unknownAndClaimedAttemptsCannotReturnTheirPermits() = runBlocking {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val first = requireNotNull(ReservedSearchAttempt.reserve(policy))
+        first.finish(null)
+        first.finish(false)
+        val second = requireNotNull(ReservedSearchAttempt.reserve(policy))
+        withContext(policy + second) { assertTrue(admitSearchTransport()) }
+        second.finish(false)
+        assertNull(ReservedSearchAttempt.reserve(policy))
+        assertEquals(1, policy.receipt().dispatchUnknown)
+        assertEquals(1, policy.receipt().physicalDispatches)
     }
 
     private fun source(host: String, title: String = "Hulk Hogan dies at 71", snippet: String = "Hulk Hogan has died at age 71, according to his family."): JsonObject =

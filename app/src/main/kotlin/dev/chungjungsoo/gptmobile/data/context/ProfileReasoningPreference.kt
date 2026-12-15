@@ -12,10 +12,14 @@ data class ProfileReasoningPreference(
     val origin: ReasoningPreferenceOrigin = ReasoningPreferenceOrigin.DEFAULT
 ) {
     val title: String
-        get() = when (mode) {
-            ReasoningMode.AUTO -> "Follow slider"
-            ReasoningMode.ON -> "Always on"
-            ReasoningMode.OFF -> "Always off"
+        get() = if (origin == ReasoningPreferenceOrigin.LEGACY_PROFILE && mode == ReasoningMode.OFF) {
+            "Follow slider in new chats"
+        } else {
+            when (mode) {
+                ReasoningMode.AUTO -> "Follow slider"
+                ReasoningMode.ON -> "Always on"
+                ReasoningMode.OFF -> "Always off"
+            }
         }
 
     val explanation: String
@@ -23,7 +27,7 @@ data class ProfileReasoningPreference(
             ReasoningMode.AUTO -> "Instant–PRO selects the reasoning effort this model supports."
             ReasoningMode.ON -> "Keep reasoning enabled and let Instant–PRO select its supported effort."
             ReasoningMode.OFF -> if (origin == ReasoningPreferenceOrigin.LEGACY_PROFILE) {
-                "An older saved setting disables reasoning at every effort level. Choose Follow slider to change it."
+                "The older saved setting remains off for earlier turns. New messages follow the slider. Choose Always off to disable reasoning explicitly."
             } else {
                 "Reasoning stays off at every effort level. Evidence gathering and checking can still increase."
             }
@@ -44,6 +48,15 @@ object ProfileReasoningPolicy {
         if (legacyEnabled) ReasoningMode.AUTO else ReasoningMode.OFF,
         ReasoningPreferenceOrigin.LEGACY_PROFILE
     )
+
+    /** Resolve only fresh slider turns. Frozen retries, explicit settings and
+     * legacy local template permissions retain the original selection. */
+    fun forSlider(preference: ProfileReasoningPreference, effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?): ProfileReasoningPreference =
+        if (effort != null && preference.origin == ReasoningPreferenceOrigin.LEGACY_PROFILE && preference.mode == ReasoningMode.OFF) {
+            preference.copy(mode = ReasoningMode.AUTO)
+        } else {
+            preference
+        }
 
     /** Admission previews and capability checks use the same permission as final dispatch. */
     fun forRequest(

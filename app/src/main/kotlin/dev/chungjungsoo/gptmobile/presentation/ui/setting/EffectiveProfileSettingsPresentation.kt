@@ -33,7 +33,7 @@ internal fun effectiveProfileSettings(
     val conversation = conversationReasoning?.let { if (it) ReasoningMode.ON else ReasoningMode.OFF }
     return EffectiveProfileSettings(
         effort,
-        ProfileReasoningPolicy.resolve(preference, conversation, true),
+        ProfileReasoningPolicy.resolve(ProfileReasoningPolicy.forSlider(preference, effort), conversation, true),
         if (override.isSuccess) ProfileStreamingPolicy.resolve(profile.stream, override.getOrNull()) else null,
         profile.compatibleType.name,
         profile.model,

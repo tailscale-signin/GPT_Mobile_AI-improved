@@ -23,18 +23,18 @@ class SearchEvidenceContractTest {
         assertEquals("NOT_ESTABLISHED_BY_ACQUISITION", result.factualVerification)
     }
 
-    @Test fun sufficientFocusedEvidenceKeepsEveryEffortFast() {
+    @Test fun proInspectsMaterialClaimsEvenWhenOnePreviewLooksDecisive() {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
-            assertTrue(effort.title, contract.acquisitionReady(sources))
-            assertFalse(effort.title, contract.shouldSeekCorroboration(sources))
+            assertEquals(effort.title, effort != IntelligenceEffort.PRO, contract.acquisitionReady(sources))
+            assertEquals(effort.title, effort == IntelligenceEffort.PRO, contract.shouldSeekCorroboration(sources))
         }
     }
 
     @Test fun broadDeepAndProTasksRequireMoreReadPassagesWithoutVerificationKeyword() {
         val sources = listOf(source("https://example.org/one", "Preview of a complex comparison."))
-        assertEquals(1, contract(IntelligenceEffort.BALANCED, "Search the web and compare battery technologies", sources).minimumPageReads)
+        assertEquals(2, contract(IntelligenceEffort.BALANCED, "Search the web and compare battery technologies", sources).minimumPageReads)
         assertEquals(2, contract(IntelligenceEffort.DEEP, "Search the web and compare battery technologies", sources).minimumPageReads)
         assertEquals(3, contract(IntelligenceEffort.PRO, "Search the web and compare battery technologies", sources).minimumPageReads)
     }
@@ -46,6 +46,15 @@ class SearchEvidenceContractTest {
             JsonObject(source("https://republisher.test/three") + ("originalUrl" to JsonPrimitive("https://news.example.co.uk/one")))
         )
         assertEquals(1, contract(IntelligenceEffort.PRO, "Verify current reports with independent sources", sources).assess(sources).publisherCount)
+    }
+
+    @Test fun identicalWireCopiesCannotCorroborateEachOther() {
+        val snippet = "Orion Example has died at seventy one according to a statement released by his family on Tuesday morning."
+        val sources = listOf(source("https://apnews.com/a", snippet), source("https://second.example/a", snippet))
+        val contract = contract(IntelligenceEffort.PRO, "Is Orion Example dead?", sources)
+        assertEquals(1, SearchEvidenceContract.distinctEvidence(contract.task, sources).size)
+        assertTrue(contract.shouldSeekCorroboration(sources))
+        assertFalse(contract.acquisitionReady(sources))
     }
 
     @Test fun pageConflictsRemainUnresolvedAfterSuccessfulReads() {

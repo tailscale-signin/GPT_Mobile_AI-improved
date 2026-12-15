@@ -14,6 +14,12 @@ class AppAssistedSearchAcquisitionTest {
         }
     }
 
+    @Test fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() = runBlocking { cases().preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() }
+
+    @Test fun healthyColdEngineGetsEnoughTimeAndCooldownExpires() = runBlocking { cases().healthyColdEngineGetsEnoughTimeAndCooldownExpires() }
+
+    @Test fun proReadsTwoOriginsAndStopsAfterUsefulCorroboration() = runBlocking { cases().proReadsTwoOriginsAndStopsAfterUsefulCorroboration() }
+
     @Test fun authorizedReaderSurvivesProviderSchemaDeferralAndOwnsAcquisition() = runBlocking { cases().authorizedReaderSurvivesProviderSchemaDeferralAndOwnsAcquisition() }
 
     @Test fun insufficientFocusedLookupsReachHealthyThirdEngineWithinSharedEffort() = runBlocking { cases().insufficientFocusedLookupsReachHealthyThirdEngineWithinSharedEffort() }

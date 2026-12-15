@@ -76,7 +76,8 @@ data class ResolvedAgentTool(
     val canExecuteArguments: (suspend (JsonObject) -> Boolean)? = null,
     val requiresPrivateServiceConsent: Boolean = false,
     val historicalReliability: Int = 50,
-    val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(tool)
+    val operationEffect: dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(tool),
+    val searchPreflight: (() -> String?)? = null
 )
 
 class AgentToolResolver @Inject constructor(
@@ -1166,7 +1167,7 @@ class AgentToolResolver @Inject constructor(
                 ),
                 networkClient = networkClient
             )
-            resolved += defaultWebSearch.resolved(null, null, WEB_SEARCH_TOOL)
+            resolved += defaultWebSearch.resolved(null, null, WEB_SEARCH_TOOL).copy(searchPreflight = defaultWebSearch::preflight)
         }
         return resolved
     }
@@ -1562,7 +1563,19 @@ class AgentToolResolver @Inject constructor(
     }
 
     private suspend fun resolveBinding(binding: AgentToolBindingWithConnection, featureSettings: AppFeatureSettings, profileUid: String, userMessage: MessageV2?): ResolvedAgentTool? = when (binding.binding.toolName) {
-        WEB_SEARCH_TOOL -> resolveWebSearch(binding.connection, safeSearch = (featureSettings.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch)
+        WEB_SEARCH_TOOL -> resolveWebSearch(binding.connection, safeSearch = (featureSettings.pluginExecution[ToolPluginId.WEB_SEARCH] ?: PluginExecutionSettings()).searchSafeSearch)?.copy(
+            canReuseResult = {
+                val connection = binding.connection
+                val current = settingRepository.getFeatureSettings()
+                connection != null &&
+                    connection.secretRef != null &&
+                    current.isToolPluginEnabledForProfile(profileUid, ToolPluginId.WEB_SEARCH) &&
+                    current.isToolPluginEnabledForProfile(profileUid, ToolServiceCatalog.forConnection(connection).id) &&
+                    current.isToolPluginEnabledForProfile(profileUid, ToolPluginId.connection(connection.connectionUid)) &&
+                    toolConnectionRepository.listBindingsWithConnections(profileUid).any { it.binding == binding.binding && it.connection == connection }
+            },
+            authorizationIdentity = binding.connection?.let { dev.chungjungsoo.gptmobile.data.research.researchHash("${it.connectionUid}:${it.updatedAt}:${it.type}:${binding.binding}") }
+        )
 
         BuiltInAgentTool.READ_URL -> if (binding.binding.connectionUid == null) {
             ReadUrlTool(documentContext = documentContext).resolved(null, null, BuiltInAgentTool.READ_URL)
@@ -2402,7 +2415,9 @@ class AgentToolResolver @Inject constructor(
             }
         } ?: MissingCredentialTool(definition)
         if (resetAccess) (tool as? WebSearchTool)?.resetAccessFailureAfterRepair()
-        return tool.resolved(actualConnection.connectionUid, actualConnection.name, WEB_SEARCH_TOOL)
+        return tool.resolved(actualConnection.connectionUid, actualConnection.name, WEB_SEARCH_TOOL).copy(
+            searchPreflight = if (tool is WebSearchTool) tool::preflight else ({ "authentication_failed" })
+        )
     }
 
     private val catalogOmissions = McpCatalogOmissions()

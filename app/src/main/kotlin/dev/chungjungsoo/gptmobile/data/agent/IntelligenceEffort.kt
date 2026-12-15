@@ -18,10 +18,29 @@ enum class IntelligenceEffort(
     val optionalVerificationPasses: Int
 ) {
     INSTANT("Instant", 1L..5L, 2, 0, 0),
-    FAST("Fast", 5L..15L, 5, 0, 0),
-    BALANCED("Balanced", 15L..45L, 16, 1, 1),
-    DEEP("Deep", 45L..180L, 64, 3, 2),
+    FAST("Fast", 5L..15L, 5, 0, 1),
+    BALANCED("High", 15L..45L, 16, 1, 1),
+    DEEP("Extra High", 45L..180L, 64, 3, 2),
     PRO("Pro", 180L..900L, 256, 5, 3);
+
+    internal val budget: EffortBudget
+        get() = when (this) {
+            INSTANT -> EffortBudget(2, 3, 1, 4_096, 768, 3_600L, 1, 0)
+            FAST -> EffortBudget(3, 8, 2, 8_192, 1_536, 6_000L, 2, 1)
+            BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
+            DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
+            PRO -> EffortBudget(32, 100, 30, 65_536, 16_384, 12_000L, 6, 4)
+        }
+
+    // Preserve persisted nominal limits for accepted plans. Fresh ordinary chats
+    // reserve enough general calls for acquisition and an optional page fallback.
+    internal val ordinaryToolCalls: Int get() = when (this) {
+        INSTANT -> 3
+        FAST -> 5
+        BALANCED -> 16
+        DEEP -> 32
+        PRO -> 64
+    }
 
     val targetLabel: String
         get() = when (this) {
@@ -43,6 +62,33 @@ enum class IntelligenceEffort(
 
     companion object {
         fun fromSlider(value: Int): IntelligenceEffort = entries[value.coerceIn(0, entries.lastIndex)]
+    }
+}
+
+/** Requested ceilings. A result count or a latency target is never a quota to fill. */
+internal data class EffortBudget(
+    val searches: Int,
+    val results: Int,
+    val pages: Int,
+    val context: Int,
+    val output: Int,
+    val searchMillis: Long,
+    val parallelism: Int,
+    val advisoryCalls: Int
+) {
+    fun generation(contextLimit: Int, outputLimit: Int, requiredInput: Int, requiredWords: Int = 0, concise: Boolean = false, detailed: Boolean = false): Pair<Int, Int> {
+        val preferred = when {
+            concise -> output / 2
+            detailed -> output * 2
+            else -> output
+        }
+        // Allow a large current request or explicit length to grow the soft target.
+        val requested = maxOf(preferred.toLong(), requiredWords.toLong() * 2L)
+            .coerceAtMost((outputLimit.takeIf { it > 0 } ?: Int.MAX_VALUE).toLong())
+        val window = maxOf(context.toLong(), requiredInput.toLong() + requested + 1024L, requested * 3L)
+            .coerceAtMost(contextLimit.toLong()).toInt()
+        val cap = minOf(requested, maxOf(1L, window / 3L)).toInt()
+        return window to cap
     }
 }
 

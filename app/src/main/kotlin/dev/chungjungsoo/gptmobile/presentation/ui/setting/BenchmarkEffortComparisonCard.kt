@@ -62,10 +62,16 @@ internal fun BenchmarkEffortComparisonCard(
                 style = MaterialTheme.typography.bodySmall
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..BENCHMARK_EFFORT_MAX_REPEATS).forEach { count ->
+                listOf(1, 2, 3).forEach { count ->
                     FilterChip(selected = repeats == count, onClick = { repeats = count }, enabled = enabled, label = { Text("$count ${if (count == 1) "repeat" else "repeats"}") })
                 }
             }
+            FilterChip(
+                selected = repeats == BENCHMARK_EFFORT_MAX_REPEATS,
+                onClick = { repeats = BENCHMARK_EFFORT_MAX_REPEATS },
+                enabled = enabled,
+                label = { Text("30 randomized repeats per level") }
+            )
             Text("${repeats * IntelligenceEffort.entries.size} full profile runs, including setup for each run. Normal provider charges apply; unknown prices cannot predict the total cost. Repeated forms remain correlated task families.", style = MaterialTheme.typography.bodySmall)
             FilledTonalButton(onClick = { onRun(selection, repeats) }, enabled = enabled) { Text("Start ${repeats * IntelligenceEffort.entries.size} runs") }
             comparison?.let { result ->

@@ -29,7 +29,24 @@ internal object OpenRouterTurnReasoning {
                 // Balanced retains a moderate request only when that exact value is advertised.
                 "medium".takeIf { it in advertised.reasoningEfforts }
             }
-            return selected?.let { OpenRouterReasoning(effort = it) }
+            if (selected != null) return OpenRouterReasoning(effort = selected)
+            // Boolean-only routes can enable reasoning, but cannot promise a specific intensity.
+            return if (advertised.reasoningObjectAdvertised &&
+                advertised.reasoningEfforts.isEmpty() &&
+                (
+                    constraints.reasoningModeOverride == ReasoningMode.ON ||
+                        constraints.intelligenceEffort in setOf(
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED,
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
+                            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                        ) &&
+                        constraints.requestRole !in setOf("intelligence-plan", "intelligence-review")
+                    )
+            ) {
+                OpenRouterReasoning(enabled = true)
+            } else {
+                null
+            }
         }
         // Existing engineering controls retain their own authority and admission policy.
         return OpenRouterReasoning(

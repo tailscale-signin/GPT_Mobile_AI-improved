@@ -125,7 +125,7 @@ class MultiEngineSearchToolTest {
         assertEquals(2, policy.usedSearches)
     }
 
-    @Test fun instantCountsEngineAttemptsEvenWhenTheProviderReportsNoDispatch() = runBlocking {
+    @Test fun instantReleasesConfirmedPreflightRefusalsWithoutSpendingDispatches() = runBlocking {
         val calls = mutableListOf<String>()
         val engines = (1..4).map { index ->
             engine("instant-missing-$index") { id, _ ->
@@ -137,7 +137,7 @@ class MultiEngineSearchToolTest {
         val result = withContext(requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))) {
             aggregate.execute("instant-missing", buildJsonObject { put("query", "latest weather") })
         }
-        assertEquals(2, calls.size)
+        assertEquals(4, calls.size)
         assertTrue(result.isError)
         assertEquals(JsonPrimitive(0), result.executionReceipt?.get("dispatchedAttemptCount"))
     }
@@ -680,7 +680,7 @@ class MultiEngineSearchToolTest {
         assertEquals("NO_SEARCH_ENGINES", result.errorCode)
         assertFalse(result.dispatched)
         assertEquals(JsonPrimitive("no_engines"), (result.content as ToolResultContent.Json).value.jsonObject["outcome"])
-        for (count in listOf(JsonPrimitive(0), JsonPrimitive(51), JsonPrimitive("20"))) {
+        for (count in listOf(JsonPrimitive(0), JsonPrimitive(101), JsonPrimitive("20"))) {
             assertTrue(
                 MultiEngineSearchTool(emptyList()).execute(
                     "invalid",

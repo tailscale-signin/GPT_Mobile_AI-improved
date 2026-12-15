@@ -2,7 +2,7 @@ package dev.chungjungsoo.gptmobile.data.context
 
 /** App-owned acquisition needs result space even when the writer advertises no tools. */
 internal object AppSearchResultReservation {
-    fun bytes(plan: ContextPlan, settings: TokenBudgetSettings): Int {
+    fun bytes(plan: ContextPlan, settings: TokenBudgetSettings, appAcquisition: Boolean = false): Int {
         // This is initial admission, never a second allowance or a new capacity claim.
         if (plan.toolResultBytes != 0 || plan.multipass != null) return 0
         val capacity = plan.capacity ?: return 0
@@ -21,7 +21,9 @@ internal object AppSearchResultReservation {
         // Preserve the accepted fixed safety floor as well as the larger safety
         // estimate for the future input. Neither reply nor history is borrowed.
         val promptCeiling = minOf(RequestAdmission.maximumEstimatedPrompt(available), available - safety)
-        val tokens = minOf(ceiling / 8L, 8192L, (promptCeiling - input).coerceAtLeast(0L))
+        // The app writer has no tool schemas or tool protocol to replay. Use the
+        // spare input for compact evidence, bounded by the same safety check.
+        val tokens = minOf(if (appAcquisition && plan.tools.isEmpty()) ceiling / 2L else ceiling / 8L, if (appAcquisition) 32_768L else 8192L, (promptCeiling - input).coerceAtLeast(0L))
         return (tokens * 3).toInt()
     }
 }

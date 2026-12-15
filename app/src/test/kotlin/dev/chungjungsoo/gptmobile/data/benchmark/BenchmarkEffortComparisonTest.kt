@@ -240,9 +240,25 @@ class BenchmarkEffortComparisonTest {
 
     @Test fun repeatAdmissionRejectsUnboundedRepeatsDuplicateSeedsAndReusedRunIds() {
         assertTrue(runCatching { benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, repeatCorpora = emptyList()) }.isFailure)
-        assertTrue(runCatching { benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, repeatCorpora = (0..3).map { BenchmarkEffortCorpus(it.toLong(), cases) }) }.isFailure)
+        assertTrue(runCatching { benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, repeatCorpora = (0..30).map { BenchmarkEffortCorpus(it.toLong(), cases) }) }.isFailure)
         assertTrue(runCatching { benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, repeatCorpora = List(2) { BenchmarkEffortCorpus(0, cases) }) }.isFailure)
         assertTrue(runCatching { benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100) { "reused" } }.isFailure)
+    }
+
+    @Test fun qualificationIsMatchedRandomizedBalancedAndReplayable() {
+        val seeds = benchmarkEffortRepeatSeeds("qualification", 30, 3)
+        assertEquals(30, seeds.distinct().size)
+        val corpora = seeds.map { BenchmarkEffortCorpus(it, cases) }
+        fun campaign(id: String) = benchmarkEffortComparisonBatch(profile, preference, "environment", cases, 100, id = id, repeatCorpora = corpora)
+        val batch = campaign("one")
+        assertNull(benchmarkEffortComparisonIssue(batch))
+        assertEquals(150, batch.items.map { it.runId }.distinct().size)
+        val order = batch.items.map { it.effortTrial!!.effort }
+        assertEquals(order, campaign("one").items.map { it.effortTrial!!.effort })
+        assertNotEquals(order, campaign("two").items.map { it.effortTrial!!.effort })
+        val blocks = order.chunked(5)
+        assertTrue(blocks.all { it.toSet() == IntelligenceEffort.entries.toSet() })
+        for (position in 0..4) assertEquals(setOf(6), blocks.groupingBy { it[position] }.eachCount().values.toSet())
     }
 
     @Test fun freshCampaignSeedsVisitDistinctBoundedFormsInsteadOfAccidentalSameRotation() {

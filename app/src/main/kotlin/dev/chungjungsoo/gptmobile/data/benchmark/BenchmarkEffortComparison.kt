@@ -16,15 +16,26 @@ enum class BenchmarkEffortReasoningSelection(val title: String) {
     FOLLOW_SLIDER_EXPERIMENT("Follow slider for this experiment")
 }
 
-internal const val BENCHMARK_EFFORT_MAX_REPEATS = 3
+internal const val BENCHMARK_EFFORT_MAX_REPEATS = 30
 private const val BENCHMARK_PAIRED_EFFORT_POLICY = "five-level-paired-effort-comparison-v2"
 
-/** Distinct seeds alone can hit the same bounded rotation; visit each available form once. */
+/** Visit each available form before cycling. Longer campaigns deliberately
+ * repeat the same workload, with a distinct seed and run for every block. */
 internal fun benchmarkEffortRepeatSeeds(comparisonId: String, repeats: Int, rotationCount: Int): List<Long> {
-    require(comparisonId.isNotBlank() && repeats in 1..BENCHMARK_EFFORT_MAX_REPEATS && rotationCount >= repeats)
+    require(comparisonId.isNotBlank() && repeats in 1..BENCHMARK_EFFORT_MAX_REPEATS && rotationCount >= minOf(3, repeats))
     val base = benchmarkHash(comparisonId).take(15).toLong(16)
     val firstRotation = Math.floorMod(base, rotationCount.toLong())
-    return (0 until repeats).map { base - firstRotation + (firstRotation + it) % rotationCount }
+    return (0 until repeats).map { base - firstRotation + (firstRotation + it) % rotationCount + (it / rotationCount).toLong() * rotationCount }
+}
+
+/** Randomized, reproducible blocks for qualification. Retain the original
+ * cyclic schedule for short experiments and saved v2 batches. */
+private fun effortAt(id: String, start: Int, repeats: Int, repeat: Int, position: Int): IntelligenceEffort {
+    val levels = IntelligenceEffort.entries
+    if (repeats <= 3) return levels[(start + repeat + position) % levels.size]
+    val block = repeat / levels.size
+    val shuffled = levels.sortedBy { benchmarkHash("$id:$block:${it.name}") }
+    return shuffled[(start + repeat + position) % levels.size]
 }
 
 @Serializable
@@ -88,7 +99,7 @@ internal fun benchmarkEffortComparisonIssue(batch: BenchmarkBatch): String? {
     batch.items.forEachIndexed { ordinal, item ->
         val repeat = ordinal / IntelligenceEffort.entries.size
         val corpus = plan.corpora[repeat]
-        val effort = IntelligenceEffort.entries[(plan.orderStart + repeat + ordinal % IntelligenceEffort.entries.size) % IntelligenceEffort.entries.size]
+        val effort = effortAt(batch.id, plan.orderStart, plan.corpora.size, repeat, ordinal % IntelligenceEffort.entries.size)
         val trial = item.effortTrial ?: return "Effort comparison trial is missing."
         if (item.ordinal != ordinal || trial.comparisonId != batch.id || trial.effort != effort || trial.policy != plan.policy || trial.repeatIndex != repeat || trial.plannedRepeats != plan.corpora.size || trial.fixtureRotationSeed != corpus.fixtureRotationSeed || trial.fixtureDigest != corpusDigests[repeat] || trial.reasoningSelection != plan.reasoningSelection || trial.savedReasoningPreference != plan.savedPreference || trial.profileReasoningPreference != plan.acceptedPreference || trial.acceptanceIdentity != plan.acceptanceIdentity) return "Effort comparison trial does not match the accepted plan."
     }
@@ -132,7 +143,7 @@ internal fun benchmarkEffortComparisonBatch(
         items = corpora.flatMapIndexed { repeat, corpus ->
             IntelligenceEffort.entries.indices.map { position ->
                 val ordinal = repeat * IntelligenceEffort.entries.size + position
-                val effort = IntelligenceEffort.entries[(startAt + repeat + position) % IntelligenceEffort.entries.size]
+                val effort = effortAt(id, startAt, corpora.size, repeat, position)
                 BenchmarkQueueItem(
                     ordinal,
                     frozen,
@@ -145,7 +156,7 @@ internal fun benchmarkEffortComparisonBatch(
         executionPolicy = policy,
         caseManifest = cases.toList(),
         fixtureRotationSeed = corpora.first().fixtureRotationSeed,
-        orderPolicy = "five-level-paired-cyclic-order-v2",
+        orderPolicy = if (corpora.size > 3) "five-level-randomized-blocks-v3" else "five-level-paired-cyclic-order-v2",
         orderSeed = startAt.toLong(),
         localEnvironment = environment,
         paired = true,

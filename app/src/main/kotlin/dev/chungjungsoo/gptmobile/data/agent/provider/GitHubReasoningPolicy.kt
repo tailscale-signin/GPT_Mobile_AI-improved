@@ -110,8 +110,9 @@ internal object GitHubReasoningPolicy {
         if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
         val wanted = constraints.preferredIntelligenceEffort() ?: return null
         val choices = when (wanted) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("xhigh", "high")
-            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> listOf("low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("max", "xhigh", "high", "medium", "low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT) listOf("minimal", "low") else listOf("low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH -> listOf("high", "medium", "low", "minimal")
             else -> listOf(wanted.wire)
         }
         return choices.firstOrNull { it in advertised.reasoningEfforts }

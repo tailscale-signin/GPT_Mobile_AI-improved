@@ -17,7 +17,8 @@ internal object OpenRouterCatalogLimits {
         val toolsSupported: Boolean = false,
         val reasoningEfforts: Set<String> = emptySet(),
         val reasoningMandatory: Boolean? = null,
-        val observedAtMillis: Long = 0
+        val observedAtMillis: Long = 0,
+        val reasoningObjectAdvertised: Boolean = false
     )
     const val MAX_AGE_MILLIS = 3_600_000L
 
@@ -48,7 +49,8 @@ internal object OpenRouterCatalogLimits {
                     "tools" in model.supportedParameters.orEmpty(),
                     model.reasoning?.supportedEfforts.orEmpty().filterTo(linkedSetOf()) { it in setOf("none", "minimal", "low", "medium", "high", "xhigh", "max") },
                     model.reasoning?.mandatory,
-                    observedAtMillis
+                    observedAtMillis,
+                    "reasoning" in model.supportedParameters.orEmpty()
                 )
             }
         )
@@ -85,7 +87,7 @@ internal object OpenRouterCatalogLimits {
         return if (generationOptionsOnly(routing)) {
             Observation(ObservationStatus.AVAILABLE, limits, current.observedAtMillis)
         } else {
-            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null), current.observedAtMillis)
+            Observation(ObservationStatus.ROUTING_OVERRIDE, limits.copy(output = null, reasoningControlAdvertised = false, reasoningObjectAdvertised = false, temperatureSupported = null, reasoningEfforts = emptySet(), reasoningMandatory = null), current.observedAtMillis)
         }
     }
 

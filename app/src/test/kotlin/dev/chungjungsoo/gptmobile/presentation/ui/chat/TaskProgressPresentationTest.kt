@@ -158,6 +158,31 @@ class TaskProgressPresentationTest {
         }
     }
 
+    @Test fun nativePreparationStagesNeverPresentUnqualifiedGenerationEta() {
+        val statuses = mapOf("run" to AgentRunStatus.RUNNING)
+        val stages = mapOf(
+            LocalInferencePhase.INSPECTING to "Inspecting local model",
+            LocalInferencePhase.LOADING to "Loading local model",
+            LocalInferencePhase.PREFILL to "Processing prompt",
+            LocalInferencePhase.QUEUED to "Waiting for local inference",
+            LocalInferencePhase.CANCELLING to "Stopping local inference",
+            LocalInferencePhase.RESETTING to "Resetting local inference"
+        )
+        for (effort in IntelligenceEffort.entries) {
+            val forecast = qualifiedForecast()
+            val run = ActiveAgentRun("run", 1, "profile", intelligenceEstimate = forecast.initialEstimate, intelligenceEstimateStartedNanos = 10, acceptedIntelligenceEffort = effort, intelligenceForecast = forecast)
+            for ((phase, label) in stages) {
+                val progress = requireNotNull(intelligenceRunProgress(listOf(run.copy(phase = phase)), statuses, emptySet()))
+                assertEquals("${effort.title} · $label", progress.headline)
+                assertNull(progress.estimateRun)
+                assertEquals(progress.headline, intelligenceRunEstimateText(progress, 1000L))
+            }
+            val generating = run.copy(phase = LocalInferencePhase.GENERATING)
+            assertEquals(generating, intelligenceRunProgress(listOf(generating), statuses, emptySet())?.estimateRun)
+            assertEquals(run, intelligenceRunProgress(listOf(run), statuses, emptySet())?.estimateRun)
+        }
+    }
+
     @Test fun transportWaitHasReadSpecificTextAndDoesNotClaimAProviderQuota() {
         val transport = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = true, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT)
         assertEquals("Waiting for the GitHub connection", transport.headline)

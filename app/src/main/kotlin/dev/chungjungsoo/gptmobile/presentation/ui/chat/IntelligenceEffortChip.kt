@@ -292,7 +292,7 @@ internal fun intelligenceRunProgress(
     val run = active.single()
     val mayEstimate = statuses[run.runId] == AgentRunStatus.RUNNING &&
         run.runId !in runningToolIds &&
-        run.phase !in setOf(LocalInferencePhase.QUEUED, LocalInferencePhase.CANCELLING, LocalInferencePhase.RESETTING) &&
+        (run.phase == null || run.phase == LocalInferencePhase.GENERATING) &&
         run.combinedStage == null &&
         run.intelligenceForecast != null &&
         run.intelligenceEstimateStartedNanos != null

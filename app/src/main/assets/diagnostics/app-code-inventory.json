@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "722def33576e3146bee6f8ee050b96f7a2f3ff5eab07e3b6610a5a4760762952",
+  "source_digest": "c1a52beb2510b2608f2e73abcdd7865edf7f90defee5f758a0e0e7183174164a",
   "file_count": 4072,
   "indexed_line_count": 721897,
   "line_coverage_available": false,
@@ -20341,7 +20341,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4c83a2b8e08f729a6f5180dc2123dd741cf3362424965f29bea4f36f793d4501",
+      "sha256": "4d0c8f236676436dbe36cd3741b15764b72d4d5c47fbf899a592e9b9abe0a621",
       "indexed_lines": 356
     },
     {

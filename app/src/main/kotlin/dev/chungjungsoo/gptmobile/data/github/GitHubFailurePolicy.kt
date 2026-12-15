@@ -14,7 +14,7 @@ internal object GitHubFailurePolicy {
         "GITHUB_BRANCH_RULES_BLOCKED", "GITHUB_ENDPOINT_PERMISSION_REQUIRED", "GITHUB_FORBIDDEN_UNKNOWN",
         "GITHUB_NOT_FOUND_OR_INACCESSIBLE", "GITHUB_CONFLICT", "GITHUB_VALIDATION_FAILED", "GITHUB_TRANSIENT_SERVER", "GITHUB_HTTP_ERROR",
         "PERMISSION_DENIED", "PERMISSION_REVOKED", "GRAPH_CONFIGURATION_REQUIRED", "INVALID_ARGUMENTS", "FIXTURE_RECONCILE_REQUIRED", "APPROVAL_PUBLICATION_UNCONFIRMED", "ISOLATED_FIXTURE_REPOSITORY_REQUIRED",
-        "EVIDENCE_REVISION_MISMATCH", "REPOSITORY_TARGET_REQUIRED", "REPOSITORY_TARGET_UNVERIFIED", "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_PAGINATION_STALLED", "GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_LIMIT", "GITHUB_API_CONTRACT_VIOLATION", "RETRY_ALLOWANCE_EXHAUSTED"
+        "GITHUB_PR_HEAD_CHANGED", "EVIDENCE_REVISION_MISMATCH", "REPOSITORY_TARGET_REQUIRED", "REPOSITORY_TARGET_UNVERIFIED", "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_PAGINATION_STALLED", "GITHUB_PAGINATION_INCOMPLETE", "GITHUB_PAGINATION_LIMIT", "GITHUB_API_CONTRACT_VIOLATION", "RETRY_ALLOWANCE_EXHAUSTED"
     )
     private val typedCode = Regex("\\b(?:" + codes.joinToString("|") + ")\\b", RegexOption.IGNORE_CASE)
 
@@ -100,6 +100,7 @@ internal object GitHubFailurePolicy {
         "GITHUB_ENDPOINT_PERMISSION_REQUIRED" -> "Inspect the endpoint's accepted GitHub permissions and installation repository access. Repository push access does not establish this endpoint's read or write permission."
         "GITHUB_SSO_REQUIRED" -> "Authorize this GitHub App or token with the organization SSO before retrying."
         "GITHUB_BRANCH_RULES_BLOCKED" -> "Use the repository's permitted branch and PR workflow; token changes cannot override branch rules."
+        "GITHUB_PR_HEAD_CHANGED" -> "Refresh metadata for the same selected pull request and pin its current head and base before rebuilding the comparison. Keep prior observations bound to their original revisions; do not retry stale inventory arguments or replay writes. Reconcile any uncertain mutation first."
         "GITHUB_CONFLICT" -> "Refresh the affected resource and its expected revision before constructing a corrected request; do not repeat an uncertain write."
         "GITHUB_FORBIDDEN_UNKNOWN" -> "GitHub denied this operation without an established cause. Inspect the endpoint permissions, organization access and retained response; do not change credentials or retry unchanged without new evidence."
         else -> "Inspect the retained request and response evidence before retrying."

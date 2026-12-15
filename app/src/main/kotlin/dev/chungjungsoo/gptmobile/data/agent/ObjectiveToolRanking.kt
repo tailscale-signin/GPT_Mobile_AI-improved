@@ -68,15 +68,29 @@ internal class ObjectiveToolRanking(objective: String) {
             exchange.calls.filter { it.arguments.isEmpty() }.groupBy { it.name }.forEach { (name, calls) ->
                 if (calls.all(::succeeded)) seenLookups.add(name) else seenLookups.remove(name)
             }
-            exchange.calls.mapNotNull { call ->
-                val action = if ("action" !in call.arguments) {
+            exchange.calls.groupBy { it.name }.forEach { (name, calls) ->
+                fun selectedAction(call: ProviderEvent.ToolCall): String? = if ("action" !in call.arguments) {
                     "default"
                 } else {
                     (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
                 }
-                action?.let { (call.name to it) to call }
-            }.groupBy({ it.first }, { it.second }).forEach { (action, calls) ->
-                if (calls.all(::succeeded)) observedActions.add(action) else observedActions.remove(action)
+                val selections = calls.map { selectedAction(it) to it }
+                if (selections.any { it.first == null }) {
+                    // An unclassifiable selector cannot establish which earlier
+                    // action is still relevant. Keep the prerequisite visible.
+                    observedActions.removeAll { it.first == name }
+                } else {
+                    selections.groupBy({ requireNotNull(it.first) }, { it.second }).forEach { (action, matching) ->
+                        val key = name to action
+                        // Successful reads of different scopes in one exchange
+                        // do not establish a single prerequisite observation.
+                        if (matching.all(::succeeded) && matching.map { it.arguments }.distinct().size == 1) {
+                            observedActions.add(key)
+                        } else {
+                            observedActions.remove(key)
+                        }
+                    }
+                }
             }
         }
         val ordered = catalog.sortedByDescending { relevance(it) - if (it.name in seenLookups) 12 else 0 }

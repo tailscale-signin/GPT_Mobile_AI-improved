@@ -170,4 +170,47 @@ class ObjectiveToolRankingTest {
         assertEquals(lookup, planner.forSession(catalog, listOf(good, unknown)).first())
         assertEquals(other, planner.forSession(catalog, listOf(good, failed, recovered)).first())
     }
+
+    @Test fun ambiguousActionSelectorsAndParallelScopesRestorePrerequisitePriority() {
+        val context = current.copy(name = "read_context", description = "Read context")
+        val write = current.copy(
+            name = "publish_release",
+            description = "Publish release",
+            workflowLinks = listOf(AgentToolWorkflowLink("publish_release", context.name, "read", "Read context"))
+        )
+        val catalog = listOf(write, context)
+        val planner = ObjectiveToolRanking("Publish release")
+        fun call(id: String, scope: String, action: JsonPrimitive = JsonPrimitive("read"), name: String = context.name) =
+            ProviderEvent.ToolCall(id, name, JsonObject(mapOf("action" to action, "repo" to JsonPrimitive(scope))))
+        fun exchange(vararg calls: ProviderEvent.ToolCall) = AgentToolExchange(
+            calls.toList(),
+            calls.map { AgentToolResult(it.callId, ToolResultContent.Text("current"), false) }
+        )
+        val first = exchange(call("a", "one"))
+        val malformed = exchange(call("b", "one", JsonPrimitive("")))
+        val malformedOther = exchange(call("b", "one", JsonPrimitive(""), "other"))
+        val mixed = exchange(call("b", "one"), call("c", "two"))
+        val same = exchange(call("b", "one"), call("c", "one"))
+        val mixedMalformed = exchange(call("b", "one"), call("c", "one", JsonPrimitive(1)))
+        val retry = exchange(call("d", "one"))
+        val unrelatedAction = exchange(call("e", "two", JsonPrimitive("history")))
+        val histories = listOf(
+            emptyList<AgentToolExchange>() to context,
+            listOf(first) to write,
+            listOf(first, malformed) to context,
+            listOf(first, malformedOther) to write,
+            listOf(first, mixed) to context,
+            listOf(first, same) to write,
+            listOf(first, mixedMalformed) to context,
+            listOf(first, mixed, retry) to write,
+            listOf(first, unrelatedAction) to write,
+            listOf(mixed) to context,
+            listOf(same) to write
+        )
+        for ((history, expected) in histories) {
+            val ranked = planner.forSession(catalog, history)
+            assertEquals(expected, ranked.first())
+            assertEquals(catalog.toSet(), ranked.toSet())
+        }
+    }
 }

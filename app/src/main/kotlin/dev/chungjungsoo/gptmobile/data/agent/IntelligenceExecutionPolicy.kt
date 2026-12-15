@@ -114,6 +114,10 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val material = Regex("""(?i)\b(?:dead|died|alive|passed away|disputed|controversial|retracted|safety|recall|medical|dosage|legal|financial|investment|election|verify|corroborate)\b""")
         private val fact = Regex("(?i)^(?:is|are|was|were|who|when|where|what|how many)\\b")
 
+        private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away))\??$""")
+        private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
+        private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
+
         fun classify(task: String): IntelligenceTaskKind {
             val text = task.trim()
             return when {
@@ -140,6 +144,17 @@ internal class IntelligenceExecutionPolicy private constructor(
             IntelligenceTaskKind.CONVERSATION, IntelligenceTaskKind.FACT_LOOKUP -> false
             IntelligenceTaskKind.GENERAL, IntelligenceTaskKind.COMPOSITION -> task.isNotBlank()
             else -> true
+        }
+
+        /** A single status lookup still needs material evidence and review, but not an extra plan.
+         * Restrict the optimization to a narrow question shape; compound and consequential requests keep planning. */
+        private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean {
+            if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return false
+            val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
+            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: return false
+            return atomicSubject.matches(subject) &&
+                !compoundSubject.containsMatchIn(subject) &&
+                listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
         }
 
         private fun desiredReviews(effort: IntelligenceEffort, taskKind: IntelligenceTaskKind): Int = when {
@@ -175,13 +190,15 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
-            val planning = eligible &&
+            val planningRequested = eligible &&
                 callLimit >= 2 &&
                 (
                     effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) ||
                         effort == IntelligenceEffort.BALANCED &&
                         taskKind == IntelligenceTaskKind.RESEARCH
                     )
+            val planning = planningRequested && !atomicVitalStatusLookup(task, taskKind)
+            if (planningRequested && !planning) reasons += "ATOMIC_FACT_PLAN_SKIPPED"
             val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0
             val reviews = minOf(desiredReviews, (callLimit - if (planning) 1 else 0).coerceAtLeast(0))
             val effectiveTools = effectiveToolCalls ?: IntelligenceEffortController.toolAllowance(effort, hardToolCalls, requiredToolCalls)

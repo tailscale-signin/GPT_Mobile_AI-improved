@@ -35,6 +35,39 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview() {
+        for (task in listOf("Is hulk hogan dead?", "Has Hulk Hogan died?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
+            for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
+                val policy = accept(effort, task)
+                assertEquals(IntelligenceTaskKind.RESEARCH, policy.taskKind)
+                assertFalse(task, policy.planningEnabled)
+                assertEquals(if (effort == IntelligenceEffort.PRO) 2 else 1, policy.reviewPasses)
+                assertTrue("ATOMIC_FACT_PLAN_SKIPPED" in policy.limitReasons)
+                assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, effort, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+                assertEquals(policy.receipt(), IntelligenceExecutionPolicy.restore(policy.receipt()).receipt())
+            }
+        }
+    }
+
+    @Test
+    fun compoundAndConsequentialStatusRequestsKeepPlanning() {
+        for (task in listOf(
+            "Is Hulk Hogan dead? Explain what happened.",
+            "Is John dead and Jane alive?",
+            "Is John or Jane alive?",
+            "Is the medical patient dead?",
+            "Is it safe to be dead?",
+            "Is John alive? Sources please",
+            "Is John alive after the crash?"
+        )) {
+            val policy = accept(IntelligenceEffort.PRO, task)
+            assertTrue(task, policy.planningEnabled)
+            assertTrue(policy.reviewPasses > 0)
+            assertFalse("ATOMIC_FACT_PLAN_SKIPPED" in policy.limitReasons)
+        }
+    }
+
+    @Test
     fun wholeLiteralCopiesDoNotSpendOptionalPlanningOrReviewCalls() {
         val tasks = listOf(
             "Reply with exactly READY_42 and nothing else.",

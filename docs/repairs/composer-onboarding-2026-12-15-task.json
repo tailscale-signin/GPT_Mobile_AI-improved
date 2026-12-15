@@ -13,7 +13,47 @@
     "Only tapping the mode opens a slider covering the exact composer bounds. Outside taps commit and are consumed. The keyboard and draft remain intact.",
     "Use the existing five effort values; the earlier illustrative Balanced/High names do not introduce new persisted enum values."
   ],
-  "status": "implementation_in_progress",
-  "validation": [],
-  "publication": "Pending implementation, validation and non-forced update preserving concurrent commits."
+  "status": "implementation_complete",
+  "validation": [
+    {
+      "kind": "focused_host",
+      "passed": 242
+    },
+    {
+      "kind": "canonical_fast",
+      "total": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "exitCode": 0
+    },
+    {
+      "kind": "kotlin_lint",
+      "files": 60,
+      "exitCode": 0
+    },
+    {
+      "kind": "narrow_ui_api_compile",
+      "scopes": 4,
+      "exitCode": 0
+    },
+    {
+      "kind": "full_android_admission",
+      "status": "UNKNOWN",
+      "buildStarted": false
+    }
+  ],
+  "publication": {
+    "target": "existing draft PR2651",
+    "branch": "feature/windows-native-benchmark-kit",
+    "method": "Connected GitHub Git objects with exact-tree verification, then non-forced compare-and-set branch update",
+    "remoteOutcome": "Reported after the update; this checkpoint records implementation and validation."
+  },
+  "integrationParent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
+  "implementationCommit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "remainingQualification": [
+    "Android application/device integration and real IME/audio/restore behavior",
+    "New live five-effort latency/cost/evidence/quality campaign (requirement96)"
+  ],
+  "localValidatedImplementationCommit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+  "implementationTree": "4e793db91b045fdf42667535f27c89e8539db48d"
 }

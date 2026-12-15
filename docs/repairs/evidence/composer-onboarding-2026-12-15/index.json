@@ -49,7 +49,18 @@
     "android-compile-admission": {
       "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/android-compile-admission.json",
       "sha256": "e7f2963e2f24d28864c2f307380f4b4f87b1e2ba048af9ed1b7c96a48913675a"
+    },
+    "canonical-fast-integrated": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/canonical-fast-integrated.json",
+      "sha256": "64371413d52f64c8cabf63450e9480bc6cf0bfa83a48625987bf430d18001c18"
+    },
+    "ktlint-integrated": {
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/ktlint-integrated.json",
+      "sha256": "87f25f60712be36a4348a53af8665f74a10d645ca66cab16476ef6ea249fdf60"
     }
   },
-  "integration_parent": "1010a980fa621e68389dca0d9fd6f80533dd9dba"
+  "integration_parent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
+  "implementation_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "local_implementation_commit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+  "implementation_tree": "4e793db91b045fdf42667535f27c89e8539db48d"
 }

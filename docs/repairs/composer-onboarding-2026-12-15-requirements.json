@@ -7,7 +7,7 @@
   "pull_request": 2651,
   "baseline_commit": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
   "integration_parent": "1010a980fa621e68389dca0d9fd6f80533dd9dba",
-  "integration_evidence_state": "Focused host and narrow compile receipts are refreshed or retain unchanged hashes matching the integrated working tree. The final integrated canonical Python gate remains pending; its earlier baseline is preserved separately.",
+  "integration_evidence_state": "Focused host and narrow compile source bindings match the integrated production files. The full canonical fast gate and all60 changed Kotlin files pass on implementation commit d210a6e9fc619711fa088a3f95022e7a470121ad. Android/device/live-service qualification remains separate.",
   "scope": "Original requirements 1–158 reconciled with the latest user corrections. The initial audit baseline remains f1f5572915d09a52a883c67fdf4b5f925b971d4b; integrated semantic decisions preserve concurrent parent 1010a980fa621e68389dca0d9fd6f80533dd9dba. This document records production ownership and explicit evidence stages, not the separate integration task checkpoint.",
   "status_definitions": {
     "implemented_new": "Production behaviour was added, redesigned or newly wired in this change; listed qualification limits still apply.",
@@ -142,7 +142,7 @@
     "Do not count the onboarding and voice-onboarding host reruns twice; the consolidated 34-test onboarding receipt includes eight voice-progress tests.",
     "Python fixture output mentioning instrumentation is test data, not evidence that Android/device instrumentation executed.",
     "Repository receipts bind exact integrated working-tree files or unchanged source hashes; their stated whole-file, declaration-slice and boundary-port scope remains authoritative. Current receipt file hashes were checked after integration parent 1010a980fa621e68389dca0d9fd6f80533dd9dba.",
-    "The current integrated focused suites total 242 host cases. The prior 227-case result is retained only as historical baseline. The canonical Python suite of 1700 tests with 10 skips remains a pre-integration baseline until the final canonical gate is recorded."
+    "The current integrated focused suites total 242 host cases. The prior 227-case result is retained only as historical baseline. The integrated canonical gate separately passes1700 Python cases, including10 skips; its fixture logs do not establish device execution."
   ],
   "summary": {
     "total": 158,
@@ -1490,7 +1490,22 @@
       "evidence_stage": "pre_integration_baseline",
       "log": "/workspace/scratch/547a39b38972/validation/canonical-fast-final.log",
       "scope": "Pre-integration canonical fast gate: 1700 Python tests including 10 skips, plus its associated source/resource validation. Fixture messages about instrumentation do not establish live Android execution.",
-      "integration_qualification": "Final integrated-source canonical run and counts are pending root update."
+      "integration_qualification": "Superseded for current-source qualification by canonical_fast_integrated; retained only as historical baseline."
+    },
+    "canonical_fast_integrated": {
+      "kind": "canonical_python_validation",
+      "outcome": "passed",
+      "tests": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/canonical-fast-integrated.json",
+      "scope": "Complete canonical fast gate on integrated production, including source/resource checks; fixture instrumentation messages are not Android execution."
+    },
+    "kotlin_lint_integrated": {
+      "kind": "kotlin_lint",
+      "outcome": "passed",
+      "files": 60,
+      "receipt": "docs/repairs/evidence/composer-onboarding-2026-12-15/ktlint-integrated.json"
     }
   },
   "requirements": [
@@ -5127,12 +5142,26 @@
     "host_tests_passed": 227,
     "canonical_python_tests": 1700,
     "canonical_python_skipped": 10,
-    "final_integrated_counts": "Focused host result refreshed to242; this object preserves the earlier227/1700/10 baseline. Final integrated canonical Python count remains pending root update."
+    "final_integrated_counts": "Current integrated results:242 focused host cases; canonical1700 total Python tests,1690 passed,10 skipped. Earlier results remain historical."
   },
   "integrated_verification": {
     "focused_host_tests_passed": 242,
     "source_binding": "Current repository receipt whole-file hashes were checked against the integrated working tree; unchanged helper and onboarding UI compilation evidence remains valid for those identical files.",
-    "canonical_python_gate": "Pending final integration run; pre-integration1700 tests/10 skips remain in verification_baseline.",
-    "android_device_live_provider": "Not executed; host and narrow compile results do not qualify these surfaces."
-  }
+    "canonical_python_gate": {
+      "outcome": "passed",
+      "tests": 1700,
+      "passed": 1690,
+      "skipped": 10,
+      "validated_commit": "d210a6e9fc619711fa088a3f95022e7a470121ad",
+      "published_equivalent_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+      "published_tree": "4e793db91b045fdf42667535f27c89e8539db48d"
+    },
+    "android_device_live_provider": "Not executed; host and narrow compile results do not qualify these surfaces.",
+    "kotlin_lint": {
+      "outcome": "passed",
+      "files": 60
+    }
+  },
+  "published_equivalent_commit": "0de0001a26f4942f06b3343d8ec8b44599e3468a",
+  "published_implementation_tree": "4e793db91b045fdf42667535f27c89e8539db48d"
 }

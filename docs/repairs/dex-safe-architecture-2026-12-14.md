@@ -62,6 +62,14 @@ qualified source; absence of a baseline must remain explicit.
 
 ## Integration repairs
 
+The follow-up review on `445d2f18ac` found four more references left outside
+their declaration scope by the earlier dialog extraction: reasoning recovery,
+delegation recovery, free-tool consent and the profile billing callback. These
+now remain available to both inline controls and dialogs. The Combined profile
+dock and its dialog share the same lifecycle observation. A removed-declaration
+audit found no remaining root-scope references to the moved declarations; this
+source audit does not replace hosted compilation.
+
 The staged release inventory also omitted 118 exact paths already present in the
 inspected branch: the accepted OpenRouter host-routing/search-failure changes,
 their tests and qualification scripts, and retained repair evidence. Those exact

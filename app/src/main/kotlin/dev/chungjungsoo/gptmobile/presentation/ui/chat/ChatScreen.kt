@@ -296,12 +296,25 @@ private fun ChatScreenContent(
     val pendingInteractions = chatPendingInteractions(chatRoom.id, agentRunsById, allApprovals, allInputRequests)
     val inputRequests = pendingInteractions.inputRequests
     val approvals = pendingInteractions.approvals
+    val delegationRecoveryRequests by observations.decisions.delegationRecoveryRequests
+    val freeToolConsent by observations.decisions.freeToolConsent
+    val combinedFailures by observations.conversation.combinedFailures
+    val reasoningRecoveries by observations.conversation.reasoningRecoveries
+    val billingUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val openProfileBilling: (String) -> Unit = { uid ->
+        chatViewModel.billingUrlForProfile(uid)?.let { url -> runCatching { billingUriHandler.openUri(url) } }
+    }
     ChatPendingDialogs(
         chatViewModel = chatViewModel,
         chatId = chatRoom.id,
         githubEnabled = chatToolConfig.github != null,
         inputRequests = inputRequests,
         approvals = approvals,
+        delegationRecoveryRequests = delegationRecoveryRequests,
+        freeToolConsent = freeToolConsent,
+        combinedFailures = combinedFailures,
+        reasoningRecoveries = reasoningRecoveries,
+        openProfileBilling = openProfileBilling,
         gatewayModelPreparation = gatewayModelPreparation,
         profileAttributionColors = featureSettings.profileAttributionColors,
         onProfileSettings = onProfileSettings
@@ -1548,7 +1561,6 @@ private fun ChatScreenContent(
                             emptyList()
                         }
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
-                            val combinedFailures by chatViewModel.combinedFailures.collectAsStateWithLifecycle()
                             ChatProfileDock(
                                 enabled = enabled,
                                 profileUids = if (combined) activePlatformUids else chatViewModel.enabledPlatformsInChat,
@@ -1835,11 +1847,15 @@ private fun ChatPendingDialogs(
     githubEnabled: Boolean,
     inputRequests: List<dev.chungjungsoo.gptmobile.data.agent.tool.McpInputRequest>,
     approvals: List<dev.chungjungsoo.gptmobile.data.permissions.ToolApproval>,
+    delegationRecoveryRequests: List<dev.chungjungsoo.gptmobile.data.agent.tool.DelegationRecoveryRequest>,
+    freeToolConsent: ChatViewModel.FreeToolConsentRequest?,
+    combinedFailures: List<CombinedProfileFailure>,
+    reasoningRecoveries: Map<String, ReasoningRecoveryUiState>,
+    openProfileBilling: (String) -> Unit,
     gatewayModelPreparation: Map<String, GatewayModelPreparationState>,
     profileAttributionColors: Map<String, ProfileColorIdentity>,
     onProfileSettings: (String) -> Unit
 ) {
-    val delegationRecoveryRequests by chatViewModel.pendingDelegationRecovery.collectAsStateWithLifecycle()
     delegationRecoveryRequests.firstOrNull { it.chatId == chatId }?.takeIf { !githubEnabled }?.let { request ->
         DelegationRecoveryDialog(
             request = request,
@@ -1848,12 +1864,6 @@ private fun ChatPendingDialogs(
         )
     }
     ChatReasoningAdmissionDialog(chatViewModel, gatewayModelPreparation, onProfileSettings)
-    val combinedFailures by chatViewModel.combinedFailures.collectAsStateWithLifecycle()
-    val reasoningRecoveries by chatViewModel.reasoningRecoveries.collectAsStateWithLifecycle()
-    val billingUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val openProfileBilling: (String) -> Unit = { uid ->
-        chatViewModel.billingUrlForProfile(uid)?.let { url -> runCatching { billingUriHandler.openUri(url) } }
-    }
     ChatCombinedFailuresDialog(
         chatViewModel,
         combinedFailures,
@@ -1875,7 +1885,6 @@ private fun ChatPendingDialogs(
             onAlwaysAllowProvider = { chatViewModel.alwaysAllowToolProvider(approval.id) }
         )
     }
-    val freeToolConsent by chatViewModel.pendingFreeToolConsent.collectAsStateWithLifecycle()
     freeToolConsent?.takeIf { !githubEnabled }?.let { request ->
         FreeToolConsentDialog(
             request = request,

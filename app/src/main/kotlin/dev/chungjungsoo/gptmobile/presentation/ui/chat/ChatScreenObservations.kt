@@ -31,7 +31,9 @@ internal class ChatScreenObservations(
         val toolEventsByRun: State<Map<String, List<ToolEvent>>>,
         val indexStates: State<List<Int>>,
         val loadingStates: State<List<ChatViewModel.LoadingState>>,
-        val pendingReplies: State<List<dev.chungjungsoo.gptmobile.data.chat.CompletedGeneration>>
+        val pendingReplies: State<List<dev.chungjungsoo.gptmobile.data.chat.CompletedGeneration>>,
+        val combinedFailures: State<List<CombinedProfileFailure>>,
+        val reasoningRecoveries: State<Map<String, ReasoningRecoveryUiState>>
     )
 
     class Composer(
@@ -72,7 +74,9 @@ internal class ChatScreenObservations(
         val githubDecisionHistory: State<List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision>>,
         val githubWaiting: State<Set<String>>,
         val allInputRequests: State<List<dev.chungjungsoo.gptmobile.data.agent.tool.McpInputRequest>>,
-        val allApprovals: State<List<dev.chungjungsoo.gptmobile.data.permissions.ToolApproval>>
+        val allApprovals: State<List<dev.chungjungsoo.gptmobile.data.permissions.ToolApproval>>,
+        val delegationRecoveryRequests: State<List<dev.chungjungsoo.gptmobile.data.agent.tool.DelegationRecoveryRequest>>,
+        val freeToolConsent: State<ChatViewModel.FreeToolConsentRequest?>
     )
 }
 
@@ -103,7 +107,9 @@ private fun rememberChatConversationObservations(model: ChatViewModel): ChatScre
     toolEventsByRun = model.toolEventsByRun.collectAsStateWithLifecycle(),
     indexStates = model.indexStates.collectAsStateWithLifecycle(),
     loadingStates = model.loadingStates.collectAsStateWithLifecycle(),
-    pendingReplies = model.pendingReplies.collectAsStateWithLifecycle()
+    pendingReplies = model.pendingReplies.collectAsStateWithLifecycle(),
+    combinedFailures = model.combinedFailures.collectAsStateWithLifecycle(),
+    reasoningRecoveries = model.reasoningRecoveries.collectAsStateWithLifecycle()
 )
 
 @Composable
@@ -147,5 +153,7 @@ private fun rememberChatDecisionsObservations(model: ChatViewModel): ChatScreenO
     githubDecisionHistory = model.githubDecisionHistory.collectAsStateWithLifecycle(),
     githubWaiting = model.waitingGitHubDecisions.collectAsStateWithLifecycle(),
     allInputRequests = model.pendingMcpInput.collectAsStateWithLifecycle(),
-    allApprovals = model.pendingToolApprovals.collectAsStateWithLifecycle(emptyList())
+    allApprovals = model.pendingToolApprovals.collectAsStateWithLifecycle(emptyList()),
+    delegationRecoveryRequests = model.pendingDelegationRecovery.collectAsStateWithLifecycle(),
+    freeToolConsent = model.pendingFreeToolConsent.collectAsStateWithLifecycle()
 )

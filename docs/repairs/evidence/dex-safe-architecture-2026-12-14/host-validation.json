@@ -46,5 +46,21 @@
     "scripts/tests/test_chat_method_size.py": "e1897c5e92d43c99f73afc385cedccfe642ea242c3b6d9c3ccd299017af06317",
     "scripts/tests/test_combined_dispatch_size.py": "f0e7f7eab982db44bcbe97d44c1fb8547ceb955a5330f58a7fbe89d3d10628aa",
     "scripts/tests/test_project_dex.py": "82a2a899b9d63a619e61e394c28685132d3f3898495186cdc4232ad77b18b812"
+  },
+  "followupCanonicalFast": {
+    "sourceParent": "445d2f18ac40d9489a966c6530d4710bc30712e5",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1691,
+    "passed": 1681,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 95.564,
+    "logSha256": "5c12999cada8290f49008df711a952f35b439560951ec7acfb308f5b73e7d662",
+    "sourceSha256": {
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt": "655937eba10d1dbb046d52e6c653b2b91a84964aa159a2ecf3711352fd774caf",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt": "6447068a9988a865a878eb36362d301d7e6ad2888bb1cb11001f5d84ad364a1b"
+    },
+    "initialAttempt": "Stopped by stale generated repository reference; regenerated reference and reran the complete fast gate."
   }
 }

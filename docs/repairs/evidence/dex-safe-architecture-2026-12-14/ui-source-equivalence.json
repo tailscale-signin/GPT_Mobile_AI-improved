@@ -47,5 +47,45 @@
     "unchanged": 5,
     "shared_scope_projection": "ChatPendingInteractions"
   },
-  "limits": "Source equivalence and bounded declaration regression only; no full Android compile, device execution or DEX measurement."
+  "limits": "Source equivalence and bounded declaration regression only; no full Android compile, device execution or DEX measurement.",
+  "followup_scope_audit": {
+    "ChatScreenContent": {
+      "baseline": "0cacda900c",
+      "removed_root_declarations": [
+        "branchNavigation",
+        "gatewayLifecycle",
+        "interruptedResearchReview",
+        "localNetworkPermissionLauncher",
+        "needsLocalNetworkAccess",
+        "notificationPermissionLauncher",
+        "queuedJobInspection",
+        "removedProfile",
+        "requestedNotificationPermission",
+        "researchPlanReview",
+        "researchPlanSaving",
+        "sendAfterLocalNetworkPermission",
+        "sendAfterNotificationPermission"
+      ],
+      "unresolved_remaining_uses_of_removed_declarations": {}
+    },
+    "VoiceChatSessionScreen": {
+      "baseline": "ce9c5ffb868d2e48cd9b7515d3d74db983a9defa",
+      "removed_root_declarations": [
+        "canOfferOpening",
+        "dueOpening",
+        "openingPlan",
+        "playbackTick",
+        "portugueseModelStatuses",
+        "preferencesInitialized",
+        "replyProjection",
+        "runs",
+        "savedPreferences",
+        "stoppedRuns",
+        "toolEvents"
+      ],
+      "unresolved_remaining_uses_of_removed_declarations": {}
+    },
+    "shared_recovery_collectors": "Exactly one binding for each of combinedFailures, reasoningRecoveries, pendingDelegationRecovery, pendingFreeToolConsent in screen plus observation owners.",
+    "limitation": "Removed-declaration and shared-collector source audit; not Kotlin symbol resolution or Android compilation."
+  }
 }

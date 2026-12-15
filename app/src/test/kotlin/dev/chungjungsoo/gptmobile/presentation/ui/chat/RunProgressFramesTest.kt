@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyEstimate
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyForecast
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -73,6 +75,30 @@ class RunProgressFramesTest {
     fun returningToTheRenderedValueDiscardsAnObsoletePendingCounter() = runTest {
         val frames = flowOf(tick(4), tick(5), tick(4)).renderRunProgress { _, _ -> true }.toList()
         assertEquals(listOf(tick(4)), frames)
+    }
+
+    @Test
+    fun intelligenceEstimatePublishesInvalidationBeforeStoppingWithoutAnotherProgressEvent() = runTest {
+        var qualified = true
+        val forecast = IntelligenceLatencyForecast(IntelligenceLatencyEstimate(2000L, 4000L, 5)) { qualified }
+        val frames = mutableListOf<Long?>()
+        val task = launch {
+            observeIntelligenceEstimate(forecast, { testScheduler.currentTime }) { frames += it }
+        }
+        runCurrent()
+        assertEquals(listOf(0L), frames)
+        advanceTimeBy(1000L)
+        runCurrent()
+        assertEquals(listOf(0L, 1000L), frames)
+        qualified = false
+        advanceTimeBy(1000L)
+        runCurrent()
+        assertEquals(listOf(0L, 1000L, null), frames)
+        assertTrue(task.isCompleted)
+
+        val alreadyInvalid = mutableListOf<Long?>()
+        observeIntelligenceEstimate(forecast, { error("Invalid estimate must not read elapsed time") }) { alreadyInvalid += it }
+        assertEquals(listOf<Long?>(null), alreadyInvalid)
     }
 
     @Test

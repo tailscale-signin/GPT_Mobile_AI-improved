@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.R
 import dev.chungjungsoo.gptmobile.data.agent.ActiveAgentRun
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceLatencyForecast
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunAction
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceRunControlSnapshot
 import dev.chungjungsoo.gptmobile.data.agent.ResponseDetail
@@ -307,6 +308,19 @@ internal fun intelligenceRunEstimateText(progress: IntelligenceRunProgress, elap
     return estimate?.let { progress.headline + " · " + it.liveLabel(elapsedMillis) } ?: progress.headline
 }
 
+/** Publish a final unavailable frame before retiring an invalidated forecast. */
+internal suspend fun observeIntelligenceEstimate(
+    forecast: IntelligenceLatencyForecast,
+    elapsedMillis: () -> Long,
+    publish: (Long?) -> Unit
+) {
+    while (forecast.currentEstimate() != null) {
+        publish(elapsedMillis())
+        delay(1000L)
+    }
+    publish(null)
+}
+
 /** The optional display timer never delays or controls inference. */
 @Composable
 internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, modifier: Modifier = Modifier) {
@@ -323,18 +337,17 @@ internal fun IntelligenceRunEstimateLabel(progress: IntelligenceRunProgress, mod
         return
     }
     fun elapsedMillis(): Long = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(0L)
-    var elapsed by remember(run.runId, start, forecast) { mutableStateOf(elapsedMillis()) }
+    var elapsed by remember(run.runId, start, forecast) {
+        mutableStateOf(elapsedMillis().takeIf { forecast.currentEstimate() != null })
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(run.runId, start, forecast, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (forecast.currentEstimate() != null) {
-                elapsed = elapsedMillis()
-                delay(1000L)
-            }
+            observeIntelligenceEstimate(forecast, ::elapsedMillis) { elapsed = it }
         }
     }
     Text(
-        text = intelligenceRunEstimateText(progress, elapsed),
+        text = elapsed?.let { intelligenceRunEstimateText(progress, it) } ?: progress.headline,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier

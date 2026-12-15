@@ -1,0 +1,46 @@
+{
+  "schema": "gptmobile.provider-failure-fallback-host.v1",
+  "source_revision": "ac8ffc0cecca912f351baf69662eb24fad61a204",
+  "source_binding": "EXACT_WORKING_TREE_BYTES",
+  "scope": "The two changed source/test files are compiled whole against the previously pinned and hashed real AgentContracts. Unused DTOs are shape-only ports inherited from intelligence_execution_host; no AgentRunner, Android, persisted wait, network, or live provider flow is executed. Source null/identity preservation is exercised only.",
+  "whole_files": {
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt": "9000e60187704eea9a9c076b46cf8fcbb09d23cea75d08c401002c78aae6d2b8",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallbackTest.kt": "ea6f0d5c35ad3a1c03dd54ad375ba7f58ab48cd033c400fd06c37590d4acfa98"
+  },
+  "contract_receipt": "/workspace/scratch/2afac79dda80/budget-validation/failure-fallback/receipt.json",
+  "contract_receipt_sha256": "1831b6a0e4d80ff60178f78b875882d881e278f84d08a13c561cc151c35fcebc",
+  "contract_classes_sha256": "64e50abcc3109b27fb9a966bc2503610ab110cfeff58c17243dbebfe099d53cb",
+  "compile": {
+    "command": [
+      "java",
+      "-Xmx512m",
+      "-cp",
+      "/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/annotations-23.0.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/junit-4.13.2.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/hamcrest-core-1.3.jar:/workspace/scratch/2afac79dda80/budget-validation/failure-fallback/tests.jar",
+      "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
+      "-no-stdlib",
+      "-no-reflect",
+      "-jvm-target",
+      "21",
+      "-classpath",
+      "/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/annotations-23.0.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/junit-4.13.2.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/hamcrest-core-1.3.jar:/workspace/scratch/2afac79dda80/budget-validation/failure-fallback/tests.jar",
+      "-d",
+      "/workspace/scratch/2afac79dda80/budget-validation/failure-fallback-final/tests.jar",
+      "/workspace/scratch/2afac79dda80/wt-budget/app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt",
+      "/workspace/scratch/2afac79dda80/wt-budget/app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallbackTest.kt"
+    ],
+    "exit_code": 0
+  },
+  "junit": {
+    "command": [
+      "java",
+      "-ea",
+      "-Xmx256m",
+      "-cp",
+      "/workspace/scratch/2afac79dda80/budget-validation/failure-fallback-final/tests.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-compiler-embeddable-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-stdlib-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-reflect-1.6.10.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlin-script-runtime-2.4.20.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/annotations-23.0.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-coroutines-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-core-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/kotlinx-serialization-json-jvm-1.11.0.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/junit-4.13.2.jar:/workspace/scratch/d3f8f6a481d5/jvm-deps/hamcrest-core-1.3.jar:/workspace/scratch/2afac79dda80/budget-validation/failure-fallback/tests.jar",
+      "org.junit.runner.JUnitCore",
+      "dev.chungjungsoo.gptmobile.data.agent.ProviderFailureFallbackTest"
+    ],
+    "exit_code": 0,
+    "log_sha256": "31ba323dc0ecf1d53b720f3a7c61851b3aaa3bbbb02a9e96a097941d9819255c"
+  }
+}

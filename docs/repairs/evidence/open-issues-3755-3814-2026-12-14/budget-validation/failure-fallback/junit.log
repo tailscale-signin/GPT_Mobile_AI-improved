@@ -1,0 +1,23 @@
+JUnit version 4.13.2
+.....................................E...........................................................................................................
+Time: 2.892
+There was 1 failure:
+1) consistentReviewCannotOverruleExplicitOutputContractAcrossRestore(dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSessionTest)
+org.junit.ComparisonFailure: expected:<NOT_[COMPLET]ED> but was:<NOT_[REQUIR]ED>
+	at org.junit.Assert.assertEquals(Assert.java:117)
+	at org.junit.Assert.assertEquals(Assert.java:146)
+	at dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSessionTest$consistentReviewCannotOverruleExplicitOutputContractAcrossRestore$1.invokeSuspend(IntelligenceWorkflowSessionTest.kt:593)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
+	at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
+	at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
+	at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
+	at dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSessionTest.consistentReviewCannotOverruleExplicitOutputContractAcrossRestore(IntelligenceWorkflowSessionTest.kt:581)
+
+FAILURES!!!
+Tests run: 144,  Failures: 1

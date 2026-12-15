@@ -1,0 +1,6 @@
+/workspace/scratch/2afac79dda80/integrated-intelligence/source/OutputLimitRecoverySession.kt:246:25: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
+                        ^^
+/workspace/scratch/2afac79dda80/integrated-intelligence/source/OutputLimitRecoverySession.kt:249:88: warning: unnecessary safe call on a non-null receiver of type 'ProviderEvent.Failed'.
+                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                                                                                       ^^

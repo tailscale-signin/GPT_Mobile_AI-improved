@@ -939,7 +939,7 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
         sample["rounds"].append({"reportedModelIds": ["test-model", "test-model"]})
         result = self.qualify(reports)
         self.assertEqual("MET", result["benchmarkTargetStatus"])
-        self.assertEqual("retained-route-runtime-observation-v4", result["observedSubjectEvidencePolicy"])
+        self.assertEqual("retained-route-runtime-observation-v5", result["observedSubjectEvidencePolicy"])
         changed = copy.deepcopy(reports[2])
         changed["runs"][0]["samples"][0]["rounds"][1]["reportedModelIds"] = ["test-model"]
         with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):

@@ -62,5 +62,44 @@
       "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt": "6447068a9988a865a878eb36362d301d7e6ad2888bb1cb11001f5d84ad364a1b"
     },
     "initialAttempt": "Stopped by stale generated repository reference; regenerated reference and reran the complete fast gate."
+  },
+  "concurrentIntegrationFast": {
+    "sourceParent": "b571f34a7a81b36d30a02437b6b9bab9db23090c",
+    "command": "bash scripts/validate-local.sh fast",
+    "exitCode": 0,
+    "testsRun": 1692,
+    "passed": 1682,
+    "skipped": 10,
+    "failures": 0,
+    "durationSeconds": 93.459,
+    "logSha256": "0a05808dae7b32a5b01b3c90608546c5ddf14b5bf9d805fb4eb7f22a27fd9624",
+    "benchmarkQualificationTests": 128,
+    "sourceSha256": {
+      "scripts/qualify_benchmark_exports.py": "970986ebb435b76f413fcf0229372c6093903bed487ea442f26fc9cb784cbadd",
+      "scripts/tests/test_benchmark_export_qualification.py": "b3091eabd3477c73c483f39edadeb041a9fd63851206f4fb6f203fb7b6343736",
+      "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt": "4c83a2b8e08f729a6f5180dc2123dd741cf3362424965f29bea4f36f793d4501",
+      "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/TaskProgressPresentationTest.kt": "2c19b2e3b05e3936ccef2e4641061e474a7ab57379d71c66c75eefceb6756542"
+    },
+    "concurrency": "Preserve native context policy v5 and exact-run tool-ownership ETA suppression. Repair stale v4 test assertion and regenerate repository reference."
+  },
+  "fullPrKotlinFormatting": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "base": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+    "sourceFiles": 3097,
+    "batches": 31,
+    "exitCode": 0,
+    "ktlintVersion": "1.3.1",
+    "jarSha256": "a9f923be58fbd32670a17f0b729b1df804af882fa57402165741cb26e5440ca1",
+    "additionalDeltaHead": "b571f34a7a81b36d30a02437b6b9bab9db23090c",
+    "additionalDeltaExitCode": 0
+  },
+  "hostedIntermediateCheckpoint": {
+    "head": "c1a89ae45431fb1caeadc8a8ce4749e6aa5f5063",
+    "runId": 49466090202,
+    "jobId": 152277598120,
+    "productionCompilation": "PASS",
+    "projectDexBeforeNativeCompilation": "PASS",
+    "nativeAndPackagedDex": "pending at this checkpoint",
+    "limitation": "This is not qualification of later concurrent branch revisions or a packaged APK pass."
   }
 }

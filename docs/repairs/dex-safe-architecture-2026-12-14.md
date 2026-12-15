@@ -70,6 +70,12 @@ dock and its dialog share the same lifecycle observation. A removed-declaration
 audit found no remaining root-scope references to the moved declarations; this
 source audit does not replace hosted compilation.
 
+A later concurrent benchmark change, `8253d7acb7`, strengthened native-context
+qualification and advanced its evidence policy to version 5. Its retained
+version assertion is synchronized with that policy; all 128 benchmark
+qualification tests pass, including the new driver/backend context regression.
+The production qualifier and acceptance gates remain unchanged by this repair.
+
 The staged release inventory also omitted 118 exact paths already present in the
 inspected branch: the accepted OpenRouter host-routing/search-failure changes,
 their tests and qualification scripts, and retained repair evidence. Those exact

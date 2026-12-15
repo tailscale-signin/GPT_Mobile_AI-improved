@@ -149,6 +149,7 @@ for name in [
     "repository/AppAssistedSearch", "agent/tool/AdaptiveWebSearch", "agent/tool/SearchEvidenceContract", "agent/ToolExecutionBudget",
     "agent/SourceAcquisitionIntent", "retrieval/RetrievalDeadline", "agent/tool/WebSearchResults", "agent/tool/SearchEvidenceOutcome", "agent/tool/SearchUrlIdentity",
     "diagnostics/SearchEvidenceReceipt", "diagnostics/SearchEffortReceipt", "context/ProfileReasoningPreference",
+    "agent/ToolCallBudgetCheckpoint", "github/GitHubTaskIntentScope",
     "agent/ToolBudgetPolicy", "agent/ToolMetadataBudget", "agent/ToolObservationRetention", "agent/ToolResultEnvelope",
     "agent/ToolResultProjection", "agent/ToolContractIdentity", "agent/ToolContractFingerprint",
     "agent/CompiledToolContract", "agent/ToolArgumentNormalization", "agent/GitHubInvocationReceipt",
@@ -273,10 +274,6 @@ class ToolArgumentRepairBudget {
     fun rejection(call: String, definition: AgentToolDefinition, args: JsonObject, errors: List<String>, searchValidationOwner: GitHubSearchValidationEvidence.Owner?, catalog: ProgressiveToolCatalog?): AgentToolResult = error("Invalid schema repairs are outside scope")
 }
 class ToolArgumentRepairScope(val budget: ToolArgumentRepairBudget): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<ToolArgumentRepairScope> }
-class ToolCallBudgetCheckpoint {
-    suspend fun acquire(limit: Int): Int? = error("Durable Android call allowance is outside scope")
-    internal suspend fun metadataState(proposed: ToolMetadataBudget.State, now: Long, reserve: Boolean): ToolMetadataBudget.State = error("Durable Android metadata allowance is outside scope")
-}
 class RequiredToolReadinessFailure(val errorCode: String): Exception()
 object ModelCredentialProjection { fun document(value: JsonObject): JsonObject = error("Model serialization is outside scope") }
 """, "No discovery, invalid-schema repair, durable checkpoint, unknown-outcome recovery or model serialization is exercised.")
@@ -342,8 +339,9 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import kotlin.coroutines.*
 class GitHubPlanningContext
 object GitHubTaskIntent { fun compile(task: String): JsonObject = error("GitHub is outside scope") }
-class GitHubTaskIntentScope(value: JsonObject, parent: GitHubTaskIntentScope?): AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<GitHubTaskIntentScope> }
-object GitHubIntentAdmission { fun rejection(intent: JsonObject, name: String, args: JsonObject, deferRetainedTargets: Boolean): String? = error("GitHub is outside scope") }
+class GitHubReadValidation(reason: String, details: JsonObject) : IllegalArgumentException(reason)
+object GitHubMcpIntentAdmission { fun rejection(intent: JsonObject, name: String, args: JsonObject): String? = error("MCP intent admission is outside scope") }
+object GitHubIntentAdmission { fun rejection(intent: JsonObject, name: String, args: JsonObject, deferRetainedTargets: Boolean = false): String? = error("GitHub is outside scope") }
 object GitHubChecklistBudget { fun ordinaryVerificationReserve(limit: Int, criteria: Int): Int = error("GitHub is outside scope") }
 object GitHubRepositoryStateStore { fun digest(text: String): String = dev.chungjungsoo.gptmobile.data.agent.ReplayUtf8.observe(text).sha256 }
 data class GitHubRepositoryContext(val fullName: String)

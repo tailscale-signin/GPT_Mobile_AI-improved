@@ -25,9 +25,10 @@ internal data class OpenRouterTurnRouting(
             // The regional API supports sorting within its own region. Never substitute a global endpoint or catalog.
             val direct = globalCatalog || apiUrl.orEmpty().trim().trimEnd('/') in OpenRouterIdentity.endpoints
             val role = constraints.requestRole ?: "primary"
-            val requestedSort = when (constraints.intelligenceEffort) {
-                IntelligenceEffort.INSTANT -> "latency"
-                IntelligenceEffort.PRO -> "price"
+            val requestedSort = when {
+                constraints.voiceLatencyRouting -> "latency"
+                constraints.intelligenceEffort == IntelligenceEffort.INSTANT -> "latency"
+                constraints.intelligenceEffort == IntelligenceEffort.PRO -> "price"
                 else -> null
             }
             val selectedModelOnly = constraints.lockSelectedRoute || requestedSort != null
@@ -41,7 +42,7 @@ internal data class OpenRouterTurnRouting(
                 fixedModel &&
                 requestedSort != null &&
                 !constraints.lockSelectedRoute &&
-                !constraints.sourceTranslation &&
+                (!constraints.sourceTranslation || constraints.voiceLatencyRouting) &&
                 policy.sort == null &&
                 policy.order.isNullOrEmpty() &&
                 !model.endsWith(":nitro") &&

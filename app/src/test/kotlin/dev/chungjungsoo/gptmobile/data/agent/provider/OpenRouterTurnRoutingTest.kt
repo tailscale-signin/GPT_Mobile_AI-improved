@@ -118,6 +118,56 @@ class OpenRouterTurnRoutingTest {
         assertEquals("latency", route(instant, url = null).provider.sort)
     }
 
+    @Test fun voiceUsesLatencyRegardlessOfChatEffortAndSerializesOneModel() {
+        for (effort in listOf<IntelligenceEffort?>(null) + IntelligenceEffort.entries) {
+            val decision = route(RequestConstraints(intelligenceEffort = effort, voiceLatencyRouting = true))
+            assertEquals(original.copy(sort = "latency", allowFallbacks = true), decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+            assertNull(decision.sessionId)
+            val wire = Json.encodeToJsonElement(
+                ChatCompletionRequest.serializer(),
+                ChatCompletionRequest(selected, listOf(ChatMessage(Role.USER)), provider = decision.provider, models = decision.fallbackModels.ifEmpty { null }, sessionId = decision.sessionId)
+            ).jsonObject
+            assertEquals(JsonPrimitive(selected), wire["model"])
+            assertEquals(JsonPrimitive("latency"), wire.getValue("provider").jsonObject["sort"])
+            assertFalse("models" in wire)
+            assertFalse("session_id" in wire)
+        }
+    }
+
+    @Test fun voiceTranslationKeepsToolsDisabledAndPrefersLatency() {
+        val request = RequestConstraints(allowTools = false, sourceTranslation = true, voiceLatencyRouting = true)
+        val decision = route(request)
+        assertFalse(request.allowTools)
+        assertTrue(request.sourceTranslation)
+        assertEquals(original.copy(sort = "latency", allowFallbacks = true), decision.provider)
+        assertTrue(decision.fallbackModels.isEmpty())
+        assertNull(decision.sessionId)
+    }
+
+    @Test fun voicePreservesExplicitRestrictionsAndRouteIdentity() {
+        val voice = pro.copy(voiceLatencyRouting = true)
+        val disabled = original.copy(allowFallbacks = false)
+        assertEquals(disabled.copy(sort = "latency"), route(voice, disabled).provider)
+        assertEquals(disabled, route(voice.copy(lockSelectedRoute = true), disabled).provider)
+        val ordered = original.copy(order = listOf("beta", "alpha"))
+        assertEquals(ordered, route(voice, ordered).provider)
+        val sorted = original.copy(sort = "price")
+        assertEquals(sorted, route(voice, sorted).provider)
+        assertEquals(original, route(voice, url = "https://openrouter.ai.example/api/v1").provider)
+        for (region in listOf("us", "eu")) {
+            assertEquals("latency", route(voice, url = "https://$region.openrouter.ai/api/v1").provider.sort)
+        }
+        for (model in listOf("openrouter/auto", "openrouter/free", "~preset", "vendor/chosen:nitro", "vendor/chosen:floor")) {
+            val decision = route(voice, model = model)
+            assertEquals(original, decision.provider)
+            assertTrue(decision.fallbackModels.isEmpty())
+        }
+        assertEquals("latency", route(voice.forRole("synthesis")).provider.sort)
+        assertEquals("latency", route(voice.withoutTools()).provider.sort)
+        assertEquals("price", route(pro).provider.sort)
+    }
+
     @Test fun researchAndReviewUseSameModelAndBenchmarkSchemaRemainsRequired() {
         for (role in listOf("primary", "intelligence-plan", "intelligence-review", "intelligence-repair", "synthesis")) {
             val decision = route(pro.copy(requestRole = role))

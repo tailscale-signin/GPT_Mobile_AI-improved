@@ -7080,6 +7080,7 @@ class ChatRepositoryImpl(
             gitHubIntelligenceLevel = githubStrategy?.level,
             gitHubEffort = githubStrategy?.effort,
             intelligenceEffort = chatToolConfig?.takeUnless { it.voiceResponsePolicy?.translationOnly == true }?.intelligenceEffort,
+            voiceLatencyRouting = chatToolConfig?.voiceResponsePolicy != null,
             profileReasoningPreference = chatToolConfig?.profileReasoningPreferences?.get(platform.uid),
             restoredGatewayJob = restoredGatewayJob?.waiting,
             gatewayNewStageAfterTerminal = restoredGatewayJob?.verifiedTerminal == true,

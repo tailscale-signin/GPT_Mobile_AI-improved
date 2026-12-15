@@ -61,7 +61,9 @@ data class RequestConstraints(
     /** A selected translation turn treats generated text as source data, never as prompt-tool syntax. */
     val sourceTranslation: Boolean = false,
     /** Soft preference, independent of reasoning permissions and task acceptance. */
-    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
+    val intelligenceEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null,
+    /** Accepted voice turns prefer low first-token latency without changing reasoning or profile policy. */
+    val voiceLatencyRouting: Boolean = false
 ) {
     init {
         require(!sourceTranslation || !allowTools && !allowGatewayLocalTools && combined == null) { "Source translation cannot enable tools or Combined execution." }

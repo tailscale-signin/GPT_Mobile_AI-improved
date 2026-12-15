@@ -56,6 +56,23 @@ class BenchmarkDecemberContractsTest {
         invalid.forEach { assertFalse(benchmarkAcceptanceSpeedMeasured(it)) }
     }
 
+    @Test fun acceptanceSpeedRequiresConsistentFinalTransportStatus() {
+        val sample = BenchmarkSample(
+            "speed", "Speed", "speed", BenchmarkOutcome.PASSED,
+            firstTextMs = 0, lastTextMs = 1_000, chunks = 2,
+            referenceTokens = 150, referenceDecodeTokens = 100,
+            timingEligible = true, requestDispatched = true, terminalReceived = true
+        )
+        for (status in listOf(null, 200, 201, 299)) {
+            assertTrue(benchmarkAcceptanceSpeedMeasured(sample.copy(providerHttpStatus = status)))
+        }
+        for (status in listOf(Int.MIN_VALUE, 0, 100, 199, 300, 401, 429, 503, 600, Int.MAX_VALUE)) {
+            val invalid = sample.copy(providerHttpStatus = status)
+            assertFalse(benchmarkAcceptanceSpeedMeasured(invalid))
+            assertEquals(BenchmarkOutcome.PASSED, invalid.outcome)
+        }
+    }
+
     @Test fun acceptanceBudgetObservesBothFailureFieldsAndWithholdsUncertainZero() {
         val sample = BenchmarkSample(
             "case",

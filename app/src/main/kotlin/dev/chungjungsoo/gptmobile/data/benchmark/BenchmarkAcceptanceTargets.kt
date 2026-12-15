@@ -26,14 +26,20 @@ private fun benchmarkAcceptanceWorkflowAssessment(sample: BenchmarkSample): Benc
     return assessment
 }
 
+internal fun benchmarkAcceptanceSuccessfulTransport(sample: BenchmarkSample): Boolean =
+    sample.providerHttpStatus?.let { it in 200..299 } != false
+
 /** Target evidence is stricter than the historical diagnostic outcome projection. */
-internal fun benchmarkAcceptanceFirstPass(sample: BenchmarkSample): Boolean? =
-    benchmarkAcceptanceWorkflowAssessment(sample)?.firstPassWorkflowCompleted
+internal fun benchmarkAcceptanceFirstPass(sample: BenchmarkSample): Boolean? {
+    val firstPass = benchmarkAcceptanceWorkflowAssessment(sample)?.firstPassWorkflowCompleted
+    return if (firstPass == true && !benchmarkAcceptanceSuccessfulTransport(sample)) null else firstPass
+}
 
 internal fun benchmarkAcceptanceEngineeringDelivery(sample: BenchmarkSample): Boolean? {
     if (sample.evidenceScope != "OFFLINE_ENGINEERING_SIMULATION") return null
     val assessment = benchmarkAcceptanceWorkflowAssessment(sample) ?: return null
     if (assessment.workflowCompleted == false) return false
+    if (!benchmarkAcceptanceSuccessfulTransport(sample)) return null
     val validation = sample.validation ?: return null
     val checks = listOf(validation.factualCorrect, validation.formatCompliant, validation.protocolCompliant)
     return when {
@@ -47,6 +53,7 @@ internal fun benchmarkAcceptanceSpeedMeasured(sample: BenchmarkSample): Boolean 
     val units = sample.referenceDecodeTokens ?: return false
     return sample.outcome == BenchmarkOutcome.PASSED &&
         sample.timingEligible == true &&
+        benchmarkAcceptanceSuccessfulTransport(sample) &&
         benchmarkAcceptanceTerminalDispatch(sample) &&
         benchmarkAcceptanceOutputCutoff(sample) == false &&
         sample.validation?.gradePassed != false &&
@@ -144,7 +151,8 @@ internal fun benchmarkAcceptanceTargets(run: BenchmarkRun, outcomes: BenchmarkOu
                 sample.category == fixture.category &&
                 sample.workload == fixture.workload &&
                 sample.warmup == fixture.warmup &&
-                (sample.outcome != BenchmarkOutcome.PASSED || benchmarkAcceptanceTerminalDispatch(sample))
+                (sample.outcome != BenchmarkOutcome.PASSED || benchmarkAcceptanceTerminalDispatch(sample)) &&
+                (sample.outcome != BenchmarkOutcome.PASSED || benchmarkAcceptanceSuccessfulTransport(sample))
         }
     val planned = manifest.filterNot { it.warmup }
     val engineering = planned.filter { it.workload == GitHubEngineeringBenchmarkSuite.WORKLOAD }

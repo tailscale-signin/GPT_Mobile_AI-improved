@@ -108,6 +108,21 @@ class BenchmarkOutcomePresentationTest {
         assertNull(benchmarkAcceptanceEngineeringDelivery(sample.copy(evidenceScope = "LEGACY_UNCLASSIFIED")))
         assertEquals(false, benchmarkAcceptanceEngineeringDelivery(sample.copy(validation = sample.validation?.copy(formatCompliant = false))))
         assertNull(benchmarkAcceptanceEngineeringDelivery(sample.copy(validation = null)))
+        for (status in listOf(null, 200, 201, 299)) {
+            val valid = sample.copy(providerHttpStatus = status)
+            assertEquals(true, benchmarkAcceptanceFirstPass(valid))
+            assertEquals(true, benchmarkAcceptanceEngineeringDelivery(valid))
+        }
+        for (status in listOf(Int.MIN_VALUE, 0, 199, 300, 401, 429, 503, 600, Int.MAX_VALUE)) {
+            val invalid = sample.copy(providerHttpStatus = status)
+            assertNull(benchmarkAcceptanceFirstPass(invalid))
+            assertNull(benchmarkAcceptanceEngineeringDelivery(invalid))
+            assertEquals(false, benchmarkAcceptanceFirstPass(recovered.copy(providerHttpStatus = status)))
+            assertNull(benchmarkAcceptanceEngineeringDelivery(recovered.copy(providerHttpStatus = status)))
+            assertEquals(false, benchmarkAcceptanceFirstPass(incomplete.copy(providerHttpStatus = status)))
+            assertEquals(false, benchmarkAcceptanceEngineeringDelivery(incomplete.copy(providerHttpStatus = status)))
+            assertEquals(BenchmarkOutcome.FAILED, invalid.outcome)
+        }
     }
 
     @Test fun originalWorkflowMatchIsNotAnAssistedDelivery() {

@@ -3396,8 +3396,9 @@ class ChatRepositoryImpl(
                             appendPreparedEvidence(evidence)
                         }
                         val timing = kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]
+                        val settledReadOnlyAnswer = timing?.settledReadOnlyAnswer == true
                         val postSearchStarted = System.nanoTime().takeIf { appSearchRequested }
-                        if (!resumeWriterOnly && !verificationOnlyRequested) prepareConnectedMemory()
+                        if (!settledReadOnlyAnswer && !resumeWriterOnly && !verificationOnlyRequested) prepareConnectedMemory()
                         timing?.mark(runId, "connected_memory_ready")
                         var preparedEvidenceComplete = false
                         var preparedEvidenceReviewed = false
@@ -3508,13 +3509,20 @@ class ChatRepositoryImpl(
                         }
                         // Recovery restores the original request, which can still contain
                         // search/research triggers. Its verifier owns only retained evidence.
-                        if (!verificationOnlyRequested) {
+                        if (!settledReadOnlyAnswer && !verificationOnlyRequested) {
                             withContext(dev.chungjungsoo.gptmobile.data.agent.ToolBudgetScope(toolBudget)) {
                                 prepareDelegatedEvidence()
                             }
                         }
                         timing?.mark(runId, "delegated_evidence_ready")
                         suspend fun finalizePreparedContext() {
+                            if (settledReadOnlyAnswer) {
+                                // Completed siblings may support a limited answer, but the
+                                // unresolved read cannot authorize any additional acquisition.
+                                exposedTools = emptyList()
+                                contextPlan = planRunContext(preparedTurns, requestPlatform.systemPrompt.orEmpty(), exposedTools, limits, false)
+                                return
+                            }
                             if (lightweightInstant) {
                                 // App-owned acquisition is complete. A second provider-driven search
                                 // would escape the dispatch budget and repeat the same evidence work.
@@ -3612,7 +3620,7 @@ class ChatRepositoryImpl(
                         postSearchStarted?.let {
                             AppLogRecorder.record("Search", "POST_SEARCH_PREPARATION · run=$runId · elapsedMs=${(System.nanoTime() - it) / 1_000_000L}")
                         }
-                        val effectiveTools = if (lightweightInstant) emptyList() else finalRequestTools(aggregatedTools, contextPlan, taskRoutedTools.any { it.realToolName == "delegate_to_model" }, localDelegation, latestUser?.content.orEmpty())
+                        val effectiveTools = if (lightweightInstant || settledReadOnlyAnswer) emptyList() else finalRequestTools(aggregatedTools, contextPlan, taskRoutedTools.any { it.realToolName == "delegate_to_model" }, localDelegation, latestUser?.content.orEmpty())
                         val delegationSettings = effectiveDelegationSettings()
                         delegationTerminal = dev.chungjungsoo.gptmobile.data.delegation.DelegationStepStatus.NO_OUTPUT
                         val dispatchDenial = AtomicReference<dev.chungjungsoo.gptmobile.data.agent.RecoveryBlock?>()
@@ -7506,7 +7514,11 @@ class ChatRepositoryImpl(
         val editorialPass = admission.editorialPass
         val capKey = admission.capKey
         val resolvedOutputCap = admission.resolvedOutputCap
-        val requestConstraints = admission.requestConstraints
+        val requestConstraints = if (kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.settledReadOnlyAnswer == true) {
+            admission.requestConstraints.withoutTools()
+        } else {
+            admission.requestConstraints
+        }
         val intelligenceOwner = when {
             requestConstraints.sourceTranslation -> dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.TRANSLATION
             chatToolConfig?.combined != null -> dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionOwner.COMBINED

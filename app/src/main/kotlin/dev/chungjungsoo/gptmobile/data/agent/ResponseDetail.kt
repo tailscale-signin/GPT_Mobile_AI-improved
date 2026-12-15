@@ -28,6 +28,17 @@ enum class ResponseDetail {
     }
 
     companion object {
+        /** Resolve automatic style only for a fresh message; accepted retries keep their saved value. */
+        fun forNewMessage(effort: IntelligenceEffort?, preference: ResponseDetail?, voiceResponse: Boolean = false): ResponseDetail? =
+            preference ?: if (voiceResponse) null else forEffort(effort)
+
+        fun forEffort(effort: IntelligenceEffort?): ResponseDetail? = when (effort) {
+            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> CONCISE
+            IntelligenceEffort.BALANCED -> NORMAL
+            IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> DETAILED
+            null -> null
+        }
+
         private const val ANSWER = "(?:answers?|responses?|explanations?|summar(?:y|ies)|overviews?|analys(?:is|es)|comparisons?|guides?|reports?|discussions?|accounts?|reasoning)"
         private val concise = Regex("(?iu)\\b(?:(?:concise|brief|succinct|short)(?=\\s+$ANSWER\\b)|(?:be|stay|keep (?:it|this|the answer|your answer)|make (?:it|the answer)) (?:concise|brief|succinct|short)|briefly|concisely|succinctly|resposta (?:breve|concisa)|de forma (?:breve|concisa)|r[eé]ponse (?:courte|concise)|respuesta (?:breve|concisa)|kurz(?:e Antwort)?)\\b")
         private val detailed = Regex("(?iu)\\b(?:(?:detailed|comprehensive|thorough)(?=\\s+$ANSWER\\b)|(?:be|make (?:it|the answer)) (?:detailed|comprehensive|thorough)|in[- ]depth|in detail|comprehensively|thoroughly|detalhad[oa]|em detalhes|en d[eé]tail|d[eé]taill[eé]e?|en detalle|detallad[oa]|ausf[uü]hrlich)\\b")

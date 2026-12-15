@@ -141,6 +141,7 @@ fun ChatModelDialog(
     chatId: Int = 0,
     combinedSettings: ConversationCombinedSettings = ConversationCombinedSettings(),
     combinedSaveState: CombinedSettingsSaveUiState = CombinedSettingsSaveUiState(),
+    responseSettings: (@Composable () -> Unit)? = null,
     onConfirmCombined: (CombinedChatSettingsDraft) -> Unit = {},
     onDismissRequest: () -> Unit,
     onConfirmRequest: (Map<String, String>, Float) -> Unit
@@ -225,6 +226,9 @@ fun ChatModelDialog(
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (section == firstSection) {
+                        responseSettings?.let { settings ->
+                            dev.chungjungsoo.gptmobile.presentation.common.DetailsSection("Response") { settings() }
+                        }
                         if (combinedMode) {
                             CombinedSettingsControls(combinedDraft.settings, { combinedDraft = combinedDraft.copy(settings = it) }, enabled = !saving)
                             FilledTonalButton(onClick = {

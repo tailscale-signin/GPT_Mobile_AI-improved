@@ -180,7 +180,7 @@ object ContextBudgetService {
                 TokenMeasurementKind.UTF8_ESTIMATE,
                 planningToolResultReserveTokens = resultReserve,
                 planningInput = RequestCapacityException.PlanningInput(
-                    breakdown(current, system, if (allowOutputReduction) requiredSchemas else emptyList()),
+                    breakdown(protectedHistory + current, system, if (allowOutputReduction) requiredSchemas else emptyList()),
                     if (config.contextTokens == settings.contextTokens) planningProvenance else CapacityProvenance.UNKNOWN
                 )
             )

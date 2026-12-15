@@ -68,6 +68,30 @@ class AppAssistedSearchAcquisitionTest {
         cases().contextFittingUsesRequestedSourceLimitAndDeeperPassages()
     }
 
+    @Test fun trustedReadOnlyPartialSearchUsesOnlySettledSourcesWithoutCachingOrReplay() = runBlocking { cases().trustedReadOnlyPartialSearchUsesOnlySettledSourcesWithoutCachingOrReplay() }
+
+    @Test fun unresolvedTimeoutCannotRetainSuccessfulSiblingsAcrossSearches() = runBlocking { cases().unresolvedTimeoutCannotRetainSuccessfulSiblingsAcrossSearches() }
+
+    @Test fun mixedEffectsRevocationAndUnsupportedReceiptsCannotUsePartialReadEvidence() = runBlocking { cases().mixedEffectsRevocationAndUnsupportedReceiptsCannotUsePartialReadEvidence() }
+
+    @Test fun cancellationAfterReadAggregationCannotPublishLatePartialEvidence() = runBlocking { cases().cancellationAfterReadAggregationCannotPublishLatePartialEvidence() }
+
+    @Test fun typedCompactionRetainsConcurrentUnicodeAndCapacityFixtures() = cases().typedCompactionRetainsConcurrentUnicodeAndCapacityFixtures()
+
+    @Test fun tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound() = cases().tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound()
+
+    @Test fun blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery() = cases().blankPageTextKeepsPreviewAndCompleteQualifiedClaimAheadOfDiscovery()
+
+    @Test fun excerptsPreserveAdjacentTextAndWholeSentences() = cases().excerptsPreserveAdjacentTextAndWholeSentences()
+
+    @Test fun cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() = runBlocking { cases().cachedEvidenceCapacityFailureKeepsSourcesAndNeverOpensTheWriter() }
+
+    @Test fun manyShortSentencesStayBoundedWithoutRepeatedPacketRendering() = cases().manyShortSentencesStayBoundedWithoutRepeatedPacketRendering()
+
+    @Test fun unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() = runBlocking { cases().unfitPagePassageKeepsItsPreviewWithoutClaimingAPageRead() }
+
+    @Test fun completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() = runBlocking { cases().completedPageCaptureClearsPreviewTruncationButRetainsRealPageLimits() }
+
     @Test fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
         cases().evidenceCharacterAllowanceHonorsUtf8AndContextCeilings()
     }

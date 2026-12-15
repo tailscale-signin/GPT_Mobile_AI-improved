@@ -176,7 +176,10 @@ class MultiEngineSearchTool(
             }
             val retained = if (reusable) retainedEngines[key].orEmpty().filterValues { now - it.first in 0..30_000L } else emptyMap()
             val result = search(callId, arguments, retained.mapValues { it.value.second }, effort) { initial ->
-                if (reusable && initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }) {
+                if (reusable &&
+                    initial.none { SearchFailureRecovery.requiresReconciliation(it.result) } &&
+                    initial.any { it.outcome in setOf("timeout", "dns_failed", "unavailable", "cooldown", "rate_limited") }
+                ) {
                     val checkedAt = clock.millis()
                     val successes = initial.mapIndexedNotNull { index, response ->
                         if (response.outcome != "success" || SearchFailureRecovery.requiresReconciliation(response.result) || response.result.outputBudgetExhausted || response.result.toolCallBudgetExhausted) return@mapIndexedNotNull null
@@ -189,11 +192,16 @@ class MultiEngineSearchTool(
                     }
                 }
             }
+            val reconciliation = SearchFailureRecovery.requiresReconciliation(result)
+            if (reconciliation) {
+                resultCache.remove(key)
+                retainedEngines.remove(key)
+            }
             val partial = (((result.content as? ToolResultContent.Json)?.value as? JsonObject)?.get("merge") as? JsonObject)?.get("partial") == JsonPrimitive(true)
             if (reusable &&
                 !partial &&
                 !result.isError &&
-                !SearchFailureRecovery.requiresReconciliation(result) &&
+                !reconciliation &&
                 !result.outputBudgetExhausted &&
                 !result.toolCallBudgetExhausted
             ) {
@@ -566,7 +574,7 @@ class MultiEngineSearchTool(
                             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
                         }
                     }
-                    if (AuthoritativeSearchEvidence.sufficient(query, evidence) || response.result.toolCallBudgetExhausted || response.result.outputBudgetExhausted || response.result.combinedWorkBudgetExhausted) break
+                    if (SearchFailureRecovery.requiresReconciliation(response.result) || AuthoritativeSearchEvidence.sufficient(query, evidence) || response.result.toolCallBudgetExhausted || response.result.outputBudgetExhausted || response.result.combinedWorkBudgetExhausted) break
                 }
                 responses
             } else {
@@ -602,7 +610,7 @@ class MultiEngineSearchTool(
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
         // budget. Successful siblings and the original failed receipt remain.
-        if (policy.recoverTransientReadMembers && !focused && operationEffect == ToolOperationEffect.READ_ONLY) {
+        if (policy.recoverTransientReadMembers && !focused && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
             for (index in selected.indices) {
                 val prior = initial[index]
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
@@ -638,7 +646,7 @@ class MultiEngineSearchTool(
         }
         var merged = merge()
         val refillResponses = mutableMapOf<Int, Response>()
-        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024) {
+        if (!focused && merged.sources.size < target && remainingMillis() > 0 && canExecute() && remainingBytes() >= 1024 && allAttempts.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
             val eligible = selected.indices.filter { index ->
                 val response = initial[index]
                 !response.result.isError &&
@@ -739,7 +747,7 @@ class MultiEngineSearchTool(
             }
         }
         val crawlStarted = nanoTime()
-        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages)
+        val allowCrawl = currentCoroutineContext()[AppOwnsPageEnrichment] == null && (effort == null || !focused && effort.usedPages < effort.pages) && allAttempts.none { SearchFailureRecovery.requiresReconciliation(it.result) }
         val crawl = if (afterSearch != null && allowCrawl && merged.sources.isNotEmpty()) {
             try {
                 withTimeoutOrNull(minOf(30_000L, callerDeadline?.optionalMillis() ?: Long.MAX_VALUE)) { afterSearch.invoke(callId, merged.sources) } ?: crawlUnavailable("Page enrichment timed out; search results were preserved.")
@@ -812,7 +820,7 @@ class MultiEngineSearchTool(
         } else {
             null
         }
-        AgentToolResult(
+        val aggregated = AgentToolResult(
             callId, content,
             isError = failed,
             errorCode = errorCode,
@@ -867,6 +875,33 @@ class MultiEngineSearchTool(
             toolResultBudgetLimitBytes = allAttempts.mapNotNull { it.result.toolResultBudgetLimitBytes }.maxOrNull(),
             assistMetadata = allAttempts.flatMap { it.result.assistMetadata }.distinct()
         )
+        val partialOwner = currentCoroutineContext()[SettledSearchReadEvidence]
+        if (partialOwner != null &&
+            operationEffect == ToolOperationEffect.READ_ONLY &&
+            SearchFailureRecovery.requiresReconciliation(aggregated) &&
+            allAttempts.none { SearchFailureRecovery.settledReadEvidenceVeto(it.result) } &&
+            !aggregated.outputBudgetExhausted &&
+            !aggregated.toolCallBudgetExhausted &&
+            !aggregated.combinedWorkBudgetExhausted
+        ) {
+            val settledBuckets = initial.mapIndexed { index, response ->
+                if (SearchFailureRecovery.requiresReconciliation(response.result)) emptyList() else candidates(index, response)
+            }
+            val context = currentCoroutineContext()
+            val settled = SearchResultMerger.merge(settledBuckets, maxResults, target, policy) { context.ensureActive() }.sources
+            val delivered = sources.filter { it in settled }
+            partialOwner.retain(aggregated, delivered) {
+                // This check consumes the original acquisition deadline; it grants
+                // neither a new dispatch nor a reset of calls, bytes or spend.
+                withTimeoutOrNull(remainingMillis()) {
+                    configurationRevision() == revision &&
+                        selected.all { engine ->
+                            engine.canReuseResult?.invoke() ?: (engine.connectionUid == null && engine.operationEffect == ToolOperationEffect.READ_ONLY)
+                        }
+                } == true
+            }
+        }
+        aggregated
     }
 
     private fun crawlUnavailable(message: String) = buildJsonObject {

@@ -91,7 +91,7 @@ internal fun hasGlassBackdrop(force: Boolean = false): Boolean {
 
 @OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
 @Composable
-internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY, captureAsPopup: Boolean = false, blurRadius: androidx.compose.ui.unit.Dp = GLASS_BLUR_RADIUS, force: Boolean = false): Modifier {
+internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY, captureAsPopup: Boolean = false, blurRadius: androidx.compose.ui.unit.Dp = GLASS_BLUR_RADIUS, force: Boolean = false, containerColor: androidx.compose.ui.graphics.Color? = null): Modifier {
     val state = (if (captureAsPopup) LocalGlassBackdrop.current else LocalInlineGlassBackdrop.current ?: LocalGlassBackdrop.current) ?: return this
     // Allocate while visible, even with blur Off, so toggling does not reorder
     // already-open parent and child windows. A source excludes itself and newer windows.
@@ -109,8 +109,7 @@ internal fun Modifier.glassBackdrop(shape: Shape, opacity: Float = GLASS_OPACITY
             if (samplesWindow) windowConsumers?.let { it.intValue-- }
         }
     }
-    val tokens = appOverlayTokens(opacity)
-    val tint = tokens.background.copy(alpha = opacity.coerceIn(0f, 1f))
+    val tint = (containerColor ?: appOverlayTokens(opacity).background).copy(alpha = opacity.coerceIn(0f, 1f))
     val source = if (captureAsPopup) hazeSource(state, zIndex = popupZ) else this
     return source.clip(shape).hazeEffect(
         state = state,

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "operation": "Remove only excess terminal newline bytes for git whitespace policy. All test output content and results remain unchanged. Original logs remain in the scratch validation directories named by the receipts.",
+  "logs": [
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/composer-editing/tests.log",
+      "originalSha256": "db8d7c6e08ec0bef9bb0bc568f32577e6868fc891f2125606440b49ff37dfc45",
+      "storedSha256": "b96769744a1ccf3a228d1dfce176aab627bb1c8c95eedf5b9e92819837bc987c",
+      "removedTerminalNewlineBytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/intelligence/tests.log",
+      "originalSha256": "abe393ddf006aa5851e148c835d4e9f5453ae26ca2ea82d9065bad66add29c89",
+      "storedSha256": "612e39637f22c2ed3a9e7151e39558332141aba5aec1790b5e74845fea3c396c",
+      "removedTerminalNewlineBytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/preferences/tests.log",
+      "originalSha256": "3680fbbee46fbbf8b38bf341bcd2f6679735a2e7c65e9c0bd9a991f7bf89c7a5",
+      "storedSha256": "030bd213ee326d15fd228c3241d162e29a87286b171ecf306e561c2c7e0dbac0",
+      "removedTerminalNewlineBytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/protected-history/tests.log",
+      "originalSha256": "f3b014e206be0b64cff5beeb020257818a30f1b4d070642914f48a82384e2c14",
+      "storedSha256": "c1e4a009e03848527d0705ab604b321922585bcd455f35d7fc8009d584e1997e",
+      "removedTerminalNewlineBytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/search-acquisition/tests.log",
+      "originalSha256": "437f37228662f6320e3bb01448f35fc2e0abab09273de614b45ec97d1f259de5",
+      "storedSha256": "0b8f765786ce04d4bd58ff932b31133b31a0db9981256752b142ea7244c5d3db",
+      "removedTerminalNewlineBytes": 1
+    },
+    {
+      "path": "docs/repairs/evidence/current-issues-2026-12-15/status-review/tests.log",
+      "originalSha256": "f12128b342b176ab93227cb7bed2290e6434269fd27561054c9fc8df9875ff6c",
+      "storedSha256": "8ae0adb7d96cffc86e3190295e35e1aa2ba7aaca83f1241375062f8dd005027c",
+      "removedTerminalNewlineBytes": 1
+    }
+  ]
+}

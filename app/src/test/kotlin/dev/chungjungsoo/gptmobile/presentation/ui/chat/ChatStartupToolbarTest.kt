@@ -54,4 +54,23 @@ class ChatStartupToolbarTest {
         compose.onNodeWithText("New chat").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, created) }
     }
+
+    @Test fun conversationSettingsAreAvailableOnlyThroughExpandedHeaderAndOverflow() {
+        val expanded = mutableStateOf(false)
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                ChatTopBar("Conversation", false, true, true, {}, TopAppBarDefaults.pinnedScrollBehavior(), {}, { opened++ }, {}, expanded = expanded.value, onExpandedChange = { expanded.value = it }) {}
+            }
+        }
+        compose.onNodeWithContentDescription("Conversation settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_header_toggle").performClick()
+        compose.onNodeWithTag("chat_header_settings").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("chat_header_toggle").performClick()
+        compose.onNodeWithTag("chat_header_settings").assertDoesNotExist()
+        compose.onNodeWithTag("chat_options").performClick()
+        compose.onNodeWithTag("chat_menu_settings").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("chat_menu_settings").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(2, opened) }
+    }
 }

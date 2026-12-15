@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -42,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
@@ -112,12 +116,14 @@ class ComposerControlsInstrumentedTest {
         val editor = composeRule.onNodeWithTag("chat_message_input").assertIsDisplayed().getUnclippedBoundsInRoot()
         val toolbar = composeRule.onNodeWithTag("chat_composer_actions").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("The message editor must be above the composer actions", editor.bottom <= toolbar.top + 1.dp)
-        composeRule.onNodeWithText("Profile default").assertIsDisplayed()
+        composeRule.onNodeWithText("Profile default").assertDoesNotExist()
         composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
         // A semantic click can request the IME before a newly launched window owns input.
         composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         awaitEditingPanel(window, editing, editorFocused)
+        composeRule.onNodeWithTag("chat_intelligence_effort").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        assertInsideComposer("chat_intelligence_effort")
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
         // Material expands slider semantics beyond its touch track. Start on the thumb,
@@ -134,8 +140,11 @@ class ComposerControlsInstrumentedTest {
             assertEquals(draft, input.text.toString())
         }
         composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
-        composeRule.onNodeWithTag("chat_effort_setting_instant").performClick()
-        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_message_input").assertIsFocused()
+        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
+        composeRule.onNodeWithTag("chat_intelligence_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        composeRule.onNodeWithText("Message settings").assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(IntelligenceEffort.INSTANT, effort.value)
             assertEquals(listOf(IntelligenceEffort.PRO, IntelligenceEffort.INSTANT), selections)
@@ -145,35 +154,34 @@ class ComposerControlsInstrumentedTest {
     }
 
     @Test
-    fun messageSettingsKeepLengthAcrossProfileResetAndRefreshPreview() {
+    fun conversationResponseSettingsKeepLengthAcrossProfileResetAndRefreshPreview() {
         val effort = mutableStateOf<IntelligenceEffort?>(null)
-        val length = mutableStateOf(ResponseDetail.NORMAL)
+        val length = mutableStateOf<ResponseDetail?>(null)
         composeRule.setContent {
             MaterialTheme {
-                IntelligenceEffortControls(
-                    effort = effort.value,
-                    onSelect = { effort.value = it },
-                    leadingActions = {},
-                    trailingActions = {},
-                    answerDetail = length.value,
-                    onSelectAnswerDetail = { length.value = it },
-                    onResetEffort = { effort.value = null },
-                    profilePreview = { level, _ -> Text("Preview ${level?.title ?: "default"}") }
-                )
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ConversationResponseSettings(
+                        effort = effort.value,
+                        onSelectEffort = { effort.value = it },
+                        answerDetail = length.value,
+                        onSelectAnswerDetail = { length.value = it },
+                        profilePreview = { level -> Text("Preview ${level?.title ?: "default"}") }
+                    )
+                }
             }
         }
-        composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
         composeRule.onNodeWithTag("chat_answer_detail_detailed").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_profile_preview").performScrollTo().performClick()
         composeRule.onNodeWithText("Preview default").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("chat_effort_setting_pro").performScrollTo().performClick()
         composeRule.onNodeWithText("Preview Pro").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("chat_effort_default").performScrollTo().performClick()
-        composeRule.onNodeWithText("Done").performClick()
         composeRule.runOnIdle {
             assertEquals(null, effort.value)
             assertEquals(ResponseDetail.DETAILED, length.value)
         }
+        composeRule.onNodeWithTag("chat_answer_detail_auto").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(null, length.value) }
     }
 
     @Test
@@ -209,13 +217,16 @@ class ComposerControlsInstrumentedTest {
                 }
             }
         }
-        for (tag in listOf("chat_attach", "chat_intelligence_effort", "chat_stop", "chat_send")) {
+        composeRule.onNodeWithTag("chat_intelligence_effort").assertDoesNotExist()
+        for (tag in listOf("chat_attach", "chat_stop", "chat_send")) {
             composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             assertInsideComposer(tag)
         }
         composeRule.waitUntil(5000) { window.get()?.isWindowFocused == true }
         composeRule.onNodeWithTag("chat_message_input").performTouchInput { click() }.assertIsFocused()
         awaitEditingPanel(window, editing, editorFocused)
+        composeRule.onNodeWithTag("chat_intelligence_effort").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        assertInsideComposer("chat_intelligence_effort")
         assertInsideComposer("chat_intelligence_panel")
         assertInsideComposer("chat_intelligence_slider")
         for (tag in listOf("chat_stop", "chat_send")) {
@@ -232,6 +243,9 @@ class ComposerControlsInstrumentedTest {
 
     private fun awaitEditingPanel(window: AtomicReference<WindowInfo>, editing: AtomicReference<ComposerEditingState>, editorFocused: AtomicBoolean) {
         try {
+            composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_effort").fetchSemanticsNodes().isNotEmpty() }
+            composeRule.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_intelligence_effort").performClick()
             composeRule.waitUntil(5000) { composeRule.onAllNodesWithTag("chat_intelligence_panel").fetchSemanticsNodes().isNotEmpty() }
         } catch (timeout: ComposeTimeoutException) {
             val observed = editing.get()

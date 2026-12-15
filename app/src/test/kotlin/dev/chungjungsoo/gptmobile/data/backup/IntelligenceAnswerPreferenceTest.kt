@@ -81,9 +81,57 @@ class IntelligenceAnswerPreferenceTest {
         assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(initial, 4, "other", ResponseDetail.CONCISE) }.isFailure)
         val pending = ConversationCombinedLifecycle.prepareDeletion(initial, 4)
         assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(pending, 4, "source", ResponseDetail.CONCISE) }.isFailure)
-        assertEquals(ResponseDetail.NORMAL, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 4, true, "DETAILED"))
+        assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 4, true, "DETAILED"))
         assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 0, false, "DETAILED"))
-        assertEquals(ResponseDetail.NORMAL, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 0, false, "future-value"))
+        assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(initial, 0, false, "future-value"))
+    }
+
+    @Test fun automaticLengthIsCapturedOnceAndCannotChangeWhenQueuedWorkOrARetryResumes() {
+        val defaults = mapOf(
+            IntelligenceEffort.INSTANT to ResponseDetail.CONCISE,
+            IntelligenceEffort.FAST to ResponseDetail.CONCISE,
+            IntelligenceEffort.BALANCED to ResponseDetail.NORMAL,
+            IntelligenceEffort.DEEP to ResponseDetail.DETAILED,
+            IntelligenceEffort.PRO to ResponseDetail.DETAILED
+        )
+        for ((effort, expected) in defaults) {
+            val configured = ChatMcpToolConfig(intelligenceEffort = effort)
+            val fresh = configured.copy(answerDetail = ResponseDetail.forNewMessage(effort, configured.answerDetail))
+            val accepted = AcceptedIntelligenceSettings.capture(fresh)
+            val restored = requireNotNull(AcceptedIntelligenceSettings.decode(accepted.json())).applyTo(
+                ChatMcpToolConfig(intelligenceEffort = IntelligenceEffort.PRO, answerDetail = ResponseDetail.CONCISE, allToolsDisabled = true)
+            )
+            assertEquals(expected, fresh.answerDetail)
+            assertEquals(expected, restored.answerDetail)
+            assertEquals(effort, restored.intelligenceEffort)
+            assertTrue(restored.allToolsDisabled)
+            assertEquals(null, configured.answerDetail)
+            for (explicit in ResponseDetail.entries) {
+                assertEquals(explicit, ResponseDetail.forNewMessage(effort, explicit))
+            }
+        }
+        assertEquals(null, ResponseDetail.forNewMessage(null, null))
+        assertEquals(null, ResponseDetail.forNewMessage(IntelligenceEffort.PRO, null, voiceResponse = true))
+        assertEquals(ResponseDetail.CONCISE, ResponseDetail.forNewMessage(IntelligenceEffort.PRO, ResponseDetail.CONCISE, voiceResponse = true))
+        // An older accepted turn with no length does not borrow the new default.
+        assertEquals(null, AcceptedIntelligenceSettings(effort = IntelligenceEffort.PRO).applyTo(ChatMcpToolConfig(answerDetail = ResponseDetail.DETAILED)).answerDetail)
+    }
+
+    @Test fun automaticResetRemovesOnlyTheCurrentRoomsOverrideAndSurvivesReload() {
+        val initial = AppFeatureSettings(
+            conversationIdentities = mapOf(4 to "source", 5 to "other"),
+            conversationAnswerDetail = mapOf(4 to ResponseDetail.CONCISE, 5 to ResponseDetail.DETAILED),
+            deferredConversationAnswerDetail = mapOf("source" to "DETAILED", "other" to "CONCISE")
+        )
+        val reset = ConversationCombinedLifecycle.saveComposerSettings(initial, 4, "source", IntelligenceEffort.PRO, null)
+        assertEquals(IntelligenceEffort.PRO, reset.conversationIntelligenceEffort[4])
+        assertEquals(mapOf(5 to ResponseDetail.DETAILED), reset.conversationAnswerDetail)
+        assertEquals(mapOf("other" to "CONCISE"), reset.deferredConversationAnswerDetail)
+        assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 4, false, "CONCISE"))
+        assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 5, false, null))
+        assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(reset, 0, false, null))
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveComposerSettings(initial, 4, "stale", IntelligenceEffort.PRO, null) }.isFailure)
+        assertTrue(runCatching { ConversationCombinedLifecycle.saveAnswerDetail(ConversationCombinedLifecycle.prepareDeletion(initial, 4), 4, "source", null) }.isFailure)
     }
 
     @Test fun backupRestoresLengthByStableIdentityAndRemapsImportedChatIds() {

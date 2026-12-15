@@ -1495,41 +1495,8 @@ private fun ChatScreenContent(
                             key(effortOwner, effortEnabled) {
                                 IntelligenceEffortControls(
                                     effort = chatToolConfig.intelligenceEffort,
-                                    answerDetail = chatToolConfig.answerDetail ?: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.NORMAL,
+                                    answerDetail = chatToolConfig.answerDetail,
                                     onSelect = { effort -> chatViewModel.applyComposerIntelligenceEffort(effortOwner, effort) },
-                                    onResetEffort = { chatViewModel.applyComposerIntelligenceEffort(effortOwner, null) },
-                                    onSelectAnswerDetail = { detail -> chatViewModel.applyComposerAnswerDetail(effortOwner, detail) },
-                                    profilePreview = { selectedEffort, dismiss ->
-                                        val configuredProfiles = remember(
-                                            chatRoom, appAllPlatforms, activePlatformUids, disabledPlatformUids, chatPlatformModels,
-                                            nextMessageProfileUid, chatToolConfig, featureSettings, groupedMessages.userMessages,
-                                            chatViewModel.question.text.toString()
-                                        ) { chatViewModel.configuredComposerProfiles() }
-                                        if (configuredProfiles.isEmpty()) {
-                                            Text(stringResource(R.string.composer_profiles_unavailable), style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        configuredProfiles.forEach { profile ->
-                                            val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
-                                                profile.reasoning,
-                                                featureSettings.profileReasoningPreferences[profile.uid],
-                                                featureSettings.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
-                                            )
-                                            val preview = dev.chungjungsoo.gptmobile.presentation.ui.setting.effectiveProfileSettings(
-                                                profile,
-                                                preference,
-                                                selectedEffort,
-                                                chatToolConfig.reasoning
-                                            )
-                                            Text(profile.name, style = MaterialTheme.typography.titleSmall)
-                                            Text(preview.summary, style = MaterialTheme.typography.bodySmall)
-                                            TextButton(onClick = {
-                                                dismiss()
-                                                onProfileSettings(profile.uid)
-                                            }) {
-                                                Text(stringResource(R.string.composer_edit_profile, profile.name))
-                                            }
-                                        }
-                                    },
                                     enabled = effortEnabled,
                                     leadingActions = leadingActions,
                                     trailingActions = trailingActions,
@@ -1610,7 +1577,7 @@ private fun ChatScreenContent(
             }
         }
 
-        ChatConfigurationDialogs(chatViewModel, onOpenConversation, onNavigateToLocalModels)
+        ChatConfigurationDialogs(chatViewModel, onOpenConversation, onNavigateToLocalModels, onProfileSettings)
 
         if (showStatistics) {
             val usage by chatViewModel.conversationUsage.collectAsStateWithLifecycle()
@@ -1899,7 +1866,8 @@ private fun ChatPendingDialogs(
 private fun ChatConfigurationDialogs(
     chatViewModel: ChatViewModel,
     onOpenConversation: (Int, Boolean) -> Unit,
-    onNavigateToLocalModels: () -> Unit
+    onNavigateToLocalModels: () -> Unit,
+    onProfileSettings: (String) -> Unit
 ) {
     val context = LocalContext.current
     val isChatTitleDialogOpen by chatViewModel.isChatTitleDialogOpen.collectAsStateWithLifecycle()
@@ -1972,6 +1940,7 @@ private fun ChatConfigurationDialogs(
             chatId = chatRoom.id,
             combinedSettings = featureSettings.conversationCombined[chatRoom.id] ?: dev.chungjungsoo.gptmobile.data.model.ConversationCombinedSettings(),
             combinedSaveState = combinedSaveState,
+            responseSettings = { ChatResponsePreferences(chatViewModel, !combinedSaveState.isCommitting, onProfileSettings) },
             onConfirmCombined = chatViewModel::saveCombinedChatSettings,
             onSelectedProfileChanged = { currentProfileUid = it },
             isTemporary = chatRoom.isTemporary,
@@ -2044,6 +2013,53 @@ private fun ChatConfigurationDialogs(
             }
         )
     }
+}
+
+/** Keep secondary response controls outside the composer and observe them only while settings are open. */
+@Composable
+private fun ChatResponsePreferences(chatViewModel: ChatViewModel, enabled: Boolean, onProfileSettings: (String) -> Unit) {
+    val room by chatViewModel.chatRoom.collectAsStateWithLifecycle()
+    val identity by chatViewModel.combinedConversationIdentity.collectAsStateWithLifecycle()
+    val ready by chatViewModel.voiceRoomReady.collectAsStateWithLifecycle()
+    val preparing by chatViewModel.sendPreparation.collectAsStateWithLifecycle()
+    val config by chatViewModel.chatToolConfig.collectAsStateWithLifecycle()
+    val features by chatViewModel.featureSettings.collectAsStateWithLifecycle()
+    val allProfiles by chatViewModel.platformsInApp.collectAsStateWithLifecycle()
+    val active by chatViewModel.activePlatformUids.collectAsStateWithLifecycle()
+    val disabled by chatViewModel.disabledPlatformUids.collectAsStateWithLifecycle()
+    val models by chatViewModel.chatPlatformModels.collectAsStateWithLifecycle()
+    val nextProfile by chatViewModel.nextMessageProfileUid.collectAsStateWithLifecycle()
+    val history by chatViewModel.conversationStructure.collectAsStateWithLifecycle()
+    val owner = dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner(room.id, identity, room.isTemporary)
+    ConversationResponseSettings(
+        effort = config.intelligenceEffort,
+        onSelectEffort = { chatViewModel.applyComposerIntelligenceEffort(owner, it) },
+        answerDetail = config.answerDetail,
+        onSelectAnswerDetail = { chatViewModel.applyComposerAnswerDetail(owner, it) },
+        enabled = enabled && ready && preparing.isEmpty(),
+        profilePreview = { selectedEffort ->
+            val profiles = remember(room, allProfiles, active, disabled, models, nextProfile, config, features, history, chatViewModel.question.text.toString()) {
+                chatViewModel.configuredComposerProfiles()
+            }
+            if (profiles.isEmpty()) Text(stringResource(R.string.composer_profiles_unavailable), style = MaterialTheme.typography.bodySmall)
+            profiles.forEach { profile ->
+                val preference = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
+                    profile.reasoning,
+                    features.profileReasoningPreferences[profile.uid],
+                    features.llamaReasoningModes[profile.uid].takeIf { profile.compatibleType == dev.chungjungsoo.gptmobile.data.model.ClientType.LLAMA }
+                )
+                val preview = dev.chungjungsoo.gptmobile.presentation.ui.setting.effectiveProfileSettings(profile, preference, selectedEffort, config.reasoning)
+                Text(profile.name, style = MaterialTheme.typography.titleSmall)
+                Text(preview.summary, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    if (room.conversationMode == ConversationMode.COMBINED) chatViewModel.abortCombinedChatSettingsSave() else chatViewModel.closeChatModelDialog()
+                    onProfileSettings(profile.uid)
+                }, enabled = enabled) {
+                    Text(stringResource(R.string.composer_edit_profile, profile.name))
+                }
+            }
+        }
+    )
 }
 
 /** Keep the active-row iteration outside the large transcript composable's DEX method. */
@@ -3177,14 +3193,13 @@ internal fun ChatTopBar(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    IconButton(enabled = isModelItemEnabled && revealProgress >= 1f, onClick = onChatModelItemClick) {
-                        Icon(Icons.Rounded.Build, "Conversation settings", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = { isDropDownMenuExpanded = !isDropDownMenuExpanded }, enabled = revealProgress >= 1f) {
+                    IconButton(onClick = { isDropDownMenuExpanded = !isDropDownMenuExpanded }, enabled = revealProgress >= 1f, modifier = Modifier.testTag("chat_options")) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.primary)
                     }
                     ChatDropdownMenu(
                         onNewChat = onNewChat,
+                        onConversationSettings = onChatModelItemClick,
+                        conversationSettingsEnabled = isModelItemEnabled,
                         isDropdownMenuExpanded = isDropDownMenuExpanded,
                         isMenuItemEnabled = isMenuItemEnabled,
                         onDismissRequest = { isDropDownMenuExpanded = false },
@@ -3251,8 +3266,11 @@ internal fun ChatTopBar(
                 OutlinedButton(
                     onClick = onChatModelItemClick,
                     enabled = isModelItemEnabled,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                ) { Text("Models") }
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chat_header_settings").semantics { contentDescription = "Conversation settings" }
+                ) {
+                    Icon(Icons.Rounded.Build, null, Modifier.size(16.dp))
+                    Text("Settings", modifier = Modifier.padding(start = 4.dp))
+                }
                 androidx.compose.material3.FilledTonalButton(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                     onClick = onOutlineClick,
@@ -3282,13 +3300,27 @@ fun ChatDropdownMenu(
     onExportChatItemClick: () -> Unit,
     onDisablePlatformClick: () -> Unit = {},
     onOutlineClick: () -> Unit = {},
-    onNewChat: (() -> Unit)? = null
+    onNewChat: (() -> Unit)? = null,
+    onConversationSettings: (() -> Unit)? = null,
+    conversationSettingsEnabled: Boolean = isMenuItemEnabled
 ) {
     DropdownMenu(
         modifier = Modifier.wrapContentSize(),
         expanded = isDropdownMenuExpanded,
         onDismissRequest = onDismissRequest
     ) {
+        onConversationSettings?.let { openSettings ->
+            DropdownMenuItem(
+                text = { Text("Conversation settings") },
+                leadingIcon = { Icon(Icons.Rounded.Build, null) },
+                enabled = conversationSettingsEnabled,
+                modifier = Modifier.testTag("chat_menu_settings"),
+                onClick = {
+                    onDismissRequest()
+                    openSettings()
+                }
+            )
+        }
         onNewChat?.let { create ->
             DropdownMenuItem(
                 text = { Text("New chat") },
@@ -3467,7 +3499,9 @@ fun ChatInputBox(
     val localStyle = LocalTextStyle.current
     val composerColors = MaterialTheme.colorScheme
     val inputShape = RoundedCornerShape(28.dp)
-    val mergedStyle = localStyle.merge(TextStyle(color = composerColors.onPrimaryContainer))
+    val composerContainer = androidx.compose.ui.graphics.lerp(composerColors.surfaceContainerLow, composerColors.primary, 0.06f)
+    val composerPlaceholder = androidx.compose.ui.graphics.lerp(composerColors.onSurfaceVariant, composerColors.primary, 0.18f).copy(alpha = 0.78f)
+    val mergedStyle = localStyle.merge(TextStyle(color = composerColors.onSurface))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val chatInputLineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 20)
@@ -3623,11 +3657,11 @@ fun ChatInputBox(
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }.glassBackdrop(inputShape, opacity = CHAT_INPUT_OPACITY, force = true).testTag("chat_input_glass"),
+            modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true }.glassBackdrop(inputShape, opacity = CHAT_INPUT_OPACITY, force = true, containerColor = composerContainer).testTag("chat_input_glass"),
             shape = inputShape,
             // Haze owns the tinted plate while active; the fallback retains the same opacity.
-            color = if (hasGlassBackdrop(force = true)) Color.Transparent else composerColors.primaryContainer.copy(alpha = CHAT_INPUT_OPACITY),
-            contentColor = composerColors.onPrimaryContainer,
+            color = if (hasGlassBackdrop(force = true)) Color.Transparent else composerContainer.copy(alpha = CHAT_INPUT_OPACITY),
+            contentColor = composerColors.onSurface,
             tonalElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(if (composerFocused) 1.5.dp else 1.dp, composerColors.primary.copy(alpha = if (composerFocused) 1f else 0.5f)),
             shadowElevation = 0.dp
@@ -3676,7 +3710,7 @@ fun ChatInputBox(
                                 Box(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
                                     if (inputState.text.isEmpty()) {
                                         Text(
-                                            color = composerColors.onPrimaryContainer.copy(alpha = 0.7f),
+                                            color = composerPlaceholder,
                                             text = placeholder ?: if (chatEnabled) stringResource(R.string.write_a_message) else stringResource(R.string.some_platforms_disabled)
                                         )
                                     }
@@ -3988,4 +4022,4 @@ private fun isImageFile(extension: String?): Boolean {
     return extension?.lowercase() in imageExtensions
 }
 
-internal const val CHAT_INPUT_OPACITY = 0.85f
+internal const val CHAT_INPUT_OPACITY = 0.92f

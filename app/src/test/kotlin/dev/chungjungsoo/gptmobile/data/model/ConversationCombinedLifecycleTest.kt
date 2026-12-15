@@ -104,6 +104,19 @@ class ConversationCombinedLifecycleTest {
         assertEquals(IntelligenceEffort.BALANCED, ConversationCombinedLifecycle.restoreIntelligenceEffort(original, 0, false, "unknown"))
     }
 
+    @Test fun automaticLengthResetSurvivesFeatureJsonMergeAndKeepsOtherRoomsExplicitChoices() {
+        val raw = """{"conversationIdentities":{"4":"source","5":"other"},"conversationAnswerDetail":{"4":"CONCISE","5":"DETAILED"},"deferredConversationAnswerDetail":{"source":"DETAILED","other":"CONCISE"},"futureGlobal":{"keep":1}}"""
+        val previous = FeatureSettingsJson.decode(raw)
+        val reset = ConversationCombinedLifecycle.saveComposerSettings(previous, 4, "source", IntelligenceEffort.PRO, null)
+        val merged = FeatureSettingsJson.merge(raw, previous, reset)
+        val restored = FeatureSettingsJson.decode(merged)
+        assertEquals(null, ConversationCombinedLifecycle.restoreAnswerDetail(restored, 4, false, "CONCISE"))
+        assertEquals(ResponseDetail.DETAILED, ConversationCombinedLifecycle.restoreAnswerDetail(restored, 5, false, null))
+        assertEquals(IntelligenceEffort.PRO, restored.conversationIntelligenceEffort[4])
+        assertEquals(mapOf("other" to "CONCISE"), restored.deferredConversationAnswerDetail)
+        assertTrue(merged.contains("\"futureGlobal\":{\"keep\":1}"))
+    }
+
     @Test fun effortCopyInheritsEveryLevelForNewIdentityAndNeverOverwritesOnRetry() {
         for (effort in IntelligenceEffort.entries) {
             for (source in listOf(original, original.copy(conversationCombined = emptyMap()))) {

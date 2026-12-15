@@ -1640,6 +1640,11 @@ class ChatViewModel @Inject constructor(
             }
             val settings = featureSettings.value
             tools.copy(
+                answerDetail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forNewMessage(
+                    tools.intelligenceEffort,
+                    tools.answerDetail,
+                    voiceResponse = tools.voiceResponsePolicy != null
+                ),
                 profileReasoningPreferences = _platformsInApp.value.associate { profile ->
                     val captured = dev.chungjungsoo.gptmobile.data.context.ProfileReasoningPolicy.capture(
                         profile.reasoning,
@@ -2740,7 +2745,7 @@ class ChatViewModel @Inject constructor(
         setComposerSettings(effort, _chatToolConfig.value.answerDetail)
     }
 
-    internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail) {
+    internal fun applyComposerAnswerDetail(owner: dev.chungjungsoo.gptmobile.data.model.IntelligenceComposerOwner, detail: dev.chungjungsoo.gptmobile.data.agent.ResponseDetail?) {
         if (composerIntelligenceOwnerMatches(owner)) setComposerSettings(_chatToolConfig.value.intelligenceEffort, detail)
     }
 

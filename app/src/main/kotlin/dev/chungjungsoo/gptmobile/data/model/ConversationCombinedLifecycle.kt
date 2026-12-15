@@ -45,7 +45,7 @@ object ConversationCombinedLifecycle {
         detail: ResponseDetail?
     ): AppFeatureSettings {
         val updated = saveIntelligenceEffort(current, chatId, expectedIdentity, effort)
-        return if (detail == null) updated else saveAnswerDetail(updated, chatId, expectedIdentity, detail)
+        return saveAnswerDetail(updated, chatId, expectedIdentity, detail)
     }
 
     const val DRAFT_PROFILE_DEFAULT = "PROFILE_DEFAULT"
@@ -63,20 +63,20 @@ object ConversationCombinedLifecycle {
         else -> IntelligenceEffort.entries.firstOrNull { it.name == draftEffortName } ?: IntelligenceEffort.BALANCED
     }
 
-    fun saveAnswerDetail(current: AppFeatureSettings, chatId: Int, expectedIdentity: String, detail: ResponseDetail): AppFeatureSettings {
+    fun saveAnswerDetail(current: AppFeatureSettings, chatId: Int, expectedIdentity: String, detail: ResponseDetail?): AppFeatureSettings {
         require(chatId > 0 && expectedIdentity.isNotBlank())
         check(current.conversationIdentities[chatId] == expectedIdentity) { "The conversation identity changed." }
         check(chatId !in current.combinedSettingsDeletions) { "The conversation is being deleted." }
         return current.copy(
-            conversationAnswerDetail = current.conversationAnswerDetail + (chatId to detail),
+            conversationAnswerDetail = if (detail == null) current.conversationAnswerDetail - chatId else current.conversationAnswerDetail + (chatId to detail),
             deferredConversationAnswerDetail = current.deferredConversationAnswerDetail - expectedIdentity
         )
     }
 
-    fun restoreAnswerDetail(current: AppFeatureSettings, chatId: Int, temporary: Boolean, draftDetailName: String?): ResponseDetail = when {
-        temporary -> ResponseDetail.NORMAL
-        chatId > 0 -> current.conversationAnswerDetail[chatId] ?: ResponseDetail.NORMAL
-        else -> ResponseDetail.entries.firstOrNull { it.name == draftDetailName } ?: ResponseDetail.NORMAL
+    fun restoreAnswerDetail(current: AppFeatureSettings, chatId: Int, temporary: Boolean, draftDetailName: String?): ResponseDetail? = when {
+        temporary -> null
+        chatId > 0 -> current.conversationAnswerDetail[chatId]
+        else -> ResponseDetail.entries.firstOrNull { it.name == draftDetailName }
     }
 
     fun save(current: AppFeatureSettings, chatId: Int, settings: ConversationCombinedSettings, expectedRevision: Long): AppFeatureSettings {

@@ -732,6 +732,66 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun advisoryValidationDistinguishesShapeLimitsAndImmutableBindings() {
+        for ((output, reason) in listOf(
+            "not json" to "JSON_INVALID",
+            "[]" to "OBJECT_REQUIRED",
+            "{}" to "FIELDS_INVALID",
+            "{\"steps\":true}" to "FIELD_TYPE_INVALID",
+            "{\"steps\":[]}" to "ITEM_COUNT_INVALID",
+            "{\"steps\":[{\"goal\":false,\"check\":\"read\"}]}" to "FIELD_TYPE_INVALID",
+            "{\"steps\":[{\"goal\":\" \",\"check\":\"read\"}]}" to "TEXT_BLANK"
+        )) {
+            val result = IntelligenceWorkflowSession.validatePlan(output)
+            assertEquals(output, reason, result.rejection?.name)
+            assertEquals(null, result.value)
+        }
+        assertNotNull(IntelligenceWorkflowSession.validatePlan(PLAN).value)
+        val review = buildJsonObject {
+            put("candidateDigest", "candidate")
+            put("evidenceDigest", "evidence")
+            put("verdict", "CONSISTENT")
+            put("reason", "The candidate matches the supplied evidence.")
+            put("issues", JsonArray(emptyList()))
+        }
+        val mutations = listOf(
+            ("candidateDigest" to JsonPrimitive("different")) to "CANDIDATE_DIGEST_MISMATCH",
+            ("evidenceDigest" to JsonPrimitive("different")) to "EVIDENCE_DIGEST_MISMATCH",
+            ("verdict" to JsonPrimitive("PASSED")) to "VERDICT_INVALID",
+            ("reason" to JsonPrimitive(42)) to "FIELD_TYPE_INVALID",
+            ("reason" to JsonPrimitive(" ")) to "TEXT_BLANK",
+            ("reason" to JsonPrimitive("r".repeat(601))) to "TEXT_LENGTH_INVALID",
+            ("issues" to JsonArray(List(5) { JsonPrimitive("issue") })) to "ITEM_COUNT_INVALID",
+            ("issues" to JsonArray(listOf(JsonPrimitive("issue")))) to "VERDICT_ISSUES_INCONSISTENT"
+        )
+        for ((mutation, reason) in mutations) {
+            val result = IntelligenceWorkflowSession.validateReview(JsonObject(review + mutation).toString(), "candidate", "evidence")
+            assertEquals(reason, result.rejection?.name)
+            assertEquals(null, result.value)
+        }
+        assertEquals(review, IntelligenceWorkflowSession.validateReview(review.toString(), "candidate", "evidence").value)
+    }
+
+    @Test
+    fun rejectedAdvisoryRetainsOnlyItsTypedReasonAcrossResume() = runBlocking {
+        val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
+        fixture.response = { _, _ -> answer("private rejected reasoning that is not JSON") }
+        repeat(2) {
+            val session = fixture.session()
+            session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(0, session.receipt().completedChecks)
+            assertTrue("ADVISORY_JSON_INVALID" in session.receipt().unresolvedReasons)
+            val checkpoint = requireNotNull(fixture.saved)
+            val stage = (checkpoint["stages"] as JsonArray).single().jsonObject
+            assertEquals(JsonPrimitive("FAILED"), stage["status"])
+            assertEquals(JsonPrimitive("JSON_INVALID"), stage["rejectionCode"])
+            assertFalse("output" in stage)
+            assertFalse(checkpoint.toString().contains("private rejected reasoning"))
+        }
+        assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+    }
+
+    @Test
     fun truncatedGenerationAndPrivateToolsCannotMasqueradeAsACompletedCheck() = runBlocking {
         val fixture = Fixture(effort = IntelligenceEffort.BALANCED)
         fixture.primary = { flowOf(ProviderEvent.TextDelta("partial"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed) }

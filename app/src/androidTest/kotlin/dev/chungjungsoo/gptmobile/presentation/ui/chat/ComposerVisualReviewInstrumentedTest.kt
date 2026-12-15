@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -70,9 +71,12 @@ class ComposerVisualReviewInstrumentedTest {
         }
         compose.onNodeWithTag("chat_stop").assertIsDisplayed()
         compose.onNodeWithTag("chat_send").assertIsDisplayed()
-        compose.onNodeWithTag("chat_intelligence_effort").assertIsDisplayed()
+        compose.onNodeWithTag("chat_intelligence_effort").assertDoesNotExist()
         saveReviewImage(name)
         compose.onNodeWithTag("chat_message_input").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("chat_intelligence_effort").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("chat_intelligence_panel").assertDoesNotExist()
+        compose.onNodeWithTag("chat_intelligence_effort").performClick()
         compose.onNodeWithTag("chat_intelligence_slider").assertIsDisplayed()
         compose.onNodeWithTag("chat_stop").assertIsDisplayed()
         compose.onNodeWithTag("chat_send").assertIsDisplayed()

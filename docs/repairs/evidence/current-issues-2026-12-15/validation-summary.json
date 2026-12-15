@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-15",
+  "timezone": "America/Toronto",
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "pullRequest": 2651,
+  "integratedParent": "f1f5572915d09a52a883c67fdf4b5f925b971d4b",
+  "status": "HOST_VALIDATION_PASSED",
+  "tests": [
+    {
+      "name": "intelligence",
+      "passed": 147,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/intelligence/receipt.json",
+      "boundFilesCheckedAfterIntegration": 44,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "status-review",
+      "passed": 30,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/status-review/receipt.json",
+      "boundFilesCheckedAfterIntegration": 36,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "protected-history",
+      "passed": 5,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/protected-history/receipt.json",
+      "boundFilesCheckedAfterIntegration": 19,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "search-acquisition",
+      "passed": 73,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/search-acquisition/receipt.json",
+      "boundFilesCheckedAfterIntegration": 38,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "preferences",
+      "passed": 11,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/preferences/receipt.json",
+      "boundFilesCheckedAfterIntegration": 9,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "conversation-restore",
+      "passed": 49,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/conversation-restore/receipt.json",
+      "boundFilesCheckedAfterIntegration": 16,
+      "boundFilesUnchanged": true
+    },
+    {
+      "name": "composer-editing",
+      "passed": 1,
+      "receipt": "docs/repairs/evidence/current-issues-2026-12-15/composer-editing/receipt.json",
+      "boundFilesCheckedAfterIntegration": 2,
+      "boundFilesUnchanged": true
+    }
+  ],
+  "androidBuild": "NOT_RUN",
+  "deviceQualification": "NOT_RUN",
+  "liveProviderQualification": "NOT_RUN",
+  "allHistoricalBacklogsQualified": false,
+  "repositoryFastValidation": "PASSED",
+  "scopeNote": "Counts are test executions across scoped suites and may overlap. Host ports and exclusions remain as recorded; source review of dispatcher wiring is not an Android integration run.",
+  "auditedOpenIssues": 30,
+  "initialOpenIssueCount": 23,
+  "fixturePreparation": {
+    "missingHistoricalBlobsRecovered": 75,
+    "recoveredBytes": 54072083,
+    "exactGitIdentitiesVerified": true,
+    "networkFetches": 0,
+    "sourceOrTestChanges": false,
+    "focusedTestsPassed": 38,
+    "receipt": "historical-object-hydration.json"
+  },
+  "formatting": {
+    "status": "PASSED",
+    "kotlinFiles": 29,
+    "receipt": "formatting-receipt.json"
+  },
+  "repositoryFast": {
+    "testsRun": 1700,
+    "skipped": 10,
+    "failures": 0,
+    "errors": 0,
+    "durationSeconds": 103.972,
+    "status": "PASSED",
+    "exitCode": 0,
+    "receipt": "repository-fast-receipt.json"
+  },
+  "logStorageNormalization": "log-normalization.json",
+  "secretScan": {
+    "status": "PASSED",
+    "command": "python3 scripts/scan_secrets.py",
+    "scope": "Staged implementation and evidence before terminal-newline-only log normalization."
+  }
+}

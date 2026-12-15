@@ -347,6 +347,181 @@ class GitHubStatusPlanningBudgetTest {
         }
     }
 
+    @Test fun changedReviewRevisionRefreshesTheOpenInventoryBeforeRepinningHealthReads() {
+        for (code in listOf("GITHUB_PR_HEAD_CHANGED", "EVIDENCE_REVISION_MISMATCH")) {
+            val rows = initial(6, totalChecks = 0)
+            rows["review-13"] = receipt(review(13))
+            val failed = failedReview(review(12), code)
+            rows["old-review-failed"] = failed
+            val refresh = requireNotNull(next(rows, 12))
+            assertEquals("github_pr", refresh.name)
+            assertEquals(JsonPrimitive("list"), refresh.arguments["action"])
+            assertEquals(JsonPrimitive("open"), refresh.arguments["state"])
+            assertEquals(JsonPrimitive(1), refresh.arguments["page"])
+            assertEquals(JsonPrimitive(100), refresh.arguments["per_page"])
+            assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+
+            val currentHead = "c".repeat(40)
+            val currentBase = "d".repeat(40)
+            rows[refresh.callId] = updatedPullInventory(refresh, currentHead, currentBase)
+            val freshReview = requireNotNull(next(rows, 11))
+            assertEquals(JsonPrimitive("context"), freshReview.arguments["action"])
+            assertEquals(JsonPrimitive(12), freshReview.arguments["pull_number"])
+            assertEquals(JsonPrimitive(currentHead), freshReview.arguments["expected_head_sha"])
+            assertEquals(JsonPrimitive(currentBase), freshReview.arguments["expected_base_sha"])
+            assertEquals(JsonPrimitive(false), freshReview.arguments["include_files"])
+            assertEquals(JsonPrimitive(false), freshReview.arguments["include_checks"])
+            assertEquals(JsonPrimitive(true), freshReview.arguments["verify_live"])
+            assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+            rows[freshReview.callId] = JsonObject(
+                receipt(freshReview) + (
+                    "result" to buildJsonObject {
+                        put(
+                            "merge_health",
+                            buildJsonObject {
+                                put("headSha", currentHead)
+                                put("baseSha", currentBase)
+                                put("review", "REVIEW_REQUIRED")
+                            }
+                        )
+                    }
+                    )
+            )
+            assertTrue(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+            assertEquals(failed, rows["old-review-failed"])
+            assertEquals(null, next(rows, 10))
+        }
+    }
+
+    @Test fun aSecondReviewRaceCannotStartAnotherInventoryRefresh() {
+        val rows = initial(6, totalChecks = 0)
+        rows["review-13"] = receipt(review(13))
+        rows["old-review-failed"] = failedReview(review(12))
+        val refresh = requireNotNull(next(rows, 12))
+        rows[refresh.callId] = updatedPullInventory(refresh, "c".repeat(40), base)
+        val retry = requireNotNull(next(rows, 11))
+        rows[retry.callId] = failedReview(retry)
+        assertEquals(null, next(rows, 10))
+        assertFalse(GitHubStatusEvidence.reviews(rows, now, 0).complete)
+    }
+
+    @Test fun expiredRecoveryEvidenceCannotRestartTheInventoryRefreshWithinTheSameEpoch() {
+        for (expireRefresh in listOf(false, true)) {
+            val rows = initial(6, totalChecks = 0)
+            rows["review-13"] = receipt(review(13))
+            rows["old-review-failed"] = failedReview(review(12))
+            val refresh = requireNotNull(next(rows, 12))
+            rows[refresh.callId] = updatedPullInventory(refresh, "c".repeat(40), base)
+            val retry = requireNotNull(next(rows, 11))
+            val later = now + GitHubEvidencePolicy.MAX_AGE_MS + 1
+            // Other current observations can be renewed while the original
+            // recovery identity remains retained beyond its freshness window.
+            rows.replaceAll { id, row ->
+                if (id == "old-review-failed" || expireRefresh && id == refresh.callId) row else JsonObject(row + ("observed_at_ms" to JsonPrimitive(later)))
+            }
+            if (expireRefresh) {
+                val currentInventory = refresh.copy(callId = "current-inventory", arguments = JsonObject(refresh.arguments - "verify_live"))
+                rows[currentInventory.callId] = JsonObject(updatedPullInventory(currentInventory, "c".repeat(40), base) + ("observed_at_ms" to JsonPrimitive(later)))
+                assertFalse(GitHubStatusEvidence.fresh(rows.getValue(refresh.callId), later, 0))
+            }
+            rows[retry.callId] = JsonObject(failedReview(retry) + ("observed_at_ms" to JsonPrimitive(later)))
+            assertFalse(GitHubStatusEvidence.fresh(rows.getValue("old-review-failed"), later, 0))
+            assertFalse(GitHubStatusEvidence.reviews(rows, later, 0).complete)
+            assertEquals(null, GitHubStatusRequest.nextCall(tools, rows, later, 0, task, "owner/repo", 10, criteria))
+        }
+    }
+
+    @Test fun retainedInventoryAttemptsPreserveTheSingleTransientReadRetry() {
+        val rows = initial(6, totalChecks = 0)
+        rows["review-13"] = receipt(review(13))
+        rows["old-review-failed"] = failedReview(review(12))
+        val refresh = requireNotNull(next(rows, 12))
+        rows[refresh.callId] = failedReview(refresh, "NETWORK_ERROR")
+        val later = now + GitHubEvidencePolicy.MAX_AGE_MS + 1
+        rows.replaceAll { id, row ->
+            if (id == "old-review-failed" || id == refresh.callId) row else JsonObject(row + ("observed_at_ms" to JsonPrimitive(later)))
+        }
+        rows["current-review-failed"] = JsonObject(failedReview(review(12)) + ("observed_at_ms" to JsonPrimitive(later)))
+        val retry = requireNotNull(GitHubStatusRequest.nextCall(tools, rows, later, 0, task, "owner/repo", 10, criteria))
+        assertEquals(refresh.arguments, retry.arguments)
+        assertTrue(retry.callId.endsWith("-recovery"))
+        rows[retry.callId] = JsonObject(failedReview(retry, "NETWORK_ERROR") + ("observed_at_ms" to JsonPrimitive(later)))
+        assertEquals(null, GitHubStatusRequest.nextCall(tools, rows, later, 0, task, "owner/repo", 9, criteria))
+        assertFalse(GitHubStatusEvidence.reviews(rows, later, 0).complete)
+    }
+
+    @Test fun reviewInventoryRefreshDoesNotReplayUnknownOutcomesOrChangeOtherScopes() {
+        val rows = initial(6, totalChecks = 0)
+        rows["review-13"] = receipt(review(13))
+        val failed = failedReview(review(12))
+        val variants = listOf(
+            failedReview(review(12), "DISPATCH_OUTCOME_UNKNOWN"),
+            failedReview(review(12), "HTTP_403"),
+            JsonObject(failed + ("trusted" to JsonPrimitive(false))),
+            JsonObject(failed + ("verification_eligible" to JsonPrimitive(false))),
+            JsonObject(failed + ("epoch" to JsonPrimitive(1))),
+            JsonObject(failed + ("repository" to JsonPrimitive("other/repo"))),
+            JsonObject(failed + ("repository_role" to JsonPrimitive("READ_SOURCE"))),
+            JsonObject(failed + ("tool" to JsonPrimitive("github_pr__another_connection"))),
+            JsonObject(failed + ("arguments" to JsonObject(review(12).arguments + ("action" to JsonPrimitive("merge"))))),
+            JsonObject(failed + ("arguments" to JsonObject(review(12).arguments + ("include_files" to JsonPrimitive(true)))))
+        )
+        for (other in variants) {
+            val selected = next(rows + ("other" to other), 12)
+            assertFalse(selected?.arguments?.get("action") == JsonPrimitive("list") && selected.arguments["verify_live"] == JsonPrimitive(true))
+        }
+        val pinnedAnalysis = GitHubStatusRequest.nextCall(tools, rows + ("failed" to failed), now, 0, "Review PR 12 at $head", "owner/repo", 12)
+        assertFalse(pinnedAnalysis?.arguments?.get("action") == JsonPrimitive("list") && pinnedAnalysis.arguments["verify_live"] == JsonPrimitive(true))
+        assertEquals(null, next(rows + ("failed" to failed), 12, criteria - GitHubStatusRequest.REVIEWS_REQUIREMENT))
+    }
+
+    @Test fun anEarlierLiveInventoryDoesNotConsumeTheOneReviewRecoveryRefresh() {
+        val rows = initial(6, totalChecks = 0)
+        val original = rows.entries.single { it.value["tool"] == JsonPrimitive("github_pr") }
+        rows[original.key] = JsonObject(
+            original.value + ("arguments" to JsonObject(original.value.getValue("arguments").jsonObject + ("verify_live" to JsonPrimitive(true))))
+        )
+        rows["review-13"] = receipt(review(13))
+        rows["old-review-failed"] = failedReview(review(12))
+        val refresh = requireNotNull(next(rows, 12))
+        assertEquals(JsonPrimitive("list"), refresh.arguments["action"])
+        assertEquals(JsonPrimitive(true), refresh.arguments["verify_live"])
+        rows["old-review-failed"] = failedReview(review(12), "DISPATCH_OUTCOME_UNKNOWN")
+        assertEquals(null, next(rows, 12))
+    }
+
+    private fun failedReview(call: ProviderEvent.ToolCall, code: String = "GITHUB_PR_HEAD_CHANGED") = JsonObject(
+        receipt(call) + mapOf("success" to JsonPrimitive(false), "error_code" to JsonPrimitive(code), "result" to JsonObject(emptyMap()))
+    )
+
+    private fun updatedPullInventory(call: ProviderEvent.ToolCall, currentHead: String, currentBase: String): JsonObject {
+        val observed = receipt(call)
+        val result = observed.getValue("result").jsonObject
+        return JsonObject(
+            observed + (
+                "result" to JsonObject(
+                    result + (
+                        "items" to JsonArray(
+                            result.getValue("items").jsonArray.map { row ->
+                                if (row.jsonObject["number"] == JsonPrimitive(12)) {
+                                    JsonObject(
+                                        row.jsonObject + mapOf(
+                                            "head" to buildJsonObject { put("sha", currentHead) },
+                                            "base" to buildJsonObject { put("sha", currentBase) }
+                                        )
+                                    )
+                                } else {
+                                    row
+                                }
+                            }
+                        )
+                        )
+                )
+                )
+        )
+    }
+
     @Test fun reviewDiscoveryConsumesAnAdditionalCallBeforeAnyReviewCanBeVerified() {
         val rows = initial(6)
         val directory = AgentToolDefinition(

@@ -2247,7 +2247,11 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterPresentation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedSynthesisPreferences.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/KnownWriterFailures.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/model/ProfileDisplayName.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/IntelligenceEffortChip.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatDialogs.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/common/GlassBackdrop.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt",
@@ -2258,27 +2262,30 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/database/dao/CombinedQuorumPersistenceTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterElectionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/CombinedWriterEconomyTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/WriterLoadReadinessTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/backup/IntelligenceAnswerPreferenceTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ComposerEffortControlsTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatStartupToolbarTest.kt"
       ],
       "commands": [],
       "documents": [
         "docs/architecture/intelligence-engine-8.md",
         "docs/architecture/visual-replies.md",
-        "docs/architecture/chat-startup.md"
+        "docs/architecture/chat-startup.md",
+        "docs/repairs/current-issues-2026-12-15.md"
       ],
       "invariants": [
-        "Blocked and missing-evidence stages settle as distinct non-success outcomes; approval waits retain pending work and its protected reserve without granting retries.",
-        "Writer election stays inside the accepted roster and captured source authority. Known billing, quota and transport failures do not justify repeating unknown remote effects.",
-        "Majority synthesis is explicit, tools-off and scope-bounded; exact deferred attempts are revalidated transactionally and disclosed with the answer.",
-        "Larger-context selection compares complete local envelopes before dispatch. Cost breaks only fresh observed delivery ties with current configured model prices; explicit primary and unknown evidence remain protected.",
-        "Fresh launcher chats use Single and the exact last profile; unavailable profiles stay explicit. Keep the composer and freeze selection during admission. Only durable first-turn acceptance starts the exit animation."
+        "Retain distinct failed/pending stages and reserves; unknown effects grant no replay. Writers stay within accepted roster/authority.",
+        "Majority synthesis is explicit/tools-off/bounded; revalidate deferred attempts transactionally. Full envelopes and fresh delivery/price evidence govern context/cost ranking.",
+        "Launcher uses Single/exact last profile; unavailable stays visible. Keep composer, freeze admission and exit only after durable acceptance.",
+        "Effort requires active focus/IME; dropdown opens slider. Settings remain in header/overflow. Auto detail binds fresh turns; explicit instructions/preferences win; queue/retry/legacy-null/voice snapshots remain."
       ],
       "routing": {
         "role": "user_control",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
-        "proof": "Independent profile outputs and admitted synthesis",
-        "admission": "Selected active profiles and permitted destinations",
-        "decline": "Leave unavailable members visible in the combined result",
+        "proof": "Admitted profile outputs and synthesis",
+        "admission": "Selected active profiles/permitted destinations",
+        "decline": "Keep unavailable Combined members visible",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt#freshChatUsesSingleAndTheExactLastProfile",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/StartupChatSelectionTest.kt#deletedLastProfileNeverFallsThroughToAnotherProvider",
         "plugins": [],
@@ -2676,30 +2683,27 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalDeliveryTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchAcquisitionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/WebSearchToolTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchFailureReportTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt"
       ],
       "commands": [],
       "documents": [
         "docs/architecture/feature-map-navigation-archive.json",
-        "docs/architecture/retrieval-intelligence.md"
+        "docs/architecture/retrieval-intelligence.md",
+        "docs/repairs/current-issues-2026-12-15.md"
       ],
       "invariants": [
-        "Research reuse requires the same conversation, source versions, passages and exact quotes. Findings cannot replace conversation recommendation IDs or authorize repository edits.",
-        "Combined refusal stops optional reads but retains summaries. Paused narrowing binds the reviewed attempt/plan; newer schemas preserve bytes and forbid legacy fallback. Recheck live-source freshness.",
-        "Unknown conversation ownership stays unknown; history retains owner/digest checks. Effort binds once to the original ledger: restart cannot refill optional work or reduce required targets, reserves or hard limits.",
-        "Intent grants no authority. Diagnostics keep their current subject; discovery, explanation, reuse and page reads cannot certify an explicit crawler probe.",
-        "Moderate defaults and bounded routine work preserve saved choices and lower limits. Strict rejects unsupported providers; remote schemas cannot forge native enforcement. Cache identity binds filter policy/capabilities.",
-        "Normalized sources retain capture, publication, origin and partial metadata. Raw, retained and projected byte scopes differ; final result admission stays authoritative.",
-        "Optional deadlines preserve completed sources; parent cancellation propagates. Gateway guards stay fresh, failures are shared, fallback explicit and unknown costs reserved.",
-        "Review issues cannot pass; missing metrics stay unknown. Probe execution, text support, page reads, independent verification and retry scopes remain distinct.",
-        "Helper budgets exclude source API/final-writer costs and grant no cloud access. Routine two-worker/two-page targets remain separate from source counts and Deep/Pro ceilings."
+        "Bind reuse to conversation/source versions/passages/quotes and cache policy/capabilities. Intent grants no authority, edits or verified probe; preserve unknown ownership and diagnostic subject.",
+        "Preserve accepted effort ledger, targets/reserves/limits, future schemas and reviewed narrowing. Strict source policies remain native; fallback is explicit and unknown costs reserved.",
+        "Retain source metadata and distinct byte scopes; final admission owns limits. Deadlines retain sources, parent cancellation propagates. Failed review/unknown metrics cannot certify pages, probes or independent verification.",
+        "Bound whole URL/sentence packets; distinguish preview/page/excerpt limits. Only native request-local READ_ONLY proof with live authority admits settled siblings; retain gaps/uncertainty, forbid caching and further acquisition."
       ],
       "routing": {
         "role": "evidence",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
-        "proof": "Authorized source acquisitions, captured passages and scoped diagnostic execution receipts",
-        "admission": "Current chat/profile grants, selected engines, saved filter policy and source budgets",
-        "decline": "Retain acquired sources and report unavailable or unexecuted acquisition without claiming verification",
+        "proof": "Authorized acquisitions, passages and scoped execution receipts",
+        "admission": "Current profile grants, engines, filters and source budgets",
+        "decline": "Retain sources; disclose unavailable/unexecuted work without verification claims",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SourceDiagnosticsRegressionTest.kt#successfulProbesDoNotCertifyExhaustiveOrIndependentVerification",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidenceAdmissionRegressionTest.kt#successfulDownloadsNeedPositiveStructuredBodyProofForFullText",
         "plugins": [
@@ -3237,7 +3241,8 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PromptBudgetReceipt.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelOutputPreparation.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/ModelRequestPreparation.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmission.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmission.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/CapacityAdmissionEvidence.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt",
@@ -3253,32 +3258,26 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LiteRtLmAdapterTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolExecutionContractIdentityTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationTokenCalibrationTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/LocalNativeRequestAdmissionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestPlanningAdmissionEvidenceTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/current-issues-2026-12-15.md"
       ],
       "invariants": [
-        "Planning/replay/continuation/final serialization share one effective ceiling/provenance; smaller routes require replanning.",
-        "Only fresh exact model metadata establishes capabilities, never adaptive targets, stale caches or alias guesses.",
-        "Supported AUTO delivery reasoning is a preference, not a numerical token reserve; preserve explicit fixed settings.",
-        "Capture optional memory before source preparation; render within one quarter of residual allowance, returning unused space to pinned source.",
-        "Final wire reserves useful output. One annotation-only schema compaction may remove prose; preserve validation/protocols/user content/authority.",
-        "Required round schemas get the same single prose-only compaction before rejection; retain validation, output/safety reserves and authorized action.",
-        "Fit serialized replay envelopes with mandatory context. Optional history may leave; pending calls, owed bodies and priority evidence stay exact. Acknowledge final bytes.",
-        "Compaction preserves wire/contract invocation identity. Measure replay overhead before admission; preserve private-source controls.",
-        "Serving token counts qualify complete requests only at verified private runtimes; changed template/model/permission/wire invalidates them.",
-        "Keep complete contract audit chains in events/journals, outside model results; retain execution identity/outcome/byte limits.",
-        "Reserve next bounded tool result through wire admission, counting existing replay once. No-tool synthesis/private page reads release only future headroom.",
-        "Calibration is an expiring estimate bound to model/route/template/serializer/request shape. Train on independent complete usage; serving tokenizer wins, ceilings remain."
+        "One ceiling/provenance spans planning/replay/continuation/wire; replan smaller routes. Fresh exact metadata proves capability; preserve explicit reasoning settings and private-source controls.",
+        "Reserve output/safety/next result; count replay once. One prose-only schema compaction retains validation/protocol/user/authority. Optional memory/history cannot displace mandatory calls, owed bodies or pinned evidence.",
+        "Preserve wire/contract identities and audit chains. Verified private-runtime serving counts outrank expiring calibration bound to model/route/template/serializer/shape; ceilings remain.",
+        "Rejected mandatory totals include protected history/current/required schemas before owner binding."
       ],
       "routing": {
         "role": "executor",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/PlannedContextCapacity.kt",
-        "proof": "Effective context ceiling, original provenance and final admitted request",
-        "admission": "Current profile, observed route capability and accepted output constraints",
-        "decline": "Replan or reject when a usable evidence envelope does not fit the smaller current ceiling",
+        "proof": "Effective ceiling/provenance and final admitted request",
+        "admission": "Current profile/route capability and accepted output constraints",
+        "decline": "Replan or reject evidence that exceeds the current ceiling",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt#knownRouteTaskCeilingTravelsFromPlanningIntoReplayAndSerializedAdmission",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/context/GitHubPlannedContextCapacityTest.kt#adaptiveTargetCannotTurnUnknownProviderCapacityIntoAnEightKRoute",
         "plugins": [],
@@ -3413,33 +3412,26 @@
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusActionAdmissionTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunnerTerminalPublicationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSessionTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReceiptRetentionTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/SavedPageReceiptRetentionTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPlanningBudgetTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/current-issues-2026-12-15.md"
       ],
       "invariants": [
-        "Bounded native lookups need publication proof/authority, even without replay.",
-        "Pin CI to accepted repo/head, never historical failures.",
-        "Reuse complete attempt-pinned job/log coverage; refreshes, new attempts and unread bytes stay new.",
-        "Interrupted task/epoch findings stay partial; no completion/replay grant.",
-        "One failure delivery/collection with valid authority/settled writes; explicit resume renews that boundary.",
-        "Keep invocation proof immutable before narrowing repo/head.",
-        "Assess authoritative progress once before compaction/instructions; bound state.",
-        "All-tool checks interleave exact schemas, versioned traversal and authorized reads; discovery renews no freshness, grants or budgets.",
-        "Protected review/transport: one lazy authorized catalog, exact actions, saved-page priority and dispatch guards; no speculative discovery.",
-        "Prefer accepted reads/affordable complete reviews within status budget; unknown/blocked stay unqualified. Retain failures/continuation.",
-        "Status needs unfiltered explicit open-PR queries in canonical order.",
-        "Version optional explanations; preserve exact outcomes/IDs without verdict authority.",
-        "Memory waits retain passing receipts without retry/replay/completion grants."
+        "Publication requires authority, accepted repo/head and complete attempt-pinned observations. Interrupted/unknown/blocked scope stays partial; retain failures/continuations.",
+        "Preserve invocation proof, bounded state and original retry/freshness/budget boundaries. Exact schemas/traversal/saved pages and lazy authorized discovery precede optional narration.",
+        "Prefer accepted reads and affordable complete reviews. Canonical open-PR inventory is unfiltered; optional explanation/memory waits grant no verdict, replay or completion authority.",
+        "One scoped changed-PR health refresh permits bounded transient retry; new reviews use fresh head/base. Pinned analysis and unknown/mutation outcomes remain strict."
       ],
       "routing": {
         "role": "executor",
         "entry": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubVerifiedSession.kt",
-        "proof": "Complete native source receipts and the existing accepted-task publication gate",
-        "admission": "Current task authority, selected source identity, settled operations and bounded complete observation",
-        "decline": "Keep incomplete, stale, mismatched, approval-blocked or uncertain-write observations in the ordinary verification workflow",
+        "proof": "Complete native receipts and accepted-task publication gate",
+        "admission": "Current authority/source identity, settled operations and complete bounded observations",
+        "decline": "Keep incomplete/stale/mismatched/approval-blocked/uncertain-write observations under ordinary verification",
         "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReceiptCompletionPipelineTest.kt#completeEmptyPullQueryFinishesBeforeThe53TokenReplayAllowanceWithoutAnyModel",
         "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubCiTaskScopeTest.kt#observedRunIdentityPinsTheCurrentAttemptAndRejectsKnownHistoricalOrOlderAttempts",
         "plugins": [],
@@ -5665,27 +5657,27 @@
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerification.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoning.kt",
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/LinearAnswerVerification.kt",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswer.kt",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSession.kt"
       ],
       "tests": [
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceRunControlTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerValidationStructuredTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/StructuredTaskVerificationTest.kt",
         "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/BoundedTaskReasoningTest.kt",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt"
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedNumericAnswerTest.kt",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceWorkflowSessionTest.kt"
       ],
       "commands": [],
       "documents": [
-        "docs/architecture/feature-map-navigation-archive.json"
+        "docs/architecture/feature-map-navigation-archive.json",
+        "docs/repairs/current-issues-2026-12-15.md"
       ],
       "invariants": [
-        "Active controls require the accepted single-profile STANDARD owner, supported route, live authority and revision CAS.",
-        "Review uses original limits and one no-tools request; unread pages and uncertain writes prevent completion.",
-        "Research effort preserves required reads, verification and original limits.",
-        "Ordinary planning/checks retain accepted controls, shared budgets and final validation; answer detail is separate.",
-        "Optional review preserves requested scope and supported output contracts without creating proof. Missing-evidence fallback remains available; escaped evidence and gap prefixes share a bounded packet.",
-        "Structured local checks require explicit unique question-to-field mapping and fully consumed bounded premises. Retain exact source hashes, unsupported coverage and original values; external facts remain unverified.",
-        "Local corrections retain application lineage and protected redacted evidence. Cancellation, provider-limited finishes, conflicting output types and rejected publication cannot become completed corrected answers."
+        "Controls need accepted single-profile STANDARD owner, supported route, live authority and revision CAS. Original limits/shared budgets/final validation remain.",
+        "No-tools review preserves scope/output contract and bounded escaped evidence/gaps; unread pages/uncertain writes block completion. Research retains required reads/verification.",
+        "Structured checks need unique question/field mapping and consumed bounded premises; retain hashes/originals/unsupported scope. External facts remain unverified; corrections retain protected evidence/lineage.",
+        "Cancellation, limited/conflicting output or rejected publication cannot complete. Rejected advisory retains closed reason across resume, never private text/check credit; candidate/evidence digests remain exact."
       ],
       "routing": {
         "role": "user_control",

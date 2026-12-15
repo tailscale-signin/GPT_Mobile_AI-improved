@@ -26,6 +26,12 @@ internal object GitHubStatusRequest {
     fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, remainingCalls: Int? = null, acceptedCriteria: List<String>? = null, protectLastPages: Boolean = true, observeCandidate: (ProviderEvent.ToolCall) -> Unit = {}, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
+        fun retainedAttemptIdentity(receipt: JsonObject): Boolean {
+            val observed = (receipt["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: return false
+            // Trust and scope survive evidence expiry only for counting attempts.
+            // Current observations still require fresh(receipt).
+            return observed in 1..now && GitHubStatusEvidence.fresh(receipt, observed, epoch)
+        }
         fun connection(name: String) = name.substringAfter("__", "")
         fun sameOperation(left: String, right: String) = GitHubOperationTool.operationName(left) == GitHubOperationTool.operationName(right) && connection(left) == connection(right)
         val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
@@ -36,7 +42,7 @@ internal object GitHubStatusRequest {
         }
         val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
-        fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null): ProviderEvent.ToolCall? {
+        fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null, retainAttemptIdentity: Boolean = false): ProviderEvent.ToolCall? {
             val family = tools.filter {
                 it.modelVisible &&
                     GitHubOperationTool.operationName(it.name) == operation &&
@@ -57,6 +63,7 @@ internal object GitHubStatusRequest {
                     (operation != "github_pr" || action != "list" || GitHubStatusEvidence.matchesOpenPullQuery(it["arguments"] as? JsonObject)) &&
                     (
                         fresh(it) ||
+                            (retainAttemptIdentity && retainedAttemptIdentity(it)) ||
                             it["success"] == JsonPrimitive(false) &&
                             it["verification_eligible"] != JsonPrimitive(false) &&
                             (epoch == null || it["epoch"] == JsonPrimitive(epoch)) &&
@@ -66,6 +73,7 @@ internal object GitHubStatusRequest {
                         val actual = (it["arguments"] as? JsonObject)?.get(key)
                         when (key) {
                             "response_detail" -> true
+                            "verify_live" -> reviewOnly || actual == value
                             "include_checks" -> actual == value || reviewOnly && it["success"] == JsonPrimitive(true) && reviewed(it)
                             "per_page" -> if (action == "checks") {
                                 (actual ?: GitHubStatusEvidence.data(it)?.get("per_page") ?: JsonPrimitive(100)) == value
@@ -245,6 +253,52 @@ internal object GitHubStatusRequest {
         }
         val independent = independentRead()
         val reviews = if (health(task) && head != null && branch != null) GitHubStatusEvidence.reviews(selectedReceipts, now, epoch) else null
+        val liveReviewInventory = reviews != null &&
+            GitHubStatusEvidence.openPullPages(selectedReceipts, now, epoch).values.any {
+                (it["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true)
+            }
+        fun refreshChangedReviewInventory(): ProviderEvent.ToolCall? {
+            if (REVIEWS_REQUIREMENT !in accepted || reviews?.pending.isNullOrEmpty()) return null
+            val moved = selectedReceipts.entries.filter { (_, receipt) ->
+                val arguments = receipt["arguments"] as? JsonObject
+                val name = (receipt["tool"] as? JsonPrimitive)?.content.orEmpty()
+                retainedAttemptIdentity(receipt) &&
+                    receipt["success"] == JsonPrimitive(false) &&
+                    receipt["error_code"] in setOf(JsonPrimitive("GITHUB_PR_HEAD_CHANGED"), JsonPrimitive("EVIDENCE_REVISION_MISMATCH")) &&
+                    GitHubOperationTool.operationName(name) == "github_pr" &&
+                    connection(name) == connection(contextTool?.name.orEmpty()) &&
+                    arguments?.get("action") == JsonPrimitive("context") &&
+                    arguments["include_health"] == JsonPrimitive(true) &&
+                    arguments["include_files"] == JsonPrimitive(false) &&
+                    arguments["include_checks"] == JsonPrimitive(false)
+            }
+            val currentPairFailed = moved.any { (_, receipt) ->
+                val arguments = receipt["arguments"] as? JsonObject
+                fresh(receipt) &&
+                    reviews.pending.any {
+                        arguments?.get("pull_number") == JsonPrimitive(it.number) &&
+                            arguments["expected_head_sha"] == JsonPrimitive(it.head) &&
+                            arguments["expected_base_sha"] == JsonPrimitive(it.base)
+                    }
+            }
+            if (!currentPairFailed) return null
+            // Status observes current open PRs. Refresh their membership once after
+            // the first changed pair; never rewrite a pinned analysis or keep
+            // chasing a moving branch. The original failure and old pages remain
+            // retained, and new review reads must use the freshly observed pair.
+            return call(
+                "github_pr",
+                buildJsonObject {
+                    put("action", "list")
+                    put("state", "open")
+                    put("per_page", 100)
+                    put("page", 1)
+                    put("verify_live", true)
+                },
+                afterReceiptId = moved.first().key,
+                retainAttemptIdentity = true
+            )
+        }
         fun reviewCall(pull: GitHubStatusEvidence.PendingReview) = call(
             "github_pr",
             buildJsonObject {
@@ -255,6 +309,7 @@ internal object GitHubStatusRequest {
                 put("include_health", true)
                 put("include_files", false)
                 put("include_checks", false)
+                if (liveReviewInventory) put("verify_live", true)
             }
         )
         fun affordableReviews(): ProviderEvent.ToolCall? {
@@ -288,6 +343,7 @@ internal object GitHubStatusRequest {
             }
         }
         independent?.let { return it.first }
+        refreshChangedReviewInventory()?.let { return it }
         // Accepted health obligations are ordinary plan work, including when
         // experimental check-page protection is in shadow mode or disabled.
         preferredReview?.let { return it }

@@ -95,13 +95,14 @@ class EvidenceTests(unittest.TestCase):
         for i in range(1, 10001):
             add(i)
         denied = {'j10000'}
-        api = SimpleNamespace(now=lambda: 1, identity=lambda _: 'host', read=lambda f: f(db),
+        api = SimpleNamespace(runtime=SimpleNamespace(), now=lambda: 1, identity=lambda _: 'host', read=lambda f: f(db),
                               encode_cursor=lambda _, v: json.dumps(v), decode_cursor=lambda _, v: json.loads(v))
         owner = SimpleNamespace(owned_job_ids=lambda ids, principal: set(ids) - denied)
         principal = SimpleNamespace(id='owner', scopes=['jobs'], local_admin=False)
         with patch.object(job_catalog, 'generation_summary', wraps=job_catalog.generation_summary) as project:
             page = job_catalog.catalog(api, None, principal, owner, limit=30)
         self.assertEqual(30, project.call_count)
+        self.assertTrue(all(item['queue_position'] is None for item in page['items']))
         self.assertEqual(9999, page['state_counts']['completed'])
         add(10001)
         denied.add('j9969')

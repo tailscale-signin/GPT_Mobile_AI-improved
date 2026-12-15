@@ -102,8 +102,10 @@ internal fun benchmarkAcceptanceBudgetEvidence(samples: List<BenchmarkSample>): 
 }
 
 internal fun benchmarkAcceptanceUnexpectedUnits(fixture: BenchmarkCase, sample: BenchmarkSample): Int? {
-    if (!benchmarkAcceptanceTerminalDispatch(sample) || !sample.completed ||
-        !benchmarkAcceptanceSuccessfulTransport(sample) || benchmarkAcceptanceOutputCutoff(sample) != false
+    if (!benchmarkAcceptanceTerminalDispatch(sample) ||
+        !sample.completed ||
+        !benchmarkAcceptanceSuccessfulTransport(sample) ||
+        benchmarkAcceptanceOutputCutoff(sample) != false
     ) {
         return null
     }

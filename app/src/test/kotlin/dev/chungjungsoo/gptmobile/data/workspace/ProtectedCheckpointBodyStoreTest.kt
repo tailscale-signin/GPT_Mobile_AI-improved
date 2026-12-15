@@ -306,4 +306,29 @@ class ProtectedCheckpointBodyStoreTest {
         assertEquals(source, reader.read(7, "row", metadata, cacheHit = { cacheHits++ }) { true })
         assertEquals(1, cacheHits)
     }
+
+    @Test fun splitUtf8BodyRetainsExactDigestAndInvalidContinuationNeverReturnsPlaintext() = runBlocking {
+        val storage = Storage()
+        val source = buildJsonObject { put("text", "π✓") }
+        val raw = source.toString().encodeToByteArray()
+        val split = raw.indexOf(0xcf.toByte()) + 1
+        assertTrue(split > 0)
+        val first = "workspace-memory-7-first"
+        val second = "workspace-memory-7-second"
+        storage.bodies[first] = raw.copyOfRange(0, split)
+        storage.bodies[second] = raw.copyOfRange(split, raw.size)
+        val metadata = buildJsonObject {
+            put("protectedChunks", JsonArray(listOf(JsonPrimitive(first), JsonPrimitive(second))))
+            put("digest", ProtectedCheckpointBodies.hash(raw))
+        }
+        val reader = storage.reader()
+        assertEquals(source, reader.read(7, "row", metadata) { true })
+        storage.bodies[second] = byteArrayOf(0x28) + raw.copyOfRange(split + 1, raw.size)
+        assertNull(reader.read(7, "row", metadata) { true })
+        val corrupt = storage.bodies.getValue(first) + storage.bodies.getValue(second)
+        val matchingCorruptDigest = JsonObject(metadata + ("digest" to JsonPrimitive(ProtectedCheckpointBodies.hash(corrupt))))
+        assertNull(reader.read(7, "row", matchingCorruptDigest) { true })
+        storage.bodies.remove(second)
+        assertNull(reader.read(7, "row", metadata) { true })
+    }
 }

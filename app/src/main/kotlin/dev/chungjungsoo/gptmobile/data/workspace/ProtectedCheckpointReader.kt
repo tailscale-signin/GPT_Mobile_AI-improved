@@ -1,6 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.workspace
 
-import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,32 +60,65 @@ internal class ProtectedCheckpointReader(
                 return cached
             }
         }
-        val output = ByteArrayOutputStream()
-        for (reference in names) {
-            if (!authorized()) {
-                cache.clear()
-                return null
-            }
-            val bytes = read(reference) ?: return null
-            try {
-                if (bytes.size > 64 * 1024 || output.size() + bytes.size > ProtectedCheckpointBodies.MAXIMUM_BYTES) return null
-                output.write(bytes)
-            } finally {
-                bytes.fill(0)
-            }
-        }
-        val bytes = output.toByteArray()
+        val output = ProtectedCheckpointBuffer(ProtectedCheckpointBodies.MAXIMUM_BYTES)
         return try {
-            if (ProtectedCheckpointBodies.hash(bytes) != expected) return null
-            val decoded = runCatching { Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject }.getOrNull() ?: return null
+            for (reference in names) {
+                if (!authorized()) {
+                    cache.clear()
+                    return null
+                }
+                val bytes = read(reference) ?: return null
+                try {
+                    if (bytes.size > 64 * 1024 || !output.append(bytes)) return null
+                } finally {
+                    bytes.fill(0)
+                }
+            }
+            if (output.digest() != expected) return null
+            val decoded = runCatching { Json.parseToJsonElement(output.decode()) as? JsonObject }.getOrNull() ?: return null
+            val size = output.size
+            output.clear()
             if (initial != null && currentRevision() != initial || !authorized()) {
                 cache.clear()
                 return null
             }
-            if (key != null) cache.retain(key, decoded, bytes.size)
+            if (key != null) cache.retain(key, decoded, size)
             decoded
         } finally {
-            bytes.fill(0)
+            // Includes cancellation, missing chunks, digest mismatch and authorization rejection.
+            output.clear()
         }
+    }
+}
+
+/** Bounded mutable plaintext assembly without an unwiped stream buffer or full duplicate byte copy. */
+internal class ProtectedCheckpointBuffer(private val limit: Int) {
+    private var bytes = ByteArray(0)
+    var size = 0
+        private set
+
+    fun append(chunk: ByteArray): Boolean {
+        if (chunk.size > limit - size) return false
+        val required = size + chunk.size
+        if (required > bytes.size) {
+            val previous = bytes
+            bytes = previous.copyOf(maxOf(required, minOf(limit, maxOf(4096, previous.size * 2))))
+            previous.fill(0)
+        }
+        chunk.copyInto(bytes, size)
+        size = required
+        return true
+    }
+
+    fun digest(): String = MessageDigest.getInstance("SHA-256").apply {
+        update(bytes, 0, size)
+    }.digest().joinToString("") { "%02x".format(it) }
+
+    fun decode(): String = bytes.decodeToString(endIndex = size, throwOnInvalidSequence = true)
+
+    fun clear() {
+        bytes.fill(0)
+        bytes = ByteArray(0)
+        size = 0
     }
 }

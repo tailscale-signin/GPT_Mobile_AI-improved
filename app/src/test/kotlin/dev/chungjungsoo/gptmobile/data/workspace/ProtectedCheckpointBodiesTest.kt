@@ -72,4 +72,30 @@ class ProtectedCheckpointBodiesTest {
         cache.clear()
         assertNull(cache.get("other-row"))
     }
+
+    @Test fun hydrationBufferWipesReplacedAndClearedStorageAndPreservesExactBytes() {
+        val buffer = ProtectedCheckpointBuffer(ProtectedCheckpointBodies.MAXIMUM_BYTES)
+        val field = buffer.javaClass.getDeclaredField("bytes").apply { isAccessible = true }
+        val original = ("{\"x\":\"" + "π✓".repeat(5000) + "\"}").encodeToByteArray()
+        assertTrue(buffer.append(original.copyOfRange(0, 7)))
+        val replaced = field.get(buffer) as ByteArray
+        assertTrue(buffer.append(original.copyOfRange(7, original.size)))
+        assertTrue(replaced.all { it == 0.toByte() })
+        assertEquals(original.size, buffer.size)
+        assertEquals(original.decodeToString(), buffer.decode())
+        assertEquals(ProtectedCheckpointBodies.hash(original), buffer.digest())
+        assertTrue(!buffer.append(ByteArray(ProtectedCheckpointBodies.MAXIMUM_BYTES)))
+        assertEquals(original.size, buffer.size)
+        val retained = field.get(buffer) as ByteArray
+        buffer.clear()
+        assertTrue(retained.all { it == 0.toByte() })
+        assertEquals(0, buffer.size)
+        assertTrue(buffer.append(byteArrayOf(0xc3.toByte(), 0x28)))
+        assertTrue(runCatching { buffer.decode() }.isFailure)
+        buffer.clear()
+        assertTrue(buffer.append(ByteArray(ProtectedCheckpointBodies.MAXIMUM_BYTES)))
+        assertTrue(!buffer.append(byteArrayOf(1)))
+        assertEquals(ProtectedCheckpointBodies.MAXIMUM_BYTES, buffer.size)
+        buffer.clear()
+    }
 }

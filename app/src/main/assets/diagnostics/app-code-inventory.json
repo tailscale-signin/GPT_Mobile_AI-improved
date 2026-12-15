@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c1a52beb2510b2608f2e73abcdd7865edf7f90defee5f758a0e0e7183174164a",
+  "source_digest": "d89eef69b75390b5e678e37aec98f01b1aa9a01235cb1ae8fb29af9d7d0798a6",
   "file_count": 4072,
-  "indexed_line_count": 721897,
+  "indexed_line_count": 721930,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 507,
-      "indexed_line_count": 95325
+      "indexed_line_count": 95358
     },
     {
       "id": "research",
@@ -18514,8 +18514,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointReader.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a810051be513049ecac6d7e3885883cf2be2993caec44326bbcaad826d4aab1c",
-      "indexed_lines": 91
+      "sha256": "97b443a1bd50a349799283e53cbe6454ecd8730197baf110475f115256517ca6",
+      "indexed_lines": 124
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/workspace/ProtectedCheckpointWriteResult.kt",

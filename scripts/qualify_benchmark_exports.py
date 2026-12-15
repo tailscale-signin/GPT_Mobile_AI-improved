@@ -1383,7 +1383,8 @@ def sample_qualification_projection(sample):
             return receipt
         load = receipt.get("engineLoad")
         return {**{key: receipt.get(key) for key in ("nativeEntered", "nativeReturned", "physicalAttemptId")},
-                "engineLoad": ({key: load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend")}
+                "engineLoad": ({key: load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend",
+                                                              "backendRegistry", "driverIdentity")}
                                if isinstance(load, dict) else load)}
     projection["nativeSubjectReceipts"] = (
         [project_native(receipt) for receipt in runtime] if isinstance(runtime, list) else runtime)
@@ -1726,7 +1727,7 @@ def qualify(exports, revision, apk, profile, suite_version=17):
             "runScopeEvidencePolicy": "typed-release-run-scope-v2",
             "providerCacheEvidencePolicy": "retained-provider-cache-observation-v2",
             "executionOwnershipPolicy": "retained-execution-identities-v5",
-            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v4",
+            "observedSubjectEvidencePolicy": "retained-route-runtime-observation-v5",
             "readinessReceiptEvidencePolicy": "retained-readiness-receipts-v6",
             "successfulReadinessDebtEvidencePolicy": "retained-corroborated-successful-debt-v1",
             "scoredVisibleEnvelopeEvidencePolicy": "retained-effective-speed-envelope-v1",
@@ -1855,6 +1856,22 @@ def observed_native_entry(receipt):
     return entered
 
 
+def observed_native_subject(load):
+    """Bind the native runtime subject without pooling known driver/registry differences."""
+    if not isinstance(load, dict):
+        return None
+    subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
+    if not all(isinstance(value, str) and value.strip() for value in subject):
+        return None
+    context = tuple(load.get(key) for key in ("backendRegistry", "driverIdentity"))
+    if any(value is not None and (not isinstance(value, str) or not value.strip()) for value in context):
+        return None
+    if all(value is None for value in context):
+        return ("local", *subject)
+    context_digest = hashlib.sha256(json.dumps(context, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+    return ("local", *subject, context_digest)
+
+
 def matrix_sample_evidence(run):
     """Bind the observed execution subject and collect identities shared by nested exports."""
     local = run.get("local")
@@ -1881,15 +1898,10 @@ def matrix_sample_evidence(run):
             if not receipts or None in entries:
                 complete = False
             for receipt in receipts:
-                load = receipt.get("engineLoad")
-                if not isinstance(load, dict):
-                    complete = False
-                    continue
-                subject = tuple(load.get(key) for key in ("artifactDigest", "runtimeRevision", "actualBackend"))
-                if (all(isinstance(value, str) and value.strip() for value in subject)
-                        and receipt.get("nativeReturned") is True
+                subject = observed_native_subject(receipt.get("engineLoad"))
+                if (subject is not None and receipt.get("nativeReturned") is True
                         and isinstance(receipt.get("physicalAttemptId"), str) and receipt["physicalAttemptId"].strip()):
-                    subjects.add(("local", *subject))
+                    subjects.add(subject)
                 else:
                     complete = False
         else:

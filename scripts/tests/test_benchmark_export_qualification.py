@@ -2946,6 +2946,34 @@ class BenchmarkExportQualificationTest(unittest.TestCase):
                 matrix.append(export)
         return matrix
 
+    def test_native_runtime_context_cannot_pool_driver_or_registry_changes(self):
+        reports = self.matrix_exports()
+        for export in reports[3:]:
+            for sample in export["runs"][0]["samples"]:
+                sample["runtimeExecutions"][0]["engineLoad"].update(
+                    backendRegistry="registry-v1", driverIdentity="driver-v1")
+        def status(items):
+            return qualification.qualify_matrix(items, self.sha, self.apk, ["remote", "local"])["benchmarkTargetStatus"]
+        self.assertEqual("MET", status(reports))
+        self.assertEqual("MET", status(reports + copy.deepcopy(reports)))
+        for field in ("backendRegistry", "driverIdentity"):
+            for value in ("changed", None, "", " ", False, 1, [], {}):
+                with self.subTest(field=field, value=value):
+                    changed = copy.deepcopy(reports)
+                    changed[-1]["runs"][0]["samples"][0]["runtimeExecutions"][0]["engineLoad"][field] = value
+                    self.assertEqual("INCOMPLETE", status(changed))
+            # Individually homogeneous runs with different driver/registry
+            # contexts must not pool into one matched native/assisted subject.
+            changed = copy.deepcopy(reports)
+            for sample in changed[-1]["runs"][0]["samples"]:
+                sample["runtimeExecutions"][0]["engineLoad"][field] = "changed"
+            self.assertEqual("INCOMPLETE", status(changed))
+            with self.assertRaisesRegex(ValueError, "Conflicting completed observations"):
+                qualification.qualify(reports[3:] + [changed[-1]], self.sha, self.apk, "local")
+        # Historical optional fields remain representable, without pooling
+        # their unknown context into an explicitly observed context.
+        self.assertEqual("MET", status(self.matrix_exports()))
+
     def test_matrix_requires_independent_matched_local_and_remote_execution(self):
         reports = self.matrix_exports()
         def status(items):

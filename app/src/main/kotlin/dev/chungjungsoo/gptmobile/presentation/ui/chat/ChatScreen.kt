@@ -1854,7 +1854,7 @@ private fun ChatPendingDialogs(
             onDeny = { chatViewModel.decideToolApproval(approval.id, false) },
             onAllowOnce = { chatViewModel.decideToolApproval(approval.id, true) },
             onAllowInConversation = { chatViewModel.allowToolInConversation(approval.id) },
-            onAlwaysAllowTool = { chatViewModel.alwaysAllowToolInConversation(approval.id) },
+            onAlwaysAllowTool = { chatViewModel.alwaysAllowTool(approval.id) },
             onAlwaysAllowProvider = { chatViewModel.alwaysAllowToolProvider(approval.id) }
         )
     }

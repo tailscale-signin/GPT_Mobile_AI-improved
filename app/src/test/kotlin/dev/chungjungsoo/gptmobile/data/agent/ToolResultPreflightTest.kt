@@ -10,6 +10,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolResultPreflightTest {
+    @Test fun reportedThreeByteRemainderAfterFiveCallsCannotStarveTwoSearches() = runTest {
+        val budget = ToolExecutionBudget(AgentRunLimits(maxToolOutputBytes = 24_576, maxToolCalls = 64))
+        val sizes = listOf(8192, 8192, 4096, 2048, 2045)
+        val ordinary = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("retained_evidence", "Ordinary evidence", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject) =
+                AgentToolResult(callId, ToolResultContent.Text("e".repeat(sizes[callId.toInt()])), false)
+        })
+        sizes.indices.forEach { assertFalse(ordinary.execute(it.toString(), buildJsonObject {}).isError) }
+        assertEquals(5, budget.usedCalls())
+        assertEquals(3, budget.remainingOutputBytes())
+        var searches = 0
+        val search = budget.bind(object : AgentTool {
+            override val definition = AgentToolDefinition("web_search", "Search sources", buildJsonObject {}, capabilities = setOf(AgentToolCapability.WEB_SEARCH))
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                searches++
+                return AgentToolResult(callId, ToolResultContent.Text("Source evidence. ".repeat(2000)), false)
+            }
+        })
+        repeat(2) { index ->
+            val result = search.execute("source-$index", buildJsonObject {})
+            assertFalse(result.isError)
+            assertFalse(result.outputBudgetExhausted)
+            assertTrue(result.dispatched)
+            assertNull(result.toolResultBudgetUsedBytes)
+            assertNull(result.toolResultBudgetLimitBytes)
+            assertTrue((result.content as ToolResultContent.Text).text.toByteArray(Charsets.UTF_8).size <= 16 * 1024)
+        }
+        assertEquals(2, searches)
+        assertEquals(7, budget.usedCalls())
+        assertEquals(24_576, budget.remainingOutputBytes())
+    }
+
     @Test fun subMinimumSourceAllowancesNeverDispatchOrSpendALogicalCall() = runTest {
         for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
             for (bytes in listOf(0, 48, 255)) {

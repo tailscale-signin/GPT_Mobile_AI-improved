@@ -48,6 +48,26 @@ class DiagnosticContextBudgetTest {
         }
     }
 
+    @Test fun capturedGroqAggregateCannotPassByDroppingMandatoryInputOrSafety() {
+        // The second report has 1,885 system + 966 current-request tokens.
+        // If all of those bytes are mandatory, even adaptive output cannot make
+        // this envelope fit. The caller must use its owned prompt floor or a
+        // confirmed larger context; this allocator must not silently clip it.
+        val mandatory = "s".repeat((1885 + 966) * 3)
+        assertThrows(RequestCapacityException::class.java) {
+            ContextBudgetService.plan(
+                emptyList(),
+                mandatory,
+                listOf(reader),
+                settings,
+                reserveEstimatedSafety = true,
+                allowOutputReduction = true,
+                requiredSchemaNames = setOf(reader.name),
+                planningProvenance = CapacityProvenance.CONSERVATIVE_POLICY
+            )
+        }
+    }
+
     @Test fun mandatoryFloorPreservesAllCallerOwnedInstructionsAndFitsWithoutOptionalBoilerplate() {
         val profile = "Keep every numbered requirement. " + "custom ".repeat(80)
         val project = "Never modify the release branch. Preserve the original account."

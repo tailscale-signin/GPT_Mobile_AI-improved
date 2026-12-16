@@ -66,6 +66,20 @@ class GitHubAcceptanceWorkTest {
         assertTrue(GitHubAcceptanceWork.replayReceiptIds(conflicting).isEmpty())
     }
 
+    @Test fun canonicalInventoryCannotReviveStaleProjectedCriteria() {
+        val stale = JsonArray(listOf(row("completed", "BLOCKED")))
+        val canonical = JsonArray(listOf(row("completed", "PASS"), row("pending", "BLOCKED")))
+        val flat = buildJsonObject {
+            put("requirements", canonical)
+            put("remaining_requirements", stale)
+        }
+        assertEquals(listOf("pending"), GitHubAcceptanceWork.outstanding(flat).map { it.getValue("id").toString().trim('"') })
+        val malformed = JsonObject(flat + ("acceptance_ledger" to JsonPrimitive("invalid")))
+        assertTrue(GitHubAcceptanceWork.outstanding(malformed).isEmpty())
+        val ledgerWithoutRows = JsonObject(flat + ("acceptance_ledger" to JsonObject(emptyMap())))
+        assertTrue(GitHubAcceptanceWork.outstanding(ledgerWithoutRows).isEmpty())
+    }
+
     @Test fun advisoryClausesMustAccountForTheWholeOriginalRequirement() {
         val left = "The parser should log missing symbols"
         val right = "the settings should show the selected profile"

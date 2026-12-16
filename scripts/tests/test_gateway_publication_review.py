@@ -3,6 +3,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -124,6 +125,18 @@ class BranchPolicyRevisionTests(unittest.TestCase):
             self.run_observation([('a', 'b', 'node'), ('c', 'b', 'different')])
         with self.assertRaisesRegex(ValueError, 'No stable live draft'):
             self.run_observation([], deadline=time.time() - 1)
+
+    def test_deadline_expiring_between_observations_prevents_new_reads(self):
+        for clock in ([0, 10], [0, 0, 10], [0, 0, 0, 10]):
+            with self.subTest(clock=clock):
+                backend = self.Backend([('a', 'b', 'node')] * 2)
+                gate = mock.Mock(side_effect=self.withhold)
+                job = {'data': {}, 'deadline': 10}
+                with mock.patch.object(policy.time, 'time', side_effect=clock):
+                    with self.assertRaisesRegex(ValueError, 'No stable live draft'):
+                        policy.observe_stable_draft(backend, job, gate, self.PolicyUnavailable)
+                self.assertEqual(2 if len(clock) == 4 else 1, backend.reads)
+                self.assertEqual(0 if len(clock) == 2 else 1, gate.call_count)
 
     def test_only_proven_revision_errors_can_retry(self):
         def gate(backend, job, subject):

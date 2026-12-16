@@ -77,7 +77,7 @@ internal object GitHubReasoningPolicy {
         return when {
             "-chat" in name -> null
             Regex("^gpt-5\\.[2-9](?:[.-]|$)").containsMatchIn(name) || name.startsWith("gpt-5.1-codex-max") -> "xhigh"
-            name.startsWith("gpt-5") || Regex("^o[134](?:-|$)").containsMatchIn(name) || name.startsWith("gpt-oss") -> "high"
+            name.startsWith("gpt-6") || name.startsWith("gpt-5") || Regex("^o[134](?:-|$)").containsMatchIn(name) || name.startsWith("gpt-oss") -> "high"
             else -> null
         }
     }

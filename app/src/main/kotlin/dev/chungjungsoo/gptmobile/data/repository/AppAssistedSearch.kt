@@ -554,6 +554,22 @@ internal object AppAssistedSearch {
                 !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
                 else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
             }
+            val canContinueWithoutSearchEvidence =
+                !reconciliation &&
+                    !permission &&
+                    !recoveryBlocked &&
+                    !budgetOnly &&
+                    !resultBudget &&
+                    !searchAllowance
+            if (canContinueWithoutSearchEvidence) {
+                // Let the normal answer writer respond when retrieval failed, while
+                // explicitly preventing it from presenting model knowledge as verified.
+                val fallback = "Web search did not return usable evidence. Answer from existing knowledge only if you can do so reliably; state that this request could not be verified with live sources. If you are unsure, say so. Do not invent sources or claim that search succeeded."
+                state?.cachedStatus = null
+                state?.preparedEvidence = fallback
+                emit(ApiState.Notice("Search could not provide usable evidence. I’ll continue with a clearly qualified answer if possible.", true))
+                return fallback
+            }
             emit(
                 ApiState.Error(
                     message,

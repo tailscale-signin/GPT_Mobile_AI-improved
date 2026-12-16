@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -24,6 +25,19 @@ QUALIFIER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+class ProviderWaitDeadline(TimeoutError):
+    """An explicitly retryable provider wait cannot fit the qualification budget."""
+
+
+def provider_wait_seconds(retry_at, wall_now, consecutive_waits):
+    if type(retry_at) not in (int, float) or not math.isfinite(retry_at):
+        raise ValueError('Invalid provider retry deadline')
+    # Never shorten an upstream wait. Repeated throttles without progress
+    # add bounded local backoff instead of probing at the same cadence.
+    floor = min(300, 60 * 2 ** min(consecutive_waits - 1, 3)) if consecutive_waits else 1
+    return max(floor, retry_at - wall_now)
 
 
 def post(session, base, headers, target, **action):
@@ -56,19 +70,27 @@ def qualify(args, work):
     start = time.monotonic()
     deadline = start + args.timeout
     waits = []
+    consecutive_waits = 0
 
     def wait_for_provider(error):
+        nonlocal consecutive_waits
         response = error.response
         if response is None or response.status_code != 429:
             raise error
         detail = response.json().get('error', {})
         retry_at = detail.get('retry_at_epoch_seconds')
-        if not isinstance(retry_at, (int, float)) or not detail.get('retryable'):
+        if detail.get('retryable') is not True:
             raise error
-        wait = max(1, retry_at - time.time())
-        if time.monotonic() + wait >= deadline:
-            raise TimeoutError('Upstream reset exceeds qualification deadline') from error
-        waits.append({'code': detail['code'], 'retry_at': retry_at, 'delay_seconds': round(wait)})
+        try:
+            wait = provider_wait_seconds(retry_at, time.time(), consecutive_waits)
+        except (ValueError, OverflowError):
+            raise error from None
+        consecutive_waits += 1
+        fits = time.monotonic() + wait < deadline
+        waits.append({'code': detail['code'], 'retry_at': retry_at, 'delay_seconds': round(wait),
+                      'will_retry': fits})
+        if not fits:
+            raise ProviderWaitDeadline('Upstream reset exceeds qualification deadline') from error
         print('Respecting provider reset', waits[-1], flush=True)
         time.sleep(wait)
     def capabilities(client, process):
@@ -95,21 +117,23 @@ def qualify(args, work):
     with (work/'server.log').open('w', encoding='utf-8') as log, requests.Session() as client:
         proc = launch(log)
         restart = None
+        accepted = None
+        samples = []
+        starts = 0
         try:
             info = capabilities(client, proc)
             require(info['code_graph']['access'] == 'public_only', 'Anonymous repository reader required')
             headers = {'X-Gateway-Installation-ID': info['gateway_id'], 'X-Gateway-Principal-ID': info['principal_id']}
-            starts = 0
             while True:
                 starts += 1
                 try:
                     accepted = post(client, base, headers, target, action='index', background=True, request_id=request_id)['index_job']
+                    consecutive_waits = 0
                     break
                 except requests.HTTPError as error:
                     wait_for_provider(error)
             print('Accepted', accepted['id'], flush=True)
             client.close()
-            samples = []
             with requests.Session() as reconnected:
                 if args.restart_after_admission:
                     require(platform.system() == 'Windows', 'The Windows restart scenario requires a Windows runner')
@@ -127,6 +151,7 @@ def qualify(args, work):
                     time.sleep(args.poll)
                     try:
                         current = post(reconnected, base, headers, target, action='status', budget_bytes=64000)
+                        consecutive_waits = 0
                     except requests.HTTPError as error:
                         if error.response is not None and error.response.status_code == 429:
                             wait_for_provider(error)
@@ -167,6 +192,7 @@ def qualify(args, work):
                     while True:
                         try:
                             warm = post(reconnected, base, headers, target, action='index', budget_bytes=64000)
+                            consecutive_waits = 0
                             break
                         except requests.HTTPError as error:
                             wait_for_provider(error)
@@ -188,6 +214,20 @@ def qualify(args, work):
                     'process_restart': restart, 'target': target, 'job_id': accepted['id'], 'start_attempts': starts, 'distinct_start_request_ids': 1, 'provider_waits': waits, 'elapsed_seconds': round(time.monotonic()-start, 3),
                     'job': {k: job.get(k) for k in ('state', 'completed_files', 'total_files', 'partial_files', 'failed_files', 'unsupported_files',
                                                     'coverage_complete', 'processing_complete', 'batches')}, 'observations': samples}
+        except ProviderWaitDeadline:
+            # Keep a revision-bound negative receipt, never a passing job or
+            # restart observation when the provider blocked admission.
+            return {'scenario': 'Restart Windows Gateway' if args.restart_after_admission else 'Index thousands of source files',
+                    'end_to_end_status': 'FAILED', 'checks': {'provider_wait_within_deadline': False},
+                    'failure_code': 'PUBLIC_PROVIDER_WAIT_EXCEEDS_DEADLINE',
+                    'source_revision': revision, 'environment': platform.system() + ' packaged Gateway, loopback HTTP and live anonymous GitHub',
+                    'scope': 'Provider wait prevented qualification; no completion or restart success is inferred.',
+                    'gateway_manifest_sha256': hashlib.sha256((work/'gateway/manifest-v14.json').read_bytes()).hexdigest(),
+                    'qualifier_sha256': QUALIFIER_SHA256, 'target': target,
+                    'process_restart': restart, 'job_id': accepted['id'] if accepted else None,
+                    'start_attempts': starts, 'distinct_start_request_ids': 1 if starts else 0,
+                    'provider_waits': waits, 'elapsed_seconds': round(time.monotonic()-start, 3),
+                    'observations': samples}
         finally:
             proc.terminate()
             try:

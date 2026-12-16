@@ -609,7 +609,8 @@
     "Repair persistent graph cursor validation before cross-revision fragment reuse, retaining stale-cursor, retry, authority and same-revision concurrency fences. Strengthen the Android restart qualifier with a candidate-bound read-only saved-graph observer and same-signer instrumentation prerequisites; refresh exact-head qualification workflow triggers and preserve executed successes, the observed index failure and explicit unqualified scopes.",
     "Include the December 14 choice receipts, scoped GitHub tool access, grouped issue reports, Gateway queue and chat updates, restore-first onboarding, voice setup and related host tests and design records.",
     "Keep the themed editing slider and the hardware-keyboard settings dialog. Allow a return to profile defaults, show each selected profile, retain partial retrieval outcomes, and report GitHub requirements separately from API activity. Match the saved attempt before allowing recovery.",
-    "Reconcile the exact December 15 composer, onboarding, backup preview, current-issue and incident-follow-up paths with the scoped release inventory. Include the backup and composer test compilation repairs and retained historical host receipts; this inventory update is not a new test result or release authorization. Current-head Android, device, provider and all existing signed publication gates remain required."
+    "Reconcile the exact December 15 composer, onboarding, backup preview, current-issue and incident-follow-up paths with the scoped release inventory. Include the backup and composer test compilation repairs and retained historical host receipts; this inventory update is not a new test result or release authorization. Current-head Android, device, provider and all existing signed publication gates remain required.",
+    "Bound repeated live anonymous GitHub qualification throttles with conservative local backoff, preserve explicit source-bound failed receipts when the provider wait exceeds the deadline, and run retry policy regressions before the unchanged live index/restart qualification. External quota availability and current-head execution remain unverified."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8649,7 +8650,8 @@
     "docs/repairs/open-incident-action-followup-2026-12-15.md",
     "scripts/validation/backup_preview_host.py",
     "scripts/validation/github_status_review_host.py",
-    "scripts/validation/protected_history_admission_host.py"
+    "scripts/validation/protected_history_admission_host.py",
+    "scripts/tests/test_gateway_graph_http_qualification.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

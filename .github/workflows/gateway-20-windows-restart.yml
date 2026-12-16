@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/gateway-20-windows-restart.yml'
       - 'scripts/validation/qualify_gateway_graph_http.py'
+      - 'scripts/tests/test_gateway_graph_http_qualification.py'
       - 'gateway/v14/code_graph/index_jobs.py'
 concurrency:
   group: gateway-windows-restart-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
@@ -40,6 +41,8 @@ jobs:
           python-version: '3.12'
       - name: Install the packaged Gateway dependencies
         run: python -m pip install --require-hashes -r gateway/requirements.txt
+      - name: Verify provider wait policy
+        run: python -m unittest discover -s scripts/tests -p test_gateway_graph_http_qualification.py
       - name: Execute the pinned live index scenario
         run: >-
           python scripts/validation/qualify_gateway_graph_http.py

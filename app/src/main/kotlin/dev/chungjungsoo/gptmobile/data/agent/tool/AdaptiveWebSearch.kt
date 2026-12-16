@@ -223,7 +223,7 @@ internal object AuthoritativeSearchEvidence {
     private data class SourceFamily(val terms: Regex, val domains: Set<String>)
 
     private val families = listOf(
-        SourceFamily(Regex("\\b(?:dead|alive|died|passed away|obituary)\\b"), setOf("apnews.com", "reuters.com")),
+        SourceFamily(Regex("\\b(?:dead|alive|die|died|passed away|obituary)\\b"), setOf("apnews.com", "reuters.com")),
         SourceFamily(Regex("\\b(?:weather|forecast|temperature)\\b"), setOf("weather.gc.ca", "weather.gov", "metoffice.gov.uk")),
         SourceFamily(Regex("\\b(?:medical|medicine|vaccine|drug|treatment|health)\\b"), setOf("canada.ca", "fda.gov", "who.int", "pubmed.ncbi.nlm.nih.gov")),
         SourceFamily(Regex("\\b(?:government|statistics|census|population)\\b"), setOf("canada.ca", "statcan.gc.ca", "census.gov", "data.gov")),
@@ -253,8 +253,11 @@ internal object AuthoritativeSearchEvidence {
     private fun supportsStatus(query: String, title: String, snippet: String): Boolean {
         val name = statusQuestion.matchEntire(query)?.groupValues?.get(1) ?: return false
         val subject = Regex.escape(name)
-        val statusVerb = if (query.startsWith("was ")) "was" else "is"
-        val clause = Regex("""\b$subject\s+(?:$statusVerb\s+(?:still\s+)?(?:alive|dead)|(?:has\s+)?(?:died|passed away)|dies|passes away)\b""")
+        val clause = when {
+            query.startsWith("did ") -> Regex("""\bdid\s+$subject\s+die\b""")
+            query.startsWith("has ") -> Regex("""\b$subject\s+has\s+(?:died|passed away)\b""")
+            else -> Regex("""\b$subject\s+(?:is|was)\s+(?:still\s+)?(?:alive|dead)\b|\b$subject\s+(?:died|passes away|dies)\b""")
+        }
         val uncertainty = Regex("""\b(?:if|whether|hoax|rumou?r|unconfirmed|hypothetical|fictional)\b|\?""")
         // Do not manufacture a subject/predicate by joining independently returned fields.
         return !uncertainty.containsMatchIn("$title $snippet") &&
@@ -272,7 +275,7 @@ internal object AuthoritativeSearchEvidence {
     private fun matchingDomains(query: String, groups: List<SourceFamily>) =
         groups.filter { it.terms.containsMatchIn(query) }.flatMap { it.domains }.toSet()
 
-    private val focusedQuestion = Regex("""(?i)^(?:(?:is|was) [\p{L}\p{M}\p{N} ’'-]{2,90} (?:dead|alive)|(?:current|latest) (?:weather|score|price)(?: (?:in|for|of) [\p{L}\p{M}\p{N} ’'-]{1,80})?)\??$""")
+    private val focusedQuestion = Regex("""(?i)^(?:(?:is|was|has|did) [\p{L}\p{M}\p{N} ’'-]{2,90} (?:dead|alive|still alive|die|died|passed away)|(?:current|latest) (?:weather|score|price)(?: (?:in|for|of) [\p{L}\p{M}\p{N} ’'-]{1,80})?)\??$""")
     fun focusedLookup(query: String): Boolean = focusedQuestion.matches(query.trim())
 
     fun hasPrimaryDomain(query: String): Boolean = organizations.any { it.terms.containsMatchIn(query.lowercase(Locale.ROOT)) }

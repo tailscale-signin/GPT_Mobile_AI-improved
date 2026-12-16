@@ -752,7 +752,7 @@ class GitHubTool(
                     if (action in dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryLifecycle.actions) {
                         listOf("destination_owner", "destination_repo", "source_owner", "source_repo", "source_ref", "source_commit_sha", "operation_id", "expected_repository_id", "copy_mode", "visibility").forEach { field -> arguments[field]?.let { put(field, it) } }
                     } else {
-                        listOf("owner", "repo", "ref", "branch", "commit_sha", "head_sha", "expected_head_sha", "workflow_id", "run_id", "job_id", "run_attempt", "page", "per_page", "index_cursor").forEach { field ->
+                        listOf("owner", "repo", "ref", "branch", "commit_sha", "head_sha", "expected_head_sha", "expected_base_sha", "base_sha", "workflow_id", "run_id", "job_id", "run_attempt", "pull_number", "issue_number", "milestone_number", "release_id", "page", "per_page", "index_cursor").forEach { field ->
                             (if (field in setOf("owner", "repo")) identity[field] else arguments[field])?.let { put(field, it) }
                         }
                         selected?.ref?.takeIf { it.isNotBlank() }?.let { put("selected_ref", it) }

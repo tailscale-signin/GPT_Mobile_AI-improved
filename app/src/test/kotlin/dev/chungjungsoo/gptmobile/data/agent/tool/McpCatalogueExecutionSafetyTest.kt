@@ -102,6 +102,39 @@ class McpCatalogueExecutionSafetyTest {
         }
     }
 
+    @Test fun failedRefreshQuarantinesWarmSchemasWithoutBlockingOtherConnections() = runBlocking {
+        var malformed = false
+        var requests = 0
+        catalogueClient {
+            requests++
+            if (malformed) """{"tools":[{"name":"read"}]}""" else """{"tools":[{"name":"read","inputSchema":{"type":"object"}}]}"""
+        }.use { client ->
+            val manager = McpClientManager(client, modern = ModernMcpTransport(client))
+            val first = McpConnectionConfig("first", "https://first.example/mcp", false)
+            val second = McpConnectionConfig("second", "https://second.example/mcp", false)
+            try {
+                for (config in listOf(first, second)) {
+                    assertEquals("read", manager.listTools(config, awaitCompletion = true).single().name)
+                }
+                malformed = true
+                val failure = runCatching { manager.listTools(first, forceRefresh = true, awaitCompletion = true) }.exceptionOrNull()
+                assertTrue(failure is McpProtocolConfigurationException)
+                val before = requests
+                assertEquals(null, manager.peekTools(first))
+                assertEquals(null, manager.peekToolsForConnection(first.connectionUid))
+                assertFalse(manager.catalogueAvailability(first).executionAvailable)
+                assertTrue(manager.listTools(first, passiveBackoff = true).isEmpty())
+                assertEquals(before, requests)
+                assertEquals("read", manager.peekTools(second)?.single()?.name)
+                malformed = false
+                assertEquals("read", manager.listTools(first, forceRefresh = true, awaitCompletion = true).single().name)
+                assertTrue(manager.catalogueAvailability(first).executionAvailable)
+            } finally {
+                manager.closeAll()
+            }
+        }
+    }
+
     @Test fun conflictingToolNamesCannotPublishSuccessfulReadiness() = runBlocking {
         catalogueClient { """{"tools":[{"name":"write","inputSchema":{"type":"object"}},{"name":"write","description":"Different","inputSchema":{"type":"object"}}]}""" }.use { client ->
             val manager = McpClientManager(client, modern = ModernMcpTransport(client))

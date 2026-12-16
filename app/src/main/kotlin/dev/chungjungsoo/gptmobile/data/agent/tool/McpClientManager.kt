@@ -244,7 +244,14 @@ class McpClientManager internal constructor(
         return ToolCatalogConnectionDiscovery(connectionUid, state, revision, health.availableToolCount, health.lastErrorCode, health.nextRetryAtMs, health.failedStage, health.lastValidationRule, health.lastValidationField, health.lastHttpStatus)
     }
 
-    fun peekTools(config: McpConnectionConfig): List<Tool>? = catalogue.peek(config.validatedKey() + ":" + dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch)?.value
+    private fun catalogueBlocked(uid: String, health: McpConnectionHealthState): Boolean =
+        health == McpConnectionHealthState.AUTHENTICATION_REQUIRED || protocolFailures.containsKey(uid) || configurationFailures.containsKey(uid)
+
+    fun peekTools(config: McpConnectionConfig): List<Tool>? {
+        val key = config.validatedKey() + ":" + dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch
+        if (catalogueBlocked(config.connectionUid, healthSnapshot(config.connectionUid).state)) return null
+        return catalogue.peek(key)?.value
+    }
 
     suspend fun peekToolsForConnection(uid: String, endpointUrl: String? = null, allowCleartext: Boolean = false): List<Tool>? =
         peekToolsForConnection(uid, endpointUrl, allowCleartext, false)
@@ -252,10 +259,8 @@ class McpClientManager internal constructor(
     internal suspend fun peekToolsForConnection(uid: String, endpointUrl: String?, allowCleartext: Boolean, sessionMetadata: Boolean): List<Tool>? {
         val validatedKey = endpointUrl?.let { McpConnectionConfig(uid, it, allowCleartext).validatedKey() }
         val health = healthSnapshot(uid)
-        if (health.state == McpConnectionHealthState.AUTHENTICATION_REQUIRED || protocolFailures.containsKey(uid)) return null
-        // A quarantined endpoint must never expose a stale schema as executable. The
-        // next acquisition with a changed configuration revision clears this gate.
-        if (validatedKey != null && configurationFailures.containsKey(uid)) return null
+        // UID-only lookups must respect the same quarantine as endpoint-aware ones.
+        if (catalogueBlocked(uid, health.state)) return null
         val identity = catalogueIdentities[uid]?.takeIf {
             it.first == dev.chungjungsoo.gptmobile.data.readiness.ReadinessInvalidation.catalogueEpoch &&
                 (validatedKey == null || it.second.substringBefore('|') == validatedKey.substringBefore('|'))
@@ -293,7 +298,7 @@ class McpClientManager internal constructor(
         }
         val sameConfiguration = transportConfigurationKeys[config.connectionUid] == config.validatedKey()
         val recentResponse = state.lastSuccessAtMs?.let { nowMs() - it in 0..60_000L } == true
-        val healthy = sameConfiguration && recentResponse && state.state == McpConnectionHealthState.CONNECTED
+        val healthy = sameConfiguration && recentResponse && state.state == McpConnectionHealthState.CONNECTED && !catalogueBlocked(config.connectionUid, state.state)
         val validated = validatedCatalogues[config.connectionUid]
         val discovered = validated != null && validated.first == key && snapshot?.value == validated.second
         return McpCatalogueAvailability(snapshot != null, authorized.takeIf { sameConfiguration }, healthy, snapshot != null && healthy && authorized == true && discovered, catalogueProducers.containsKey(key), snapshot?.observedAt, state.executionVerified.takeIf { sameConfiguration }, state.executionObservedAtMs.takeIf { sameConfiguration })
@@ -360,6 +365,13 @@ class McpClientManager internal constructor(
             recordDecision(McpDiscoveryDecision.PAUSED_CONFIGURATION)
             if (passiveBackoff && !awaitCompletion) return cached(emptyList())
             throw failure
+        }
+        // Check before loading saved metadata or joining a producer. Network epoch
+        // changes cannot repair a rejected initialization on the same saved revision.
+        if (!forceRefresh && configurationFailures[config.connectionUid] == config.quarantineIdentity()) {
+            recordDecision(McpDiscoveryDecision.PAUSED_CONFIGURATION)
+            if (passiveBackoff && !awaitCompletion) return cached(emptyList())
+            throw McpEndpointConfigurationException()
         }
         if (!forceRefresh && healthSnapshot(config.connectionUid).state == McpConnectionHealthState.AUTHENTICATION_REQUIRED && providerCooldowns[config.connectionUid]?.first == config.validatedKey()) {
             recordDecision(McpDiscoveryDecision.PAUSED_AUTHENTICATION)

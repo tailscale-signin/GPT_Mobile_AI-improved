@@ -481,6 +481,9 @@ class ChatViewModelStartupTest {
             every { queue.gatewayStates } returns realQueue.gatewayStates
             every { queue.observe(any()) } answers { realQueue.observe(firstArg()) }
             every { queue.pausedProfiles(any()) } answers { realQueue.pausedProfiles(firstArg()) }
+            // Count logical submissions at the forwarding boundary. A suspended spy
+            // can observe multiple resumptions of the same Room operation.
+            val forwarded = java.util.concurrent.ConcurrentLinkedQueue<Triple<Int, String, PendingPromptPayload>>()
             val enqueueStarted = CompletableDeferred<Triple<Int, String, PendingPromptPayload>>()
             coEvery { queue.enqueue(any(), any(), any(), any()) } coAnswers {
                 val chatId = firstArg<Int>()
@@ -489,6 +492,8 @@ class ChatViewModelStartupTest {
                 val deduplicationKey = arg<String?>(3)
                 enqueueStarted.complete(Triple(chatId, text, payload))
                 releaseEnqueue.await()
+                assertNull(deduplicationKey)
+                forwarded.add(Triple(chatId, text, payload))
                 realQueue.enqueue(chatId, text, payload, deduplicationKey)
             }
             val dao = db.agentPersistenceDao()
@@ -606,8 +611,7 @@ class ChatViewModelStartupTest {
             }
             withContext(Dispatchers.Main) { model.askQuestion() }
             coVerify(exactly = 1) { queue.enqueue(any(), any(), any(), any()) }
-            coVerify(exactly = 1) { realQueue.enqueue(any(), any(), any(), any()) }
-            coVerify(exactly = 1) { realQueue.enqueue(chatId, prompt, submittedPayload, null) }
+            assertEquals(listOf(Triple(chatId, prompt, submittedPayload)), forwarded.toList())
             coVerify(exactly = 1) { known.remembered(selected) }
             coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
             verify(exactly = 0) { coordinator.start(any()) }

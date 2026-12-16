@@ -60,6 +60,44 @@ class GitHubChecklistReadProgressTest {
         assertFalse(GitHubChecklistReadProgress("Test all GitHub integration").advances(call, foreign))
     }
 
+    @Test fun uncertainOrUndeliveredResultsCannotRetireTheRequiredSchema() {
+        val call = page(1).calls.single()
+        val result = AgentToolResult(call.callId, ToolResultContent.Json(JsonObject(emptyMap())), false)
+        fun complete(value: AgentToolResult) = githubSchemaPhaseComplete(call.name, value, call.arguments)
+        assertTrue(complete(result))
+        assertFalse(complete(result.copy(outputBudgetExhausted = true)))
+        assertFalse(complete(result.copy(combinedWorkBudgetExhausted = true)))
+        val failures = listOf(
+            """{"requires_reconciliation":true}""",
+            """{"unknown_mutations":1}""",
+            """{"phase":"PARTIAL_ACCEPTED"}""",
+            """{"phase":"OUTCOME_UNKNOWN"}""",
+            """{"parent_result_successful":false}"""
+        )
+        for (failure in failures) {
+            assertFalse(complete(result.copy(executionReceipt = Json.parseToJsonElement(failure).jsonObject)))
+        }
+    }
+
+    @Test fun mismatchedSelectorsAndUnreconciledReceiptsCannotSpendProgress() {
+        val exchange = page(1)
+        val call = exchange.calls.single().copy(name = "github_release", arguments = Json.parseToJsonElement("""{"action":"detail","release_id":7}""").jsonObject)
+        val original = exchange.results.single()
+        val receipt = requireNotNull(original.executionReceipt) - "pagination_progress"
+        fun observation(id: Int, extra: JsonObject = JsonObject(emptyMap())) = original.copy(
+            content = ToolResultContent.Json(Json.parseToJsonElement("""{"id":$id}""")),
+            executionReceipt = JsonObject(receipt + extra + ("resource_context" to Json.parseToJsonElement("""{"owner":"o","repo":"r","release_id":$id}""")))
+        )
+        val progress = GitHubChecklistReadProgress("Test all GitHub integration")
+        assertFalse(progress.advances(call, observation(8)))
+        assertFalse(progress.advances(call, observation(7, JsonObject(mapOf("requires_reconciliation" to JsonPrimitive(true))))))
+        assertFalse(progress.advances(call, observation(7, JsonObject(mapOf("unknown_mutations" to JsonPrimitive(1))))))
+        assertTrue(progress.advances(call, observation(7)))
+        assertFalse(progress.advances(call, observation(7)))
+        val next = call.copy(callId = "next", arguments = JsonObject(call.arguments + ("release_id" to JsonPrimitive(8))))
+        assertTrue(progress.advances(next, observation(8).copy(callId = next.callId)))
+    }
+
     @Test fun failedForeignReplayedAndUnboundObservationsCannotCreateChecklistProgress() {
         val exchange = page(1)
         val call = exchange.calls.single()

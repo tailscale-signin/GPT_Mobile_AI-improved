@@ -147,7 +147,15 @@ internal fun providerSchemaTokens(tool: AgentToolDefinition, githubMode: Boolean
 
 /** Only advance after a delivered success whose native response offers no further page for this operation. */
 internal fun githubSchemaPhaseComplete(name: String, result: AgentToolResult, arguments: JsonObject?, restoredJournal: Boolean = false): Boolean {
-    if (result.isError) return false
+    if (result.isError || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) return false
+    val execution = result.executionReceipt
+    if (execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
+        execution?.get("parent_result_successful") == JsonPrimitive(false) ||
+        (execution?.get("phase") as? JsonPrimitive)?.content in setOf("OUTCOME_UNKNOWN", "PARTIAL_ACCEPTED") ||
+        execution?.get("unknown_mutations")?.let { it != JsonPrimitive(0) } == true
+    ) {
+        return false
+    }
     if (!result.dispatched || result.sharedResult && !restoredJournal) {
         val call = ProviderEvent.ToolCall(result.callId, name, arguments ?: return false)
         if (GitHubReplayRecovery.checkpointPage(call, result) == null) return false

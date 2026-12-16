@@ -11,6 +11,10 @@ import kotlinx.serialization.json.intOrNull
 /** Checklist transport coverage may advance even when it supplies no new source code. */
 internal class GitHubChecklistReadProgress(task: String) {
     private val required = GitHubTestChecklist.integration(task)
+    private val identityFields = setOf(
+        "commit_sha", "base_sha", "head_sha", "expected_head_sha", "expected_base_sha", "workflow_id", "run_id", "run_attempt",
+        "job_id", "pull_number", "issue_number", "milestone_number", "release_id", "tag_name", "path", "ref", "branch"
+    )
     private val operations = linkedSetOf<String>()
     private val pages = linkedMapOf<String, Pair<Set<Int>, Int>>()
 
@@ -35,7 +39,9 @@ internal class GitHubChecklistReadProgress(task: String) {
             receipt["parent_result_successful"] != JsonPrimitive(true) ||
             listOf("call_id", "saved_view_source_call_id").any { it in receipt && receipt[it] != JsonPrimitive(call.callId) } ||
             receipt.number("read_response_observations")?.let { it > 0 } != true ||
-            receipt.number("mutation_requests") != 0
+            receipt.number("mutation_requests") != 0 ||
+            receipt["requires_reconciliation"] == JsonPrimitive(true) ||
+            listOf("accepted_mutations", "rejected_mutations", "unknown_mutations").any { it in receipt && receipt.number(it) != 0 }
         ) {
             return false
         }
@@ -47,7 +53,9 @@ internal class GitHubChecklistReadProgress(task: String) {
         }
         val action = (call.arguments["action"] as? JsonPrimitive)?.content.orEmpty()
         // Page sizes, timestamps and changed response hashes cannot create new capability coverage.
-        val selectors = call.arguments.filterKeys { it in setOf("commit_sha", "head_sha", "expected_head_sha", "run_id", "run_attempt", "job_id", "pull_number", "issue_number", "path", "ref", "branch") }.toSortedMap()
+        // Older receipts omit some selectors. A conflicting value is never a fresh observation.
+        if (identityFields.any { it in call.arguments && it in resource && call.arguments[it] != resource[it] }) return false
+        val selectors = call.arguments.filterKeys { it in identityFields }.toSortedMap()
         val key = "${call.name}|$scope|$action|$selectors"
         val raw = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return false
         val data = GitHubSemanticSummary.data(raw)

@@ -373,7 +373,7 @@ class ProgressiveToolCatalog(
                         buildJsonObject {
                             put("type", "string")
                             put("maxLength", 4096)
-                            put("description", "Find capabilities with query alone, for example {\"query\":\"web search crawler\",\"catalog_only\":true}. Do not put an inventory operation such as names in action.")
+                            put("description", "Keywords only. Omit action for search.")
                         }
                     )
                     if (githubMode) put("repository_hint", RepositoryToolHint.schema)
@@ -389,14 +389,14 @@ class ProgressiveToolCatalog(
                         "action",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "A tool-specific action from exactly one returned tool's schema. Supply names with exactly that tool; omit action for keyword search or inventory listing.")
+                            put("description", "Schema action for exactly one tool in names.")
                         }
                     )
                     put(
                         "catalog_only",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "True only inspects the current authorized snapshot and starts no connection. If acquisition is pending, use the returned acquisition_call once; false permits authorized schema acquisition, never a tool action.")
+                            put("description", "True: offline catalog. Follow acquisition_call once if pending. False: acquire schemas only.")
                         }
                     )
                     put(

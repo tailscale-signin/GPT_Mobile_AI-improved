@@ -26,7 +26,10 @@ internal object OpenAiResponsesReasoning {
             return if (disableSupport(apiUrl, model) == true) ReasoningConfig(effort = "none") else null
         }
         if (!mechanical && apiUrl.trim().trimEnd('/') == "https://api.openai.com/v1" &&
-            model in nativeProMode && constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+            model in nativeProMode && (
+                constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO ||
+                    constraints.gitHubEffort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
+                )
         ) {
             return ReasoningConfig(mode = "pro", summary = "auto")
         }

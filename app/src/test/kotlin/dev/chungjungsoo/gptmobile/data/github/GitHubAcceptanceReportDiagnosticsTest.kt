@@ -494,6 +494,18 @@ class GitHubAcceptanceReportDiagnosticsTest {
         put("acceptance", "private missing evidence for $id")
     }
 
+    @Test fun missingMilestoneAndOperationIdentityCountAsInputBlockers() {
+        val verdict = Json.parseToJsonElement(
+            """{"acceptance_ledger":{"requirements":[{"id":"milestone","required":true,"state":"BLOCKED","blocker_code":"MILESTONE_ID_REQUIRED"},{"id":"operation","required":true,"state":"BLOCKED","blocker_code":"OPERATION_IDENTITY_REQUIRED"},{"id":"continuation","required":true,"state":"BLOCKED","blocker_code":"CONTINUATION_REQUIRED"},{"id":"failed","required":true,"state":"FAIL","blocker_code":"OPERATION_FAILED"},{"id":"optional","required":false,"state":"BLOCKED","blocker_code":"MILESTONE_ID_REQUIRED"}]}}"""
+        ) as JsonObject
+        for (retained in listOf(false, true)) {
+            val fields = GitHubAcceptanceReportDiagnostics.fields(verdict, retained)
+            assertEquals(JsonPrimitive(2), fields["acceptance_input_blocked_total"])
+            assertEquals(JsonPrimitive(1), fields["acceptance_continuation_blocked_total"])
+            assertEquals(JsonPrimitive(4), fields["unmet_criterion_count"])
+        }
+    }
+
     @Test fun blockerTotalsIncludeCriteriaOutsideTheCompactSample() {
         val rows = (1..12).map { index ->
             buildJsonObject {

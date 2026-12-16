@@ -88,6 +88,32 @@ class McpIntegratedSearchManagerTest {
     }
 
     @Test
+    fun partialSavedSearchTogglesCannotBypassGlobalDisableOrChangeUnrelatedTools() {
+        val base = ChatMcpToolConfig().withToolDisabled("other_denied")
+        val partial = McpIntegratedSearchConfig(
+            isIntegratedSearchEnabled = false,
+            toolToggles = mapOf("web_search" to true, "other_allowed" to false)
+        )
+        val applied = partial.applyToChatMcpToolConfig(base)
+        assertTrue(McpSearchToolSet.tools.none { applied.isToolEnabled(it.name) })
+        assertTrue(applied.isToolEnabled("other_allowed"))
+        assertFalse(applied.isToolEnabled("other_denied"))
+        assertTrue(McpIntegratedSearchManager(partial).getActiveTools().isEmpty())
+    }
+
+    @Test
+    fun searchProjectionCannotExpandChatLimitOrReenableExplicitDenials() {
+        val base = ChatMcpToolConfig(maxTools = 1, maxToolCalls = 2).withToolDisabled("web_search")
+        val applied = McpIntegratedSearchConfig(maxTools = 10).applyToChatMcpToolConfig(base)
+        assertEquals(1, applied.maxTools)
+        assertEquals(2, applied.maxToolCalls)
+        assertFalse(applied.isToolEnabled("web_search"))
+        assertEquals(0, McpIntegratedSearchConfig(maxTools = -1).applyToChatMcpToolConfig(base).maxTools)
+        assertTrue(McpIntegratedSearchManager(McpIntegratedSearchConfig(maxTools = -1)).getActiveTools().isEmpty())
+        assertEquals(0, McpIntegratedSearchConfig(maxTools = 10).applyToChatMcpToolConfig(base.copy(maxTools = 0)).maxTools)
+    }
+
+    @Test
     fun testApplyToChatMcpToolConfig() {
         val manager = McpIntegratedSearchManager()
         manager.setMaxTools(1)

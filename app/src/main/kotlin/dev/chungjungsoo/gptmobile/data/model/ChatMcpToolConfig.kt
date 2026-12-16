@@ -78,12 +78,7 @@ data class ChatMcpToolConfig(
             .let { if (voiceResponsePolicy?.translationOnly == true) it.copy(enabled = false, automaticResearch = false, researchEnabled = false, reviewerEnabled = false, processingOwnership = 100) else it }
 
     fun isToolEnabled(toolId: String): Boolean {
-        if (allToolsDisabled || voiceResponsePolicy?.translationOnly == true) return false
-        return if (allowAllByDefault) {
-            !disabledToolIds.contains(toolId)
-        } else {
-            enabledToolIds.contains(toolId)
-        }
+        return isToolEnabled(listOf(toolId))
     }
 
     /** A connection, model alias or original tool name may identify the same tool. */

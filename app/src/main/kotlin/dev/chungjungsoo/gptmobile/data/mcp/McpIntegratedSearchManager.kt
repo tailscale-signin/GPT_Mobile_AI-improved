@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * State representing MCPSearch integrated search configuration and individual tool toggles.
@@ -29,10 +30,9 @@ data class McpIntegratedSearchConfig(
      */
     fun applyToChatMcpToolConfig(baseConfig: ChatMcpToolConfig): ChatMcpToolConfig {
         // Apply only search-tool restrictions; preserve every unrelated chat toggle.
-        val disabledSearchTools = toolToggles.filter { (name, enabled) ->
-            !isIntegratedSearchEnabled || !enabled
-        }.keys
-        return baseConfig.copy(maxTools = maxTools ?: baseConfig.maxTools).let { config ->
+        val disabledSearchTools = McpSearchToolSet.tools.map { it.name }.filterNot(::isToolEnabled)
+        val restrictedLimit = listOfNotNull(baseConfig.maxTools, maxTools).minOrNull()?.coerceAtLeast(0)
+        return baseConfig.copy(maxTools = restrictedLimit).let { config ->
             disabledSearchTools.fold(config) { current, name -> current.withToolDisabled(name) }
         }
     }
@@ -67,18 +67,16 @@ class McpIntegratedSearchManager(
     override fun getSearchConfig(): McpIntegratedSearchConfig = _searchConfigFlow.value
 
     override fun setIntegratedSearchEnabled(enabled: Boolean) {
-        _searchConfigFlow.value = _searchConfigFlow.value.copy(isIntegratedSearchEnabled = enabled)
+        _searchConfigFlow.update { it.copy(isIntegratedSearchEnabled = enabled) }
     }
 
     override fun setToolEnabled(toolName: String, enabled: Boolean) {
-        val currentToggles = _searchConfigFlow.value.toolToggles.toMutableMap()
-        currentToggles[toolName] = enabled
-        _searchConfigFlow.value = _searchConfigFlow.value.copy(toolToggles = currentToggles)
+        _searchConfigFlow.update { it.copy(toolToggles = it.toolToggles + (toolName to enabled)) }
     }
 
     override fun setMaxTools(limit: Int?) {
         val clampedLimit = limit?.coerceAtLeast(0)
-        _searchConfigFlow.value = _searchConfigFlow.value.copy(maxTools = clampedLimit)
+        _searchConfigFlow.update { it.copy(maxTools = clampedLimit) }
     }
 
     override fun resetToDefaults() {
@@ -98,7 +96,7 @@ class McpIntegratedSearchManager(
         }
 
         return if (config.maxTools != null) {
-            enabledTools.take(config.maxTools)
+            enabledTools.take(config.maxTools.coerceAtLeast(0))
         } else {
             enabledTools
         }

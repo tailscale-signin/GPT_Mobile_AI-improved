@@ -10,8 +10,8 @@ on:
       - 'scripts/tests/test_gateway_graph_http_qualification.py'
       - 'gateway/v14/code_graph/index_jobs.py'
 concurrency:
-  group: gateway-windows-restart-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: false
+  group: gateway-windows-restart-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

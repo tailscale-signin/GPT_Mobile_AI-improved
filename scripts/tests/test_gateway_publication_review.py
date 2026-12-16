@@ -1,11 +1,13 @@
 import sqlite3
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import reconcile_gateway_publication as review
+from validation import qualify_gateway_branch_policy as policy
 
 
 class LocalPublicationReviewTests(unittest.TestCase):
@@ -70,3 +72,83 @@ assert job == {'data': {'retained': 'original'}}
         with self.assertRaises(ValueError):
             review.close_reviewed(self.db, 'one', row, 'f' * 64, 'unknown')
         self.assertEqual(row, review.inspect(self.db, 'one'))
+
+
+class BranchPolicyRevisionTests(unittest.TestCase):
+    class PolicyUnavailable(ValueError):
+        pass
+
+    class Backend:
+        def __init__(self, revisions):
+            self.revisions = iter(revisions)
+            self.reads = 0
+
+        def root(self, job):
+            return '/repos/fixture'
+
+        def api(self, path, *, job, read_only):
+            assert read_only is True
+            self.reads += 1
+            head, base, node = next(self.revisions)
+            self.record_evidence(job, dict(method='GET', path=path, status=200))
+            repo = {'full_name': policy.REPOSITORY}
+            return dict(number=policy.PULL, draft=True, state='open', node_id=node,
+                        head=dict(repo=repo, ref=policy.BRANCH, sha=head * 40),
+                        base=dict(repo=repo, ref='main', sha=base * 40))
+
+    def run_observation(self, revisions, gate=None, max_attempts=3, deadline=None):
+        backend = self.Backend(revisions)
+        job = {'data': {}, 'deadline': time.time() + 60 if deadline is None else deadline}
+        return policy.observe_stable_draft(backend, job, gate or self.withhold,
+                                           self.PolicyUnavailable, max_attempts)
+
+    def withhold(self, backend, job, subject):
+        self.assertEqual(subject['head_sha'], job['data']['head_sha'])
+        for method, path, status in [('POST', '/graphql', 200),
+                                     ('GET', backend.root(job) + '/branches/main/protection', 403),
+                                     ('GET', backend.root(job) + '/rules/branches/main', 200)]:
+            backend.record_evidence(job, dict(method=method, path=path, status=status))
+        raise self.PolicyUnavailable()
+
+    def test_changed_head_discards_prior_attempt_and_requalifies_stable_revision(self):
+        before, checks, classic, active, graphql = self.run_observation(
+            [('a', 'b', 'node'), ('c', 'b', 'node'), ('c', 'b', 'node'), ('c', 'b', 'node')])
+        self.assertEqual('c' * 40, before['head_sha'])
+        self.assertTrue(all(checks.values()))
+        self.assertEqual(([403], [200], [200]), (classic, active, graphql))
+
+    def test_continuous_churn_exhausts_bound_and_changed_identity_fails(self):
+        with self.assertRaisesRegex(ValueError, 'No stable live draft'):
+            self.run_observation([('a', 'b', 'node'), ('c', 'b', 'node')] * 3)
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            self.run_observation([('a', 'b', 'node'), ('c', 'b', 'different')])
+        with self.assertRaisesRegex(ValueError, 'No stable live draft'):
+            self.run_observation([], deadline=time.time() - 1)
+
+    def test_only_proven_revision_errors_can_retry(self):
+        def gate(backend, job, subject):
+            if subject['head_sha'] == 'a' * 40:
+                raise ValueError('PR changed during inspection')
+            self.withhold(backend, job, subject)
+        before, *_ = self.run_observation(
+            [('a', 'b', 'node'), ('c', 'b', 'node'), ('c', 'b', 'node'), ('c', 'b', 'node')], gate)
+        self.assertEqual('c' * 40, before['head_sha'])
+        with self.assertRaisesRegex(ValueError, 'PR changed during inspection'):
+            self.run_observation([('a', 'b', 'node')] * 2, gate)
+        def unrelated(*args):
+            raise ValueError('Unrecognized CI aggregate state')
+        with self.assertRaisesRegex(ValueError, 'Unrecognized CI'):
+            self.run_observation([('a', 'b', 'node'), ('c', 'b', 'node')], unrelated)
+
+    def test_mutations_and_incomplete_observations_cannot_pass(self):
+        def unsafe(backend, job, subject):
+            backend.record_evidence(job, dict(method='PATCH', path='/pulls/2651', status=200))
+            self.withhold(backend, job, subject)
+        with self.assertRaisesRegex(ValueError, 'non-observation'):
+            self.run_observation([('a', 'b', 'node'), ('c', 'b', 'node')], unsafe)
+        def incomplete(*args):
+            raise self.PolicyUnavailable()
+        with self.assertRaisesRegex(ValueError, 'Incomplete policy qualification'):
+            self.run_observation([('a', 'b', 'node')] * 2, incomplete)
+        with self.assertRaisesRegex(ValueError, 'did not withhold'):
+            self.run_observation([('a', 'b', 'node')], lambda *args: None)

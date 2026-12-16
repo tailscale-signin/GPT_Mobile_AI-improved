@@ -6,9 +6,11 @@ import dev.chungjungsoo.gptmobile.data.dto.openai.request.ReasoningConfig
 internal object OpenAiResponsesReasoning {
     private val optional = setOf(
         "gpt-5.1", "gpt-5.1-2025-11-13", "gpt-5.2", "gpt-5.2-2025-12-11",
-        "gpt-5.4", "gpt-5.4-2026-03-05", "gpt-5.5", "gpt-5.6", "gpt-5.6-sol"
+        "gpt-5.4", "gpt-5.4-2026-03-05", "gpt-5.5", "gpt-5.6", "gpt-5.6-sol",
+        "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"
     )
     private val mandatory = setOf("gpt-5-pro", "gpt-5-pro-2025-10-06", "gpt-5.2-pro", "gpt-5.2-pro-2025-12-11")
+    private val nativeProMode = setOf("gpt-6.3-astra", "gpt-6.2-astra")
 
     fun disableSupport(apiUrl: String, model: String?): Boolean? {
         if (apiUrl.trim().trimEnd('/') != "https://api.openai.com/v1") return null
@@ -22,6 +24,11 @@ internal object OpenAiResponsesReasoning {
     fun request(apiUrl: String, model: String, enabled: Boolean, constraints: RequestConstraints, mechanical: Boolean): ReasoningConfig? {
         if (!constraints.reasoningEnabled(enabled)) {
             return if (disableSupport(apiUrl, model) == true) ReasoningConfig(effort = "none") else null
+        }
+        if (!mechanical && apiUrl.trim().trimEnd('/') == "https://api.openai.com/v1" &&
+            model in nativeProMode && constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        ) {
+            return ReasoningConfig(mode = "pro", summary = "auto")
         }
         val effort = if (mechanical) "low" else GitHubReasoningPolicy.requestedOpenAiEffort(model, constraints)
         return ReasoningConfig(effort = effort, summary = "auto")

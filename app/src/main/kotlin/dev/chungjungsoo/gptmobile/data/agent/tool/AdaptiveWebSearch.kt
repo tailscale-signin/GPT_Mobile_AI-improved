@@ -254,7 +254,7 @@ internal object AuthoritativeSearchEvidence {
         val name = statusQuestion.matchEntire(query)?.groupValues?.get(1) ?: return false
         val subject = Regex.escape(name)
         val clause = when {
-            query.startsWith("did ") -> Regex("""\bdid\s+$subject\s+die\b""")
+            query.startsWith("did ") -> Regex("""\b$subject\s+(?:(?:has\s+)?(?:died|passed away)|dies|is dead)\b""")
             query.startsWith("has ") -> Regex("""\b$subject\s+has\s+(?:died|passed away)\b""")
             else -> Regex("""\b$subject\s+(?:is|was)\s+(?:still\s+)?(?:alive|dead)\b|\b$subject\s+(?:died|passes away|dies)\b""")
         }

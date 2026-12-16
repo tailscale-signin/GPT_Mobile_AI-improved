@@ -77,6 +77,7 @@ internal class IntelligenceRunControlScope(
 
     private val mutex = Mutex()
     private val retired = AtomicBoolean(false)
+
     // Serialize the synchronous UI publication with retirement, independently of suspended storage/authority reads.
     private val publicationLock = Any()
 

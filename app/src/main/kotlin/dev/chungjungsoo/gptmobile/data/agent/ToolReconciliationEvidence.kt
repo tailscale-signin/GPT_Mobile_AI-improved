@@ -27,7 +27,8 @@ internal object ToolReconciliationEvidence {
         return receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
             (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
             observedDebt ||
-            !replayableRead && result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
+            !replayableRead &&
+            result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
     }
 
     /** A delivered answer can remain useful while completion is still blocked by operation debt. */

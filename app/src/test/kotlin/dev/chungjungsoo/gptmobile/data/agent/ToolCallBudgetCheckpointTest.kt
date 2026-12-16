@@ -349,6 +349,35 @@ class ToolCallBudgetCheckpointTest {
         assertEquals(1, checkpoint().acquire(3))
     }
 
+    @Test fun corruptCheckpointCannotBeOverwrittenByExplicitRenewal() = runTest {
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("renewal-corrupt-state", { row }, { row = it })
+        checkpoint.initialize(2, "original")
+        checkpoint.remainingResultBytes(128)
+        ToolMetadataBudget(2, 10_000, checkpoint) { 1000 }.reserveRequest()
+        checkpoint.acquire(2)
+        val valid = checkNotNull(row)
+        val corruptions = listOf(
+            JsonObject(valid + ("version" to JsonPrimitive(99))),
+            JsonObject(valid - "limit"),
+            JsonObject(valid + ("used" to JsonPrimitive(-1))),
+            JsonObject(valid - "result_bytes"),
+            JsonObject(valid + ("result_bytes" to buildJsonObject { put("version", 1) })),
+            JsonObject(valid + ("metadata_requests" to buildJsonObject { put("version", 1) }))
+        )
+        for (corrupt in corruptions) {
+            row = corrupt
+            assertTrue(runCatching { checkpoint.initialize(100, "newly-authorized") }.isFailure)
+            assertEquals(corrupt, row)
+            assertTrue(runCatching { checkpoint.initialize(2) }.isFailure)
+            assertEquals(corrupt, row)
+        }
+        row = valid
+        assertEquals(1, checkpoint.initialize(2))
+        assertEquals(0, checkpoint.initialize(3, "newly-authorized"))
+        assertEquals(1, checkpoint.acquire(3))
+    }
+
     @Test fun malformedRenewalHistoryCannotBeReplacedByANewAllowance() = runTest {
         var row: JsonObject? = null
         val checkpoint = ToolCallBudgetCheckpoint("renewal-invalid-history", { row }, { row = it })

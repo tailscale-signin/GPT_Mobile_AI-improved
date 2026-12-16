@@ -23,6 +23,7 @@ class ToolCallBudgetCheckpoint(
         require(explicitRenewalId == null || explicitRenewalId.isNotBlank() && explicitRenewalId.length <= 256)
         val previous = read()
         check(previous != null || !hasRecord()) { "The existing tool allowance is unreadable; it cannot be reset automatically." }
+        if (previous != null) validateForInitialization(previous)
         val priorRenewal = previous?.get("renewal")?.let(::renewalIdentity)
         val retired = previous?.get("retired_renewals")?.let { value ->
             require(value is JsonArray && value.size <= MAX_RETIRED_RENEWALS)
@@ -107,11 +108,9 @@ class ToolCallBudgetCheckpoint(
             // consume retained evidence or independently funded source projections.
             spent = if (callsUsed == 0) 0 else accepted
         } else {
-            require(retained is JsonObject && retained["version"] == JsonPrimitive(1))
-            val priorLimit = requireNotNull((retained["limit"] as? JsonPrimitive)?.intOrNull).also { require(it >= 0) }
-            spent = requireNotNull((retained["used"] as? JsonPrimitive)?.intOrNull).also { require(it in 0..priorLimit) }
-            val effective = requireNotNull((retained["effective_limit"] as? JsonPrimitive)?.intOrNull).also { require(it in 0..priorLimit) }
-            accepted = minOf(priorLimit, effective, limit.coerceAtLeast(0))
+            val prior = resultAllowance(retained)
+            spent = prior.spent
+            accepted = minOf(prior.limit, prior.effective, limit.coerceAtLeast(0))
         }
         val available = (accepted.toLong() - spent).coerceAtLeast(0).toInt()
         val (result, charged) = project(available)
@@ -127,6 +126,25 @@ class ToolCallBudgetCheckpoint(
     }
 
     internal suspend fun remainingResultBytes(limit: Int): Int = withResultAllowance(limit) { it to 0 }
+
+    private data class ResultAllowance(val limit: Int, val spent: Int, val effective: Int)
+
+    private fun resultAllowance(value: kotlinx.serialization.json.JsonElement): ResultAllowance {
+        require(value is JsonObject && value["version"] == JsonPrimitive(1))
+        val limit = requireNotNull((value["limit"] as? JsonPrimitive)?.intOrNull).also { require(it >= 0) }
+        val spent = requireNotNull((value["used"] as? JsonPrimitive)?.intOrNull).also { require(it in 0..limit) }
+        val effective = requireNotNull((value["effective_limit"] as? JsonPrimitive)?.intOrNull).also { require(it in 0..limit) }
+        return ResultAllowance(limit, spent, effective)
+    }
+
+    private fun validateForInitialization(state: JsonObject) {
+        used(state)
+        requireNotNull((state["limit"] as? JsonPrimitive)?.intOrNull).also { require(it >= 0) }
+        state["metadata_requests"]?.takeUnless { it == JsonNull }?.let {
+            ToolMetadataBudget.State.from(it as? JsonObject ?: error("Invalid metadata allowance"))
+        }
+        state["result_bytes"]?.let(::resultAllowance)
+    }
 
     private fun renewalIdentity(value: kotlinx.serialization.json.JsonElement): String {
         require(value is JsonPrimitive && value.isString)

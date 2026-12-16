@@ -99,6 +99,10 @@ data class ReasoningConfig(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val effort: String? = null,
 
+    @SerialName("mode")
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val mode: String? = null,
+
     @SerialName("summary")
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val summary: String? = null

@@ -169,13 +169,15 @@ class ComposerControlsInstrumentedTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(500)
         val middle = composeRule.onNodeWithTag("chat_input_glass").getUnclippedBoundsInRoot()
-        assertTrue("Collapse is still moving halfway through its one-second transition", middle.height < expanded.height && middle.height > 56.dp)
+        val middleHeight = middle.bottom - middle.top
+        val expandedHeight = expanded.bottom - expanded.top
+        assertTrue("Collapse is still moving halfway through its one-second transition", middleHeight < expandedHeight && middleHeight > 56.dp)
         val plus = composeRule.onNodeWithTag("chat_attach").getUnclippedBoundsInRoot()
         val send = composeRule.onNodeWithTag("chat_send").getUnclippedBoundsInRoot()
         assertEquals("Both controls share the same animated row", plus.top.value, send.top.value, 0.5f)
         composeRule.mainClock.advanceTimeBy(550)
         val compact = composeRule.onNodeWithTag("chat_input_glass").getUnclippedBoundsInRoot()
-        assertEquals(56f, compact.height.value, 1f)
+        assertEquals(56f, (compact.bottom - compact.top).value, 1f)
         composeRule.runOnIdle { assertEquals(draft, input.text.toString()) }
         composeRule.mainClock.autoAdvance = true
         composeRule.onNodeWithTag("chat_message_input").performClick()

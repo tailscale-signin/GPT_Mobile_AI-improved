@@ -95,8 +95,11 @@ internal class GitHubRestPagination {
                 !sameOrigin(current, target) ||
                 !sameEndpoint(current, target, origin, authentication) ||
                 params?.minus("page") != args.minus("page") ||
-                number <= 1 || previous != number - 1
-            ) invalid = true
+                number <= 1 ||
+                previous != number - 1
+            ) {
+                invalid = true
+            }
         }
         lastEntries.singleOrNull()?.let { entry ->
             val target = runCatching { URI(entry.groupValues[1]) }.getOrNull()

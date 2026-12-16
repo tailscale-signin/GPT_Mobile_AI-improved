@@ -189,6 +189,33 @@ class GitHubReadRoundProgressTest {
         }
     }
 
+    @Test fun repeatedFailedReleaseReadsRequestOneReplanWithoutAdmittingMutations() {
+        fun failure(id: String, action: String, tag: String): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(
+                id,
+                "github_release",
+                buildJsonObject {
+                    put("action", action)
+                    put("owner", "owner")
+                    put("repo", "repo")
+                    put("tag", tag)
+                }
+            )
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text("unavailable"), true, errorCode = "TOOL_TIMEOUT")))
+        }
+        for (action in listOf("status", "tags", "detail")) {
+            val guard = GitHubReadRoundProgress()
+            assertFalse(guard.replan(failure("one", action, "v1"), 1))
+            assertFalse(guard.replan(failure("two", action, "v2"), 1))
+            assertTrue(guard.replan(failure("three", action, "v2"), 1))
+            assertFalse(guard.replan(failure("four", action, "v2"), 1))
+        }
+        val mutation = GitHubReadRoundProgress()
+        repeat(4) {
+            assertFalse(mutation.replan(failure(it.toString(), "publish", "v1"), 1))
+        }
+    }
+
     private fun searchPage(id: Int, start: Int, end: Int, items: String = "[]", query: String = "needle"): AgentToolExchange {
         val pageSearchId = if (query == "needle") searchId else GitHubRepositoryStateStore.digest(query)
         val rows = Json.parseToJsonElement(items) as JsonArray

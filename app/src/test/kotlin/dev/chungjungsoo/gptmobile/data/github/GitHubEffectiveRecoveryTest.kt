@@ -30,6 +30,9 @@ class GitHubEffectiveRecoveryTest {
             val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
             assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(uncertain).kind)
             assertTrue(GitHubExecutionContinuation.incompleteMessage(uncertain, emptyMap()).contains("saved remote operation"))
+            val staleDetail = buildJsonObject { put("detail", "Repeat the previous request") }
+            val uncertainWithDetail = JsonObject(uncertain + ("stop_reason" to staleDetail))
+            assertTrue(GitHubExecutionContinuation.incompleteMessage(uncertainWithDetail, emptyMap()).contains("saved remote operation"))
         }
     }
 

@@ -780,10 +780,11 @@ internal object GitHubExecutionContinuation {
         val criterion = listOf("criterion", "requirement", "id").firstNotNullOfOrNull { key ->
             (missing?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
         }
+        val recovery = GitHubEffectiveRecovery.resolve(report)
         val reason = when {
+            recovery.kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
+            recovery.action == "AUTHORIZE_NEW_TIME_WINDOW" -> "The accepted execution window has ended. Authorize a new window to continue the saved work; completed actions do not need to be repeated."
             detail != null -> detail
-            GitHubEffectiveRecovery.resolve(report).kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
-            GitHubEffectiveRecovery.resolve(report).action == "AUTHORIZE_NEW_TIME_WINDOW" -> "The accepted execution window has ended. Authorize a new window to continue the saved work; completed actions do not need to be repeated."
             failures.isNotEmpty() -> GitHubVerificationRecovery.advice(failures)
             criterion != null -> ""
             else -> "Some required checks still need evidence. Review the remaining requirements before continuing; completed actions are saved."
@@ -828,8 +829,14 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
         }
         // Match exact selectors, binding and typed errors. Credential, provider, write and unknown outcomes
         // have their own recovery paths. A healthy or materially different round breaks this circuit.
+        // Release metadata reads have their own response shape; only include their
+        // explicit read actions in the failed-selector circuit, not source coverage.
+        val releaseReadsOnly = exchange.calls.all {
+            it.name.githubOperationFamily() == "github_release" &&
+                (it.arguments["action"] as? JsonPrimitive)?.content in setOf("status", "tags", "detail")
+        }
         val failures = if (detectFailedReads &&
-            readsOnly &&
+            (readsOnly || releaseReadsOnly) &&
             exchange.results.size == exchange.calls.size &&
             exchange.results.all { result ->
                 result.isError &&

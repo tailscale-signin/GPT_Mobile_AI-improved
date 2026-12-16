@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "72c5b7ee4b0dc2c69d0a715b8d361d4487272ce9",
+  "sourceCommit": "b4c2640a23204a07fae8d9c4f04acd0edbe48ace",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -320,7 +320,7 @@
     "tests/test_gateway_build_reports.py": "0a10fc029d71d6ed0302943e4b4fca3b5354ca486ee8d6f4aaf628e2a1c30f80",
     "tests/test_gateway_campaign_gateway.py": "e124b86dd130fec1783e5ecc41e89bf3cec4567ef029c43b4d32aecb790a266e",
     "tests/test_gateway_campaign_powershell.py": "e03dd1b38e73d3d6365e1ae9d27254d1e97a193d74926841e0bc2514a78e766e",
-    "tests/test_gateway_capabilities.py": "f0d88a9e87bc8b2caa32f60670c5bc4054563e4553fc2cec9d1c5d511709baaf",
+    "tests/test_gateway_capabilities.py": "2fea97aedf503e5ec1298aa03ea715b50761f6e3fce15d81ab114dc673c06d61",
     "tests/test_gateway_checkpoint_capacity.py": "7ead71b338bba872f8c98db29a634f8fb33f2c4277595886f54214053fa196dd",
     "tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
     "tests/test_gateway_ci_wake.py": "fa577042e0a29072407d88fa756dfda17ac5308a06d1a82f5f4883797782e19a",

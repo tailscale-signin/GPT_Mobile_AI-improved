@@ -20,6 +20,7 @@ import org.gradle.api.artifacts.transform.TransformParameters
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.aboutLibraries
 import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
@@ -170,6 +171,41 @@ dependencies {
         from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar").attribute(privateMemoryAttribute, false)
         to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar").attribute(privateMemoryAttribute, true)
     }
+}
+
+val gatewayControlTestKeystore = layout.buildDirectory.file("test-fixtures/gateway-control.p12")
+val prepareGatewayControlTestKeystore by tasks.registering {
+    doLast {
+        val keystore = gatewayControlTestKeystore.get().asFile
+        keystore.parentFile.mkdirs()
+        keystore.delete()
+        val executableName = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "keytool.exe" else "keytool"
+        val javaHome = file(System.getProperty("java.home"))
+        val keytool = sequenceOf(javaHome.resolve("bin/$executableName"), javaHome.parentFile.resolve("bin/$executableName"))
+            .firstOrNull { it.isFile }
+            ?: error("JDK keytool is required to create the Gateway transport test certificate.")
+        val exitCode = ProcessBuilder(
+            keytool.absolutePath,
+            "-genkeypair",
+            "-alias", "gateway",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "2",
+            "-dname", "CN=localhost",
+            "-ext", "SAN=dns:localhost,ip:127.0.0.1",
+            "-storetype", "PKCS12",
+            "-keystore", keystore.absolutePath,
+            "-storepass", "gateway-host-fixture",
+            "-keypass", "gateway-host-fixture",
+            "-noprompt",
+        ).inheritIO().start().waitFor()
+        check(exitCode == 0) { "JDK keytool could not create the Gateway transport test certificate." }
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareGatewayControlTestKeystore)
+    systemProperty("gateway.connection.keystore", gatewayControlTestKeystore.get().asFile.absolutePath)
 }
 
 extensions.configure<ApplicationExtension> {

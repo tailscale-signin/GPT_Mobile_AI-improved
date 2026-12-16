@@ -60,9 +60,21 @@ class ToolCallBudgetCheckpoint(
                 deadlineAtMillis = minOf(retained.deadlineAtMillis, proposed.deadlineAtMillis)
             )
         }
-        if (reserve) ToolMetadataBudget.requireAvailable(current, now)
-        val next = if (reserve) current.copy(used = current.used + 1) else current
+        // A refused send must still retain a newly narrowed shared allowance.
+        // Otherwise an older worker could spend the previous limit or deadline.
+        val refusal = if (reserve) {
+            try {
+                ToolMetadataBudget.requireAvailable(current, now)
+                null
+            } catch (failure: ToolMetadataBudgetExceeded) {
+                failure
+            }
+        } else {
+            null
+        }
+        val next = if (reserve && refusal == null) current.copy(used = current.used + 1) else current
         if (row["metadata_requests"] != next.json()) write(JsonObject(row + mapOf("version" to JsonPrimitive(maxOf(2, (row["version"] as JsonPrimitive).intOrNull ?: 2)), "metadata_requests" to next.json())))
+        if (refusal != null) throw refusal
         next
     }
 

@@ -47,6 +47,36 @@ class ToolMetadataBudgetTest {
         assertEquals(1, recovered.snapshot().used)
     }
 
+    @Test fun rejectedReservationPersistsNarrowedLimitForEveryOwner() = runBlocking {
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("metadata-refused-limit", { row }, { row = it })
+        checkpoint.initialize(4)
+        val original = ToolMetadataBudget(8, 20_000, checkpoint) { 1000 }
+        original.reserveRequest()
+        val narrowed = ToolMetadataBudget(1, 20_000, checkpoint) { 1000 }
+        assertEquals("TOOL_METADATA_REQUEST_LIMIT", (runCatching { narrowed.reserveRequest() }.exceptionOrNull() as ToolMetadataBudgetExceeded).code)
+        assertEquals(1, original.snapshot().limit)
+        assertEquals(1, original.snapshot().used)
+        assertEquals("TOOL_METADATA_REQUEST_LIMIT", (runCatching { original.reserveRequest() }.exceptionOrNull() as ToolMetadataBudgetExceeded).code)
+        assertEquals(0, checkpoint.initialize(4))
+    }
+
+    @Test fun rejectedReservationPersistsExpiredWindowWithoutChargingAnotherRequest() = runBlocking {
+        var now = 1000L
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("metadata-refused-window", { row }, { row = it })
+        checkpoint.initialize(4)
+        val original = ToolMetadataBudget(8, 20_000, checkpoint) { now }
+        original.reserveRequest()
+        now = 1500
+        val expired = ToolMetadataBudget(8, 0, checkpoint) { now }
+        assertEquals("TOOL_METADATA_DEADLINE_REACHED", (runCatching { expired.reserveRequest() }.exceptionOrNull() as ToolMetadataBudgetExceeded).code)
+        assertEquals(1500L, original.snapshot().deadlineAtMillis)
+        assertEquals(1, original.snapshot().used)
+        assertEquals("TOOL_METADATA_DEADLINE_REACHED", (runCatching { original.reserveRequest() }.exceptionOrNull() as ToolMetadataBudgetExceeded).code)
+        assertEquals(0, checkpoint.initialize(4))
+    }
+
     @Test fun concurrentConnectionsShareOneMetadataLimitAndCannotSpendLogicalCalls() = runBlocking {
         var row: JsonObject? = null
         val checkpoint = ToolCallBudgetCheckpoint("metadata-concurrent", { row }, { row = it })

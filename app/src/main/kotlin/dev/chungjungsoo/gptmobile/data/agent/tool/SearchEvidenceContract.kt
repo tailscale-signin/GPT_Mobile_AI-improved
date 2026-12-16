@@ -53,7 +53,7 @@ internal data class SearchEvidenceContract(
             )
         }
 
-        private val materialClaim = Regex("""(?i)\b(?:dead|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
+        private val materialClaim = Regex("""(?i)\b(?:dead|die|died|alive|passed away|death|disputed|controversial|retracted|safety|recall|medical|treatment|dosage|legal|financial|investment|election)\b""")
 
         /** Collapse wire copies across query variants as well as within one search.
          * Preserve distinct or conflicting reports even when they share a topic. */

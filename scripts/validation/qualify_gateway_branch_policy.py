@@ -11,10 +11,6 @@ import time
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'gateway'))
-from v14.engineering_backend import GitHubEngineeringBackend
-from v14.engineering_check_inventory import PublicationPolicyUnavailable, require_current_draft
-from v14.package import validate_package
 
 REPOSITORY = 'tailscale-signin/GPT_Mobile_AI-improved'
 BRANCH = 'feature/windows-native-benchmark-kit'
@@ -31,7 +27,7 @@ def subject(pull):
     return {'node_id': pull['node_id'], 'head_sha': pull['head']['sha'], 'base_sha': pull['base']['sha']}
 
 
-def observe_stable_draft(backend, job, max_attempts=3):
+def observe_stable_draft(backend, job, require_draft, policy_unavailable, max_attempts=3):
     """Retry only independently observed revision churn; never combine attempts."""
     root = backend.root(job)
     path = root + '/pulls/' + str(PULL)
@@ -58,8 +54,8 @@ def observe_stable_draft(backend, job, max_attempts=3):
         job['data']['head_sha'] = before['head_sha']
         revision_error = None
         try:
-            require_current_draft(backend, job, before)
-        except PublicationPolicyUnavailable:
+            require_draft(backend, job, before)
+        except policy_unavailable:
             withheld = True
         except ValueError as error:
             if str(error) not in {
@@ -102,6 +98,11 @@ def observe_stable_draft(backend, job, max_attempts=3):
 
 
 def qualify():
+    sys.path.insert(0, str(ROOT / 'gateway'))
+    from v14.engineering_backend import GitHubEngineeringBackend
+    from v14.engineering_check_inventory import PublicationPolicyUnavailable, require_current_draft
+    from v14.package import validate_package
+
     if not os.environ.get('GATEWAY_ENGINEERING_GITHUB_TOKEN'):
         raise ValueError('A read-only installation is required')
     subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'gateway', str(Path(__file__).relative_to(ROOT))], cwd=ROOT, check=True)
@@ -113,7 +114,7 @@ def qualify():
     job = {'id': 'branch-policy-observation', 'revision': 1, 'state': 'CI', 'deadline': time.time() + 150,
            'request': {'repository': REPOSITORY, 'base': 'main', 'branch': BRANCH, 'scope': 'read'},
            'data': {'pr': PULL}}
-    before, checks, classic, active, graphql = observe_stable_draft(backend, job)
+    before, checks, classic, active, graphql = observe_stable_draft(backend, job, require_current_draft, PublicationPolicyUnavailable)
     return {'scenario': 'Withhold publication when protection is unavailable', 'end_to_end_status': 'PASSED',
             'source_revision': revision, 'repository': REPOSITORY, 'pull': PULL, 'base': 'main', 'branch': BRANCH,
             'head_sha': before['head_sha'], 'base_sha': before['base_sha'], 'checks': checks,

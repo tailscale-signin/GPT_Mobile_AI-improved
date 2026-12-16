@@ -107,8 +107,14 @@ internal object GitHubAcceptanceWork {
     }
 
     fun outstanding(report: JsonObject?): List<JsonObject> {
-        val ledger = report?.get("acceptance_ledger") as? JsonObject
-        val rows = (ledger?.get("requirements") ?: report?.get("remaining_requirements") ?: report?.get("requirements")) as? JsonArray
+        // A present canonical ledger owns the work inventory. A malformed or
+        // incomplete ledger must not silently revive stale projected criteria.
+        val rows = if (report != null && "acceptance_ledger" in report) {
+            val ledger = report["acceptance_ledger"] as? JsonObject ?: return emptyList()
+            ledger["requirements"] as? JsonArray ?: return emptyList()
+        } else {
+            (report?.get("requirements") ?: report?.get("remaining_requirements")) as? JsonArray
+        }
         return rows.orEmpty().filterIsInstance<JsonObject>().filter {
             it["required"] != JsonPrimitive(false) &&
                 it.text("state").ifBlank { it.text("acceptance_state").ifBlank { it.text("status") } } !in setOf("PASS", "PASSED", "RECOVERED", "OUT_OF_SCOPE", "NOT_REQUESTED")

@@ -51,6 +51,8 @@ def observe_stable_draft(backend, job, require_draft, policy_unavailable, max_at
             original_node = before['node_id']
         if before['node_id'] != original_node:
             raise ValueError('The live draft identity changed between attempts')
+        if time.time() >= job['deadline']:
+            break
         job['data']['head_sha'] = before['head_sha']
         revision_error = None
         try:
@@ -67,6 +69,11 @@ def observe_stable_draft(backend, job, require_draft, policy_unavailable, max_at
             withheld = False
         else:
             raise ValueError('The publication decision did not withhold the draft')
+        if not all(method == 'GET' or (method == 'POST' and url == '/graphql')
+                   for method, url, _ in observations):
+            raise ValueError('Branch policy qualification dispatched a non-observation')
+        if time.time() >= job['deadline']:
+            break
         after = subject(backend.api(path, job=job, read_only=True))
         if after['node_id'] != original_node:
             raise ValueError('The live draft identity changed during inspection')

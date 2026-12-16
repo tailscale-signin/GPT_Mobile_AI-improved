@@ -158,7 +158,14 @@ internal object GitHubChecklistSchedule {
                             value != call.name && sameConnection(call.name, value) && authorized.any { it.modelVisible && it.name == value }
                         }
                 }
-            val targetedRecovery = (priorNames?.size ?: 0) > 1 || consumedAt[call] != null || displacedPreparation
+            // A successful name-only lookup can still leave the selected action
+            // schema off the next request's wire (for example, the schema window
+            // changed between discovery and execution). Give that exact action
+            // one targeted acquisition before treating the catalog as stale.
+            // `scopedAttempted` below makes this a single recovery, not a loop.
+            val needsActionScope = supportsAction &&
+                scopedArguments.getValue(call) != (prior?.get("arguments") as? JsonObject)
+            val targetedRecovery = (priorNames?.size ?: 0) > 1 || consumedAt[call] != null || displacedPreparation || needsActionScope
             val projectedElsewhere = attemptsFor(call.name).lastOrNull()?.value?.let { receipt ->
                 val action = (receipt["arguments"] as? JsonObject)?.text("action").orEmpty()
                 receipt["success"] == JsonPrimitive(true) && action.isNotBlank() && action != call.arguments.text("action")

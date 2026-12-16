@@ -808,6 +808,20 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
     private var requested = false
     private val ciProgress = dev.chungjungsoo.gptmobile.data.agent.GitHubCiReadProgress()
 
+    /** Live operation results bind their resolved arguments; exported receipts can
+     * also carry the top-level model call identity. Contradictory identities fail closed. */
+    private fun matchesDispatchIdentity(execution: JsonObject, call: ProviderEvent.ToolCall): Boolean {
+        val evidence = execution["resolved_argument_type_evidence"] as? JsonObject
+        val hasDirect = "call_id" in execution || "tool" in execution
+        val directMatches = execution["call_id"] == JsonPrimitive(call.callId) &&
+            execution["tool"] == JsonPrimitive(call.name)
+        val hasNested = "resolved_argument_type_evidence" in execution
+        val nestedMatches = evidence?.get("schema") == JsonPrimitive("github.resolved-argument-types.v1") &&
+            evidence["call_id"] == JsonPrimitive(call.callId) &&
+            evidence["model_tool_name"] == JsonPrimitive(call.name)
+        return (hasDirect || hasNested) && (!hasDirect || directMatches) && (!hasNested || nestedMatches)
+    }
+
     fun replan(exchange: dev.chungjungsoo.gptmobile.data.agent.AgentToolExchange, elapsedMillis: Long): Boolean {
         if (requested) return false
         val call = exchange.calls.lastOrNull() ?: return false
@@ -852,8 +866,7 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
                     result.dispatched && !result.sharedResult && result.isError &&
                     result.errorCode in GitHubTransportRecovery.codes &&
                     execution?.get("schema") == JsonPrimitive("github.dispatch.v1") &&
-                    execution["call_id"] == JsonPrimitive(item.callId) &&
-                    execution["tool"] == JsonPrimitive(item.name) &&
+                    matchesDispatchIdentity(execution, item) &&
                     execution["error_code"] == JsonPrimitive(result.errorCode) &&
                     execution["phase"] == JsonPrimitive("READ_FAILED") &&
                     execution["requires_reconciliation"] == JsonPrimitive(false) &&

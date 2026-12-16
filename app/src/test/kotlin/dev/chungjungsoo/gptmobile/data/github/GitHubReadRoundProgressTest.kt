@@ -250,6 +250,23 @@ class GitHubReadRoundProgressTest {
             assertFalse(GitHubReadRoundProgress().replan(round.copy(results = listOf(round.results.single().copy(sharedResult = true))), 1))
             assertFalse(GitHubReadRoundProgress().replan(round.copy(results = listOf(round.results.single().copy(callId = "other"))), 1))
         }
+        val native = failed("github_release__github_api", "tags")
+        val result = native.results.single()
+        val direct = requireNotNull(result.executionReceipt)
+        val call = native.calls.single()
+        val nested = buildJsonObject {
+            put("schema", "github.resolved-argument-types.v1")
+            put("call_id", call.callId)
+            put("model_tool_name", call.name)
+        }
+        fun withReceipt(receipt: JsonObject) = native.copy(results = listOf(result.copy(executionReceipt = receipt)))
+        val live = JsonObject(direct - "call_id" - "tool" + ("resolved_argument_type_evidence" to nested))
+        assertTrue(GitHubReadRoundProgress().replan(withReceipt(live), 1))
+        assertTrue(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct + ("resolved_argument_type_evidence" to nested))), 1))
+        val wrong = JsonObject(nested + ("model_tool_name" to JsonPrimitive("github_issue__github_api")))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct + ("resolved_argument_type_evidence" to wrong))), 1))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(live + ("resolved_argument_type_evidence" to wrong))), 1))
+        assertFalse(GitHubReadRoundProgress().replan(withReceipt(JsonObject(direct - "call_id" - "tool")), 1))
         assertFalse(GitHubReadRoundProgress().replan(failed("github_release", "publish"), 1))
         assertTrue(GitHubExecutionContinuation.replanInstruction("Review releases", "Continue").contains("do not repeat the exhausted request"))
     }

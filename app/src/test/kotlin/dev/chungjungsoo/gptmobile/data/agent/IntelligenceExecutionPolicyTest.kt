@@ -37,7 +37,7 @@ class IntelligenceExecutionPolicyTest {
     @Test
     fun explicitFreshnessAndCompoundQuestionsReceiveProportionalReview() {
         val fresh = listOf("What is the latest release?", "Who is the president right now?", "What are today's prices?")
-        val compound = listOf("Who wrote Hamlet? Who wrote Macbeth?", "What is a compiler and how does it work?", "What is a cache? Explain its purpose.")
+        val compound = listOf("Who wrote Hamlet? Who wrote Macbeth?", "What is a telescope and how does it work?", "What is a cache? Explain its purpose.")
         for ((tasks, kind) in listOf(fresh to IntelligenceTaskKind.RESEARCH, compound to IntelligenceTaskKind.REASONING)) {
             for (task in tasks) {
                 val instant = accept(IntelligenceEffort.INSTANT, task)

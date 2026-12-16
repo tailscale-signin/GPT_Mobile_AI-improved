@@ -43,6 +43,8 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var evidenceReceipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     var preparedEvidence: String = ""
     var settledReadOnlyAnswer: Boolean = false
+    var searchFailureFallback: Boolean = false
+    var searchFailureCode: String? = null
     private var previousNanos: Long? = null
     private var evidenceReadyNanos: Long? = null
     private var visible = false
@@ -59,6 +61,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     }
 
     fun deliveryOutcome(delivered: Boolean): String = when {
+        delivered && searchFailureFallback -> "QUALIFIED_NO_SOURCE_RESPONSE"
         !delivered -> "PARTIAL_OR_UNAVAILABLE"
         evidenceReceipt?.unresolvedReasons?.isNotEmpty() == true -> "ANSWER_WITH_PARTIAL_SEARCH_EVIDENCE"
         else -> "ANSWER_WITH_SEARCH_EVIDENCE"
@@ -66,8 +69,8 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 
     fun recordDelivery(runId: String, event: ApiState) {
         if (!attempted || event !is ApiState.Done && event !is ApiState.Error) return
-        val delivered = event is ApiState.Done && sourceCount > 0 && visible
-        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TASK_OUTCOME · run=$runId · retrievalAttempted=$attempted · evidenceSources=$sourceCount · answerDelivered=$delivered · outcome=${deliveryOutcome(delivered)} · evidenceStatus=${evidenceReceipt?.evidenceStatus ?: "NOT_MEASURED"} · pagesRead=${evidenceReceipt?.pagesRead ?: -1} · publisherGroups=${evidenceReceipt?.publisherCount ?: -1} · factualVerification=not_established_by_transport")
+        val delivered = event is ApiState.Done && visible && (sourceCount > 0 || searchFailureFallback)
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "TASK_OUTCOME · run=$runId · retrievalAttempted=$attempted · evidenceSources=$sourceCount · answerDelivered=$delivered · outcome=${deliveryOutcome(delivered)} · searchFailureCode=${searchFailureCode ?: "NONE"} · evidenceStatus=${evidenceReceipt?.evidenceStatus ?: "NOT_MEASURED"} · pagesRead=${evidenceReceipt?.pagesRead ?: -1} · publisherGroups=${evidenceReceipt?.publisherCount ?: -1} · factualVerification=not_established_by_transport")
     }
 }
 
@@ -262,6 +265,10 @@ internal object AppAssistedSearch {
         }
     }
 
+    /** Do not spend the same turn's remaining tool budget repeating a settled, exhausted search route. */
+    fun alternativesAfterSearchFailure(tools: List<ResolvedAgentTool>): List<ResolvedAgentTool> =
+        tools.filterNot { it.realToolName == "web_search" || it.isWebSearchEngine() }
+
     /** Explicitly disabled tools can be explained before any optional assist runtime is prepared. */
     fun configurationBlock(chatDisabled: Boolean, profileDisabled: Boolean): ApiState.Error? = when {
         chatDisabled -> unavailable(Readiness.CHAT_TOOLS_DISABLED)
@@ -298,6 +305,8 @@ internal object AppAssistedSearch {
         state?.evidenceReceipt = null
         state?.preparedEvidence = ""
         state?.settledReadOnlyAnswer = false
+        state?.searchFailureFallback = false
+        state?.searchFailureCode = null
         if (policy?.searchAllowed == false || offline(question(messages))) {
             state?.attempted = false
             policy?.plannedEngines(0)
@@ -554,20 +563,26 @@ internal object AppAssistedSearch {
                 !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
                 else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
             }
-            val canContinueWithoutSearchEvidence =
-                !reconciliation &&
-                    !permission &&
-                    !recoveryBlocked &&
-                    !budgetOnly &&
-                    !resultBudget &&
-                    !searchAllowance
-            if (canContinueWithoutSearchEvidence) {
-                // Let the normal answer writer respond when retrieval failed, while
-                // explicitly preventing it from presenting model knowledge as verified.
-                val fallback = "Web search did not return usable evidence. Answer from existing knowledge only if you can do so reliably; state that this request could not be verified with live sources. If you are unsure, say so. Do not invent sources or claim that search succeeded."
+            val fallbackAllowed = !reconciliation &&
+                !permission &&
+                !recoveryBlocked &&
+                !budgetOnly &&
+                !resultBudget &&
+                !searchAllowance
+            if (fallbackAllowed) {
+                val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
+                val fallback = buildString {
+                    appendLine("Research acquisition result: no usable source evidence was obtained.")
+                    appendLine("Original request: ${task.take(1200)}")
+                    appendLine("Observed outcome: $message")
+                    appendLine("Failure code: $failureCode")
+                    append("Answer only with this limitation and a practical next step. Do not answer the requested factual or current question from memory, do not invent or cite sources, and do not say that research or verification completed.")
+                }
                 state?.cachedStatus = null
+                state?.searchFailureFallback = true
+                state?.searchFailureCode = failureCode
                 state?.preparedEvidence = fallback
-                emit(ApiState.Notice("Search could not provide usable evidence. I’ll continue with a clearly qualified answer if possible.", true))
+                emit(ApiState.Notice("Search did not return usable sources. I’ll report that limitation without guessing.", persistent = false))
                 return fallback
             }
             emit(

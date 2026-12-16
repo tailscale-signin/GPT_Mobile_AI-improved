@@ -834,7 +834,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertFalse(events.any { it is ApiState.Error })
     }
 
-    suspend fun timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() {
+    suspend fun settledSearchFailuresProduceQualifiedPartialPackets() {
         val responses = listOf(
             AgentToolResult("call", ToolResultContent.Text("Timed out"), true, errorCode = "TIMEOUT"),
             result("call", emptyList()),
@@ -858,7 +858,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 false
             )
         )
-        val failures = responses.mapIndexed { index, response ->
+        val packets = responses.mapIndexed { index, response ->
             val events = mutableListOf<ApiState>()
             val search = tool("web_search", "web_search") { id, _ -> response.copy(callId = id) }
             val evidence = AppAssistedSearch.prepare(
@@ -869,17 +869,16 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 8_000,
                 { events += it }
             )
-            assertEquals(null, evidence)
-            events.filterIsInstance<ApiState.Error>().single()
+            assertTrue(evidence.orEmpty().contains("no usable source evidence was obtained"))
+            assertTrue(evidence.orEmpty().contains("Do not answer the requested factual or current question from memory"))
+            assertTrue(events.none { it is ApiState.Error })
+            assertEquals(1, events.filterIsInstance<ApiState.Notice>().size)
+            evidence.orEmpty()
         }
-        assertTrue(failures[0].message.contains("time limit"))
-        assertEquals(JsonPrimitive("tool_execution"), failures[0].failureDetails?.get("failed_stage"))
-        assertEquals(JsonPrimitive("NEW_TURN"), failures[0].failureDetails?.get("retry_scope"))
-        assertEquals(JsonPrimitive(true), failures[0].failureDetails?.get("retryable"))
-        assertEquals(JsonPrimitive(false), failures[0].failureDetails?.get("automatic_retry"))
-        assertEquals(JsonPrimitive("NO_RESULTS"), failures[1].failureDetails?.get("failure_kind"))
-        assertEquals("OUTPUT_PROTOCOL_INVALID", failures[2].errorCode)
-        assertEquals(JsonPrimitive("retrieval"), failures[2].failureDetails?.get("failed_stage"))
+        packets.forEach { assertTrue(it.contains("Search the web for project evidence")) }
+        assertTrue(packets[0].contains("time limit"))
+        assertTrue(packets[1].contains("Failure code: NO_RESULTS"))
+        assertTrue(packets[2].contains("Failure code: OUTPUT_PROTOCOL_INVALID"))
     }
 
     suspend fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() {
@@ -1067,13 +1066,10 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             8_000,
             { events += it }
         )
-        val failure = events.filterIsInstance<ApiState.Error>().single()
-        assertEquals(null, evidence)
-        assertTrue(failure.message.contains("completed without matching usable sources"))
-        assertEquals(JsonPrimitive("NEW_TURN"), failure.failureDetails?.get("retry_scope"))
-        assertEquals(JsonPrimitive("retrieval"), failure.failureDetails?.get("failed_stage"))
-        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("requires_reconciliation"))
-        assertFalse(failure.message.contains("receipt does not allow"))
+        assertTrue(evidence.orEmpty().contains("completed without matching usable sources"))
+        assertTrue(evidence.orEmpty().contains("Failure code: NO_RESULTS"))
+        assertTrue(events.none { it is ApiState.Error })
+        assertEquals(1, events.filterIsInstance<ApiState.Notice>().size)
     }
 
     suspend fun verificationDebtPreservesChildCauseAndBlocksPageAcquisition() {

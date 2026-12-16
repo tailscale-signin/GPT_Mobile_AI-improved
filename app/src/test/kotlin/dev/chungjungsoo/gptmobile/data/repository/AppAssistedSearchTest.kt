@@ -194,8 +194,38 @@ class AppAssistedSearchTest {
         assertFalse(events.any { it is ApiState.Error })
     }
 
+    @Test fun settledSearchFailureKeepsIndependentToolsButRemovesSearchEngines() {
+        val searchDefinition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition(
+            "brave_search",
+            "Search the web",
+            buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
+                put("required", kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive("query"))))
+            }
+        )
+        val searchTool = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { searchTool.definition } returns searchDefinition
+        val aggregate = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { aggregate.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("web_search", "Search", buildJsonObject {})
+        val readUrl = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { readUrl.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("read_url", "Read a page", buildJsonObject {})
+        val unrelated = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>(relaxed = true)
+        io.mockk.every { unrelated.definition } returns dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("calendar", "Calendar", buildJsonObject {})
+        val tools = listOf(
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(aggregate, null, null, "web_search", "web_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(searchTool, null, null, "brave_search", "brave_search"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(readUrl, null, null, "read_url", "read_url"),
+            dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(unrelated, null, null, "calendar", "calendar")
+        )
+
+        val remaining = AppAssistedSearch.alternativesAfterSearchFailure(tools)
+
+        assertEquals(listOf("read_url", "calendar"), remaining.map { it.realToolName })
+    }
+
     @Test fun dnsFailureAndConnectivityPrecheckRetainTheToolCauseAtTheChatBoundary() = runBlocking {
-        for ((code, phase) in listOf("DNS_FAILED" to "dns_resolution", "DNS_RECOVERY" to "connection_preflight", "THROWN" to "dns_resolution")) {
+        for (code in listOf("DNS_FAILED", "DNS_RECOVERY", "THROWN")) {
             val tool = mockk<dev.chungjungsoo.gptmobile.data.agent.AgentTool>()
             io.mockk.coEvery { tool.execute(any(), any()) } coAnswers {
                 if (code == "THROWN") throw java.net.UnknownHostException("Search service unavailable")
@@ -209,13 +239,16 @@ class AppAssistedSearchTest {
             io.mockk.coEvery { trace.finish(any(), any()) } returns ApiState.ToolCall(0)
             val events = mutableListOf<ApiState>()
             val resolved = dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool(tool, null, "Search", "web_search", "web_search")
-            val result = AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 2200, events::add)
-            val failure = events.filterIsInstance<ApiState.Error>().single()
-            assertEquals(null, result)
-            assertEquals("DNS_RESOLUTION_FAILED", failure.errorCode)
-            assertEquals(JsonPrimitive(phase), failure.failureDetails?.get("failed_stage"))
-            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
-            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("retryable"))
+            val state = AppSearchContext()
+            val packet = kotlinx.coroutines.withContext(state) {
+                AppAssistedSearch.prepare(listOf(MessageV2(content = "Search online for Orion", platformType = null)), listOf(resolved), trace, "run", 2200, events::add)
+            }
+            assertTrue(requireNotNull(packet).contains("no usable source evidence was obtained"))
+            assertTrue(packet.contains("Failure code: DNS_RESOLUTION_FAILED"))
+            assertEquals("DNS_RESOLUTION_FAILED", state.searchFailureCode)
+            assertTrue(state.searchFailureFallback)
+            assertTrue(events.any { it is ApiState.Notice })
+            assertFalse(events.any { it is ApiState.Error })
             io.mockk.coVerify(exactly = 1) { tool.execute(any(), any()) }
         }
     }

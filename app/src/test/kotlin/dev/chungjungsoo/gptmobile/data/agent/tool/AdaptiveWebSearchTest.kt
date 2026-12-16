@@ -146,6 +146,16 @@ class AdaptiveWebSearchTest {
         assertTrue("asus.com" in AuthoritativeSearchEvidence.preferredDomains("ROG Phone specifications"))
     }
 
+    @Test fun didDieQuestionsUseTheFocusedLifeStatusPolicy() {
+        val query = "Did Ada Example die?"
+        val evidence = source("apnews.com", "Ada Example died at 71", "Ada Example died at age 71, according to her family.")
+
+        assertTrue(AuthoritativeSearchEvidence.focusedLookup(query))
+        assertTrue("apnews.com" in AuthoritativeSearchEvidence.preferredDomains(query))
+        assertEquals(300_000L, AuthoritativeSearchEvidence.freshnessMillis(query))
+        assertTrue(AuthoritativeSearchEvidence.sufficient(query, listOf(evidence)))
+    }
+
     @Test fun anOfficialLandingPageMustContainTheRequestedObservation() {
         fun sufficient(query: String, domain: String, snippet: String) = AuthoritativeSearchEvidence.sufficient(query, listOf(source(domain, query, snippet)))
         assertFalse(sufficient("Current weather in Toronto", "weather.gc.ca", "Visit this page for the current weather in Toronto and local alerts."))

@@ -1,0 +1,18 @@
+{
+  "repository": "tailscale-signin/GPT_Mobile_AI-improved",
+  "base_branch": "main",
+  "base_sha": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
+  "working_branch": "feature/windows-native-benchmark-kit",
+  "working_head_before_edit": "17dd52fe113bdbed712c70d9a09fe9caab385ed7",
+  "rebased_onto_head": "b11d46b3ec149824db13a80e9e3847b0603c3205",
+  "intent": "When an authorized app-assisted web search settles without usable sources, preserve a qualified partial response path instead of terminating the whole chat run. Keep unresolved/unknown outcomes and authority blocks terminal, preserve failure evidence, and prevent a duplicate same-turn web search.",
+  "source_scope": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearchTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearchTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppSearchAcquisitionCases.kt"
+  ],
+  "qualification": "Repository-reference validation passed. Focused Android unit tests were attempted but could not start because Gradle 9.8 was unavailable and the environment could not reach services.gradle.org. No provider or installed-device qualification is implied."
+}

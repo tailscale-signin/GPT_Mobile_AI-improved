@@ -42,7 +42,7 @@ class AppAssistedSearchAcquisitionTest {
 
     @Test fun normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() = runBlocking { cases().normalizedRetrievalEnvelopeDeliversSourcesAndCapturedPageEvidence() }
 
-    @Test fun timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() = runBlocking { cases().timeoutEmptyResultsAndMalformedSourcesHaveDifferentTerminalFailures() }
+    @Test fun settledSearchFailuresProduceQualifiedPartialPackets() = runBlocking { cases().settledSearchFailuresProduceQualifiedPartialPackets() }
 
     @Test fun spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() = runBlocking { cases().spentSearchAllowanceNeverLooksLikeMissingEnginesOrDispatchesAgain() }
 

@@ -57,7 +57,8 @@ internal object GitHubIntegrationFinalization {
         rounds: Int,
         toolCalls: Int,
         roundLimit: Int,
-        toolCallLimit: Int
+        toolCallLimit: Int,
+        retainedExecutionEvidence: Boolean = false
     ): ProviderEvent.Failed? {
         if (!githubTask || combined || !finalResponseRequested || pendingCalls || !GitHubTestChecklist.integration(task.orEmpty())) return null
         // A tool receipt/counter proves exhaustion more directly than the loop
@@ -79,7 +80,11 @@ internal object GitHubIntegrationFinalization {
             Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED -> "TOOL_BUDGET_EXHAUSTED"
             else -> "GITHUB_TASK_INCOMPLETE"
         }
-        val retainedWorkExists = toolCalls > 0 && stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES)
+        // The current loop's counter can start at zero when a saved task is
+        // resumed with a fresh allowance. Use its retained receipts as the
+        // durable evidence of work so a stalled continuation remains partial.
+        val retainedWorkExists = (toolCalls > 0 || retainedExecutionEvidence) &&
+            stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES)
         val partialOutcome = stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT) || retainedWorkExists
         return ProviderEvent.Failed(
             stop.description + " Saved operation receipts and unfinished checks are retained; no additional tool was dispatched for finalization.",
@@ -112,6 +117,8 @@ internal object GitHubIntegrationFinalization {
                 put("round_limit", roundLimit)
                 put("tool_calls_used", toolCalls)
                 put("tool_call_limit", toolCallLimit)
+                put("retained_execution_evidence", retainedExecutionEvidence)
+                put("tool_calls_used_scope", "CURRENT_LOOP_ALLOWANCE")
                 put("dispatched", false)
                 put("retryable", false)
                 put("permission_bypass_allowed", false)

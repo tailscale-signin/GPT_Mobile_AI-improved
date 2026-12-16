@@ -489,7 +489,7 @@ class AgentRunner(
                     if (!applyIntelligenceBoundary(state, exchanges)) return
                     if (intelligenceRequest == null && intelligenceControl?.snapshot()?.pending == null && completeFromReceipts(session, exchanges, state)) return
                     if (!prepareNextRound(session, exchanges, state, executionToolCallLimit)) return
-                    if (intelligenceRequest == null && publishIntegrationFinalization(session, state, executionToolCallLimit)) return
+                    if (intelligenceRequest == null && publishIntegrationFinalization(session, state, executionToolCallLimit, exchanges)) return
                     rounds += 1
                     if (limits.githubTask && limits.maxRounds < Int.MAX_VALUE && loopAllowanceOwner != null) {
                         checkpoint?.recordLoopRound(loopAllowanceOwner, rounds)
@@ -1893,8 +1893,12 @@ class AgentRunner(
     private suspend fun kotlinx.coroutines.flow.FlowCollector<AgentRunEvent>.publishIntegrationFinalization(
         session: AgentProviderSession,
         state: LoopState,
-        executionToolCallLimit: Int
+        executionToolCallLimit: Int,
+        exchanges: List<AgentToolExchange>
     ): Boolean {
+        val retainedExecutionEvidence = exchanges.any { exchange ->
+            exchange.results.any { result -> result.dispatched || result.sharedResult }
+        }
         val failure = GitHubIntegrationFinalization.failure(
             githubTask = limits.githubTask,
             combined = limits.combined != null,
@@ -1905,7 +1909,8 @@ class AgentRunner(
             rounds = state.rounds,
             toolCalls = state.toolCallCount,
             roundLimit = limits.maxRounds,
-            toolCallLimit = executionToolCallLimit
+            toolCallLimit = executionToolCallLimit,
+            retainedExecutionEvidence = retainedExecutionEvidence
         ) ?: return false
         // The session's existing terminal publication rechecks authority and
         // uncertainty. It cannot acquire another schema or dispatch another call.

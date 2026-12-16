@@ -108,31 +108,6 @@
         "scripts/tests/test_repository_reference.py": "05c2309a529f6742ff5e9b6dde45065bfe562c696e86bf8bca6adc1d78c007ab"
       }
     },
-    "continuation-memory": {
-      "stage": "host",
-      "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-memory-refresh-2026-12-12/receipt.json",
-      "scope": "Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
-      "limitations": "Scoped host execution only. Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
-      "source_binding": {
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/KnowledgeGraphEngine.kt": "42edf62d1398fb1262095f23e814c733a816580093a239164312a1442ad42d0c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGraphRecall.kt": "55a8144e793f6dc488e3b86025883140f0ae2a6796e1554381a5cad9eecc4a30",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/RecurringTopicLearning.kt": "60f3a6ebf9b147a13ebc12151b6935dfca213081d133be22933441e5e5948c19",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt": "7604865b49c0910a49b1a6ecf8a04ec1d6a204f64254c6180b5ea125f557a368",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt": "79b331b81f82f2d40bd8503da0dec413b2504687659e20d3e2b6c84540944d54",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt": "ac6a53917225404baf7887dcaaa9464207c6c3118a7e0aa920a736a594330cf2",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt": "1f7934ab6b7332bfccbc51cdc0dac60a3f2caf2f80132dedb840e7f215373dc9",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt": "a11d8bb725a2ac7db6a2c2770c7bb4ca40873ad6e96a7458e5f3452e28297eb5",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySelectionTest.kt": "51989cc77cf76a4bb9a0b00f16dc664fdb6bb76125a349833ae7555fd975e421"
-      }
-    },
     "continuation-delegation-contract": {
       "stage": "host",
       "result": "PASS",
@@ -8799,10 +8774,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-memory"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -8861,10 +8834,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-memory"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -9044,10 +9015,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-memory"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -9169,10 +9138,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-memory"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -9401,10 +9368,8 @@
       "qualification_limit": "Source and test ownership reconciliation only unless an attached run receipt says otherwise. File/test presence is not a passing result. No full Android build, device run, Windows deployment, provider live roundtrip, or held-out quality campaign is established here.",
       "qualification": {
         "host": {
-          "state": "SCOPED_PASS",
-          "evidence": [
-            "continuation-memory"
-          ]
+          "state": "NOT_RUN",
+          "evidence": []
         },
         "android": {
           "state": "NOT_RUN",
@@ -18189,5 +18154,32 @@
       "6d415af7c9b59d26067f019ce482bf41c0d4889e"
     ],
     "research_source_requalification": "docs/repairs/evidence/research-intelligence-2026-12-14/superseded-evidence.json"
+  },
+  "historical_evidence": {
+    "continuation-memory": {
+      "stage": "host",
+      "result": "PASS",
+      "receipt": "docs/repairs/evidence/intelligence-memory-refresh-2026-12-12/receipt.json",
+      "scope": "Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
+      "limitations": "Scoped host execution only. Whole production memory policies/models/selection/learning compiled; injectable annotations only stubbed. Exercises real selection and similarity fault policy, not Android FactVaultRepository persistence/dispatch or live embedding backends.",
+      "source_binding": {
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryInstructionPrecedence.kt": "ac5eb4d7fcf586aa88e5d4ebdd37c50c8f46c04e524e81977a70cb64d1e37bdc",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySimilarityFallback.kt": "3bb8ba42190d3567661c11e00e3a223458d02cb0df4e26cf6a5b5c9616eba9fb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryModels.kt": "7b8985c905052559dec4294a77e50683bd1d6818509986250fce6ac253997e03",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/KnowledgeGraphEngine.kt": "42edf62d1398fb1262095f23e814c733a816580093a239164312a1442ad42d0c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallPolicy.kt": "a5c40b496c3f4d40957d401de4b910eac9e6effb534a5a6bf2444b4be8940a8a",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGraphRecall.kt": "55a8144e793f6dc488e3b86025883140f0ae2a6796e1554381a5cad9eecc4a30",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/RecurringTopicLearning.kt": "60f3a6ebf9b147a13ebc12151b6935dfca213081d133be22933441e5e5948c19",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryLearning.kt": "f44cd36366c86984fed750dbd9de6403459e24632ac680a816f9793b3be8b16c",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningPolicy.kt": "7604865b49c0910a49b1a6ecf8a04ec1d6a204f64254c6180b5ea125f557a368",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryCapturePolicy.kt": "79b331b81f82f2d40bd8503da0dec413b2504687659e20d3e2b6c84540944d54",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryEligibility.kt": "ac6a53917225404baf7887dcaaa9464207c6c3118a7e0aa920a736a594330cf2",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryGoldenEvaluation.kt": "1f7934ab6b7332bfccbc51cdc0dac60a3f2caf2f80132dedb840e7f215373dc9",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/TextTokenEstimate.kt": "2885736816fd1d88f7f0044961c4d7220b28defb17b6325bc5abd1e7628e0d69",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryRecallSafetyTest.kt": "ac365d4d215ec32b917c0d4d5e3a76ee95f4e785bcaa12837da8b92c7211ddb5",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemoryMeaningBehaviorTest.kt": "a11d8bb725a2ac7db6a2c2770c7bb4ca40873ad6e96a7458e5f3452e28297eb5",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/rag/MemorySelectionTest.kt": "51989cc77cf76a4bb9a0b00f16dc664fdb6bb76125a349833ae7555fd975e421"
+      }
+    }
   }
 }

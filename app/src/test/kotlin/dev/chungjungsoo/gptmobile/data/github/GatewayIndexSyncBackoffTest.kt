@@ -53,6 +53,19 @@ class GatewayIndexSyncBackoffTest {
         assertNull(retry.pageSize("scope", 4_999))
     }
 
+    @Test fun metadataFailureCannotMakeTheSameCommittedPageLookNew() {
+        val retry = GatewayIndexSyncBackoff()
+        val commit = GatewayIndexSyncProgress.Stage.TRANSFER_COMMIT
+        val first = retry.record("repo", 0, false, recovery(44, 1), commit)
+        val outage = retry.record("repo", 1, false, null, GatewayIndexSyncProgress.Stage.CAPABILITIES)
+        assertEquals(first.checkpoint, outage.checkpoint)
+        val repeated = retry.record("repo", 5_001, false, recovery(44, 1), commit)
+        assertEquals(2, repeated.failures)
+        assertEquals(8, repeated.pageSize)
+        assertNull(retry.pageSize("repo", 15_000))
+        assertEquals(0, retry.record("repo", 15_001, false, recovery(45, 1), commit).failures)
+    }
+
     @Test fun capabilityOutageBacksOffWithoutPretendingTransferProgress() {
         val retry = GatewayIndexSyncBackoff()
         val state = retry.record("scope", 0, false, null, GatewayIndexSyncProgress.Stage.CAPABILITIES)

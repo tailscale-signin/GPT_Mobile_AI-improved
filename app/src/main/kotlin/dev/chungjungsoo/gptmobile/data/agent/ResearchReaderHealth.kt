@@ -27,7 +27,12 @@ class ResearchReaderHealth(private val now: () -> Long = System::currentTimeMill
                 malformed[reader] = (malformed[reader] ?: 0) + 1
                 if (malformed.getValue(reader) >= 2) disabled += reader
             }
-            outcome == ToolOutcome.SUCCESS || outcome == ToolOutcome.PARTIAL -> malformed.remove(reader)
+            outcome == ToolOutcome.SUCCESS || outcome == ToolOutcome.PARTIAL -> {
+                malformed.remove(reader)
+                // A concurrent read may finish after an earlier page failure.
+                // It cannot clear a host rate limit or a connection denial.
+                if (outcome == ToolOutcome.SUCCESS) negatives.remove(reader to "page:${page(url)}")
+            }
         }
         if (outcome in setOf(ToolOutcome.BLOCKED, ToolOutcome.RATE_LIMITED, ToolOutcome.EMPTY, ToolOutcome.FAILED)) {
             // Empty pages, consent shells and individual request failures do not

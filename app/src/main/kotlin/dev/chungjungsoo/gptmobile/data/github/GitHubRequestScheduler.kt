@@ -216,14 +216,17 @@ class GitHubRequestScheduler(
         return when {
             route == "/graphql" -> "graphql"
             route.startsWith("/search/") -> "search"
-            Regex("^/repos/[^/]+/[^/]+/actions(?:/|$)").containsMatchIn(route) -> "actions"
-            else -> "core"
+            else -> repositoryEndpoint.find(route)?.groupValues?.get(1) ?: "core"
         }
     }
 
     private fun circuitScope(key: String?): String {
         val normalized = key?.lowercase(java.util.Locale.ROOT) ?: return "core"
         return when {
+            normalized.startsWith("/") -> circuitScopeForPath(normalized)
+            normalized.startsWith("https://") -> circuitScopeForPath("/" + normalized.removePrefix("https://").substringAfter('/', ""))
+            normalized in setOf("changes", "compare", "compare_commits") -> "compare"
+            normalized in setOf("branch", "branch_dependencies") -> "branches"
             "/search/" in normalized || "search" in normalized -> "search"
             "/actions/" in normalized || "workflow" in normalized || normalized.startsWith("ci_") || normalized in actionScopes -> "actions"
             "/graphql" in normalized || "graphql" in normalized -> "graphql"
@@ -232,6 +235,7 @@ class GitHubRequestScheduler(
     }
 
     private companion object {
+        val repositoryEndpoint = Regex("^/repos/[^/]+/[^/]+/(actions|compare|branches(?=/[^/])|git/trees|git/blobs)(?:/|$)")
         val actionScopes = setOf("runs", "run", "jobs", "job", "logs", "get_job_logs", "artifacts", "checks", "rerun", "cancel_run")
     }
 

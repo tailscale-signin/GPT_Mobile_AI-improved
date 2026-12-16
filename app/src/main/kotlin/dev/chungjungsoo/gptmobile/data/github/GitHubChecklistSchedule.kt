@@ -18,6 +18,18 @@ internal object GitHubChecklistSchedule {
     data class Plan(val next: ProviderEvent.ToolCall?, val snapshot: JsonObject)
     private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
+    // Scheduling hints only. The receipt verifier still evaluates every downstream selector.
+    private val dependencies = mapOf(
+        ("github_pr" to "list") to setOf("headers", "context", "comments", "reviews", "threads", "agent_merge_status"),
+        ("github_issue" to "list") to setOf("headers", "context", "comments", "history", "dependencies", "dependents"),
+        ("github_issue" to "milestones") to setOf("milestone"),
+        ("github_ci" to "runs") to setOf("run", "status", "artifacts", "jobs", "failure"),
+        ("github_ci" to "jobs") to setOf("job", "logs"),
+        ("github_context" to "branches") to setOf("branch", "branch_dependencies"),
+        ("github_release" to "list") to setOf("detail", "status"),
+        ("github_release" to "tags") to setOf("tag", "status")
+    )
+
     fun select(
         authorized: List<AgentToolDefinition>,
         advertised: List<AgentToolDefinition>,
@@ -83,16 +95,39 @@ internal object GitHubChecklistSchedule {
             }
             return (call.arguments[selector] as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true
         }
-        val unique = (listOfNotNull(planned) + candidates).map(::advertisedRead).distinctBy { it.name to it.arguments }.sortedBy { !jobPrerequisite(it) }
+        val observed = (GitHubSelfTestPrerequisites.selected(receipts.values.toList())?.receipts ?: receipts.values)
+            .filter { it["trusted"] == JsonPrimitive(true) && it["verification_eligible"] != JsonPrimitive(false) && it["repository_role"] != JsonPrimitive("READ_SOURCE") && it["success"] == JsonPrimitive(true) }
+            .mapNotNull { row -> (row["arguments"] as? JsonObject)?.let { row.text("tool") to it.text("action") } }.toSet()
+        val actions = authorized.filter { it.modelVisible }.associate { tool ->
+            val action = (tool.inputSchema["properties"] as? JsonObject)?.get("action") as? JsonObject
+            tool.name to (action?.get("enum") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        }
+        val queue = (listOfNotNull(planned) + candidates).map(::advertisedRead).distinctBy { it.name to it.arguments }
+        val potential = queue.associateWith { call ->
+            val action = call.arguments.text("action")
+            val downstream = dependencies[call.name.githubOperationFamily() to action] ?: return@associateWith 0
+            if ((call.name to action) in observed || "view_cursor" in call.arguments || "cursor" in call.arguments ||
+                (call.arguments["page"] as? JsonPrimitive)?.longOrNull?.let { it != 1L } == true ||
+                !GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)
+            ) return@associateWith 0
+            downstream.count { it in actions[call.name].orEmpty() && (call.name to it) !in observed }
+        }
+        val unique = queue.sortedWith(
+            compareByDescending<ProviderEvent.ToolCall> { jobPrerequisite(it) }
+                .thenByDescending { it == admittedPlanned && (it.name.githubOperationFamily() to it.arguments.text("action")) !in dependencies }
+                .thenByDescending { potential.getValue(it) }
+        )
         val discovery = advertised.firstOrNull { it.name == GitHubAuthorizedCatalog.TOOL && it.modelVisible }
         val attempts = receipts.filterValues {
             it.text("tool") == GitHubAuthorizedCatalog.TOOL &&
                 it["trusted"] == JsonPrimitive(true) &&
                 it["verification_eligible"] != JsonPrimitive(false)
         }
-        fun attemptsFor(name: String) = attempts.entries.filter { (_, receipt) ->
-            ((receipt["arguments"] as? JsonObject)?.get("names") as? JsonArray)?.contains(JsonPrimitive(name)) == true
-        }
+        val attemptsByName = attempts.entries.flatMap { entry ->
+            val names = (entry.value["arguments"] as? JsonObject)?.get("names") as? JsonArray
+            names.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct().map { it to entry }
+        }.groupBy({ it.first }, { it.second })
+        fun attemptsFor(name: String) = attemptsByName[name].orEmpty()
         fun attempted(call: ProviderEvent.ToolCall) = attemptsFor(call.name).lastOrNull { (_, receipt) ->
             val action = (receipt["arguments"] as? JsonObject)?.text("action").orEmpty()
             action.isBlank() || action == call.arguments.text("action")
@@ -193,9 +228,9 @@ internal object GitHubChecklistSchedule {
         // exact action once, so a large family cannot starve every ready read.
         val scoped = unique.firstOrNull {
             reasons[it] in setOf("SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") ||
-                jobPrerequisite(it) &&
+                (jobPrerequisite(it) || potential.getValue(it) > 0) &&
                 reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" &&
-                supportsAction
+                supportsAction && "action" in scopedArguments.getValue(it)
         }
         val names = scoped?.let { listOf(it.name) } ?: unique.filter { reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" }.map { it.name }.distinct().take(12)
         val arguments = scoped?.let(scopedArguments::getValue) ?: buildJsonObject { put("names", JsonArray(names.map(::JsonPrimitive))) }
@@ -417,6 +452,7 @@ internal object GitHubChecklistSchedule {
                             put("tool", candidate.name)
                             put("arguments", candidate.arguments)
                             put("admission", reason)
+                            put("potential_downstream_actions", potential.getValue(candidate))
                             cooldowns[candidate]?.let { put("retry_not_before_ms", it) }
                             put("selected", next?.let { it.name == candidate.name && it.arguments == candidate.arguments } == true)
                             val selectedNames = (next?.arguments?.get("names") as? JsonArray).orEmpty()

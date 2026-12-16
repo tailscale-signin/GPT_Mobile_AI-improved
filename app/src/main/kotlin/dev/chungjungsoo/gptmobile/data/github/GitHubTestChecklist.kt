@@ -666,7 +666,15 @@ internal object GitHubTestChecklist {
         } else {
             null
         }
-        val candidates = listOfNotNull(authorizedNext, independent) +
+        val inventories = if (hasLiveContext && integration(task)) {
+            val scoped = GitHubSelfTestPrerequisites.selected(trusted(receipts))?.receipts.orEmpty()
+            capabilities.filter { it.automatic && it.action in setOf("branches", "list", "tags", "runs") }
+                .mapNotNull { initialRead(it, tools, scoped, task) }
+                .filter { dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) }
+        } else {
+            emptyList()
+        }
+        val candidates = listOfNotNull(authorizedNext, independent) + inventories +
             (if (hasLiveContext) GitHubSelfTestReads.available(tools, trusted(receipts), task) else emptyList()) +
             (
                 if (hasLiveContext && (GitHubChecklistScope.exhaustive(task) || GitHubChecklistScope.boundedConformance(task))) {

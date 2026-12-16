@@ -46,12 +46,15 @@ class GatewayIndexSyncService @Inject constructor(
             .filter { (_, selected) -> GatewayIndexSyncEligibility.configured(selected, profiles, features) }
             .distinctBy { (_, context) -> listOf(context.connectionUid, context.owner.lowercase(), context.repo.lowercase(), context.ref, context.mainProfileUid) }
         if (eligible.isEmpty()) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
-        repeat(minOf(4, eligible.size)) {
+        var dispatched = 0
+        for (index in eligible.indices) {
+            if (dispatched >= 4) break
             if (dev.chungjungsoo.gptmobile.data.readiness.ReadinessWorkloadSignals.active.value > 0) return@withLock GatewayIndexSyncPolicy.NORMAL_INTERVAL_MILLIS
             val (roomId, selected) = eligible[nextRepository % eligible.size]
             nextRepository = (nextRepository + 1) % eligible.size
             val scope = GitHubRepositoryStateStore.digest(listOf(selected.connectionUid, selected.owner, selected.repo, selected.ref, selected.mainProfileUid, selected.commitSha).joinToString("\n"))
-            val pageSize = retry.pageSize(scope, android.os.SystemClock.elapsedRealtime()) ?: return@repeat
+            val pageSize = retry.pageSize(scope, android.os.SystemClock.elapsedRealtime()) ?: continue
+            dispatched++
             val capture = AppLogRecorder.operationCaptureEpoch()
             val progress = GatewayIndexSyncProgress()
             var recovery: GatewayIndexSyncObservation.Recovery? = null

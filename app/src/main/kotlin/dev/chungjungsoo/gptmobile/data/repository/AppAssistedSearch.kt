@@ -541,113 +541,7 @@ internal object AppAssistedSearch {
                 }
             )
             val code = if (result.isError) IssueReportCodes.known(ToolReportDiagnostics.reportCode(started, result)) else null
-            val dns = code == "DNS_RESOLUTION_FAILED"
-            val timeout = result.errorCode == "TIMEOUT" || code in setOf("NETWORK_TIMEOUT", "CONNECTION_TIMEOUT", "READ_TIMEOUT")
-            val permission = result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED") || code in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")
-            val resultBudget = result.outputBudgetExhausted
-            val searchAllowance = result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
-            val reconciliation = SearchFailureRecovery.requiresReconciliation(result)
-            val recoveryBlocked = reconciliation || result.isError && SearchFailureRecovery.blocked(result)
-            val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
-            val message = when {
-                reconciliation -> "Web search has an unresolved tool outcome. Review the retained execution receipt before retrying; this turn's available results remain in the tool trace."
-                searchAllowance -> "This turn has used its search allowance for the selected intelligence level. Use the retained evidence or start a new turn; choose a higher intelligence level if more searches are needed."
-                budgetOnly && !result.dispatched -> "This turn's tool-result budget is exhausted. No search was sent. Start a new turn or adjust the tool-result allowance."
-                budgetOnly -> "The search was sent, but this turn's tool-result budget prevented delivery of usable sources. Review the retained tool result before starting another turn."
-                resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
-                permission -> "Web search was blocked by the selected tool's authorization. Review this chat's approved search connection and permissions, then retry."
-                malformed -> "The search service returned a response that could not be read as usable source records. The response is retained in the tool trace; review the engine or result format before retrying."
-                recoveryBlocked -> "The search stopped and its execution receipt does not allow another attempt. Review the retained tool result and its recovery requirements before continuing."
-                dns -> "The search service hostname could not be resolved. Retry when the connection is available."
-                timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
-                !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
-                else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
-            }
-            val fallbackAllowed = !reconciliation &&
-                !permission &&
-                !recoveryBlocked &&
-                !budgetOnly &&
-                !resultBudget &&
-                !searchAllowance
-            if (fallbackAllowed) {
-                val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
-                val fallback = buildString {
-                    appendLine("Research acquisition result: no usable source evidence was obtained.")
-                    appendLine("Original request: ${task.take(1200)}")
-                    appendLine("Observed outcome: $message")
-                    appendLine("Failure code: $failureCode")
-                    append("Answer only with this limitation and a practical next step. Do not answer the requested factual or current question from memory, do not invent or cite sources, and do not say that research or verification completed.")
-                }
-                state?.cachedStatus = null
-                state?.searchFailureFallback = true
-                state?.searchFailureCode = failureCode
-                state?.preparedEvidence = fallback
-                emit(ApiState.Notice("Search did not return usable sources. I’ll report that limitation without guessing.", persistent = false))
-                return fallback
-            }
-            emit(
-                ApiState.Error(
-                    message,
-                    errorCode = if (reconciliation) {
-                        "RECONCILIATION_REQUIRED"
-                    } else if (budgetOnly || searchAllowance) {
-                        "TOOL_BUDGET_EXHAUSTED"
-                    } else if (malformed) {
-                        "OUTPUT_PROTOCOL_INVALID"
-                    } else {
-                        code ?: "SOURCE_UNAVAILABLE"
-                    },
-                    failureDetails = buildJsonObject {
-                        val stage = when {
-                            reconciliation -> "tool_reconciliation"
-                            dns && result.errorCode == "DNS_RECOVERY" -> "connection_preflight"
-                            dns -> "dns_resolution"
-                            timeout -> if (result.dispatched) "tool_execution" else "tool_precheck"
-                            permission -> "tool_admission"
-                            malformed || !result.isError -> "retrieval"
-                            result.dispatched -> "tool_execution"
-                            else -> "tool_precheck"
-                        }
-                        put("failed_stage", stage)
-                        put("operation", "web_search")
-                        put("causal_id", call.callId)
-                        put("causal_provenance", "TOOL_CALL")
-                        result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) }?.let { put("causal_failure_code", it) }
-                        put(
-                            "failure_kind",
-                            if (malformed) {
-                                "RESULT_CONTRACT_INVALID"
-                            } else if (!result.isError) {
-                                "NO_RESULTS"
-                            } else {
-                                result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) } ?: "ENGINE_FAILED"
-                            }
-                        )
-                        put(
-                            "retry_scope",
-                            if (reconciliation) {
-                                "RECONCILE_OUTCOME"
-                            } else if (recoveryBlocked && !searchAllowance) {
-                                "REVIEW_RETAINED_RESULT"
-                            } else {
-                                "NEW_TURN"
-                            }
-                        )
-                        put("automatic_retry", false)
-                        put("requires_reconciliation", reconciliation)
-                        if (reconciliation) put("recovery_action", "RECONCILE_OUTCOME")
-                        put("retryable", !recoveryBlocked && !resultBudget && (dns || timeout || result.errorCode in setOf("RATE_LIMITED", "CONNECTION_FAILED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE")))
-                        put("dispatched", result.dispatched)
-                        if (resultBudget) {
-                            put("tool_budget_kind", "RESULT_BYTES")
-                            put("tool_budget_phase", if (result.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH")
-                            result.toolResultBudgetUsedBytes?.let { put("tool_result_bytes_used", it) }
-                            result.toolResultBudgetLimitBytes?.let { put("tool_result_bytes_limit", it) }
-                        }
-                    }
-                )
-            )
-            return null
+            return unavailableSearch(result, code, malformed, task, state, call, emit)
         }
         emit(ApiState.Notice("App-assisted search returned ${usable.size} sources. Search snippets are evidence previews, not proof that full pages were read.", true))
         if (result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted) {
@@ -757,6 +651,124 @@ internal object AppAssistedSearch {
             }
         }
         return completedEvidence(enriched, stopReason, attemptedReads)
+    }
+
+    private suspend fun unavailableSearch(
+        result: AgentToolResult,
+        code: String?,
+        malformed: Boolean,
+        task: String,
+        state: AppSearchContext?,
+        call: ProviderEvent.ToolCall,
+        emit: suspend (ApiState) -> Unit
+    ): String? {
+        val dns = code == "DNS_RESOLUTION_FAILED"
+        val timeout = result.errorCode == "TIMEOUT" || code in setOf("NETWORK_TIMEOUT", "CONNECTION_TIMEOUT", "READ_TIMEOUT")
+        val permission = result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED") || code in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")
+        val resultBudget = result.outputBudgetExhausted
+        val searchAllowance = result.errorCode == "SEARCH_EFFORT_EXHAUSTED"
+        val reconciliation = SearchFailureRecovery.requiresReconciliation(result)
+        val recoveryBlocked = reconciliation || result.isError && SearchFailureRecovery.blocked(result)
+        val budgetOnly = resultBudget && (!result.isError || code == "TOOL_BUDGET_EXHAUSTED" || !result.dispatched && code == null)
+        val message = when {
+            reconciliation -> "Web search has an unresolved tool outcome. Review the retained execution receipt before retrying; this turn's available results remain in the tool trace."
+            searchAllowance -> "This turn has used its search allowance for the selected intelligence level. Use the retained evidence or start a new turn; choose a higher intelligence level if more searches are needed."
+            budgetOnly && !result.dispatched -> "This turn's tool-result budget is exhausted. No search was sent. Start a new turn or adjust the tool-result allowance."
+            budgetOnly -> "The search was sent, but this turn's tool-result budget prevented delivery of usable sources. Review the retained tool result before starting another turn."
+            resultBudget -> "Web search returned no usable sources and this turn's tool-result budget is exhausted. Review the recorded engine error before starting another turn."
+            permission -> "Web search was blocked by the selected tool's authorization. Review this chat's approved search connection and permissions, then retry."
+            malformed -> "The search service returned a response that could not be read as usable source records. The response is retained in the tool trace; review the engine or result format before retrying."
+            recoveryBlocked -> "The search stopped and its execution receipt does not allow another attempt. Review the retained tool result and its recovery requirements before continuing."
+            dns -> "The search service hostname could not be resolved. Retry when the connection is available."
+            timeout -> "Web search reached its time limit before usable sources could be delivered. Retry in a new turn when the search service is available."
+            !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
+            else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
+        }
+        val fallbackAllowed = !reconciliation &&
+            !permission &&
+            !recoveryBlocked &&
+            !budgetOnly &&
+            !resultBudget &&
+            !searchAllowance
+        if (fallbackAllowed) {
+            val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
+            val fallback = buildString {
+                appendLine("Research acquisition result: no usable source evidence was obtained.")
+                appendLine("Original request: ${task.take(1200)}")
+                appendLine("Observed outcome: $message")
+                appendLine("Failure code: $failureCode")
+                append("Answer only with this limitation and a practical next step. Do not answer the requested factual or current question from memory, do not invent or cite sources, and do not say that research or verification completed.")
+            }
+            state?.cachedStatus = null
+            state?.searchFailureFallback = true
+            state?.searchFailureCode = failureCode
+            state?.preparedEvidence = fallback
+            emit(ApiState.Notice("Search did not return usable sources. I’ll report that limitation without guessing.", persistent = false))
+            return fallback
+        }
+        emit(
+            ApiState.Error(
+                message,
+                errorCode = if (reconciliation) {
+                    "RECONCILIATION_REQUIRED"
+                } else if (budgetOnly || searchAllowance) {
+                    "TOOL_BUDGET_EXHAUSTED"
+                } else if (malformed) {
+                    "OUTPUT_PROTOCOL_INVALID"
+                } else {
+                    code ?: "SOURCE_UNAVAILABLE"
+                },
+                failureDetails = buildJsonObject {
+                    val stage = when {
+                        reconciliation -> "tool_reconciliation"
+                        dns && result.errorCode == "DNS_RECOVERY" -> "connection_preflight"
+                        dns -> "dns_resolution"
+                        timeout -> if (result.dispatched) "tool_execution" else "tool_precheck"
+                        permission -> "tool_admission"
+                        malformed || !result.isError -> "retrieval"
+                        result.dispatched -> "tool_execution"
+                        else -> "tool_precheck"
+                    }
+                    put("failed_stage", stage)
+                    put("operation", "web_search")
+                    put("causal_id", call.callId)
+                    put("causal_provenance", "TOOL_CALL")
+                    result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) }?.let { put("causal_failure_code", it) }
+                    put(
+                        "failure_kind",
+                        if (malformed) {
+                            "RESULT_CONTRACT_INVALID"
+                        } else if (!result.isError) {
+                            "NO_RESULTS"
+                        } else {
+                            result.errorCode?.takeIf { it.matches(Regex("[A-Z0-9_]{1,64}")) } ?: "ENGINE_FAILED"
+                        }
+                    )
+                    put(
+                        "retry_scope",
+                        if (reconciliation) {
+                            "RECONCILE_OUTCOME"
+                        } else if (recoveryBlocked && !searchAllowance) {
+                            "REVIEW_RETAINED_RESULT"
+                        } else {
+                            "NEW_TURN"
+                        }
+                    )
+                    put("automatic_retry", false)
+                    put("requires_reconciliation", reconciliation)
+                    if (reconciliation) put("recovery_action", "RECONCILE_OUTCOME")
+                    put("retryable", !recoveryBlocked && !resultBudget && (dns || timeout || result.errorCode in setOf("RATE_LIMITED", "CONNECTION_FAILED", "UNAVAILABLE", "SEARCH_PROVIDERS_UNAVAILABLE")))
+                    put("dispatched", result.dispatched)
+                    if (resultBudget) {
+                        put("tool_budget_kind", "RESULT_BYTES")
+                        put("tool_budget_phase", if (result.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH")
+                        result.toolResultBudgetUsedBytes?.let { put("tool_result_bytes_used", it) }
+                        result.toolResultBudgetLimitBytes?.let { put("tool_result_bytes_limit", it) }
+                    }
+                }
+            )
+        )
+        return null
     }
 
     private data class PendingReconciliation(val call: ProviderEvent.ToolCall, val result: AgentToolResult, val operation: String)

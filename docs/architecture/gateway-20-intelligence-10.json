@@ -6591,7 +6591,7 @@
             "android-progress-cancellationClearsPendingWorkAndClosesUpstream",
             "android-progress-upstreamFailureDoesNotDeliverStaleProgressAfterTheFailure"
           ],
-          "implementation_scope": "Chat renders the current room\u2019s latest progress at 100 ms intervals and immediately displays changes in run membership, phase and recovery. Home and conversation structure observe stable membership. Host tests count delivered frames. Physical Compose frame timing is unmeasured."
+          "implementation_scope": "Chat renders the current room’s latest progress at 100 ms intervals and immediately displays changes in run membership, phase and recovery. Home and conversation structure observe stable membership. Host tests count delivered frames. Physical Compose frame timing is unmeasured."
         },
         {
           "id": "AF10",
@@ -8623,7 +8623,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_engineering_rest_evidence.py",
       "case": "test_short_pages_follow_links_on_original_scoped_resource",
-      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller\u2019s original path and filters.",
+      "scope": "A three-page response with short pages, a numeric repository alias and opaque cursors preserves the caller’s original path and filters.",
       "sha256": {
         "gateway/tests/test_gateway_engineering_rest_evidence.py": "537b817a993d9e714e946bb099fb80c541bd32a45760d8121a23ab916318e215",
         "gateway/v14/engineering_backend.py": "64a9023a04c8a751e4db7028157234bca18787bfba9dbb4501958caa1d3b4372",
@@ -9085,7 +9085,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_backend.py",
       "case": "test_repository_policy_and_requested_validation_remain_independent",
-      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration\u2019s successful result.",
+      "scope": "A configured integration supplies successful, neutral or skipped checks. An unrelated cancelled check does not change the branch policy verdict. The stricter task validation stays blocked. Missing integration identity and failed required results remain distinguishable. A same-name failure from another app cannot override the configured integration’s successful result.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_backend.py": "c3a9d7fd1568783dc493dc2f16d0b4f9dbb3636234e98385484b9ac3014ca6e5",
         "gateway/v14/engineering_backend.py": "64a9023a04c8a751e4db7028157234bca18787bfba9dbb4501958caa1d3b4372",
@@ -9813,7 +9813,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_ci_attempt.py",
       "case": "test_oversized_log_preserves_failed_step_and_independent_job_evidence",
-      "scope": "An oversized log remains unavailable without losing the failed step or a second job\u2019s confirmed source diagnostic.",
+      "scope": "An oversized log remains unavailable without losing the failed step or a second job’s confirmed source diagnostic.",
       "sha256": {
         "gateway/tests/test_gateway_ci_attempt.py": "f6bfb4d173f61a787b10bc9878271fb7cc657ff03b33023a54de688a9740e606",
         "gateway/v14/engineering_ci_failure.py": "9209a7d90a7996db19964f4c5af604d19187c2c5cb4f771d726eb811d2a478e7",
@@ -10192,7 +10192,7 @@
       "kind": "HOST_FIXTURE",
       "test": "gateway/tests/test_gateway_v14_engineering_http.py",
       "case": "test_job_readback_projects_only_the_current_pr_inventory_receipt",
-      "scope": "The HTTP job readback reports the selected revision\u2019s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
+      "scope": "The HTTP job readback reports the selected revision’s branch-required check policy separately from the task CI verdict, including a complete empty inventory with pending task CI. A different head suppresses both.",
       "sha256": {
         "gateway/tests/test_gateway_v14_engineering_http.py": "ae20c162b845a68903c169020579c3bebedcd9764d1e44a0b8810ebde4a6890a",
         "gateway/v14/engineering.py": "e5b8dfdfa9623569b2a074d39b61f9ef82f94dd62ad339fc83b270d3ccd305a4",
@@ -45815,26 +45815,26 @@
       "related_host_evidence": [
         "resume-lease"
       ],
-      "end_to_end_status": "PASSED",
-      "end_to_end_receipt": {
-        "revision": "7aad676f1afa8e29a11fb54100f25d915d3d0b3b",
-        "environment": "Windows packaged Gateway, loopback HTTP and live anonymous GitHub",
-        "path": "docs/architecture/qualification/gateway-20-windows-restart.json",
-        "sha256": "eba6d35976a5b4a1457c0a038ba40b8d168d01adcec17cf5619a8035eed98b8f",
-        "artifact_receipt_sha256": "db21d8e16db2ef8a187a57d16fe94b0b907b10b8a688e4f73de62e3665dd6657",
-        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
-        "qualifier_sha256": "9c1ab48f4e23a9170ecf39b6ef0e36b2215372c79e2e38501d931413a59982dd",
-        "qualifier_line_endings": "CRLF",
-        "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015698",
-        "artifact_id": 16483061697,
-        "artifact_archive_sha256": "07f9161d4a94dd33a42e2df597420fe43baeb082ba105c5100774dc38daec1bd"
-      },
+      "end_to_end_status": "NOT_QUALIFIED",
       "previous_end_to_end_attempts": [
         {
           "revision": "89a2cd8778696c7d703a1356056d6a1a34727b44",
           "environment": "Windows packaged Gateway, loopback HTTP and live anonymous GitHub",
           "path": "docs/architecture/qualification/gateway-20-windows-restart-initial.json",
           "sha256": "1ae618f69a545ba0334ac726042d906262c3f3d70521050317b8936ad2b69b54"
+        },
+        {
+          "revision": "7aad676f1afa8e29a11fb54100f25d915d3d0b3b",
+          "environment": "Windows packaged Gateway, loopback HTTP and live anonymous GitHub",
+          "path": "docs/architecture/qualification/gateway-20-windows-restart.json",
+          "sha256": "eba6d35976a5b4a1457c0a038ba40b8d168d01adcec17cf5619a8035eed98b8f",
+          "artifact_receipt_sha256": "db21d8e16db2ef8a187a57d16fe94b0b907b10b8a688e4f73de62e3665dd6657",
+          "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+          "qualifier_sha256": "9c1ab48f4e23a9170ecf39b6ef0e36b2215372c79e2e38501d931413a59982dd",
+          "qualifier_line_endings": "CRLF",
+          "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48704177672/job/149711015698",
+          "artifact_id": 16483061697,
+          "artifact_archive_sha256": "07f9161d4a94dd33a42e2df597420fe43baeb082ba105c5100774dc38daec1bd"
         }
       ]
     },
@@ -45889,19 +45889,11 @@
         "graph-warm",
         "graph-incremental-serialization"
       ],
-      "end_to_end_status": "FAILED",
+      "end_to_end_status": "NOT_QUALIFIED",
       "host_benchmark_receipt": {
         "path": "docs/architecture/qualification/gateway-20-repository-index.json",
         "sha256": "5707a01149399eb321d855377badb9d47bcd2d67d59a7ccbb9a8d16898b4638c",
         "source_revision": "aaeed339619d9a9afbf07231703c52b11f2b122e"
-      },
-      "end_to_end_receipt": {
-        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
-        "environment": "GitHub Actions ubuntu-latest; packaged Gateway over loopback HTTP and real public GitHub source",
-        "path": "docs/architecture/qualification/gateway-20-index-failure-42aec14f.json",
-        "sha256": "fadc7cb2404a3a3e1709b6a5ecc107cdc56a64fb7727aac33dc6f7d0dfbce037",
-        "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
-        "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab"
       },
       "previous_end_to_end_attempts": [
         {
@@ -45938,6 +45930,14 @@
           "sha256": "8e18b4b9a16d338a0602196de2ebf7b7f4c1cee051ae70575cb088dc28f4baef",
           "qualifier": "scripts/validation/qualify_gateway_index_recovery.py",
           "qualifier_sha256": "cf238b0df34efa0332663b96b93c65fba5c6a189ae0cf81595b4c29c1b647637"
+        },
+        {
+          "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+          "environment": "GitHub Actions ubuntu-latest; packaged Gateway over loopback HTTP and real public GitHub source",
+          "path": "docs/architecture/qualification/gateway-20-index-failure-42aec14f.json",
+          "sha256": "fadc7cb2404a3a3e1709b6a5ecc107cdc56a64fb7727aac33dc6f7d0dfbce037",
+          "qualifier": "scripts/validation/qualify_gateway_graph_http.py",
+          "qualifier_sha256": "ab87809ef15db5c9e3be4ea3515540a62c93711395cb6468d988f163854ec4ab"
         }
       ],
       "cross_revision_benchmark_receipt": {
@@ -46205,19 +46205,11 @@
         "draft-promotion-fresh-policy",
         "hidden-classic-visible-rules"
       ],
-      "end_to_end_status": "PASSED",
+      "end_to_end_status": "NOT_QUALIFIED",
       "live_integration_receipt": {
         "path": "docs/architecture/qualification/gateway-20-hidden-protection.json",
         "sha256": "0d0e1af8b4d8ba6ad38dc9605b67a5f3e675320ff1e6b384537201dcbd5f971e",
         "scope": "The production draft promotion method blocked a write when the live selected base protection could not be read. Authenticated end-to-end publication and active rules visibility were outside the run."
-      },
-      "end_to_end_receipt": {
-        "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
-        "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
-        "path": "docs/architecture/qualification/gateway-20-branch-policy-42aec14f.json",
-        "sha256": "8f41325a8c17288b87fda5fe3e9c4341e5e800764d93dde106e3c7588f72b5fc",
-        "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
-        "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4"
       },
       "previous_end_to_end_attempts": [
         {
@@ -46231,6 +46223,14 @@
           "job_url": "https://github.com/tailscale-signin/GPT_Mobile_AI-improved/actions/runs/48868940555/job/150279851962",
           "artifact_id": 16564759886,
           "artifact_archive_sha256": "e0ab7402ad6e8e585f9f4feda4336f624ea56ca34397d25e5ce5385e84eb1141"
+        },
+        {
+          "revision": "42aec14f5b24277463490b40c4347a298992ecb7",
+          "environment": "Linux packaged Gateway publication gate with authenticated read-only GitHub GraphQL and REST",
+          "path": "docs/architecture/qualification/gateway-20-branch-policy-42aec14f.json",
+          "sha256": "8f41325a8c17288b87fda5fe3e9c4341e5e800764d93dde106e3c7588f72b5fc",
+          "qualifier": "scripts/validation/qualify_gateway_branch_policy.py",
+          "qualifier_sha256": "77e1186d777012677fd594759c7a9f159a13274c5dae2c4f5ba9cee8b06cdac4"
         }
       ]
     },

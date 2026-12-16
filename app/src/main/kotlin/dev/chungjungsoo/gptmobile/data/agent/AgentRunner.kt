@@ -1053,7 +1053,13 @@ class AgentRunner(
         initialSchemaTokens: Long
     ): FailedLoopRoundRecovery? = with(state) {
         val admission = round.failureDetails
-        val payloadRetry = if (capacityReplans < 2 && !session.handlesToolsInternally) {
+        // Only progressively smaller, safe requests may spend this allowance.
+        val replanLimit = when (kotlinx.coroutines.currentCoroutineContext()[AcceptedIntelligenceEffortScope]?.effort) {
+            IntelligenceEffort.DEEP -> 3
+            IntelligenceEffort.PRO -> 4
+            else -> 2
+        }
+        val payloadRetry = if (capacityReplans < replanLimit && !session.handlesToolsInternally) {
             replanRejectedPayload(round, state, exchanges, admittedReplayLimit, roundDefinitions, initialSchemaTokens)
         } else {
             null
@@ -1062,7 +1068,7 @@ class AgentRunner(
             rounds--
             return@with FailedLoopRoundRecovery(payloadRetry, capacityReplans + 1)
         }
-        if (capacityReplans < 2 &&
+        if (capacityReplans < replanLimit &&
             !session.handlesToolsInternally &&
             !retainedUnknownOutcome &&
             unknownOutcomes.isEmpty() &&
@@ -1299,12 +1305,14 @@ class AgentRunner(
                     val current = exposedDefinitions.filter { it.name in executableToolByName }
                     val independent = session.independentRecoveryAction(current, exchanges)
                     if (independent != null &&
-                        (dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) ||
+                        (
+                            dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) ||
                             independent.name == ProgressiveToolCatalog.NAME &&
                             unproductiveDiscoveryRounds < 2 &&
                             observedLimit - observedToolCalls >= 2 &&
                             limits.maxRounds - rounds >= 2 &&
-                            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2) &&
+                            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2
+                        ) &&
                         !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(independent.name, independent.arguments) &&
                         failureScope(independent) !in blockedReadScopes &&
                         current.any { it.name == independent.name && it.modelVisible && ToolArgumentValidator.errors(independent.arguments, it.inputSchema).isEmpty() } &&

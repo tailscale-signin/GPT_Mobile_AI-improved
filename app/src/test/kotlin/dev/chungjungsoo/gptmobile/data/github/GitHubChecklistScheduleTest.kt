@@ -28,6 +28,41 @@ class GitHubChecklistScheduleTest {
         acquire: Boolean = true
     ) = GitHubChecklistSchedule.select(authorized, advertised, receipts, candidates, planned, null, acquire)
 
+    @Test fun authorizedInventoryWithMoreUnresolvedSelectorsRunsFirst() {
+        val pull = GitHubOperationTool.definition("github_pr_inspect")
+        val release = GitHubOperationTool.definition("github_release")
+        val inventory = call(pull.name, "list")
+        val other = call(release.name, "tags")
+        val tools = listOf(context, pull, release)
+        val plan = select(listOf(call(), inventory, other), tools, tools)
+        assertEquals(inventory, plan.next)
+        assertEquals(JsonPrimitive(2), plan.snapshot.getValue("candidates").jsonArray.first().jsonObject["potential_downstream_actions"])
+        val observed = json("""{"trusted":true,"success":true,"tool":"github_pr_inspect","arguments":{"action":"headers"}}""")
+        assertEquals(other, select(listOf(inventory, other), tools, tools, mapOf("headers" to observed)).next)
+        assertEquals(call(), select(listOf(inventory, other), listOf(context), listOf(context), planned = call()).next)
+    }
+
+    @Test fun stalledContinuationSelectsUntriedInventoryInsteadOfRepeatingIssueDiscovery() {
+        val directory = discovery.copy(inputSchema = json("""{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"action":{"type":"string"}},"additionalProperties":false}"""))
+        val issue = GitHubOperationTool.definition("github_issue")
+        val pull = GitHubOperationTool.definition("github_pr")
+        val ci = GitHubOperationTool.definition("github_ci")
+        val tools = listOf(directory, issue, pull, ci, context)
+        val rows = linkedMapOf<String, JsonObject>()
+        rows["issue"] = json("""{"trusted":true,"success":true,"tool":"github_issue","arguments":{"action":"list"}}""")
+        for (action in listOf("commit_search", "changes", "branch_dependencies")) {
+            rows[action] = json("""{"trusted":true,"success":false,"tool":"github_context","arguments":{"action":"$action"},"error_code":"GITHUB_TRANSIENT_NETWORK"}""")
+        }
+        val candidates = listOf(call(issue.name, "list"), call(ci.name, "runs"), call(pull.name, "list"))
+        fun resume() = select(candidates, listOf(directory), tools, rows, planned = candidates.first()).next
+        val expected = json("""{"names":["github_pr"],"action":"list"}""")
+        assertEquals(expected, resume()?.arguments)
+        rows["continue"] = json("""{"trusted":true,"success":true,"tool":"discover_available_tools","arguments":{"names":["github_issue"],"action":"list"}}""")
+        assertEquals(expected, resume()?.arguments)
+        rows["pull"] = json("""{"trusted":true,"success":false,"tool":"discover_available_tools","arguments":$expected}""")
+        assertEquals(json("""{"names":["github_ci"],"action":"runs"}"""), resume()?.arguments)
+    }
+
     @Test fun retryExhaustionBlocksOnlyTheExactFailedOperation() {
         val failed = call(action = "repository")
         val healthy = call(action = "resolve")

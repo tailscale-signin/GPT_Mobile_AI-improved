@@ -83,6 +83,17 @@ class GitHubRequestSchedulerStressTest {
         assertEquals("CLOSED", circuits["core"]!!.jsonObject["state"]!!.jsonPrimitive.content)
     }
 
+    @Test fun comparisonOutageLeavesInventoryAndBranchLookupAvailable() = runTest {
+        val scheduler = GitHubRequestScheduler()
+        repeat(3) {
+            runCatching { scheduler.executeForPath<String>("/repos/o/r/compare/base...head") { throw IOException("DNS") } }
+        }
+        assertTrue(scheduler.transportRetryAfterMillis("changes") > 0)
+        assertEquals(0L, scheduler.transportRetryAfterMillis("branch_dependencies"))
+        assertEquals("ok", scheduler.executeForPath("/repos/o/r/branches/main") { "ok" })
+        assertEquals("ok", scheduler.executeForPath("/repos/compare/actions/pulls") { "ok" })
+    }
+
     @Test fun physicalRetriesCountAsOneLogicalCircuitFailure() = runTest {
         val scheduler = GitHubRequestScheduler()
         withContext(GitHubReadRetry.Scope()) {

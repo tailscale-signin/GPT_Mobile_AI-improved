@@ -14,6 +14,15 @@ class GitHubSelfTestPrerequisitesTest {
     private val source = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"github_context","arguments":{"action":"status"},"result":{"commit_sha":"$head"}}""")
     private val graph = json("""{"trusted":true,"success":true,"binding":"task","repository":"owner/repo","tool":"repository_graph","arguments":{"action":"status"},"result":{"commit_sha":"$head","status":"NOT_INDEXED"}}""")
 
+    @Test fun returningToTheSameHeadDoesNotRevivePriorSelectors() {
+        val other = json(source.toString().replace(head, "b".repeat(40)))
+        val current = JsonObject(source + ("branch" to JsonPrimitive("main")))
+        val foreign = JsonObject(graph + ("branch" to JsonPrimitive("old")))
+        val rows = listOf(source, graph, other, graph, current, foreign)
+        assertEquals(listOf(current), GitHubSelfTestPrerequisites.selected(rows)?.receipts)
+        assertEquals("UNOBSERVED", GitHubSelfTestPrerequisites.graphObservation(rows))
+    }
+
     @Test fun graphObservationRequiresTheSelectedTaskRepositoryAndRevision() {
         assertEquals("NOT_INDEXED", GitHubSelfTestPrerequisites.graphObservation(listOf(source, graph)))
         for (change in listOf("binding" to "other-task", "repository" to "owner/another", "repository_role" to "READ_SOURCE")) {

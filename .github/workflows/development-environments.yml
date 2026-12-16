@@ -28,8 +28,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: development-candidate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: development-candidate-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 jobs:
   recipe:
     name: Identify development environment recipe
@@ -53,8 +53,8 @@ jobs:
     concurrency:
       # A delayed older recipe must not replace a pending job for another candidate.
       # Deduplicate only the same source/profile/recipe; every head needs its own result.
-      group: development-environments-${{ github.event.pull_request.number || github.ref }}-${{ matrix.profile }}-${{ needs.recipe.outputs.digest }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      group: development-environments-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.profile }}-${{ needs.recipe.outputs.digest }}
+      cancel-in-progress: false
     name: Offline development profile (${{ matrix.profile }})
     runs-on: ubuntu-latest
     # Allow the Android image export and the independent offline checkout checks to finish.

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c92f019e805618fa0621463006a4a6dc8fe7807903b08ef828951fe75e8e14fa",
+  "source_digest": "21fc5e95d3a0555687ad1184e40d064a878e79d837e25c2654b4864e76d21af9",
   "file_count": 4084,
-  "indexed_line_count": 724621,
+  "indexed_line_count": 724641,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 356,
-      "indexed_line_count": 69658
+      "indexed_line_count": 69663
     },
     {
       "id": "agent_tools",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 507,
-      "indexed_line_count": 95657
+      "indexed_line_count": 95672
     },
     {
       "id": "research",
@@ -734,8 +734,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationLedger.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "1c52b8d49998ddc78721d45e51efc2e0ce793a31d67fc6dcdd3c3737e02f48e7",
-      "indexed_lines": 332
+      "sha256": "d99158cc0e1c0173311bfc181b6e04ed3667af84848370ed97a2bf4a46be77a1",
+      "indexed_lines": 337
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/accounting/InvocationReplayBudget.kt",
@@ -10926,8 +10926,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewComparison.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "1dcb3d4961a4da8c494f0eb331be90610d6fd93f8b3fc97dcfbd8d58d0fc4a24",
-      "indexed_lines": 1404
+      "sha256": "5f48369a3b58918ec20a906f1c7f78e53ba498f4d5fe798134b0e1720b0cb228",
+      "indexed_lines": 1419
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReviewCompatibility.kt",

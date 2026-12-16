@@ -36,7 +36,10 @@ internal object GitHubReviewComparison {
         "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "READ_DEADLINE", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "TLS_FAILURE",
         "RATE_LIMITED", "AUTHENTICATION_FAILED", "ACCESS_FORBIDDEN", "RECONCILIATION_REQUIRED", "TOOL_OUTCOME_UNKNOWN"
     )
-    private val resumableInventoryCodes = setOf("READ_DEADLINE", "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF")
+    private val resumableInventoryCodes = setOf(
+        "READ_DEADLINE", "GITHUB_TRANSIENT_NETWORK", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "CONNECTION_ABORTED", "TRANSPORT_EOF",
+        "GITHUB_CIRCUIT_OPEN", "GITHUB_TRANSIENT_SERVER", "NETWORK_DISCONNECTED"
+    )
     private val resolutionRecoveryActions = setOf("REFRESH_REPOSITORY_ACCESS", "CHANGE_REPOSITORY", "SELECT_REF", "RETRY_AFTER_CONFIGURATION_CHANGE")
     const val CORE_INSTRUCTION = "Branch review: pin exact base_sha/head_sha. Resolve a supplied baseline to SHA. Else use an observed matching PR base or default-branch SHA for a non-default selection. On default without baseline, ask; never infer a self-diff. Run github_context action=changes; read short changed code/matching test ranges at both SHAs. Resume source coverage's first unread exact range; retain requested lines and completed evidence. Bound guidance separately outside code/test allowance. Checks/inventories are not source review."
     const val DETAIL_INSTRUCTION = "Resolve every commit, tag or branch to an exact SHA. Never infer an empty diff by comparing a branch to itself. Start with short changed implementation and matching test ranges around affected symbols. Consult source coverage before subsequent reads. Keep guidance in a separate bounded request. Checks and branch inventories do not constitute a source review."
@@ -199,7 +202,8 @@ internal object GitHubReviewComparison {
             pendingInventory -> "GITHUB_TASK_INCOMPLETE"
             else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
         }
-        val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" && code in resumableInventoryCodes
+        val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" && code in resumableInventoryCodes &&
+            original?.get("inventory_retry_blocked") != JsonPrimitive(true) && original?.get("requires_reconciliation") != JsonPrimitive(true)
         return ProviderEvent.Failed(
             checkpoint.text("detail"),
             errorCode = code,
@@ -279,6 +283,16 @@ internal object GitHubReviewComparison {
             (args["inventory_after_page"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.let { it in 1..59 } == true
     }
 
+    internal fun inventoryRetryBlocked(receipt: JsonObject): Boolean {
+        val execution = receipt["execution"] as? JsonObject
+        val allowance = execution?.get("retry_allowance") as? JsonObject
+        return receipt["remote_mutation"] == JsonPrimitive(true) ||
+            receipt["requires_reconciliation"] == JsonPrimitive(true) ||
+            execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
+            execution?.text("phase") in setOf("OUTCOME_UNKNOWN", "PARTIAL_ACCEPTED") ||
+            allowance != null && ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0
+    }
+
     private fun resolutionFailure(receipt: JsonObject): JsonObject {
         val originalCode = receipt.text("error_code").takeIf { it in resolutionFailureCodes }
         val code = originalCode ?: "GITHUB_OPERATION_FAILED"
@@ -292,6 +306,7 @@ internal object GitHubReviewComparison {
             else -> GitHubFailurePolicy.recoveryHint(code)
         }
         return buildJsonObject {
+            if (inventoryRetryBlocked(receipt) || data["requires_reconciliation"] == JsonPrimitive(true)) put("inventory_retry_blocked", true)
             (execution?.get("pr_read_stage") as? JsonPrimitive)?.contentOrNull?.takeIf { it in GitHubPrReadStage.stages }?.let { put("pr_read_stage", it) }
             if (execution?.get("pr_failure_phase") == JsonPrimitive("DECODE")) put("pr_failure_phase", "DECODE")
             put("error_code", code)
@@ -819,7 +834,7 @@ internal object GitHubReviewComparison {
                 }
                 if (lastFailure != null && lastFailure.text("error_code") != "GITHUB_PAGINATION_INCOMPLETE") {
                     val cause = resolutionFailure(lastFailure)
-                    val retry = lastFailure.text("error_code") in resumableInventoryCodes
+                    val retry = lastFailure.text("error_code") in resumableInventoryCodes && cause["inventory_retry_blocked"] != JsonPrimitive(true)
                     val wakeAt = listOf("retry_not_before_ms", "retry_at_ms").mapNotNull { (cause[it] as? JsonPrimitive)?.longOrNull }.maxOrNull()
                     val live = JsonObject(arguments + ("verify_live" to JsonPrimitive(true)))
                     val issuedName = lastFailure.text("tool")

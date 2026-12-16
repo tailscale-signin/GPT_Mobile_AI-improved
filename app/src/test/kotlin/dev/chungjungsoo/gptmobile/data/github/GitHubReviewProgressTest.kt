@@ -53,6 +53,19 @@ class GitHubReviewProgressTest {
         }
     )
 
+    @Test fun reviewInventoryNeverReplaysAnUncertainOrExhaustedAttempt() {
+        val cases = listOf(
+            """{"phase":"OUTCOME_UNKNOWN"}""",
+            """{"requires_reconciliation":true}""",
+            """{"retry_allowance":{"retries_remaining":0}}""",
+            """{"retry_allowance":{}}"""
+        )
+        for (flags in cases) {
+            assertTrue(GitHubReviewComparison.inventoryRetryBlocked(json("""{"execution":$flags}""")))
+        }
+        assertFalse(GitHubReviewComparison.inventoryRetryBlocked(json("""{"execution":{"phase":"READ_FAILED","retry_allowance":{"retries_remaining":1}}}""")))
+    }
+
     @Test fun widePullTimeoutGetsOneMetadataReadAndRetainsItsCauseIfThatReadTimesOut() {
         val request = "Inspect PR #2651"
         val pull = GitHubOperationTool.definition("github_pr").copy(githubSelectedRepository = "owner/repo", githubSelectedRef = "main")

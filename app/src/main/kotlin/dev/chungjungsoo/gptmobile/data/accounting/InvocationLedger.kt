@@ -103,6 +103,9 @@ interface InvocationDao {
     @Query("SELECT * FROM model_invocations WHERE turnKey = :turnKey ORDER BY startedAt, id")
     suspend fun forRootBudget(turnKey: String): List<ModelInvocation>
 
+    @Query("SELECT * FROM model_invocations WHERE turnKey = :turnKey AND parentRunId = :runId ORDER BY startedAt, id")
+    suspend fun forRun(turnKey: String, runId: String): List<ModelInvocation>
+
     @Query(
         """SELECT usageEvidenceJson FROM model_invocations
         WHERE turnKey = :turnKey AND parentRunId = :runId AND usageEvidenceJson IS NOT NULL
@@ -164,22 +167,24 @@ class InvocationLedger @Inject constructor(
     }
 
     internal suspend fun measuredRunUsage(turnKey: String, runId: String): RunTokenUsage? {
-        val records = dao.forRootBudget(turnKey).filter { it.parentRunId == runId }
+        val records = dao.forRun(turnKey, runId)
         return records.takeIf { it.isNotEmpty() }?.let { RunTokenUsage.from(it) }
     }
 
     /** Product statistics are available independently of diagnostic logging. */
     fun usageForChat(chatId: Int): Flow<List<ModelInvocation>> = combine(dao.observeForChat(chatId), active) { saved, live ->
-        val scoped = live.values.filter { it.turnKey.substringBefore(':') == chatId.toString() || saved.any { row -> row.id == it.id } }
-        (saved.associateBy { it.id } + scoped.associateBy { it.id }).values.toList()
+        val byId = saved.associateBy { it.id }
+        val scoped = live.filterValues { it.turnKey.substringBefore(':') == chatId.toString() || it.id in byId }
+        (byId + scoped).values.toList()
     }
 
     fun diagnosticsForChat(chatId: Int): Flow<List<ModelInvocation>> = combine(dao.observeForChat(chatId), active, LocalDiagnosticsPolicy.state) { saved, live, enabled ->
         if (!enabled) {
             emptyList()
         } else {
-            val scoped = live.values.filter { it.turnKey.substringBefore(':') == chatId.toString() || saved.any { row -> row.id == it.id } }
-            (saved.associateBy { it.id } + scoped.associateBy { it.id }).values.sortedByDescending { it.startedAt }
+            val byId = saved.associateBy { it.id }
+            val scoped = live.filterValues { it.turnKey.substringBefore(':') == chatId.toString() || it.id in byId }
+            (byId + scoped).values.sortedByDescending { it.startedAt }
         }
     }
 

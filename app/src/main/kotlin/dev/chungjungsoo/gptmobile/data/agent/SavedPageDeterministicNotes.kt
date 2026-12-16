@@ -45,7 +45,8 @@ internal object SavedPageDeterministicNotes {
             ) {
                 return null
             }
-            val body = (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
+            val savedPage = if ("view_cursor" in call.arguments) GitHubSavedEvidence.page(call, result) ?: return null else null
+            val body = savedPage?.body ?: (result.content as? ToolResultContent.Json)?.value as? JsonObject ?: return null
             val serialized = body.toString()
             remaining -= bytes(serialized)
             if (remaining < 0) return null
@@ -56,14 +57,7 @@ internal object SavedPageDeterministicNotes {
             if ("view_cursor" in call.arguments) {
                 val value = call.arguments.text("view_cursor") ?: return null
                 val cursor = GitHubSavedReadProgress.cursor(value) ?: return null
-                if (native["saved_view_cursor_issued"] != JsonPrimitive(true) ||
-                    native["saved_view_expired"] != JsonPrimitive(false) ||
-                    native["saved_view_owner_operation"] != JsonPrimitive(call.name.githubOperationFamily()) ||
-                    native.text("saved_view_scope_hash")?.let(ToolResultDeliveryProof::valid) != true ||
-                    native["saved_view_cursor_hash"] != JsonPrimitive(GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000$value")) ||
-                    native.integer("saved_view_body_bytes") != bytes(serialized) ||
-                    bytes(serialized) > cursor.bytes
-                ) {
+                if (savedPage == null || bytes(serialized) > cursor.bytes) {
                     return null
                 }
             } else if (initial?.get("schema") != JsonPrimitive("github.initial-source-page.v1") ||

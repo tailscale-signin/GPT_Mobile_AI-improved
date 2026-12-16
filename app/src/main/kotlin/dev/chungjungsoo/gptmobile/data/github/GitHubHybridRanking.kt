@@ -104,7 +104,9 @@ internal object GitHubHybridRanking {
     fun validatedSemanticScores(semantic: Map<String, Double>, allowedPaths: Set<String>): Map<String, Double> =
         semantic.entries.asSequence()
             .filter {
-                it.key in allowedPaths && it.value.isFinite() && it.value > 0.0 &&
+                it.key in allowedPaths &&
+                    it.value.isFinite() &&
+                    it.value > 0.0 &&
                     it.value <= 1.0 + MAX_COSINE_ROUNDING_DRIFT
             }
             .associate { it.key to it.value.coerceAtMost(1.0) }

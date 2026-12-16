@@ -231,10 +231,13 @@ class GitHubReadRoundProgressTest {
                 put("accepted_mutations", 0)
                 put("rejected_mutations", 0)
                 put("unknown_mutations", 0)
-                put("retry_allowance", buildJsonObject {
-                    put("schema", "github.retry-allowance.v1")
-                    put("retries_remaining", remaining)
-                })
+                put(
+                    "retry_allowance",
+                    buildJsonObject {
+                        put("schema", "github.retry-allowance.v1")
+                        put("retries_remaining", remaining)
+                    }
+                )
             }
             val result = AgentToolResult(id, ToolResultContent.Text("connection interrupted"), true, errorCode = "GITHUB_TRANSIENT_NETWORK", executionReceipt = receipt)
             return AgentToolExchange(listOf(call), listOf(result))

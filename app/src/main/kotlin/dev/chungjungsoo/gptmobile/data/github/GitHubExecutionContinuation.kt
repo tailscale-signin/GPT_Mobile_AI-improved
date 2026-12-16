@@ -536,9 +536,12 @@ internal object GitHubExecutionContinuation {
         val retainedBudget = (report?.get("stage_budget") ?: (report?.get("test_checklist") as? JsonObject)?.get("stage_budget")) as? JsonObject
         // A stale caller-side duration cannot renew the accepted absolute window.
         // Only the existing explicit time-grant path may publish a new admission.
-        if (retainedBudget?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") ||
+        if (
+            retainedBudget?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") ||
             report?.let(GitHubNextActionPolicy::admissionStop) != null
-        ) return false
+        ) {
+            return false
+        }
         if (!GitHubNextActionPolicy.verificationOnly(report)) {
             return retainedBudget?.get("acquisition_allowed") != JsonPrimitive(false) && remainingCalls > 1
         }
@@ -856,14 +859,19 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
             exchange.calls.map { it.callId }.toSet().size == exchange.calls.size &&
             exchange.results.size == exchange.calls.size &&
             matchedResults.keys == exchange.calls.map { it.callId }.toSet()
-        if (detectFailedReads && exactRound && exchange.calls.all { item ->
+        if (
+            detectFailedReads &&
+            exactRound &&
+            exchange.calls.all { item ->
                 val result = matchedResults.getValue(item.callId)
                 val execution = result.executionReceipt
                 val allowance = execution?.get("retry_allowance") as? JsonObject
                 "view_cursor" !in item.arguments &&
                     GitHubAuthorizationBoundary.isReplayableRead(item.name, item.arguments) &&
                     !GitHubAuthorizationBoundary.isBranchSelection(item.name, item.arguments) &&
-                    result.dispatched && !result.sharedResult && result.isError &&
+                    result.dispatched &&
+                    !result.sharedResult &&
+                    result.isError &&
                     result.errorCode in GitHubTransportRecovery.codes &&
                     execution?.get("schema") == JsonPrimitive("github.dispatch.v1") &&
                     matchesDispatchIdentity(execution, item) &&

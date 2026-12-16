@@ -152,9 +152,13 @@ class MultiEngineSearchToolTest {
             "PERMISSION_DENIED" to "denied"
         )
         for ((code, expected) in cases) {
-            val tool = MultiEngineSearchTool(listOf(engine("typed-$code") { id, _ ->
-                AgentToolResult(id, ToolResultContent.Text("Permission check failed"), true, errorCode = code, dispatched = false)
-            }))
+            val tool = MultiEngineSearchTool(
+                listOf(
+                    engine("typed-$code") { id, _ ->
+                        AgentToolResult(id, ToolResultContent.Text("Permission check failed"), true, errorCode = code, dispatched = false)
+                    }
+                )
+            )
             val result = tool.execute("typed-$code", buildJsonObject { put("query", "sample") })
             val statuses = (result.content as ToolResultContent.Json).value.jsonObject.getValue("engines").jsonArray
             assertEquals(code, result.errorCode)

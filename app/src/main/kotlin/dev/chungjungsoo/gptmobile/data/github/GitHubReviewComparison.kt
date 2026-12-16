@@ -202,8 +202,10 @@ internal object GitHubReviewComparison {
             pendingInventory -> "GITHUB_TASK_INCOMPLETE"
             else -> "GITHUB_REVIEW_COMPARISON_REQUIRED"
         }
-        val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" && code in resumableInventoryCodes &&
-            original?.get("inventory_retry_blocked") != JsonPrimitive(true) && original?.get("requires_reconciliation") != JsonPrimitive(true)
+        val resumableInventory = checkpoint.text("state") == "PR_INVENTORY_INTERRUPTED" &&
+            code in resumableInventoryCodes &&
+            original?.get("inventory_retry_blocked") != JsonPrimitive(true) &&
+            original?.get("requires_reconciliation") != JsonPrimitive(true)
         return ProviderEvent.Failed(
             checkpoint.text("detail"),
             errorCode = code,
@@ -290,7 +292,8 @@ internal object GitHubReviewComparison {
             receipt["requires_reconciliation"] == JsonPrimitive(true) ||
             execution?.get("requires_reconciliation") == JsonPrimitive(true) ||
             execution?.text("phase") in setOf("OUTCOME_UNKNOWN", "PARTIAL_ACCEPTED") ||
-            allowance != null && ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0
+            allowance != null &&
+            ((allowance["retries_remaining"] as? JsonPrimitive)?.intOrNull ?: 0) <= 0
     }
 
     private fun resolutionFailure(receipt: JsonObject): JsonObject {

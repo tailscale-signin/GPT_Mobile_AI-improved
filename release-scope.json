@@ -610,7 +610,8 @@
     "Include the December 14 choice receipts, scoped GitHub tool access, grouped issue reports, Gateway queue and chat updates, restore-first onboarding, voice setup and related host tests and design records.",
     "Keep the themed editing slider and the hardware-keyboard settings dialog. Allow a return to profile defaults, show each selected profile, retain partial retrieval outcomes, and report GitHub requirements separately from API activity. Match the saved attempt before allowing recovery.",
     "Reconcile the exact December 15 composer, onboarding, backup preview, current-issue and incident-follow-up paths with the scoped release inventory. Include the backup and composer test compilation repairs and retained historical host receipts; this inventory update is not a new test result or release authorization. Current-head Android, device, provider and all existing signed publication gates remain required.",
-    "Bound repeated live anonymous GitHub qualification throttles with conservative local backoff, preserve explicit source-bound failed receipts when the provider wait exceeds the deadline, and run retry policy regressions before the unchanged live index/restart qualification. External quota availability and current-head execution remain unverified."
+    "Bound repeated live anonymous GitHub qualification throttles with conservative local backoff, preserve explicit source-bound failed receipts when the provider wait exceeds the deadline, and run retry policy regressions before the unchanged live index/restart qualification. External quota availability and current-head execution remain unverified.",
+    "Include reader health, MCP search recovery, GitHub checklist prerequisites, their regression tests and repair records. Split Android page enrichment, defer HTTP dependencies to live qualification and retry signed Ubuntu index updates."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8651,7 +8652,20 @@
     "scripts/validation/backup_preview_host.py",
     "scripts/validation/github_status_review_host.py",
     "scripts/validation/protected_history_admission_host.py",
-    "scripts/tests/test_gateway_graph_http_qualification.py"
+    "scripts/tests/test_gateway_graph_http_qualification.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealth.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisites.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/mcp/McpIntegratedSearchManager.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ResearchReaderHealthTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubReadRoundProgressTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSelfTestPrerequisitesTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/mcp/ChatMcpToolConfigTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/mcp/McpIntegratedSearchManagerTest.kt",
+    "docs/repairs/execution-reliability-followup-2026-12-16-task.json",
+    "docs/repairs/github-checklist-schema-recovery-2026-12-15-task.json",
+    "docs/repairs/github-checklist-schema-recovery-2026-12-15.md",
+    "docs/repairs/pr-2651-ci-2026-12-16-task.json",
+    "docs/repairs/search-failure-partial-answer-2026-12-15-task.json"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

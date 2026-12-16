@@ -660,7 +660,7 @@ class GitHubEvidencePolicyTest {
         val cases = listOf(
             Triple(flowOf(ProviderEvent.TextDelta("private broken JSON"), ProviderEvent.Failed("output limit", errorCode = "OUTPUT_LIMIT")), "OUTPUT_LIMIT", listOf(8)),
             Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":")), "GITHUB_EXTRACTION_FAILED", listOf(8)),
-            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", listOf(8, 4, 2, 1))
+            Triple(flowOf(ProviderEvent.TextDelta("{\"claims\":"), ProviderEvent.Completed), "GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", listOf(8, 8))
         )
         for ((extractor, code, expectedLimits) in cases) {
             val book = GitHubEvidenceBook("binding", "owner/repo", "main", setOf("github_ci"), { 1000 })

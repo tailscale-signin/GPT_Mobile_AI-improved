@@ -42,6 +42,7 @@ class AgentRunExecutionTest {
 
         init {
             coEvery { settings.getFeatureSettings() } returns AppFeatureSettings(backgroundGeneration = false)
+            coEvery { chats.fetchChatRoom(1) } returns null
             coEvery { chats.markAgentRunRunning(any(), any()) } returns true
             coEvery { chats.updateAgentMessage(any()) } returns Unit
             coEvery { chats.waitingRemoteAgentRuns() } returns emptyList()

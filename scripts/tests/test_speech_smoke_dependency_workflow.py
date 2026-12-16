@@ -21,7 +21,7 @@ def gpu_step():
 
 @unittest.skipUnless(all(shutil.which(name) for name in ('bash', 'timeout', 'jq')), 'Linux shell tools required')
 class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
-    def execute(self, apt_exit, *, failing_stage='install'):
+    def execute(self, apt_exit, *, failing_stage='install', transient=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binary = root / 'bin'
@@ -38,6 +38,7 @@ class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
             helper.write_text((ROOT / HELPER).read_text().replace('/etc/os-release', str(os_release))
                               .replace('/usr/share/keyrings/ubuntu-archive-keyring.gpg', str(keyring)))
             commands = {
+                'sleep': 'exit 0\n',
                 'sudo': 'exec "$@"\n',
                 'dpkg': 'test "$1" = --print-architecture\nprintf "amd64\\n"\n',
                 'apt-get': ('stage=install\n'
@@ -46,6 +47,10 @@ class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
                             '  case "$arg" in Dir::Etc::sourcelist=*) cp "${arg#*=}" "$APT_ARGS/sources";; esac\n'
                             'done\n'
                             'printf "%s\\n" "$@" > "$APT_ARGS/$stage"\n'
+                            'if [[ "$stage" == update ]]; then\n'
+                            '  echo update >> "$APT_ARGS/attempts"\n'
+                            '  if [[ "$TRANSIENT" == yes && $(wc -l < "$APT_ARGS/attempts") == 1 ]]; then exit 100; fi\n'
+                            'fi\n'
                             '[[ "$stage" != "$FAILING_STAGE" ]] || exit "$APT_EXIT"\n'),
                 'clinfo': 'touch "$PROBE_MARKER"\nprintf "fixture OpenCL device\\n"\n',
                 'python': 'touch "$SMOKE_MARKER"\nprintf \'{"gpu_dispatch":"fixture"}\\n\' > artifacts/mediapipe-kokoro-gpu.json\n',
@@ -56,7 +61,7 @@ class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
                 path.chmod(0o755)
             apt_args = root / 'apt-args'
             apt_args.mkdir()
-            env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'],
+            env = dict(os.environ, TRANSIENT='yes' if transient else 'no', PATH=str(binary) + os.pathsep + os.environ['PATH'],
                        RUNNER_TEMP=str(root), GITHUB_STEP_SUMMARY=str(root / 'summary'),
                        APT_ARGS=str(apt_args), APT_EXIT=str(apt_exit), FAILING_STAGE=failing_stage,
                        PROBE_MARKER=str(root / 'probe'), SMOKE_MARKER=str(root / 'smoke'))
@@ -65,6 +70,8 @@ class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
             self.assertIsNotNone(block)
             result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', textwrap.dedent(block[1])],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=10)
+            expected_attempts = 2 if transient else 3 if failing_stage == 'update' and apt_exit == 100 else 1
+            self.assertEqual(['update'] * expected_attempts, (apt_args / 'attempts').read_text().splitlines())
             update = (apt_args / 'update').read_text().splitlines()
             self.assertIn('Acquire::Retries=3', update)
             self.assertIn('APT::Update::Error-Mode=any', update)
@@ -82,6 +89,9 @@ class SpeechSmokeDependencyWorkflowTest(unittest.TestCase):
             self.assertEqual(apt_exit, result.returncode, result.stdout + result.stderr)
             self.assertEqual(apt_exit == 0, (root / 'probe').exists())
             self.assertEqual(apt_exit == 0, (root / 'smoke').exists())
+
+    def test_transient_index_failure_retries_before_install(self):
+        self.execute(0, transient=True)
 
     def test_successful_install_reaches_the_existing_probe(self):
         self.execute(0)

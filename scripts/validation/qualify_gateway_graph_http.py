@@ -14,8 +14,6 @@ import time
 import uuid
 import zipfile
 
-import requests
-
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAPH = '/v1/gateway/engineering/graph'
@@ -50,6 +48,8 @@ def post(session, base, headers, target, **action):
 
 
 def qualify(args, work):
+    import requests
+
     revision = subprocess.check_output(['git', 'rev-parse', '--verify', args.runtime_ref + '^{commit}'], cwd=ROOT, text=True).strip()
     archive = work / 'gateway.zip'
     subprocess.run(['git', 'archive', '-o', archive, revision, '--', 'gateway'], cwd=ROOT, check=True)

@@ -356,7 +356,7 @@ class GitHubAuditEvidenceTest {
             assertTrue(events.none { it is ProviderEvent.ToolCall || it is ProviderEvent.Completed })
             val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
             assertEquals("REVIEW_INPUT_REQUIRED", failure.errorCode)
-            assertEquals("BLOCKED", failure.taskOutcome)
+            assertEquals("PARTIAL", failure.taskOutcome)
             assertEquals(JsonPrimitive("NOT_DISPATCHED"), failure.failureDetails?.get("dispatch_state"))
             assertEquals(JsonPrimitive("NO"), failure.failureDetails?.get("remote_acceptance"))
             assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))

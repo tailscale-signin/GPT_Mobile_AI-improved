@@ -117,7 +117,8 @@ class AgentRunnerIntelligenceControlTest {
             emit(ProviderEvent.TextDelta("Ordinary answer."))
             emit(ProviderEvent.Completed)
         }
-        withContext(control) { AgentRunner(AgentRunLimits(maxRounds = 1), diagnosticRunId = owner.runId).run(provider, emptyList()).toList() }
+        val events = withContext(control) { AgentRunner(AgentRunLimits(maxRounds = 1), diagnosticRunId = owner.runId).run(provider, emptyList()).toList() }
+        assertTrue((events.last() as AgentRunEvent.Provider).event is ProviderEvent.Completed)
     }
 
     @Test fun providerToolRequestDuringDeeperCannotExecuteOrStartAnotherRepair() = runBlocking {

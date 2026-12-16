@@ -559,6 +559,33 @@ internal object AppAssistedSearch {
         }
         // The acquisition owner receives an authorized/budget-bound reader separately.
         // Provider schema deferral and aggregate crawler ownership cannot remove it.
+        val outcome = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit)
+        if (outcome.unresolved != null) {
+            reconciliation = outcome.unresolved
+            reportReconciliation(outcome.sources, outcome.attempts)
+            return null
+        }
+        return completedEvidence(outcome.sources, outcome.reason, outcome.attempts)
+    }
+
+    private data class Enrichment(
+        val sources: List<JsonObject>,
+        val attempts: Int,
+        val reason: String,
+        val unresolved: PendingReconciliation? = null
+    )
+
+    private suspend fun enrichPages(
+        usable: List<JsonObject>,
+        reader: ResolvedAgentTool?,
+        readLimit: Int,
+        task: String,
+        contract: SearchEvidenceContract,
+        policy: AdaptiveWebSearch?,
+        trace: ToolTraceSession,
+        runId: String,
+        emit: suspend (ApiState) -> Unit
+    ): Enrichment {
         val enriched = usable.toMutableList()
         var attemptedReads = 0
         var stopReason = if (reader == null) "READER_UNAVAILABLE" else "PAGE_LIMIT_REACHED"
@@ -591,9 +618,7 @@ internal object AppAssistedSearch {
                 trace.finish(readCall, page)?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
-                    reconciliation = PendingReconciliation(readCall, page, "read_url")
-                    reportReconciliation(enriched, attemptedReads)
-                    return null
+                    return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"))
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     stopReason = "JAVA_HEAP_PRESSURE"
@@ -650,7 +675,7 @@ internal object AppAssistedSearch {
                 if (page.isError) stopReason = page.errorCode ?: "PAGE_READ_FAILED"
             }
         }
-        return completedEvidence(enriched, stopReason, attemptedReads)
+        return Enrichment(enriched, attemptedReads, stopReason)
     }
 
     private suspend fun unavailableSearch(

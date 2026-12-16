@@ -13,5 +13,17 @@ deb [arch=amd64 signed-by=$keyring] https://archive.ubuntu.com/ubuntu noble-upda
 deb [arch=amd64 signed-by=$keyring] https://security.ubuntu.com/ubuntu noble-security main universe
 EOF
 options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
-sudo apt-get "${options[@]}" -o APT::Update::Error-Mode=any update
+# A mirror can rotate indexes between Release and Packages downloads.
+# Retry the entire signed index transaction, preserving the final apt error.
+for attempt in 1 2 3; do
+    if sudo apt-get "${options[@]}" -o APT::Update::Error-Mode=any update; then
+        break
+    else
+        status=$?
+        if (( attempt == 3 || status != 100 )); then
+            exit "$status"
+        fi
+        sleep "$((attempt * 10))"
+    fi
+done
 sudo apt-get "${options[@]}" --no-install-recommends -y install "$@"

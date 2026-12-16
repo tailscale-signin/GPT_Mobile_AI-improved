@@ -42,6 +42,7 @@ class GatewayWorkspaceRepositoryTest {
     private val repository get() = GatewayEngineeringRepository(mockk(), settings, client, mockk(), store, conversations, history, mockk(), commands)
 
     @Before fun setup() {
+        coEvery { client.requireReadHandoff(match { it.gatewayReadRoute == null }) } returns Unit
         coEvery { settings.fetchPlatformV2s() } returns listOf(profile)
         coEvery { conversations.requireUnprotectedConversation(8) } returns ConversationPrivacyContext(8, false)
         coEvery { store.bindings(any(), any()) } answers { listOf(saved) }

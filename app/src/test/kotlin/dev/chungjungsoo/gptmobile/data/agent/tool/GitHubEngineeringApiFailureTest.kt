@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.agent.tool
 
+import android.app.Application
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.GitHubCooldownActive
 import dev.chungjungsoo.gptmobile.data.github.GitHubReadRetry
@@ -23,7 +24,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
 class GitHubEngineeringApiFailureTest {
     @Test fun graphQlHealthFailuresKeepCoreReadsAvailableAtTheirConfiguredOrigins() = runTest {
         for (origins in listOf(GitHubApiOrigins.GITHUB_COM, GitHubApiOrigins.fromEndpoint("https://git.example/api/v3"))) {

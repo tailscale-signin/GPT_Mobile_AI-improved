@@ -24,13 +24,15 @@ internal object GitHubSelfTestPrerequisites {
             ?.takeIf { it.isString && it.content.matches(Regex("[a-fA-F0-9]{40}")) } ?: return null
         val branch = source["branch"] ?: GitHubInventoryObservation.planningRoot(source)?.get("branch")
         val scoped = trusted.filter {
-            it["binding"] == source["binding"] && it["repository"] == source["repository"] &&
+            it["binding"] == source["binding"] &&
+                it["repository"] == source["repository"] &&
                 (branch == null || it["branch"] == null || it["branch"] == branch)
         }
         // Discard previous revision epochs, including A -> B -> A. Pull head selectors
         // can legitimately differ from the selected workspace commit.
         val boundary = scoped.indexOfLast {
-            it["success"] == JsonPrimitive(true) && it.text("tool").githubOperationFamily() == "github_context" &&
+            it["success"] == JsonPrimitive(true) &&
+                it.text("tool").githubOperationFamily() == "github_context" &&
                 (it["arguments"] as? JsonObject)?.text("action") == "status" &&
                 GitHubInventoryObservation.planningRoot(it)?.get("commit_sha") != head
         }
@@ -38,7 +40,8 @@ internal object GitHubSelfTestPrerequisites {
             scoped
         } else {
             scoped.drop(boundary + 1).dropWhile {
-                it["success"] != JsonPrimitive(true) || it.text("tool").githubOperationFamily() != "github_context" ||
+                it["success"] != JsonPrimitive(true) ||
+                    it.text("tool").githubOperationFamily() != "github_context" ||
                     (it["arguments"] as? JsonObject)?.text("action") != "status"
             }
         }

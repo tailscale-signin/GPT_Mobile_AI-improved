@@ -106,10 +106,14 @@ internal object GitHubChecklistSchedule {
         val potential = queue.associateWith { call ->
             val action = call.arguments.text("action")
             val downstream = dependencies[call.name.githubOperationFamily() to action] ?: return@associateWith 0
-            if ((call.name to action) in observed || "view_cursor" in call.arguments || "cursor" in call.arguments ||
+            if ((call.name to action) in observed ||
+                "view_cursor" in call.arguments ||
+                "cursor" in call.arguments ||
                 (call.arguments["page"] as? JsonPrimitive)?.longOrNull?.let { it != 1L } == true ||
                 !GitHubAuthorizationBoundary.isReplayableRead(call.name, call.arguments)
-            ) return@associateWith 0
+            ) {
+                return@associateWith 0
+            }
             downstream.count { it in actions[call.name].orEmpty() && (call.name to it) !in observed }
         }
         val unique = queue.sortedWith(
@@ -230,7 +234,8 @@ internal object GitHubChecklistSchedule {
             reasons[it] in setOf("SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") ||
                 (jobPrerequisite(it) || potential.getValue(it) > 0) &&
                 reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" &&
-                supportsAction && "action" in scopedArguments.getValue(it)
+                supportsAction &&
+                "action" in scopedArguments.getValue(it)
         }
         val names = scoped?.let { listOf(it.name) } ?: unique.filter { reasons[it] == "EXACT_SCHEMA_DISCOVERY_REQUIRED" }.map { it.name }.distinct().take(12)
         val arguments = scoped?.let(scopedArguments::getValue) ?: buildJsonObject { put("names", JsonArray(names.map(::JsonPrimitive))) }

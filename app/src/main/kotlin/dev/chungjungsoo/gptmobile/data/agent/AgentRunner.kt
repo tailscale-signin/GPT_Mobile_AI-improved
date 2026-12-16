@@ -1307,12 +1307,12 @@ class AgentRunner(
                     if (independent != null &&
                         (
                             dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) ||
-                            independent.name == ProgressiveToolCatalog.NAME &&
-                            unproductiveDiscoveryRounds < 2 &&
-                            observedLimit - observedToolCalls >= 2 &&
-                            limits.maxRounds - rounds >= 2 &&
-                            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2
-                        ) &&
+                                independent.name == ProgressiveToolCatalog.NAME &&
+                                unproductiveDiscoveryRounds < 2 &&
+                                observedLimit - observedToolCalls >= 2 &&
+                                limits.maxRounds - rounds >= 2 &&
+                                ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2
+                            ) &&
                         !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(independent.name, independent.arguments) &&
                         failureScope(independent) !in blockedReadScopes &&
                         current.any { it.name == independent.name && it.modelVisible && ToolArgumentValidator.errors(independent.arguments, it.inputSchema).isEmpty() } &&

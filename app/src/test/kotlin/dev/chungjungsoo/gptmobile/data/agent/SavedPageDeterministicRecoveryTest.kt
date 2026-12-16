@@ -29,20 +29,24 @@ class SavedPageDeterministicRecoveryTest {
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
     private fun exchange(body: JsonObject = page(), id: String = "source-page"): AgentToolExchange {
         val name = "github_read__selected"
-        val call = ProviderEvent.ToolCall(id, name, json("""{"view_cursor":"$view:8388608:4096"}"""))
+        val call = ProviderEvent.ToolCall(id, name, json("""{"view_cursor":"$view:8388608:8192"}"""))
         val recipe = json("""{"tool":"$name","arguments":{"view_cursor":"$view:8388608:1536"}}""")
         val result = AgentToolResult(
             id,
             ToolResultContent.Json(body),
             false,
+            dispatched = false,
             executionReceipt = buildJsonObject {
+                put("saved_view_source_action", "read")
+                put("saved_view_source_arguments", json("""{"action":"read","path":"src/Parser.kt"}"""))
+                put("saved_view_evidence_kind", "SOURCE")
                 put("saved_view_body_sha256", GitHubEvidenceBook.digest(body.toString()))
                 put("saved_view_source_sha256", source)
                 put("saved_view_cursor_issued", true)
                 put("saved_view_expired", false)
                 put("saved_view_owner_operation", "github_read")
                 put("saved_view_scope_hash", "d".repeat(64))
-                put("saved_view_cursor_hash", GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000$view:8388608:4096"))
+                put("saved_view_cursor_hash", GitHubEvidenceBook.digest("github.saved-view.cursor.v1\u0000$view:8388608:8192"))
                 put("saved_view_body_bytes", body.toString().encodeToByteArray().size)
                 put("saved_view_recovery_call", recipe)
             }
@@ -54,6 +58,10 @@ class SavedPageDeterministicRecoveryTest {
         put("schema", "github.operation.v1")
         put("operation", "github_read")
         put("source_page", true)
+        put("source_view_offset", 8388608)
+        put("source_view_end", 8388608 + content.length)
+        put("source_view_total", 8388609 + content.length)
+        put("source_view_unit", "UTF16_WITH_RANGE_SEPARATORS")
         put("commit_sha", commit)
         put("local_page_complete", false)
         put(
@@ -197,6 +205,10 @@ class SavedPageDeterministicRecoveryTest {
         fun body(row: JsonObject) = buildJsonObject {
             put("schema", "github.operation.v1")
             put("operation", "github_read")
+            put("fragment_offset", 8388608)
+            put("fragment_end", 8388609)
+            put("total_fragments", 8388610)
+            put("local_page_complete", false)
             put("fragments", JsonArray(listOf(row)))
         }
         val extracted = requireNotNull(SavedPageDeterministicNotes.extract(listOf(exchange(body(fragment))), setOf("source-page"), 1536, "READING_NOTES"))

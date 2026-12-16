@@ -57,7 +57,7 @@ class GitHubFreshProgressRunnerTest {
         val events = AgentRunner(AgentRunLimits(githubTask = true, githubTaskRequest = "Test all GitHub tools", maxToolCalls = 12))
             .run(session, listOf(ci, context)).toList()
         assertEquals(1, healthyReads)
-        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("An independent authorized GitHub read remains") })
+        assertTrue(events.filterIsInstance<AgentRunEvent.Notice>().any { it.message.contains("An authorized GitHub read remains") })
     }
 
     @Test fun freshRetainedRunPagesReachTheGuardBeforeDisplayProjectionDropsTheirRows() = runTest {

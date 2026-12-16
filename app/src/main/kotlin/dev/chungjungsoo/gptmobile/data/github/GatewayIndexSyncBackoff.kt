@@ -21,7 +21,8 @@ internal class GatewayIndexSyncBackoff {
             ?.let { "${it.transferRevision}:${it.transferOffset}:${it.transferCursorHash}" }
         val advanced = recovery?.hasCommittedProgress == true &&
             recovery.remote.acceptance != GatewayIndexSyncObservation.RemoteAcceptance.UNKNOWN &&
-            checkpoint != null && checkpoint != old.checkpoint
+            checkpoint != null &&
+            checkpoint != old.checkpoint
         val stalledCommit = stage == GatewayIndexSyncProgress.Stage.TRANSFER_COMMIT && checkpoint != null && checkpoint == old.checkpoint && !advanced
         val failures = if (advanced) 0 else (old.failures + 1).coerceAtMost(5)
         val pageSize = when {

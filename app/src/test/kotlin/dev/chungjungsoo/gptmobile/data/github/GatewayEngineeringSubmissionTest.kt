@@ -62,6 +62,7 @@ class GatewayEngineeringSubmissionTest {
         GatewayEngineeringRepository(context, settings, client, mockk(), store, conversations, history, modelPreparation, observationConditions = conditions)
 
     @Before fun admissionDefaults() {
+        coEvery { client.requireReadHandoff(match { it.gatewayReadRoute == null }) } returns Unit
         mockkObject(WorkManager.Companion)
         every { WorkManager.getInstance(context) } returns workManager
         every { workManager.getWorkInfosForUniqueWorkFlow(GatewayEngineeringRepository.OBSERVER_WORK_NAME) } returns flowOf(emptyList())

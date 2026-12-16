@@ -1527,7 +1527,7 @@ class GitHubVerifiedSessionTest {
         val terminal = visible.filterIsInstance<ProviderEvent.Failed>().single()
         assertEquals(1, calls)
         assertEquals("GITHUB_EXECUTION_ROUND_LIMIT", terminal.errorCode)
-        assertEquals("BLOCKED", terminal.taskOutcome)
+        assertEquals("PARTIAL", terminal.taskOutcome)
         assertEquals(JsonPrimitive("MODEL_TOOL_ROUND_LIMIT"), terminal.failureDetails?.get("stop_reason"))
         assertEquals(JsonPrimitive(1), terminal.failureDetails?.get("rounds_used"))
         assertEquals(JsonPrimitive(true), terminal.failureDetails?.get("tools_withheld_for_finalization"))
@@ -2568,7 +2568,7 @@ class GitHubVerifiedSessionTest {
         }, {}, {}, { 1000 })
         val failed = initial.streamRound(emptyList(), emptyList()).toList().last() as ProviderEvent.Failed
         assertEquals("GITHUB_EXTRACTION_SCHEMA_REPAIR_EXHAUSTED", failed.errorCode)
-        assertEquals(listOf(1 to 8, 2 to 8, 2 to 4, 2 to 2, 2 to 1), attempts)
+        assertEquals(listOf(1 to 8, 2 to 8, 2 to 8), attempts)
         val before = requireNotNull(book().retainedClaimExtraction())
         assertEquals(JsonPrimitive(true), before["pending"])
         assertEquals(JsonPrimitive(true), before.getValue("batch_repairs").jsonArray[1].jsonObject["exhausted"])

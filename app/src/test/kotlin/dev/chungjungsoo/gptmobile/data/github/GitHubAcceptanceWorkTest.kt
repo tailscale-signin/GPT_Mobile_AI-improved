@@ -80,6 +80,26 @@ class GitHubAcceptanceWorkTest {
         assertTrue(GitHubAcceptanceWork.outstanding(ledgerWithoutRows).isEmpty())
     }
 
+    @Test fun invalidInventoryDoesNotSupplyWorkOrReplayReceipts() {
+        val linked = JsonObject(row("pending") + ("receipt_ids" to JsonArray(listOf(JsonPrimitive("ev")))))
+        val invalid = listOf(
+            JsonArray(listOf(linked, linked)),
+            JsonArray(listOf(linked, JsonPrimitive("broken"))),
+            JsonArray(listOf(linked, row(""))),
+            JsonArray(listOf(linked, JsonObject(row("numeric") + ("id" to JsonPrimitive(12)))))
+        )
+        for (rows in invalid) {
+            val report = buildJsonObject { put("requirements", rows) }
+            assertTrue(GitHubAcceptanceWork.inventoryMalformed(report))
+            assertTrue(GitHubAcceptanceWork.outstanding(report).isEmpty())
+            assertTrue(GitHubAcceptanceWork.replayReceiptIds(report).isEmpty())
+        }
+        val valid = buildJsonObject { put("requirements", JsonArray(listOf(linked))) }
+        assertFalse(GitHubAcceptanceWork.inventoryMalformed(valid))
+        assertEquals(setOf("ev"), GitHubAcceptanceWork.replayReceiptIds(valid))
+        assertFalse(GitHubAcceptanceWork.inventoryMalformed(JsonObject(emptyMap())))
+    }
+
     @Test fun advisoryClausesMustAccountForTheWholeOriginalRequirement() {
         val left = "The parser should log missing symbols"
         val right = "the settings should show the selected profile"

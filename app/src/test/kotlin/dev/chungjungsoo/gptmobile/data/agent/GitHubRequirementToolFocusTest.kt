@@ -22,6 +22,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubRequirementToolFocusTest {
+    @Test fun invalidInventoryCannotScheduleAmbiguousWorkOrAppearReadyForVerification() {
+        val duplicate = checkpoint(row("github_pr:list"), row("github_pr:list"))
+        val malformed = JsonObject(duplicate + ("acceptance_ledger" to JsonPrimitive("damaged")))
+        val missingRows = JsonObject(duplicate + ("acceptance_ledger" to JsonObject(emptyMap())))
+        for (report in listOf(duplicate, malformed, missingRows)) {
+            val decision = GitHubNextActionPolicy.decide(report) { _, _ -> true }
+            assertEquals(GitHubNextActionPolicy.Action.WAIT, decision.action)
+            assertEquals("ACCEPTANCE_INVENTORY_INVALID", decision.reason)
+            assertNull(decision.focus)
+            val uncertain = JsonObject(report + ("execution_ledger" to buildJsonObject { put("unresolved_remote_outcomes", 1) }))
+            assertEquals(GitHubNextActionPolicy.Action.RECONCILE, GitHubNextActionPolicy.decide(uncertain) { _, _ -> true }.action)
+        }
+        val valid = checkpoint(row("github_pr:list"))
+        val decision = GitHubNextActionPolicy.decide(valid) { _, _ -> true }
+        assertEquals(GitHubNextActionPolicy.Action.ACQUIRE, decision.action)
+        val selected = decision.snapshot(GitHubNextActionMode.ACTIVE, null)
+        assertNull(GitHubNextActionPolicy.selectedCriterion(listOf(row("github_pr:list"), row("github_pr:list")), selected))
+    }
+
     @Test fun unavailableCompactReadUsesOnlyTheAuthorizedFullActionAndReturnsToCompactForList() {
         val tools = definitions("github_pr_inspect", "github_pr")
         val catalog = ProgressiveToolCatalog(tools, "Review the pull request", githubMode = true)

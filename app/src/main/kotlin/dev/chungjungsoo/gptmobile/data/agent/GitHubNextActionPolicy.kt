@@ -183,7 +183,7 @@ internal object GitHubNextActionPolicy {
 
     fun selectedCriterion(rows: List<JsonObject>, decision: JsonObject?): JsonObject? {
         val digest = (decision?.get("criterion_digest") as? JsonPrimitive)?.content ?: return null
-        return rows.firstOrNull { row -> GitHubEvidenceBook.digest(row.text("id")) == digest }
+        return rows.singleOrNull { row -> GitHubEvidenceBook.digest(row.text("id")) == digest }
     }
 
     /** A pending reconciliation remains in the ledger while its execution window or configuration is unavailable. */
@@ -222,6 +222,7 @@ internal object GitHubNextActionPolicy {
             )
             return Decision(Action.RECONCILE, "UNKNOWN_REMOTE_OUTCOME", focus.takeIf { available(operation, action) })
         }
+        if (GitHubAcceptanceWork.inventoryMalformed(report)) return Decision(Action.WAIT, "ACCEPTANCE_INVENTORY_INVALID")
         // A native format failure preserves the verified work proof. Continue
         // only final delivery, without reviving acquisition or replaying work.
         if (GitHubAcceptanceWork.outputValidationPending(report)) return Decision(Action.VERIFY, "FINAL_OUTPUT_VALIDATION")

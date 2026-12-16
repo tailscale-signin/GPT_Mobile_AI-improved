@@ -106,7 +106,26 @@ internal object GitHubAcceptanceWork {
         }
     }
 
+    /** An absent inventory is legacy/unknown; a present damaged inventory cannot schedule work. */
+    fun inventoryMalformed(report: JsonObject?): Boolean {
+        if (report == null) return false
+        val source = if ("acceptance_ledger" in report) {
+            val ledger = report["acceptance_ledger"] as? JsonObject ?: return true
+            ledger["requirements"] ?: return true
+        } else {
+            report["requirements"] ?: report["remaining_requirements"] ?: return false
+        }
+        val rows = source as? JsonArray ?: return true
+        val seen = mutableSetOf<String>()
+        return rows.any { value ->
+            val row = value as? JsonObject ?: return@any true
+            val id = (row["id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            id.isNullOrBlank() || !seen.add(id)
+        }
+    }
+
     fun outstanding(report: JsonObject?): List<JsonObject> {
+        if (inventoryMalformed(report)) return emptyList()
         // A present canonical ledger owns the work inventory. A malformed or
         // incomplete ledger must not silently revive stale projected criteria.
         val rows = if (report != null && "acceptance_ledger" in report) {
@@ -123,7 +142,7 @@ internal object GitHubAcceptanceWork {
 
     /** Rehydrate proof for actionable criteria and their prerequisites, including already-passed prerequisites. */
     fun replayReceiptIds(report: JsonObject?): Set<String> {
-        if (report == null) return emptySet()
+        if (report == null || inventoryMalformed(report)) return emptySet()
         // Older saved verdicts carry the same criterion rows directly on the report.
         // A present ledger is authoritative even when damaged or empty.
         val source = if ("acceptance_ledger" in report) report["acceptance_ledger"] as? JsonObject ?: return emptySet() else report

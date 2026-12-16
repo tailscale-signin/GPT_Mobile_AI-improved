@@ -533,10 +533,12 @@ internal object GitHubExecutionContinuation {
     /** Continue useful work within its original finite allowance, without an arbitrary round cap. */
     fun hasAcquisitionBudget(remainingCalls: Int?, remainingMillis: Long?, report: JsonObject? = null): Boolean {
         if (remainingCalls == null || remainingCalls <= 0 || remainingMillis != null && remainingMillis <= 0) return false
-        val retainedBudget = report?.get("stage_budget") as? JsonObject
+        val retainedBudget = (report?.get("stage_budget") ?: (report?.get("test_checklist") as? JsonObject)?.get("stage_budget")) as? JsonObject
         // A stale caller-side duration cannot renew the accepted absolute window.
         // Only the existing explicit time-grant path may publish a new admission.
-        if (retainedBudget?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED")) return false
+        if (retainedBudget?.get("stop_reason") == JsonPrimitive("ACCEPTED_TASK_DEADLINE_REACHED") ||
+            report?.let(GitHubNextActionPolicy::admissionStop) != null
+        ) return false
         if (!GitHubNextActionPolicy.verificationOnly(report)) {
             return retainedBudget?.get("acquisition_allowed") != JsonPrimitive(false) && remainingCalls > 1
         }
@@ -780,7 +782,8 @@ internal object GitHubExecutionContinuation {
         }
         val reason = when {
             detail != null -> detail
-            ledger?.get("recovery") == JsonPrimitive("RECONCILE_REMOTE_OUTCOME") -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
+            GitHubEffectiveRecovery.resolve(report).kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
+            GitHubEffectiveRecovery.resolve(report).action == "AUTHORIZE_NEW_TIME_WINDOW" -> "The accepted execution window has ended. Authorize a new window to continue the saved work; completed actions do not need to be repeated."
             failures.isNotEmpty() -> GitHubVerificationRecovery.advice(failures)
             criterion != null -> ""
             else -> "Some required checks still need evidence. Review the remaining requirements before continuing; completed actions are saved."

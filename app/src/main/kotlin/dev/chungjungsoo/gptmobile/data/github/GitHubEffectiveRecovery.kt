@@ -138,7 +138,9 @@ internal object GitHubEffectiveRecovery {
             // A current checklist stop can outlive an earlier resumable failure.
             // Keep its time-grant boundary through recovery projection as well.
             original.text("stop_reason") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
-                stop.text("code") == "ACCEPTED_TASK_DEADLINE_REACHED" -> inspection("AUTHORIZE_NEW_TIME_WINDOW")
+                stop.text("code") == "ACCEPTED_TASK_DEADLINE_REACHED" ||
+                dev.chungjungsoo.gptmobile.data.agent.GitHubNextActionPolicy.admissionStop(report) == "AUTHORIZE_NEW_TIME_WINDOW" ->
+                Decision(Kind.INSPECT_FAILURE, "AUTHORIZE_NEW_TIME_WINDOW", "Authorize a new execution window")
             pendingApproval && (!primaryFailure || revisionInvalidated) -> Decision(Kind.REVIEW_APPROVAL, "WAITING_FOR_APPROVAL", "Review approval")
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })

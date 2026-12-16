@@ -11,6 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEffectiveRecoveryTest {
+    @Test fun savedStageDeadlineCannotAdvertiseContinuationOrVerification() {
+        val stale = json("""{"task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_TASK_INCOMPLETE","resume_allowed":true,"recovery_action":"RESUME_UNFINISHED_WORK"},"execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","remaining_criteria":1},"evidence_retention_complete":true}""")
+        val budget = json("""{"stop_reason":"ACCEPTED_TASK_DEADLINE_REACHED","acquisition_allowed":false,"verification_acquisition_allowed":false}""")
+        val reports = listOf(
+            JsonObject(stale + ("stage_budget" to budget)),
+            JsonObject(stale + ("test_checklist" to buildJsonObject { put("stage_budget", budget) })),
+            JsonObject(stale + ("execution_ledger" to json("""{"recovery":"AUTHORIZE_NEW_TIME_WINDOW","remaining_criteria":1}""")))
+        )
+        for (report in reports) {
+            val decision = GitHubEffectiveRecovery.resolve(report)
+            assertEquals("AUTHORIZE_NEW_TIME_WINDOW", decision.action)
+            assertFalse(decision.continueWork)
+            assertFalse(decision.verificationOnly)
+            assertEquals(JsonPrimitive(false), decision.json()["request_replay_allowed"])
+            assertFalse(GitHubExecutionContinuation.hasAcquisitionBudget(48, 60000, report))
+            assertTrue(GitHubExecutionContinuation.incompleteMessage(report, emptyMap()).contains("Authorize a new window"))
+            val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
+            assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(uncertain).kind)
+            assertTrue(GitHubExecutionContinuation.incompleteMessage(uncertain, emptyMap()).contains("saved remote operation"))
+        }
+    }
+
     @Test fun invalidatedRevisionCannotResumeThroughAnOlderGenericAcceptanceFailure() {
         val report = json("""{"task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_TASK_INCOMPLETE","recovery_action":"RESUME_UNFINISHED_WORK","resume_allowed":true},"recovery_action":"RESUME_UNFINISHED_WORK","execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","remaining_criteria":1},"stop_reason":{"code":"REVISION_CONTEXT_INVALIDATED","recovery_action":"CLEANUP_THEN_START_NEW_REVISION_LOCKED_SUITE"},"evidence_retention_complete":true}""")
         val decision = GitHubEffectiveRecovery.resolve(report)

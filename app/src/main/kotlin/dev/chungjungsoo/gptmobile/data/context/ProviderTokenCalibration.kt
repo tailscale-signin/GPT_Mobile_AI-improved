@@ -86,7 +86,7 @@ internal class ProviderTokenCalibration(private val now: () -> Long = System::cu
         }
     }
 
-    internal data class Observation(val attempt: String, val baseline: Long, val actual: Long, val at: Long)
+    internal data class Observation(val attempt: String, val baseline: Long, val actual: Long, val at: Long, val exceededReserve: Boolean = false)
     private val entries = LinkedHashMap<String, ArrayDeque<Observation>>(MAX_KEYS, 0.75f, true)
     private val seen = LinkedHashMap<String, Long>()
     private var lastTime = Long.MIN_VALUE
@@ -103,12 +103,12 @@ internal class ProviderTokenCalibration(private val now: () -> Long = System::cu
     }
 
     @Synchronized
-    fun estimator(runtime: RuntimeFingerprint, serializer: String): Estimator {
+    fun estimator(runtime: RuntimeFingerprint, serializer: String, allowReductions: Boolean = true): Estimator {
         expire(now())
-        return Estimator(runtimeIdentity(runtime, serializer), entries.mapValues { it.value.toList() })
+        return Estimator(runtimeIdentity(runtime, serializer), entries.mapValues { it.value.toList() }, allowReductions)
     }
 
-    internal class Estimator(private val runtime: String, private val snapshot: Map<String, List<Observation>>) {
+    internal class Estimator(private val runtime: String, private val snapshot: Map<String, List<Observation>>, private val allowReductions: Boolean = true) {
         fun estimate(payload: String): RequestMeasurement {
             val raw = RequestAdmission.estimate(payload)
             if (raw.promptTokens < 256) return raw
@@ -119,7 +119,11 @@ internal class ProviderTokenCalibration(private val now: () -> Long = System::cu
             // One observed underestimate raises admission immediately. Reductions need six
             // distinct completed requests and can never reduce the byte estimate by over 25%.
             val maximum = rates.lastOrNull() ?: 1.0
-            val applied = samples.size >= MIN_OBSERVATIONS || maximum > 1.0
+            // Roll back a discount that exceeded its entire estimate plus
+            // uncertainty. Require a fresh clean window on this exact route
+            // and payload shape. Upward corrections always remain active.
+            val cleanWindow = samples.size >= MIN_OBSERVATIONS && samples.takeLast(MIN_OBSERVATIONS).none { it.exceededReserve }
+            val applied = maximum > 1.0 || allowReductions && cleanWindow
             val rate = if (applied) maxOf(0.75, maximum * 1.05) else 1.0
             val ratePpm = ceil(rate * 1_000_000).toLong()
             val prompt = ceil(raw.promptTokens.toDouble() * ratePpm / 1_000_000).toLong()
@@ -164,7 +168,10 @@ internal class ProviderTokenCalibration(private val now: () -> Long = System::cu
         if (seen.size >= MAX_KEYS * MAX_OBSERVATIONS * 2) return false
         seen[attempt] = at
         val samples = entries.getOrPut(evidence.keySha256) { ArrayDeque() }
-        samples += Observation(attempt, evidence.uncalibratedPromptTokens, inputTokens, at)
+        val exceededReserve = evidence.applied && evidence.ratePartsPerMillion < 1_000_000L &&
+            inputTokens > request.promptTokens &&
+            inputTokens - request.promptTokens > maxOf(RequestAdmission.estimateSafety(request.promptTokens), evidence.maximumResidualTokens)
+        samples += Observation(attempt, evidence.uncalibratedPromptTokens, inputTokens, at, exceededReserve)
         while (samples.size > MAX_OBSERVATIONS) samples.removeFirst()
         while (entries.size > MAX_KEYS) entries.remove(entries.keys.first())
         return true

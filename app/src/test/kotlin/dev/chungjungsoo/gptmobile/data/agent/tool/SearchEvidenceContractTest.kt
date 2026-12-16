@@ -11,6 +11,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchEvidenceContractTest {
+    @Test fun sameUrlUpgradesToPageAndSyndicatedPagesDoNotCorroborate() {
+        val preview = source("https://a.example.org/item", "Original preview.")
+        val page = JsonObject(preview + ("pageText" to JsonPrimitive("Orion report. ".repeat(10))))
+        val copy = JsonObject(page + ("url" to JsonPrimitive("https://other.example.net/item")))
+        assertEquals(listOf(page), SearchEvidenceContract.distinctEvidence("Orion", listOf(preview, page, copy)))
+    }
+
     @Test fun titleOnlyPublisherResultsCannotEstablishPageEvidence() {
         val sources = (1..10).map { source("https://apnews.com/$it") }
         val contract = contract(IntelligenceEffort.PRO, "Is Orion Example dead?", sources)

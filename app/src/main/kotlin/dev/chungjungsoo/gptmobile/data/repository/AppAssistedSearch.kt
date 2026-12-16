@@ -960,10 +960,11 @@ internal object AppAssistedSearch {
                 .thenByDescending { evidenceRelevance(it.value.passage(), terms) }
                 .thenByDescending { it.value.text("pageText").isNotBlank() }
                 .thenBy { it.index }
-        ).take(sourceLimit.coerceAtMost(100))
+        ).take(100)
         val records = mutableListOf<String>()
         var used = header.length
         for ((index, source) in candidates) {
+            if (records.size >= sourceLimit) break
             val url = source.text("url")
             if (url.isBlank()) continue
             val title = source.text("title").evidencePrefix(if (limit < 2_000) 60 else 100)
@@ -1000,7 +1001,14 @@ internal object AppAssistedSearch {
     }
 
     internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8): EvidenceCompaction {
-        val compacted = compactEvidencePacket(task, sources, maximum, sourceLimit)
+        val first = compactEvidencePacket(task, sources, maximum, sourceLimit)
+        // Recompile the optional header once before declaring a capacity
+        // failure. The original task, URL and complete passage stay intact.
+        val compacted = if (first.sourceCount == 0 && maximum >= 2_000) {
+            compactEvidencePacket(task, sources, 1_999, sourceLimit)
+        } else {
+            first
+        }
         return if (compacted.sourceCount == 0) EvidenceCompaction.InsufficientCapacity else EvidenceCompaction.Ready(compacted.text)
     }
 

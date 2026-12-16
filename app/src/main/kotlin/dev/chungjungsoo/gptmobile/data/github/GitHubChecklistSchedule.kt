@@ -385,11 +385,15 @@ internal object GitHubChecklistSchedule {
         val breadthPending = preferBreadth && acquisitionAllowed && (pendingReads.isNotEmpty() || hiddenPending.isNotEmpty())
         fun unobservedRead(candidate: ProviderEvent.ToolCall): Boolean {
             val action = candidate.arguments.text("action")
-            if (action.isBlank() || candidate.name to candidate.arguments in issuedPages ||
-                "view_cursor" in candidate.arguments || "cursor" in candidate.arguments ||
+            if (action.isBlank() ||
+                candidate.name to candidate.arguments in issuedPages ||
+                "view_cursor" in candidate.arguments ||
+                "cursor" in candidate.arguments ||
                 (candidate.arguments["page"] as? JsonPrimitive)?.longOrNull?.let { it != 1L } == true ||
                 !GitHubAuthorizationBoundary.isReplayableRead(candidate.name, candidate.arguments)
-            ) return false
+            ) {
+                return false
+            }
             return observations.none { receipt ->
                 receipt["success"] == JsonPrimitive(true) &&
                     receipt.text("tool").githubOperationFamily() == candidate.name.githubOperationFamily() &&

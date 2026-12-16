@@ -58,20 +58,37 @@ internal data class SearchEvidenceContract(
         /** Collapse wire copies across query variants as well as within one search.
          * Preserve distinct or conflicting reports even when they share a topic. */
         fun distinctEvidence(task: String, sources: List<JsonObject>): List<JsonObject> {
-            val urls = HashSet<String>()
-            val reports = mutableListOf<Pair<JsonObject, SnippetFingerprint>>()
-            val comparison = SearchMergePolicy()
+            // Keep the original discovery position but upgrade a preview to
+            // its fetched page. Never splice one URL's text into another URL.
+            val urls = linkedMapOf<String, JsonObject>()
+            fun quality(source: JsonObject): Int = when {
+                source.text("pageText").isNotBlank() -> 2
+                source.text("snippet").isNotBlank() -> 1
+                else -> 0
+            }
             for (source in sources) {
                 val key = canonicalSearchUrl(source.text("url"))
-                if (!urls.add(key)) continue
+                val prior = urls[key]
+                if (prior == null || quality(source) > quality(prior)) urls[key] = source
+            }
+            val reports = mutableListOf<Pair<JsonObject, SnippetFingerprint>>()
+            val comparison = SearchMergePolicy()
+            for (source in urls.values) {
                 val snippet = source.text("snippet")
                 val fingerprint = SnippetFingerprint.create(snippet, source.text("title"), source.text("publishedDate").ifBlank { null })
                 if (reports.any { (other, prior) ->
-                        val duplicate = snippet.length >= 80 &&
-                            snippet.equals(other.text("snippet"), ignoreCase = true) ||
-                            !fingerprint.truncated &&
-                            !prior.truncated &&
-                            fingerprint.match(prior, comparison) != null
+                        val passage = source.text("pageText")
+                        val priorPassage = other.text("pageText")
+                        val duplicate = if (passage.isNotBlank() || priorPassage.isNotBlank()) {
+                            // Matching previews cannot erase divergent retrieved text.
+                            passage.length >= 80 && passage.equals(priorPassage, ignoreCase = true)
+                        } else {
+                            snippet.length >= 80 &&
+                                snippet.equals(other.text("snippet"), ignoreCase = true) ||
+                                !fingerprint.truncated &&
+                                !prior.truncated &&
+                                fingerprint.match(prior, comparison) != null
+                        }
                         duplicate && !AuthoritativeSearchEvidence.conflicts(task, listOf(other, source))
                     }
                 ) {

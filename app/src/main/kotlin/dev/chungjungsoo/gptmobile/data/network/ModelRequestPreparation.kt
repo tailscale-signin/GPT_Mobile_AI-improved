@@ -201,7 +201,11 @@ internal class ModelRequestPreparation(client: NetworkClient) {
             config.allowReasoning && (optionalInstantApplied || (reasoning?.effective ?: config.reasoningMode) != dev.chungjungsoo.gptmobile.data.context.ReasoningMode.OFF)
         )
         val serializerRevision = if (config.freeProvider == dev.chungjungsoo.gptmobile.data.model.FreeAiProvider.POLLINATIONS) PollinationsClassic.SERIALIZER_REVISION else "provider-json-v1"
-        val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(snapshot.fingerprint, serializerRevision)
+        val estimator = dev.chungjungsoo.gptmobile.data.context.ProviderTokenCalibration.shared.estimator(
+            snapshot.fingerprint,
+            serializerRevision,
+            allowReductions = !config.profileUid.isNullOrBlank() && snapshot.contextTokens != null && !config.requireKnownCapacity
+        )
         val (outputPreparation, servingTokens) = prepareMeasuredModelOutput(
             root,
             config.providerType,

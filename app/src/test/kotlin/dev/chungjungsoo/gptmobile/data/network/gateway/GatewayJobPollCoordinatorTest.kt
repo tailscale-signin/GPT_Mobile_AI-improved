@@ -362,10 +362,13 @@ class GatewayJobPollCoordinatorTest {
         assertEquals(0L, coordinator.remaining("route", "other"))
         assertNull(coordinator.read("route", "saved", { "runtime" }) { error("Cooldown bypassed") })
         now += wait
-        assertEquals(complete, coordinator.read("route", "saved", { "runtime" }) { received ->
-            received(GatewayJobPollResponse(200, null))
-            complete
-        })
+        assertEquals(
+            complete,
+            coordinator.read("route", "saved", { "runtime" }) { received ->
+                received(GatewayJobPollResponse(200, null))
+                complete
+            }
+        )
     }
 
     @Test fun contradictoryOrNonterminalReceiptsNeverStopFutureObservation() = runBlocking {

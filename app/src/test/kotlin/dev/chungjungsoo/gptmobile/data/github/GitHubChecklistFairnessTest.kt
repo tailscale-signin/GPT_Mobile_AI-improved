@@ -181,10 +181,13 @@ class GitHubChecklistFairnessTest {
         val page = read(context, "branches", 2)
         val independent = read(context, "repository")
         val result = buildJsonObject {
-            put("continuation_call", buildJsonObject {
-                put("tool", page.name)
-                put("arguments", page.arguments)
-            })
+            put(
+                "continuation_call",
+                buildJsonObject {
+                    put("tool", page.name)
+                    put("arguments", page.arguments)
+                }
+            )
         }
         val receipts = linkedMapOf("first" to receipt(first, result))
         val tools = listOf(context)

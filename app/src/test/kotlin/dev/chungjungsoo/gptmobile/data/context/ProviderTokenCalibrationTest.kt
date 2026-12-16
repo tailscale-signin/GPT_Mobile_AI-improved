@@ -119,6 +119,20 @@ class ProviderTokenCalibrationTest {
     }
 
     @Test
+    fun unsafeDiscountRollsBackUntilCleanEvidenceAndCanBeDisabled() {
+        val cache = ProviderTokenCalibration()
+        val body = payload()
+        val baseline = RequestAdmission.estimate(body).promptTokens
+        train(cache)
+        assertTrue(cache.estimator(runtime, serializer).estimate(body).promptTokens < baseline)
+        assertEquals(baseline, cache.estimator(runtime, serializer, allowReductions = false).estimate(body).promptTokens)
+        train(cache, start = 10, count = 1, ratio = 0.95)
+        assertFalse(cache.estimator(runtime, serializer).estimate(body).calibration!!.applied)
+        train(cache, start = 20)
+        assertTrue(cache.estimator(runtime, serializer).estimate(body).calibration!!.applied)
+    }
+
+    @Test
     fun timeExpiryBackwardClockAndBoundedEvictionUseTheFallback() {
         var at = 0L
         val cache = ProviderTokenCalibration { at }

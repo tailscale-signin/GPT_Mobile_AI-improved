@@ -133,10 +133,16 @@ internal object GitHubReadRetry {
                 val allowance = currentCoroutineContext()[GitHubRetryAllowance.OperationScope]
                 val serverDelay = (failure as? HttpFailure)?.let { retryAfterMillis(it.retryAfter) } ?: 0L
                 if (readOnly && serverDelay > 0) allowance?.retainCooldown(serverDelay)
-                if (failure.isLocalPrivacyPolicyRejection() || !readOnly || retries >= 2 || failure is HttpFailure && !transientStatus(failure.status)) throw failure
+                if (failure.isLocalPrivacyPolicyRejection() || !readOnly || retries >= 2) throw failure
+                if (failure is HttpFailure) {
+                    // A throttled read can use one explicit short server wait.
+                    // Missing deadlines and longer waits stay with durable recovery.
+                    val throttled = failure.status == 429 && serverDelay in 1L..GitHubTransportRecovery.MAX_WAIT_MILLIS && retries == 0
+                    if (!throttled && failure.status != 408 && !transientStatus(failure.status)) throw failure
+                }
                 if (networkFailureKind(failure) in setOf(NetworkFailureKind.TLS, NetworkFailureKind.CANCELLED)) throw failure
                 // Leave long server cooldowns to the task's durable waiting state; never retry early.
-                if (serverDelay > 30_000L) throw failure
+                if (serverDelay > GitHubTransportRecovery.MAX_WAIT_MILLIS) throw failure
                 val wait = maxOf((1000L shl retries) + if (allowance != null) kotlin.random.Random.nextLong(0, 251) else 0L, serverDelay)
                 allowance?.defer(wait)
                 delay(wait)

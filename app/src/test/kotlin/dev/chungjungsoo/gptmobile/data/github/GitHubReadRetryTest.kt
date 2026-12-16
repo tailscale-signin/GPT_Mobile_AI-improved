@@ -20,6 +20,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubReadRetryTest {
+    @Test fun shortRateLimitWaitIsBoundedAndNeverReplaysWrites() = runTest {
+        for ((read, wait, expected) in listOf(Triple(true, "2", 2), Triple(true, "31", 1), Triple(true, null, 1), Triple(false, "2", 1))) {
+            var attempts = 0
+            val failure = runCatching {
+                GitHubReadRetry.run<Unit>(read) {
+                    attempts++
+                    throw GitHubReadRetry.HttpFailure(429, wait)
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is GitHubReadRetry.HttpFailure)
+            assertEquals(expected, attempts)
+        }
+    }
+
     @Test fun nativeCiDnsFailuresCannotBlockCoreReadsWithLiveOrSharedRequests() = runTest {
         for (forceLive in listOf(false, true)) {
             var coreRequests = 0

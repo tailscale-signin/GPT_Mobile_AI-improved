@@ -316,6 +316,26 @@ class IntelligentToolBatchTest {
         assertEquals(setOf("unpinned"), closed.dependencyDeferredIds)
     }
 
+    @Test fun prioritizeBlockingReadButReturnReceiptsInRequestOrder() = runTest {
+        val started = mutableListOf<String>()
+        val nodes = listOf(
+            ToolBatchNode(call("unrelated"), emptySet(), true),
+            ToolBatchNode(call("dependent"), setOf("baseline"), true),
+            ToolBatchNode(call("baseline"), emptySet(), true)
+        )
+        val result = IntelligentToolBatch(AdaptiveBatchWindow(1)).execute(
+            nodes,
+            dispatch = {
+                started += it.callId
+                AgentToolResult(it.callId, ToolResultContent.Text(it.callId), false)
+            },
+            completed = { _, _ -> },
+            progress = {}
+        )
+        assertEquals("baseline", started.first())
+        assertEquals(nodes.map { it.call.callId }, result.map { it.callId })
+    }
+
     @Test fun sameToolReadsOverlapAndReceiptsRemainInModelOrder() = runTest {
         val calls = List(10) { call(it.toString()) }
         val nodes = planIntelligentBatch(calls, mapOf("github_read" to tool("github_read")))

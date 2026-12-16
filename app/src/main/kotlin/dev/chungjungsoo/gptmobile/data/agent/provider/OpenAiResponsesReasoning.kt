@@ -30,12 +30,8 @@ internal object OpenAiResponsesReasoning {
         // GPT-6 controls are enabled only for exact, reviewed IDs on the official API.
         // OpenAI-compatible proxies need their own route qualification.
         if (modelId.startsWith("gpt-6") && (!officialEndpoint || modelId !in optional)) return null
-        if (!mechanical && officialEndpoint &&
-            modelId in nativeProMode && (
-                constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM ||
-                    constraints.gitHubEffort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
-                )
-        ) {
+        val maximum = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
+        if (!mechanical && officialEndpoint && modelId in nativeProMode && (constraints.preferredIntelligenceEffort() == maximum || constraints.gitHubEffort == maximum)) {
             return ReasoningConfig(mode = "pro", summary = "auto")
         }
         val effort = if (mechanical) "low" else GitHubReasoningPolicy.requestedOpenAiEffort(model, constraints)

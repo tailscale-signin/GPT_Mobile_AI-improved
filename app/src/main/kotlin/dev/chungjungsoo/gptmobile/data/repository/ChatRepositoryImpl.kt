@@ -4686,7 +4686,9 @@ class ChatRepositoryImpl(
         if (simpleWriter) {
             exposedTools = emptyList()
             val effort = chatToolConfig?.intelligenceEffort
-            if (effort != null && platform.systemPrompt.isNullOrBlank() && projectInstructions.isBlank() &&
+            if (effort != null &&
+                platform.systemPrompt.isNullOrBlank() &&
+                projectInstructions.isBlank() &&
                 AppAssistedSearch.instantCandidate(input.effectiveUserMessages) &&
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(requestedTask.trim())
             ) {
@@ -4768,10 +4770,18 @@ class ChatRepositoryImpl(
                     val route = admission.capacityDecision
                     val verified = route.verifiedRouteTokens ?: throw failure
                     val ceiling = minOf(verified, route.tokens)
-                    if (ceiling <= limits.contextTokens || chatToolConfig?.intelligenceEffort == null ||
-                        chatToolConfig.combined != null || chatToolConfig.github != null || synthesisRun ||
-                        localResearch || input.stage != null || taskRecovery != null || input.continuingAcceptedTask
-                    ) throw failure
+                    if (ceiling <= limits.contextTokens ||
+                        chatToolConfig?.intelligenceEffort == null ||
+                        chatToolConfig.combined != null ||
+                        chatToolConfig.github != null ||
+                        synthesisRun ||
+                        localResearch ||
+                        input.stage != null ||
+                        taskRecovery != null ||
+                        input.continuingAcceptedTask
+                    ) {
+                        throw failure
+                    }
                     limits = limits.copy(contextTokens = ceiling)
                     AppLogRecorder.record("Context", "LOCAL_CONTEXT_REPLAN · run=$runId · stage=VERIFIED_ROUTE · inferenceDispatched=false")
                     return planCurrentPrompt()

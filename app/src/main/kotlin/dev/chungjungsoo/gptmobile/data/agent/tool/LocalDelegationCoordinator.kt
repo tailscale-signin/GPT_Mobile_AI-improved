@@ -1539,7 +1539,7 @@ internal class LocalDelegationCoordinator(
                 val dependencyReferences = dependencies.flatMap { it.evidenceReferences }
                 val dependencySources = canonicalSources.filter { source -> dependencies.any { source.id in it.evidenceIds } }
                 val candidateReferences = current.evidenceReferences.ifEmpty {
-                    ((suppliedSources + dependencySources).distinctBy { it.id }.mapNotNull { source ->
+                    val supplied = (suppliedSources + dependencySources).distinctBy { it.id }.mapNotNull { source ->
                         if (source.retrievedAt <= 0 || source.passage.isBlank()) return@mapNotNull null
                         dev.chungjungsoo.gptmobile.data.delegation.SharedEvidenceReference.create(
                             domain = "research",
@@ -1550,7 +1550,8 @@ internal class LocalDelegationCoordinator(
                             scopeSha256 = evidenceScope,
                             observedAtMillis = source.retrievedAt
                         )
-                    } + dependencyReferences).distinctBy { it.id }.take(64)
+                    }
+                    (supplied + dependencyReferences).distinctBy { it.id }.take(64)
                 }
                 val sourcesById = canonicalSources.associateBy { it.id }
                 val resolvedEvidence = candidateReferences.mapNotNull { reference ->
@@ -1575,9 +1576,11 @@ internal class LocalDelegationCoordinator(
                 if (!candidateReferences.all { it.sourceId in availableEvidenceIds } ||
                     !availableEvidenceIds.containsAll(step.contract.evidenceInputs)
                 ) {
-                    checkpoint = checkpoint.copy(steps = checkpoint.steps.map {
-                        if (it.id == step.id) it.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, reason = "EVIDENCE_REFERENCE_STALE_OR_UNAUTHORIZED") else it
-                    })
+                    checkpoint = checkpoint.copy(
+                        steps = checkpoint.steps.map {
+                            if (it.id == step.id) it.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, reason = "EVIDENCE_REFERENCE_STALE_OR_UNAUTHORIZED") else it
+                        }
+                    )
                     persist()
                     continue
                 }

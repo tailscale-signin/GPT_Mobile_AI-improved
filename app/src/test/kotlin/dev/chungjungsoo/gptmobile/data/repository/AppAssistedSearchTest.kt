@@ -300,6 +300,18 @@ class AppAssistedSearchTest {
         assertFalse(events.any { it is ApiState.Error })
     }
 
+    @Test fun oversizedFirstCitationDoesNotConsumeTheOnlySourceSlot() {
+        val sources = listOf("https://example.org/" + "x".repeat(5000), "https://example.org/ok").map { url ->
+            buildJsonObject {
+                put("url", url)
+                put("snippet", "Orion launch confirmed.")
+            }
+        }
+        val packet = AppAssistedSearch.compactEvidence("Orion", sources, 900, 1)
+        assertTrue(packet.contains("[S2] https://example.org/ok"))
+        assertFalse(packet.contains("[S1]"))
+    }
+
     @Test fun compactPacketPreservesWholeUrlsAndMarksSnippetsUntrusted() {
         val sources = (1..20).map {
             buildJsonObject {

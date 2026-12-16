@@ -55,6 +55,33 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun fastChecksMaterialAndMultiStepTasksWithoutPlanningOrExpandingAllowance() {
+        for (task in listOf("What is the latest release?", "Solve this equation", "Is João da Silva alive?")) {
+            val policy = IntelligenceExecutionPolicy.accept(task, IntelligenceEffort.FAST, IntelligenceExecutionOwner.ORDINARY, "pinned", 3, 1_024, 1, 1_000L)
+            assertEquals(task, 1, policy.reviewPasses)
+            assertFalse(task, policy.planningEnabled)
+            assertEquals(1, policy.maxAdvisoryCalls)
+            assertEquals(3, policy.effectiveToolCalls)
+            assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.FAST, IntelligenceExecutionOwner.ORDINARY, 1_024, 1))
+            assertEquals(policy.receipt(), IntelligenceExecutionPolicy.restore(policy.receipt()).receipt())
+        }
+        val denied = IntelligenceExecutionPolicy.accept("Solve this equation", IntelligenceEffort.FAST, IntelligenceExecutionOwner.ORDINARY, "pinned", 0, 1_024, 0, 1_000L)
+        assertFalse(denied.active)
+        assertEquals(0, denied.effectiveToolCalls)
+        assertFalse(IntelligenceExecutionPolicy.shouldBufferAnswer("Solve this equation", IntelligenceEffort.FAST, IntelligenceExecutionOwner.ORDINARY, 1_024, 0))
+    }
+
+    @Test
+    fun highPlansMultiStepReasoningOnlyWhenReviewAndRepairAllowanceRemains() {
+        for (calls in 0..4) {
+            val policy = IntelligenceExecutionPolicy.accept("Solve this equation", IntelligenceEffort.BALANCED, IntelligenceExecutionOwner.ORDINARY, "pinned", 3, 1_024, calls, 1_000L)
+            assertEquals(calls >= 3, policy.planningEnabled)
+            assertEquals(if (calls > 0) 1 else 0, policy.reviewPasses)
+            assertEquals(calls, policy.maxAdvisoryCalls)
+        }
+    }
+
+    @Test
     fun simpleConjunctionsAndLiteralCopiesDoNotBecomeCompoundResearch() {
         for (task in listOf("What are salt and pepper?", "Who wrote Romeo and Juliet?", "Reply with exactly TODAY and nothing else.")) {
             assertFalse(task, accept(IntelligenceEffort.PRO, task).active)

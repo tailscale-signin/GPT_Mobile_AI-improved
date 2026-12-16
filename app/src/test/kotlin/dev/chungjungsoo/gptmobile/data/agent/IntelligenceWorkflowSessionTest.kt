@@ -120,6 +120,30 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun unchangedCorrectionRetainsUnresolvedReviewWithoutCountingAnotherCheck() = runBlocking {
+        val fixture = Fixture()
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> answer("draft answer")
+                else -> answer(verdict(instruction, "REVISE"))
+            }
+        }
+        val session = fixture.session()
+        val events = session.streamRound(emptyList(), emptyList()).toList()
+        assertEquals(listOf("intelligence-plan", "primary", "intelligence-review", "intelligence-repair"), fixture.trace)
+        assertEquals(listOf("draft answer"), events.filterIsInstance<ProviderEvent.TextDelta>().map { it.text })
+        assertEquals(3, session.receipt().advisoryReservations)
+        assertEquals(1, session.receipt().completedChecks)
+        assertEquals(0, session.receipt().correctionsApplied)
+        assertEquals("REVISE", session.receipt().reviewStatus)
+        assertEquals("CORRECTION_NO_CHANGE", session.receipt().stopReason)
+        assertTrue("ANSWER_CORRECTION_REQUESTED" in session.receipt().unresolvedReasons)
+        assertTrue("CORRECTION_NO_CHANGE" in session.receipt().unresolvedReasons)
+        assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent })
+    }
+
+    @Test
     fun blankPrimaryOutputCannotAuthorizeAdvisoryReview() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             for (parts in listOf(emptyList(), listOf(""), listOf(" ", "\n"))) {

@@ -280,6 +280,13 @@ internal class IntelligenceWorkflowSession(
                     stopReason = "CORRECTION_UNAVAILABLE"
                     break
                 }
+                // A no-op correction does not resolve a defect or supply new evidence.
+                // Do not count it as applied or re-use the same candidate review as a fresh check.
+                if (correction.text == candidate) {
+                    reasons += "CORRECTION_NO_CHANGE"
+                    stopReason = "CORRECTION_NO_CHANGE"
+                    break
+                }
                 val introducedFailures = outputFailures(correction.text) - candidateFailures
                 if (introducedFailures.isNotEmpty() && reviewStatus == "REVISE" && retainedGaps.isEmpty()) {
                     // An advisory rewrite cannot discard an already satisfied output

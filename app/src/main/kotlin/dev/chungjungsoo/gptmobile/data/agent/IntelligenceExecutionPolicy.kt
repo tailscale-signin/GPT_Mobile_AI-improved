@@ -167,6 +167,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             effort == IntelligenceEffort.PRO -> 2
             effort == IntelligenceEffort.DEEP -> 1
             effort == IntelligenceEffort.BALANCED && taskKind in setOf(IntelligenceTaskKind.CODE, IntelligenceTaskKind.DOCUMENT, IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
+            effort == IntelligenceEffort.FAST && taskKind in setOf(IntelligenceTaskKind.RESEARCH, IntelligenceTaskKind.REASONING) -> 1
             else -> 0
         }
 
@@ -201,7 +202,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 (
                     effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) ||
                         effort == IntelligenceEffort.BALANCED &&
-                        taskKind == IntelligenceTaskKind.RESEARCH
+                        (
+                            taskKind == IntelligenceTaskKind.RESEARCH ||
+                                taskKind == IntelligenceTaskKind.REASONING && callLimit >= 3
+                            )
                     )
             val planning = planningRequested && !atomicVitalStatusLookup(task, taskKind)
             if (planningRequested && !planning) reasons += "ATOMIC_FACT_PLAN_SKIPPED"

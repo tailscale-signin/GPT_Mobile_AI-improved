@@ -77,9 +77,7 @@ data class ChatMcpToolConfig(
             .let { DelegationPolicyResolver.suppressForCombined(it, combined) }
             .let { if (voiceResponsePolicy?.translationOnly == true) it.copy(enabled = false, automaticResearch = false, researchEnabled = false, reviewerEnabled = false, processingOwnership = 100) else it }
 
-    fun isToolEnabled(toolId: String): Boolean {
-        return isToolEnabled(listOf(toolId))
-    }
+    fun isToolEnabled(toolId: String): Boolean = isToolEnabled(listOf(toolId))
 
     /** A connection, model alias or original tool name may identify the same tool. */
     fun isToolEnabled(candidateIds: Collection<String>): Boolean =

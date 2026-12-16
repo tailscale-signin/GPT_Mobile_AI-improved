@@ -39,7 +39,10 @@ class GatewayCapabilitiesContractTests(unittest.TestCase):
 
     def test_android_reader_fixture_matches_the_full_server_contract(self):
         android = FULL_FIXTURE.parents[3] / 'app/src/test/resources' / FULL_FIXTURE.name
-        self.assertEqual(FULL_FIXTURE.read_bytes(), android.read_bytes())
+        self.assertEqual(
+            FULL_FIXTURE.read_text(encoding='utf-8'),
+            android.read_text(encoding='utf-8'),
+        )
 
     def test_full_shared_fixture_matches_the_actual_http_response(self):
         expected = json.loads(FULL_FIXTURE.read_text(encoding='utf-8'))

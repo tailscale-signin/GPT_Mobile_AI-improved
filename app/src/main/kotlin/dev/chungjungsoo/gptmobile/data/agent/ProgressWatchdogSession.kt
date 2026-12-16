@@ -196,14 +196,18 @@ internal fun AgentProviderSession.withProgressWatchdog(
             }
             val watchdog = launch {
                 while (upstream.isActive) {
-                    delay(minOf(1000L, firstProgressMillis, idleMillis, settings.firstProgressMillis ?: Long.MAX_VALUE, settings.meaningfulIdleMillis ?: Long.MAX_VALUE, settings.queueMillis ?: Long.MAX_VALUE, settings.loadMillis ?: Long.MAX_VALUE, settings.roundDeadlineMillis ?: Long.MAX_VALUE))
+                    val totalLimit = minOf(roundMillis, settings.roundDeadlineMillis ?: Long.MAX_VALUE)
+                    val elapsed = (nowMillis() - started).coerceAtLeast(0)
+                    // Do not round the remaining accepted wall-clock allowance up to the next poll.
+                    val untilDeadline = (totalLimit - elapsed).coerceAtLeast(0)
+                    delay(minOf(1000L, firstProgressMillis, idleMillis, settings.firstProgressMillis ?: Long.MAX_VALUE, settings.meaningfulIdleMillis ?: Long.MAX_VALUE, settings.queueMillis ?: Long.MAX_VALUE, settings.loadMillis ?: Long.MAX_VALUE, untilDeadline))
                     val prior = observation.get()
                     if (prior.terminal || !upstream.isActive) break
                     val wallNow = nowMillis()
                     val now = wallNow - admissionWait.elapsedMillis()
                     // Resource admission is not model silence. The caller's accepted
                     // wall-clock deadline still applies even while waiting to dispatch.
-                    val totalExpired = wallNow - started >= minOf(roundMillis, settings.roundDeadlineMillis ?: Long.MAX_VALUE)
+                    val totalExpired = wallNow - started >= totalLimit
                     val firstLimit = history.firstProgressMillis(observationIdentity()?.first, firstProgressMillis, settings)
                     val phaseLimit = when (prior.stage) {
                         ObservedProgressStage.QUEUED -> settings.queueMillis ?: firstLimit

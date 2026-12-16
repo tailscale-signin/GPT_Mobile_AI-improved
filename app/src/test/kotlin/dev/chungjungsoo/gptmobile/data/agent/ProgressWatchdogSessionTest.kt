@@ -114,6 +114,27 @@ class ProgressWatchdogSessionTest {
     }
 
     @Test
+    fun acceptedRoundDeadlineIsNotRoundedUpToTheWatchdogPollInterval() = runTest {
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                emit(ProviderEvent.ThinkingDelta("work"))
+                delay(10_000)
+                emit(ProviderEvent.Completed)
+            }
+        }
+        for (limit in listOf(75L, 1250L)) {
+            val started = testScheduler.currentTime
+            val events = session.withProgressWatchdog(roundMillis = limit, nowMillis = { testScheduler.currentTime })
+                .streamRound(emptyList(), emptyList()).toList()
+            val failure = events.filterIsInstance<ProviderEvent.Failed>().single()
+            assertEquals("RUN_DEADLINE_EXCEEDED", failure.progressDeadline?.deadline)
+            assertEquals(limit, failure.progressDeadline?.elapsedMillis)
+            assertEquals(limit, testScheduler.currentTime - started)
+            assertTrue(events.none { it == ProviderEvent.Completed })
+        }
+    }
+
+    @Test
     fun profileConnectionTimeoutIsCarriedIntoThePhysicalTransportContext() = runTest {
         var observed: Long? = null
         val session = object : AgentProviderSession {
@@ -437,6 +458,22 @@ class ProgressWatchdogSessionTest {
         now = 1_800_000L
         repeat(3) { history.record("overflow", 300L, "overflow-$it") }
         assertEquals(600L, allowance("overflow"))
+    }
+
+    @Test
+    fun activeCohortSurvivesCapacityPressureWithoutKeepingStaleCohorts() {
+        val history = AdaptiveProgressHistory { 1000L }
+        val settings = ProgressDeadlineSettings()
+        repeat(3) { history.record("active", 300L, "active-$it") }
+        repeat(3) { history.record("cold", 300L, "cold-$it") }
+        repeat(126) { history.record("cohort-$it", 300L, "attempt-$it") }
+        history.record("active", 300L, "active-refresh")
+        history.record("new", 300L, "new-attempt")
+        assertEquals(600L, history.firstProgressMillis("active", 100L, settings))
+        assertEquals(100L, history.firstProgressMillis("cold", 100L, settings))
+        // Replaying an evicted cohort's old attempt still cannot train the history.
+        repeat(3) { history.record("cold", 300L, "cold-$it") }
+        assertEquals(100L, history.firstProgressMillis("cold", 100L, settings))
     }
 
     @Test

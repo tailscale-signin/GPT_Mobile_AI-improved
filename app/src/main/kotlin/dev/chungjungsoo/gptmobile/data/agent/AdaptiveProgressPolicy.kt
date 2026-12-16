@@ -58,7 +58,9 @@ internal class AdaptiveProgressHistory(private val nowMillis: () -> Long = { Sys
         // Fail closed at capacity instead of evicting an unexpired replay fence.
         if (attemptIdentity in recordedAttempts || recordedAttempts.size >= MAX_RECORDED_ATTEMPTS) return
         recordedAttempts[attemptIdentity] = now
-        val samples: ArrayDeque<Sample> = observations.getOrPut(key) { ArrayDeque<Sample>() }
+        // Evict the least recently observed cohort, not an active cohort created long ago.
+        val samples = observations.remove(key) ?: ArrayDeque<Sample>()
+        observations[key] = samples
         samples.add(Sample(now, firstProgressMillis))
         while (samples.size > 8) samples.removeFirst()
         while (observations.size > 128) observations.remove(observations.keys.first())

@@ -79,10 +79,12 @@ internal object GitHubIntegrationFinalization {
             Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED -> "TOOL_BUDGET_EXHAUSTED"
             else -> "GITHUB_TASK_INCOMPLETE"
         }
+        val retainedWorkExists = toolCalls > 0 && stop in setOf(Reason.NO_PROGRESS, Reason.CONSECUTIVE_OPERATION_FAILURES)
+        val partialOutcome = stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT) || retainedWorkExists
         return ProviderEvent.Failed(
             stop.description + " Saved operation receipts and unfinished checks are retained; no additional tool was dispatched for finalization.",
             errorCode = code,
-            taskOutcome = if (stop in setOf(Reason.TOOL_CALL_LIMIT, Reason.TOOL_AND_OUTPUT_BUDGET_EXHAUSTED, Reason.MODEL_TOOL_ROUND_LIMIT)) "PARTIAL" else "BLOCKED",
+            taskOutcome = if (partialOutcome) "PARTIAL" else "BLOCKED",
             failureDetails = buildJsonObject {
                 put("failed_stage", "execution_boundary")
                 put("stop_reason", stop.name)

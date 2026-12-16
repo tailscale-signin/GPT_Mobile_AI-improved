@@ -32,6 +32,22 @@ class GitHubIntegrationStopReasonTest {
         assertEquals(JsonPrimitive("EXECUTION_LOOP_ROUNDS"), failure.failureDetails?.get("primary_limiting_resource"))
     }
 
+    @Test fun stalledWorkWithReceiptsIsPartialButAStallBeforeExecutionIsBlocked() {
+        val partial = stopped(GitHubIntegrationFinalization.Reason.NO_PROGRESS, calls = 3, rounds = 4)
+        assertEquals("PARTIAL", partial.taskOutcome)
+        assertEquals(JsonPrimitive("PARTIAL_WITH_RECEIPTS_AND_CONTINUATIONS"), partial.failureDetails?.get("retained_report_state"))
+        assertEquals(JsonPrimitive(3), partial.failureDetails?.get("tool_calls_used"))
+
+        val blocked = stopped(GitHubIntegrationFinalization.Reason.NO_PROGRESS, calls = 0, rounds = 4)
+        assertEquals("BLOCKED", blocked.taskOutcome)
+    }
+
+    @Test fun repeatedOperationFailuresRetainPartialOutcomeWhenReceiptsExist() {
+        val failure = stopped(GitHubIntegrationFinalization.Reason.CONSECUTIVE_OPERATION_FAILURES, calls = 3, rounds = 4)
+        assertEquals("PARTIAL", failure.taskOutcome)
+        assertEquals(JsonPrimitive("CONSECUTIVE_OPERATION_FAILURES"), failure.failureDetails?.get("stop_reason"))
+    }
+
     @Test fun userStopWinsWhileACompletedCheckpointSupersedesBudgetOnly() {
         val complete = JsonObject(mapOf("requirements" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("read"))))), "remaining_requirements" to JsonArray(emptyList())))
         assertNull(GitHubIntegrationFinalization.failureForCheckpoint(stopped(GitHubIntegrationFinalization.Reason.TOOL_CALL_LIMIT), complete))

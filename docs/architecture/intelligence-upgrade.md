@@ -2708,7 +2708,7 @@ Next action: Qualify the actual EvidenceBook arrival/restore integration in the 
 
 Prerequisites: IE-003, IE-025, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Portable host exercises actual incremental helper/native source-window and issue write/readback evaluators with explicit boundary ports. Comparison traversal, arbitrary implementation meaning, reconciled transport recovery and full EvidenceBook/Android execution remain outside this host receipt. Two actual EvidenceBook test sources are written but not host-executed.
 
@@ -2730,7 +2730,7 @@ Next action: Run complete production Android/Gateway CI and required real-route 
 
 Prerequisites: IE-003, IE-025, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.
 
@@ -2752,7 +2752,7 @@ Next action: Run complete production Android/Gateway CI and required real-route 
 
 Prerequisites: IE-003, IE-025, IE-085
 
-Qualification: host: SCOPED_PASS, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
+Qualification: host: NOT_RUN, android: NOT_RUN, device: NOT_RUN, live_provider: NOT_RUN, quality: NOT_RUN, release: NOT_RUN.
 
 Limit: Portable host receipts exercise the stated source owners/slices and explicit ports only. The new EvidenceBook integration/restart regression is written test source but has not been host-executed. No Android build/device, Windows deployment, live provider/API roundtrip, held-out quality, or publisher-independence qualification is implied.
 

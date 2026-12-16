@@ -34,13 +34,13 @@ internal object GitHubCriterionAcceptance {
         val linked = linkedIds.mapNotNull(scopedReceipts::get).filter(::eligible)
         val observations = linked.flatMap(::sourceObservations).filter { sourceBinding == null || it.revision == sourceBinding.text("head_sha") }
         return when (criterion.producer) {
-            GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, scopedReceipts, comparisonOnly = true)
+            GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, scopedReceipts, comparisonOnly = true, expectedHead = sourceBinding?.text("head_sha"))
             GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION -> inspection(criterion.text, observations)
             GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS ->
                 if (observations.any { !instructionPath(it.path) }) passed("The checked finding cites observed source content") else missing("Link the nonempty source windows supporting this correctness finding; an instruction or search inventory alone does not establish a defect")
             GitHubAcceptanceContract.Producer.EVIDENCE_REPORT ->
                 if (linked.isNotEmpty()) passed("The report cites checked observations; every earlier deliverable remains a separate acceptance obligation") else missing("Link the exact changes and validation observations, including any stated limitations")
-            GitHubAcceptanceContract.Producer.DIFF_REVIEW -> diffReview(linkedIds, scopedReceipts)
+            GitHubAcceptanceContract.Producer.DIFF_REVIEW -> diffReview(linkedIds, scopedReceipts, expectedHead = sourceBinding?.text("head_sha"))
             GitHubAcceptanceContract.Producer.DRAFT_PULL_REQUEST -> draftPullRequest(criterion.text, acceptance, receipts, now)
             GitHubAcceptanceContract.Producer.REGRESSION_AND_TESTS -> {
                 if (acceptance == null) return null
@@ -166,7 +166,7 @@ internal object GitHubCriterionAcceptance {
         return requireNotNull(GitHubOperationAcceptance.evaluate(canonical, exact, receipts, now)).let { GitHubRequestCompletion.Assessment(it.state, it.reason) }
     }
 
-    private fun diffReview(linkedIds: Set<String>, receipts: Map<String, JsonObject>, comparisonOnly: Boolean = false): GitHubRequestCompletion.Assessment {
+    private fun diffReview(linkedIds: Set<String>, receipts: Map<String, JsonObject>, comparisonOnly: Boolean = false, expectedHead: String? = null): GitHubRequestCompletion.Assessment {
         fun comparison(row: JsonObject): Boolean {
             val args = native(row) ?: return false
             return args.text("action") in setOf("changed_since", "compare_refs", "get_pull_request_files") ||
@@ -174,7 +174,8 @@ internal object GitHubCriterionAcceptance {
                 args["review_inventory"] == JsonPrimitive(true)
         }
         val coverage = GitHubComparisonCoverage.observe(receipts, ::comparison)
-        val head = receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) }?.text("source_head_sha")
+        val head = expectedHead?.takeIf(sha::matches)
+            ?: receipts.values.lastOrNull { eligible(it) && it["head_observation"] == JsonPrimitive(true) }?.text("source_head_sha")
         val current = coverage?.receipts?.values?.filter(::comparison).orEmpty()
         return when {
             coverage == null || linkedIds.none { it in coverage.receipts } -> missing("Link the pinned comparison supporting this diff review")

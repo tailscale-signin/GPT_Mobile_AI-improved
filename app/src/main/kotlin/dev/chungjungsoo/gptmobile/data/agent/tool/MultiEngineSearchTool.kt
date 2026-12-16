@@ -287,6 +287,7 @@ class MultiEngineSearchTool(
             outputBudget: Boolean = false,
             callBudget: Boolean = false,
             dispatched: Boolean = false,
+            effect: ToolOperationEffect = ToolOperationEffect.UNKNOWN,
             code: String = when (outcome) {
                 "effort_exhausted" -> "SEARCH_EFFORT_EXHAUSTED"
                 "invalid_request" -> "INVALID_ARGUMENTS"
@@ -307,7 +308,7 @@ class MultiEngineSearchTool(
                 toolCallBudgetExhausted = callBudget,
                 errorCode = code,
                 dispatched = dispatched,
-                executionReceipt = searchOperationReceipt(id, "selected_search_engine", if (dispatched) "SEARCH_DISPATCH" else "SEARCH_PRECHECK", if (dispatched) null else false, false, code)
+                executionReceipt = searchOperationReceipt(id, "selected_search_engine", if (dispatched) "SEARCH_DISPATCH" else "SEARCH_PRECHECK", if (dispatched) null else false, false, code, effect = effect)
             ),
             outcome,
             0
@@ -418,10 +419,10 @@ class MultiEngineSearchTool(
             val result = try {
                 withTimeoutOrNull(allowance) {
                     if (reservation == null) ready.invoke() else withContext(reservation) { ready.invoke() }
-                }?.also { dispatch = it.dispatched } ?: return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
+                }?.also { dispatch = it.dispatched } ?: return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0, effect = selected[index].operationEffect)
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0)
+                return failure(id, "timeout", "Engine timed out; sibling results remain available.", dispatched = ready.effectiveCount > 0, effect = selected[index].operationEffect)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -434,7 +435,7 @@ class MultiEngineSearchTool(
                 }
                 val transport = SearchTransportFailure.from(error)
                 dispatch = transport.requestSent
-                val failed = failure(id, outcome, "Engine unavailable ($health); sibling results and retained evidence remain available.", dispatched = transport.requestSent != false, code = if (outcome == "authentication_failed") "AUTH_REQUIRED" else transport.code)
+                val failed = failure(id, outcome, "Engine unavailable ($health); sibling results and retained evidence remain available.", dispatched = transport.requestSent != false, effect = selected[index].operationEffect, code = if (outcome == "authentication_failed") "AUTH_REQUIRED" else transport.code)
                 return failed.copy(result = dev.chungjungsoo.gptmobile.data.agent.ToolExceptionEvidence.attach(failed.result, error, "search_execution"))
             } finally {
                 reservation?.finish(dispatch)

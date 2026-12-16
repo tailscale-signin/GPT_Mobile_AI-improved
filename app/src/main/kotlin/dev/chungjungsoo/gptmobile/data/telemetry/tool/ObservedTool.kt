@@ -10,7 +10,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /** Child calls inherit their parent's collection/temporary-chat decision and never acquire a budget permit. */
-class ObservedTool(private val delegate: AgentTool, private val identity: ToolIdentity) : OwnedAgentTool {
+class ObservedTool(private val delegate: AgentTool, private val identity: ToolIdentity) : OwnedAgentTool,
+    dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+    override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(delegate)
+
     init {
         dev.chungjungsoo.gptmobile.data.agent.LocalToolTransport.inherit(this, delegate)
     }

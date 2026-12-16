@@ -37,7 +37,7 @@ internal fun prepareModelOutput(
     return try {
         prepare(root, false)
     } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
-        if (rejected.code != "CONTEXT_CAPACITY_EXCEEDED") throw rejected
+        if (rejected.code !in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) throw rejected
         val compacted = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(root)
         if (compacted == root) throw rejected
         prepare(compacted, true)
@@ -69,7 +69,7 @@ internal suspend fun prepareMeasuredModelOutput(
         val allowance = try {
             resolveOutputAllowance(payload, output, capacity, observation, minimumTokens, measured, toolResultReserveTokens)
         } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
-            if (compacted || rejected.code != "CONTEXT_CAPACITY_EXCEEDED") throw rejected
+            if (compacted || rejected.code !in setOf("CONTEXT_CAPACITY_EXCEEDED", "INPUT_CAPACITY_EXCEEDED")) throw rejected
             val reduced = dev.chungjungsoo.gptmobile.data.context.ToolSchemaDocumentation.wire(candidate)
             if (reduced == candidate) throw rejected
             candidate = reduced
@@ -88,6 +88,22 @@ internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity:
     require(observation.capacity == capacity) { "CAPACITY_OBSERVATION_IDENTITY_CHANGED" }
     val measurement = measured ?: RequestAdmission.estimate(payload)
     return try {
+        // Input-only ceilings can bind before the combined window. Catch them
+        // here so the same bounded schema replan runs before final admission.
+        capacity.inputTokens?.let { ceiling ->
+            val safety = Math.addExact(measurement.uncertaintyTokens, toolResultReserveTokens)
+            if (Math.addExact(measurement.promptTokens, safety) > ceiling) {
+                throw dev.chungjungsoo.gptmobile.data.context.RequestCapacityException(
+                    "INPUT_CAPACITY_EXCEEDED",
+                    "The serialized input and reserves exceed the route input limit.",
+                    measurement.promptTokens,
+                    safety,
+                    requested,
+                    ceiling,
+                    measurement.kind
+                )
+            }
+        }
         dev.chungjungsoo.gptmobile.data.context.EffectiveOutputAllowance.resolve(requested, capacity.outputTokens, capacity.contextTokens, measurement, minimumTokens, toolResultReserveTokens)
     } catch (rejected: dev.chungjungsoo.gptmobile.data.context.RequestCapacityException) {
         val budget = dev.chungjungsoo.gptmobile.data.context.PromptBudgets.capture(payload, measurement, rejected.outputTokens, capacity.contextTokens, capacity.fingerprint.templateRevision, toolResultReserveTokens = toolResultReserveTokens)
@@ -97,7 +113,7 @@ internal fun resolveOutputAllowance(payload: String, requested: Long?, capacity:
             measurement.promptTokens,
             Math.addExact(measurement.uncertaintyTokens, toolResultReserveTokens),
             rejected.outputTokens,
-            capacity.contextTokens,
+            if (rejected.code == "INPUT_CAPACITY_EXCEEDED") capacity.inputTokens else capacity.contextTokens,
             measurement.kind,
             budget,
             observation

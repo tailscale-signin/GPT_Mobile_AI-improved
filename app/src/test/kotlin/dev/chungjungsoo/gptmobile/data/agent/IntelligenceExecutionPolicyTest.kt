@@ -90,7 +90,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview() {
-        for (task in listOf("Is hulk hogan dead?", "Has Hulk Hogan died?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
+        for (task in listOf("Ia Orion Example dead?", "Is hulk hogan dead?", "Has Hulk Hogan died?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
             for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
                 val policy = accept(effort, task)
                 assertEquals(IntelligenceTaskKind.RESEARCH, policy.taskKind)
@@ -107,6 +107,8 @@ class IntelligenceExecutionPolicyTest {
     fun compoundAndConsequentialStatusRequestsKeepPlanning() {
         for (task in listOf(
             "Is Hulk Hogan dead? Explain what happened.",
+            "Ia Orion Example dead? Explain why.",
+            "Ia John and Jane alive?",
             "Is John dead and Jane alive?",
             "Is John or Jane alive?",
             "Is the medical patient dead?",

@@ -34,6 +34,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppAssistedSearchBudgetTest {
+    @Test fun typoLookupKeepsOriginalTaskAndExcludesCompoundOrOfflineRequests() {
+        val question = MessageV2(content = "Ia Orion Example dead?", platformType = null)
+        val messages = listOf(question, question)
+        assertTrue(AppAssistedSearch.requested(messages))
+        assertTrue(AppAssistedSearch.instantCandidate(messages))
+        assertEquals(question.content, AppAssistedSearch.question(messages))
+        assertEquals("Is Orion Example dead?", dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.lookupQuery(question.content))
+        assertFalse(AppAssistedSearch.instantCandidate(listOf(question.copy(content = "Ia John or Jane alive?"))))
+        assertFalse(AppAssistedSearch.requested("Stay offline. Ia Orion Example dead?"))
+    }
+
     @Test fun retainedAcquisitionDoesNotSpendTheNextRequestsProjectionAllowance() = runBlocking {
         for (capability in listOf(AgentToolCapability.WEB_SEARCH, AgentToolCapability.PAGE_READER)) {
             var dispatches = 0

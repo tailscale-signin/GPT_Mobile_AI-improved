@@ -18,7 +18,8 @@ internal fun readUrlFailureReceipt(
         requestSent = requestSent,
         bodyReceived = false,
         code = code,
-        status = status
+        status = status,
+        effect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
     ) + ("retryable" to JsonPrimitive(searchFailureRetryable(code) || readUrlPrecheckRetryable(code)))
 )
 

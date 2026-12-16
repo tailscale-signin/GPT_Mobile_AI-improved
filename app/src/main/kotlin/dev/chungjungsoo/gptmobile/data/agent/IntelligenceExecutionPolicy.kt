@@ -119,9 +119,20 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val freshFact = Regex("""(?i)\b(?:latest|most recent|up.to.date|as of today|right now|today(?:'s)?)\b""")
         private val additionalQuestion = Regex("""(?i)(?:\?\s*\S|\b(?:and|then|also)\s+(?:what|who|when|where|which|why|how|is|are|was|were|explain|describe|list|show)\b)""")
 
+        // Correct only the opening word of a complete, unambiguous status lookup.
+        // The accepted task and its digest always retain the original spelling.
+        internal fun lookupQuery(task: String): String {
+            if (task.length !in 5..160 || !task.startsWith("ia ", ignoreCase = true)) return task
+            val corrected = "Is" + task.substring(2)
+            return if (atomicVitalStatusLookup(corrected, classify(corrected))) corrected else task
+        }
+
+        internal fun atomicLookup(task: String): Boolean =
+            atomicVitalStatusLookup(lookupQuery(task), classify(task))
+
         private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away))\??$""")
         private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
-        private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
+        private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|also|then|with|without|explain|send|post|edit|delete|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
 
         fun classify(task: String): IntelligenceTaskKind {
             val text = task.trim()
@@ -203,7 +214,7 @@ internal class IntelligenceExecutionPolicy private constructor(
                 taskKind == IntelligenceTaskKind.REASONING &&
                 callLimit >= 3
             val planningRequested = eligible && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
-            val planning = planningRequested && !atomicVitalStatusLookup(task, taskKind)
+            val planning = planningRequested && !atomicVitalStatusLookup(lookupQuery(task), taskKind)
             if (planningRequested && !planning) reasons += "ATOMIC_FACT_PLAN_SKIPPED"
             val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0
             val reviews = minOf(desiredReviews, (callLimit - if (planning) 1 else 0).coerceAtLeast(0))

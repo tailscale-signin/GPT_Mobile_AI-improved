@@ -335,6 +335,8 @@ class AndroidVoiceAudio internal constructor(
         var failedStage = "service_availability"
         var dispatched = false
         fun failedStart(failure: Exception) {
+            // A grant can be revoked between support inspection and startListening.
+            if (closed || ticket != generation || !microphonePermitted()) return
             event("recognition_start_failed_${failure.javaClass.simpleName}", ticket)
             terminal("start_failed")
             recognitionGate.bindingFailed(sessionId)
@@ -734,7 +736,7 @@ class AndroidVoiceAudio internal constructor(
         else -> "ENGINE_FAILED"
     }
 
-    private fun speak(text: String, online: Boolean, complete: () -> Unit, error: (VoicePlaybackFailure) -> Unit, pronunciation: VoicePronunciationDictionary = pronunciations) {
+    private fun speak(text: String, online: Boolean, complete: () -> Unit, error: (VoicePlaybackFailure) -> Unit, pronunciation: VoicePronunciationDictionary = pronunciations, retryFocus: Boolean = true) {
         val privacy = conversationPrivacy()
         stop()
         if (closed) return
@@ -749,7 +751,7 @@ class AndroidVoiceAudio internal constructor(
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(playbackAttributes())
             .setOnAudioFocusChangeListener({ change ->
-                if (change < 0 && !closed && ticket == generation) {
+                if (change < 0 && !closed && ticket == generation && focus != null) {
                     observations?.playbackFailure("AUDIO_FOCUS_LOST")
                     stop()
                     error(systemFailure("Audio paused because another app needs the speaker.", "AUDIO_FOCUS_LOST", VoicePlaybackFailureStage.AUDIO_FOCUS))
@@ -763,10 +765,25 @@ class AndroidVoiceAudio internal constructor(
                 null -> VoiceDiagnosticTrace.Focus.ERROR
                 else -> VoiceDiagnosticTrace.Focus.DENIED
             },
-            1
+            if (retryFocus) 1 else 2
         )
         if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             playbackError = null
+            runCatching { audioManager?.abandonAudioFocusRequest(request) }
+            // Only retry a denied acquisition, never replay after speech starts.
+            // stop(), close() and a newer utterance all invalidate this ticket.
+            if (retryFocus && focusResult == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+                val queued = main.postDelayed({
+                    if (!closed && ticket == generation) {
+                        if (conversationPrivacy()?.chatId == privacy?.chatId) {
+                            speak(text, online && allowOnlineSpeech && privacy?.enabled != true, complete, error, pronunciation, retryFocus = false)
+                        } else {
+                            error(systemFailure("Voice session changed.", "AUDIO_FOCUS_DENIED", VoicePlaybackFailureStage.AUDIO_FOCUS))
+                        }
+                    }
+                }, 300L)
+                if (queued) return
+            }
             observations?.playbackFailure("AUDIO_FOCUS_DENIED")
             error(systemFailure("Audio output is unavailable. Your answer is available in captions.", "AUDIO_FOCUS_DENIED", VoicePlaybackFailureStage.AUDIO_FOCUS, focusAttempt.exceptionOrNull()))
             return

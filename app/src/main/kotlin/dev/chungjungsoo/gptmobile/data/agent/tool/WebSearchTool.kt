@@ -68,7 +68,9 @@ class WebSearchTool(
     modelToolName: String = "web_search",
     private val autoSearchEndpointTemplates: List<String> = DEFAULT_AUTO_SEARCH_ENDPOINTS,
     private val autoSearchBlockedUntilMs: AtomicLong = DEFAULT_AUTO_SEARCH_BLOCKED_UNTIL_MS
-) : AgentTool {
+) : AgentTool,
+    dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+    override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
     private val authenticationBlockedUntilMs = perplexityAuthBlocks.computeIfAbsent(authenticationBlockKey()) { AtomicLong(0) }
 
     private fun authenticationBlockKey(): String {
@@ -141,7 +143,7 @@ class WebSearchTool(
     }
 
     private fun structuredFailure(callId: String, outcome: SearchEvidenceOutcome, message: String, status: Int? = null, requestSent: Boolean? = false, bodyReceived: Boolean = false, retryAt: Long = 0, cached: Boolean = false, failureCode: String = outcome.name, phase: String = "PROVIDER_RESPONSE", requestId: String? = null): AgentToolResult {
-        val receipt = searchOperationReceipt(callId, config.provider.name, phase, requestSent, bodyReceived, failureCode, status, requestId)
+        val receipt = searchOperationReceipt(callId, config.provider.name, phase, requestSent, bodyReceived, failureCode, status, requestId, effect = operationEffect)
         val observation = SearchServiceObservation(config.provider.name, config.endpointUrl, failureCode, status, requestSent, bodyReceived, clock.millis(), retryAt, message.take(240))
         if (!cached) SearchServiceHealth.record(config.connectionUid ?: config.provider.name, observation)
         return AgentToolResult(
@@ -286,7 +288,7 @@ class WebSearchTool(
                 callId = callId,
                 content = ToolResultContent.Json(content),
                 isError = false,
-                executionReceipt = searchOperationReceipt(callId, config.provider.name, "NORMALIZATION", true, true, status = httpStatus, requestId = requestId)
+                executionReceipt = searchOperationReceipt(callId, config.provider.name, "NORMALIZATION", true, true, status = httpStatus, requestId = requestId, effect = operationEffect)
             )
         } catch (exception: CancellationException) {
             throw exception
@@ -429,7 +431,7 @@ class WebSearchTool(
             } else {
                 failure.requestSent
             }
-            val receipt = searchOperationReceipt(callId, "DuckDuckGo", if (failure.cached) "COOLDOWN" else failure.phase, sent, !failure.cached && failure.status != null, failure.code, failure.status)
+            val receipt = searchOperationReceipt(callId, "DuckDuckGo", if (failure.cached) "COOLDOWN" else failure.phase, sent, !failure.cached && failure.status != null, failure.code, failure.status, effect = operationEffect)
             if (!failure.cached && failure.code != "SEARCH_EFFORT_EXHAUSTED") SearchServiceHealth.record("builtin-duckduckgo", SearchServiceObservation("DuckDuckGo", "DuckDuckGo public frontends", failure.code, failure.status, sent, failure.status != null, clock.millis(), failure.cooldownUntil, failure.message.orEmpty()))
             return@coroutineScope AgentToolResult(
                 callId,
@@ -498,7 +500,7 @@ class WebSearchTool(
                 )
             ),
             false,
-            executionReceipt = searchOperationReceipt(callId, "AUTO", "NORMALIZATION", true, true)
+            executionReceipt = searchOperationReceipt(callId, "AUTO", "NORMALIZATION", true, true, effect = operationEffect)
         )
     }
 

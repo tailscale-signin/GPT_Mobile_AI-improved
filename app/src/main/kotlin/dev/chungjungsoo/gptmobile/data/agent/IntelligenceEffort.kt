@@ -76,6 +76,16 @@ internal data class EffortBudget(
     val parallelism: Int,
     val advisoryCalls: Int
 ) {
+    /** A status answer still needs space for evidence, uncertainty and citations. */
+    fun lookupOutput(limit: Int, detail: ResponseDetail): Int {
+        val demand = when (detail) {
+            ResponseDetail.CONCISE -> 512
+            ResponseDetail.NORMAL -> 768
+            ResponseDetail.DETAILED -> 1536
+        }
+        return minOf(limit.takeIf { it > 0 } ?: output, output, demand)
+    }
+
     fun generation(contextLimit: Int, outputLimit: Int, requiredInput: Int, requiredWords: Int = 0, concise: Boolean = false, detailed: Boolean = false): Pair<Int, Int> {
         val preferred = when {
             concise -> output / 2

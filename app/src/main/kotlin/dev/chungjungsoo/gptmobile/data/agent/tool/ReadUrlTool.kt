@@ -59,7 +59,9 @@ class ReadUrlTool(
     private val unavailableUrls: MutableSet<String> = ConcurrentHashMap.newKeySet(),
     private val preserveLineBreaks: Boolean = false,
     private val unavailableStatuses: MutableMap<String, Int> = ConcurrentHashMap()
-) : AgentTool {
+) : AgentTool,
+    dev.chungjungsoo.gptmobile.data.agent.TrustedToolOperation {
+    override val operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY
 
     fun withOutputLimit(bytes: Int): ReadUrlTool = ReadUrlTool(dns, allowAddress, htmlToText, bytes.coerceIn(0, MAX_OUTPUT_BYTES), deniedHosts, documentContext, unavailableUrls, preserveLineBreaks, unavailableStatuses)
 

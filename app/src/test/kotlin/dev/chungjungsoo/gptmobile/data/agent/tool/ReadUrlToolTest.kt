@@ -549,7 +549,7 @@ class ReadUrlToolTest {
     }
 
     @Test
-    fun `redirected timeout keeps unknown final outcome after confirmed first response`() = runBlocking {
+    fun `redirected read timeout keeps transport uncertainty without mutation debt`() = runBlocking {
         var requests = 0
         val page = server { exchange ->
             requests++
@@ -567,12 +567,14 @@ class ReadUrlToolTest {
         assertTrue(result.dispatched)
         assertEquals(JsonNull, result.executionReceipt?.get("requestSent"))
         assertEquals(JsonPrimitive(true), result.executionReceipt?.get("priorResponseReceived"))
-        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), result.executionReceipt?.get("state"))
-        assertEquals("UNKNOWN_OUTCOME", ToolResultEnvelope.executionState(result))
+        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), result.executionReceipt?.get("transport_state"))
+        assertEquals(JsonPrimitive("FAILED"), result.executionReceipt?.get("state"))
+        assertEquals("FAILED", ToolResultEnvelope.executionState(result))
         val normalized = ToolFailureMetadata.receipt(result, "read_url")
         assertTrue(normalized.dispatched)
-        assertEquals(JsonPrimitive("UNKNOWN_OUTCOME"), normalized.executionReceipt?.get("execution_state"))
-        assertEquals("UNKNOWN_OUTCOME", ToolResultEnvelope.executionState(normalized))
+        assertEquals(JsonPrimitive("FAILED"), normalized.executionReceipt?.get("execution_state"))
+        assertEquals("FAILED", ToolResultEnvelope.executionState(normalized))
+        assertFalse(SearchFailureRecovery.requiresReconciliation(normalized))
         assertEquals(1, requests)
     }
 

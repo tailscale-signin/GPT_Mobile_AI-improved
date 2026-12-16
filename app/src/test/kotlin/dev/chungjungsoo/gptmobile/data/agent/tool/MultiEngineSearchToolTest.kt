@@ -596,6 +596,22 @@ class MultiEngineSearchToolTest {
         assertEquals(1, calls)
     }
 
+    @Test fun onlyExecutorApprovedTimeoutsCanSettleAlongsideSuccessfulEvidence() = runBlocking {
+        for (effect in dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.entries) {
+            val failing = engine("brave_web_search") { _, _ -> throw java.net.SocketTimeoutException("fixture") }
+                .copy(operationEffect = effect)
+            val working = engine("working") { id, _ ->
+                AgentToolResult(id, ToolResultContent.Text("Title: Evidence\nURL: https://example.org/ok\nDescription: Result"), false)
+            }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+            val aggregate = MultiEngineSearchTool(listOf(failing, working))
+            val wrapped = aggregate.withRunContext("fixture")
+            assertEquals(aggregate.operationEffect, dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffects.of(wrapped))
+            val result = wrapped.execute("mixed-$effect", buildJsonObject { put("query", "same query") })
+            assertFalse(result.isError)
+            assertEquals(effect != dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY, SearchFailureRecovery.requiresReconciliation(result))
+        }
+    }
+
     @Test fun `inner refill timeouts preserve initial evidence and status`() = runBlocking {
         var refillCalls = 0
         fun paged(name: String) = engine(name, extraProperties = buildJsonObject { put("page", buildJsonObject { put("type", "integer") }) }) { id, args ->

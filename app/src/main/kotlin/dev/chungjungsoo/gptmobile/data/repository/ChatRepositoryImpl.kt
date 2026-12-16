@@ -4683,7 +4683,17 @@ class ChatRepositoryImpl(
                     chatToolConfig.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
                     preparationPlan.kind == dev.chungjungsoo.gptmobile.data.readiness.PreparationKind.DIRECT
                 )
-        if (simpleWriter) exposedTools = emptyList()
+        if (simpleWriter) {
+            exposedTools = emptyList()
+            val effort = chatToolConfig?.intelligenceEffort
+            if (effort != null && platform.systemPrompt.isNullOrBlank() && projectInstructions.isBlank() &&
+                AppAssistedSearch.instantCandidate(input.effectiveUserMessages) &&
+                dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(requestedTask.trim())
+            ) {
+                val detail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(requestedTask, effort, chatToolConfig.answerDetail, voiceResponse = false)
+                limits = limits.copy(outputTokens = effort.budget.lookupOutput(limits.outputTokens, detail))
+            }
+        }
         val compactPrompt = if (simpleWriter) {
             dev.chungjungsoo.gptmobile.data.context.LocalRequestPrompt.build(platform.systemPrompt, projectInstructions, false) +
                 "\n" + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(requestedTask).instruction() +
@@ -4751,7 +4761,21 @@ class ChatRepositoryImpl(
             try {
                 return planCurrentPrompt()
             } catch (failure: Exception) {
-                if (!capacityFailure(failure) || !repositoryTask || input.stage?.writerRequestPlan != null) throw failure
+                if (!capacityFailure(failure) || input.stage?.writerRequestPlan != null) throw failure
+                if (!repositoryTask) {
+                    // Retry only a fresh ordinary plan. The route observation must still
+                    // fit all configured ceilings. Never grow from a catalog claim alone.
+                    val route = admission.capacityDecision
+                    val verified = route.verifiedRouteTokens ?: throw failure
+                    val ceiling = minOf(verified, route.tokens)
+                    if (ceiling <= limits.contextTokens || chatToolConfig?.intelligenceEffort == null ||
+                        chatToolConfig.combined != null || chatToolConfig.github != null || synthesisRun ||
+                        localResearch || input.stage != null || taskRecovery != null || input.continuingAcceptedTask
+                    ) throw failure
+                    limits = limits.copy(contextTokens = ceiling)
+                    AppLogRecorder.record("Context", "LOCAL_CONTEXT_REPLAN · run=$runId · stage=VERIFIED_ROUTE · inferenceDispatched=false")
+                    return planCurrentPrompt()
+                }
                 lastFailure = failure
             }
             val canUseFloor = !localResearch &&

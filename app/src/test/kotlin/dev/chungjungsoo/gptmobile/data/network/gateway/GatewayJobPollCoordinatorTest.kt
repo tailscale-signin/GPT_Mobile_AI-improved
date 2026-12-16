@@ -350,6 +350,24 @@ class GatewayJobPollCoordinatorTest {
         assertEquals(131, reads)
     }
 
+    @Test fun thrownDisconnectBacksOffOnlyTheFailedJobAndThenResumes() = runBlocking {
+        var now = 0L
+        val coordinator = GatewayJobPollCoordinator({ now }, { now })
+        val failure = runCatching {
+            coordinator.read("route", "saved", { "runtime" }) { throw java.net.UnknownHostException("fixture") }
+        }.exceptionOrNull()
+        assertTrue(failure is java.net.UnknownHostException)
+        val wait = coordinator.remaining("route", "saved")
+        assertTrue(wait > 0)
+        assertEquals(0L, coordinator.remaining("route", "other"))
+        assertNull(coordinator.read("route", "saved", { "runtime" }) { error("Cooldown bypassed") })
+        now += wait
+        assertEquals(complete, coordinator.read("route", "saved", { "runtime" }) { received ->
+            received(GatewayJobPollResponse(200, null))
+            complete
+        })
+    }
+
     @Test fun contradictoryOrNonterminalReceiptsNeverStopFutureObservation() = runBlocking {
         for ((status, result) in listOf(202 to complete, 200 to complete.copy(terminal = false), 200 to complete.copy(continuationAllowed = true), 200 to pending)) {
             var now = 0L

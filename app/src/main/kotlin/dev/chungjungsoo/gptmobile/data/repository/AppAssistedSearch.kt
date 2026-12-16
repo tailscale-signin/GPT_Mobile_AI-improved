@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy
 import dev.chungjungsoo.gptmobile.data.agent.ProviderEvent
 import dev.chungjungsoo.gptmobile.data.agent.SourceAcquisitionIntent
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
@@ -212,7 +213,7 @@ internal object AppAssistedSearch {
         if (messages.any { it.attachments.isNotEmpty() || it.content.trim() != current }) return false
         return requested(current) &&
             !compoundLookup.containsMatchIn(current) &&
-            (simpleStatusLookup.matches(current) || simpleCurrentLookup.matches(current))
+            (simpleStatusLookup.matches(IntelligenceExecutionPolicy.lookupQuery(current)) || simpleCurrentLookup.matches(current))
     }
 
     fun requested(messages: List<MessageV2>): Boolean {
@@ -223,7 +224,7 @@ internal object AppAssistedSearch {
         val intent = SourceAcquisitionIntent.from(text)
         // A diagnostic task receives authorized tools and its own execution
         // instructions; its sentence is not substituted for a factual query.
-        return !offline(text) && !intent.diagnostics && (intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(text))
+        return !offline(text) && !intent.diagnostics && (intent.search || explicitSearch.containsMatchIn(text) || currentInformation.containsMatchIn(text) || changingStatus.containsMatchIn(IntelligenceExecutionPolicy.lookupQuery(text.trim())))
     }
     fun inventoryRequest(text: String): Boolean = Regex("(?is)^\\s*(?:(?:please )?(?:list|show|tell me) (?:all )?(?:the |your )?(?:available )?tools(?: you (?:have|can use))?|what tools (?:do you have|you have|can you use))\\s*[?.!]*\\s*$").matches(text)
     fun question(messages: List<MessageV2>): String {
@@ -320,7 +321,7 @@ internal object AppAssistedSearch {
             emit(unavailable(unavailableReason()))
             return null
         }
-        val task = question(messages)
+        val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
         val arguments = buildJsonObject {
             put("query", task.take(1400))
             put("maxResults", if (policy?.instant == true) 8 else minOf(policy?.sources ?: 5, 10))

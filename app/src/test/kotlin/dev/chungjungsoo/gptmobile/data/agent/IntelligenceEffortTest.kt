@@ -7,6 +7,15 @@ import org.junit.Test
 
 class IntelligenceEffortTest {
     @Test
+    fun lookupDemandRespectsEveryModeAndSmallerHardLimits() {
+        IntelligenceEffort.entries.forEach { effort ->
+            assertEquals(768, effort.budget.lookupOutput(32768, ResponseDetail.NORMAL))
+            assertEquals(384, effort.budget.lookupOutput(384, ResponseDetail.DETAILED))
+            assertEquals(512, effort.budget.lookupOutput(0, ResponseDetail.CONCISE))
+        }
+    }
+
+    @Test
     fun sliderHasFiveStableOrderedStops() {
         assertEquals(IntelligenceEffort.INSTANT, IntelligenceEffort.fromSlider(-1))
         assertEquals(IntelligenceEffort.BALANCED, IntelligenceEffort.fromSlider(2))

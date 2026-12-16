@@ -107,7 +107,7 @@ internal class GatewayJobPollCoordinator(
                 var responseReceived = false
                 var responseStatus: Int? = null
                 var retainedWeight = 1024L
-                val result = load { response ->
+                val receive: (GatewayJobPollResponse) -> Unit = { response ->
                     responseReceived = true
                     responseStatus = response.status
                     retainedWeight = 1024L + response.bodyCharacters.coerceAtLeast(0).toLong() * 4L
@@ -124,6 +124,20 @@ internal class GatewayJobPollCoordinator(
                         changed(entry)
                     }
                 }
+                val result = try {
+                    load(receive)
+                } catch (failure: java.io.IOException) {
+                    // A thrown disconnect must honor the same shared cooldown as a
+                    // missing response. Never resubmit the job or swallow cancellation.
+                    currentCoroutineContext().ensureActive()
+                    synchronized(lock) {
+                        if (entry.revision == revision && !responseReceived && runtime() == readRuntime) {
+                            recordTransportFailure(entry)
+                            changed(entry)
+                        }
+                    }
+                    throw failure
+                }
                 currentCoroutineContext().ensureActive()
                 synchronized(lock) {
                     if (entry.revision != revision) return@withLock null
@@ -131,9 +145,7 @@ internal class GatewayJobPollCoordinator(
                         entry.consecutiveTransportFailures = 0
                         entry.transportRetryAt = Long.MIN_VALUE
                     } else {
-                        entry.consecutiveTransportFailures = (entry.consecutiveTransportFailures + 1).coerceAtMost(5)
-                        val wait = (DEFAULT_INTERVAL_MILLIS shl entry.consecutiveTransportFailures).coerceAtMost(60_000L)
-                        entry.transportRetryAt = ProviderRetryPolicy.deadlineMillis(elapsedMillis(), wait)
+                        recordTransportFailure(entry)
                     }
                     // A failed attempt belongs to the epoch that started it.
                     // A successful exchange can discover a new server instance.
@@ -332,6 +344,12 @@ internal class GatewayJobPollCoordinator(
                 }
             }
         }
+    }
+
+    private fun recordTransportFailure(entry: Entry) {
+        entry.consecutiveTransportFailures = (entry.consecutiveTransportFailures + 1).coerceAtMost(5)
+        val wait = (DEFAULT_INTERVAL_MILLIS shl entry.consecutiveTransportFailures).coerceAtMost(60_000L)
+        entry.transportRetryAt = ProviderRetryPolicy.deadlineMillis(elapsedMillis(), wait)
     }
 
     private fun refreshRuntime(entry: Entry, runtime: String) {

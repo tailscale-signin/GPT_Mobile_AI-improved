@@ -26,6 +26,18 @@ class GitHubDeadlineAdmissionTest {
         assertEquals(JsonPrimitive(true), failure.failureDetails?.get("remaining_tool_calls_preserved"))
     }
 
+    @Test fun expiredActiveClockDoesNotClaimThatUserDecisionWaitsCounted() {
+        val timing = buildJsonObject {
+            put("task_deadline_observation", "WINDOW_EXPIRED")
+            put("task_deadline_clock", "ACTIVE_EXCLUDING_USER_CHOICES")
+        }
+        val admission = GitHubExecutionLimits.Admission("WINDOW_EXPIRED", 0L, timing, true)
+        val details = requireNotNull(admission.failure()?.failureDetails)
+        assertEquals(JsonPrimitive(false), details["time_window_counts_waits"])
+        assertEquals(JsonPrimitive(true), details["resume_requires_time_grant"])
+        assertEquals(JsonPrimitive(false), details["dispatched"])
+    }
+
     @Test fun missingOrMalformedAcceptedTimestampCannotBecomeAnUnlimitedContract() {
         val invalid = listOf(
             buildJsonObject {},

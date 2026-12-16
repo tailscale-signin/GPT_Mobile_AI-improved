@@ -104,6 +104,15 @@ class GitHubFailureRecoveryClassificationTest {
         assertFalse(classification.isRetryable)
     }
 
+    @Test fun transientNetworkGuidancePreservesRetryDebtAndMutationSafety() {
+        val advice = GitHubFailurePolicy.recoveryHint("GITHUB_TRANSIENT_NETWORK")
+        assertTrue(advice.contains("DNS"))
+        assertTrue(advice.contains("retry allowance"))
+        assertTrue(advice.contains("authorized read"))
+        assertTrue(advice.contains("Reconcile unknown mutations"))
+        assertTrue(advice.contains("do not switch accounts or reset the retry budget"))
+    }
+
     @Test fun summariesGiveCodeSpecificRecoveryWithoutRawFailurePayloads() {
         val report = GitHubFailureSummary.render(
             mapOf(

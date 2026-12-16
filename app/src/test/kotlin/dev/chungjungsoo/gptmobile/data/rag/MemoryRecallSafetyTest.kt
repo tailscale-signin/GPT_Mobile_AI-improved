@@ -55,6 +55,27 @@ class MemoryRecallSafetyTest {
         assertEquals(mapOf("good" to 0.8), memorySimilarityOrEmpty { mapOf("good" to 0.8, "nan" to Double.NaN, "large" to 9.0) })
     }
 
+    @Test fun recallAndSemanticSettingsAreEnforcedAtTheSelectionBoundary() {
+        val lexical = preference("coffee", "coffee beans")
+        val unrelated = preference("space", "astronomy")
+        val facts = listOf(lexical, unrelated)
+        val scores = mapOf(unrelated.id to 1.0)
+        assertEquals(listOf(lexical), MemoryRecallPolicy.select("coffee", facts, FactVaultSettings(semanticRecall = false), semanticScores = scores))
+        assertTrue(MemoryRecallPolicy.select("coffee", facts, FactVaultSettings(recallEnabled = false), semanticScores = scores).isEmpty())
+        assertTrue(MemoryRecallPolicy.select("coffee", facts, FactVaultSettings(), semanticScores = scores).contains(unrelated))
+    }
+
+    @Test fun invalidSimilarityAndConfidenceCannotOverrideLexicalRecall() {
+        val lexical = preference("coffee", "coffee beans").copy(confidence = Float.NaN)
+        val unrelated = preference("space", "astronomy")
+        val facts = listOf(lexical, unrelated)
+        for (invalid in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -0.1, 1.1, 100.0)) {
+            val scores = mapOf(unrelated.id to invalid)
+            assertEquals(listOf(lexical), MemoryRecallPolicy.rank("coffee", facts, semanticScores = scores))
+            assertEquals(listOf(lexical), MemoryRecallPolicy.select("coffee", facts, FactVaultSettings(), semanticScores = scores))
+        }
+    }
+
     @Test fun recallCarriesRevisionOriginAndValidityWithoutPromotingInferenceToInstruction() {
         val fact = preference().copy(revision = 3, savedAtMillis = 50, validFromMillis = 10, validUntilMillis = 100)
         val prefix = FactRecall(listOf(fact)).prefix()

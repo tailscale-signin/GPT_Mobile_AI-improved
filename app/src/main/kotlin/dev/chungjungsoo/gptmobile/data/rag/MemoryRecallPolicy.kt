@@ -38,6 +38,7 @@ internal object MemoryRecallPolicy {
     /** One selection path for typing previews and dispatched requests. Privacy filtering stays upstream. */
     fun select(query: String, facts: List<VaultFact>, settings: FactVaultSettings, previousContext: String = "", now: Long = System.currentTimeMillis(), semanticScores: Map<String, Double> = emptyMap()): List<VaultFact> {
         val policy = settings.normalized()
+        if (!policy.recallEnabled) return emptyList()
         val history = requestsHistory(query)
         val currentStyle = MemoryInstructionPrecedence.requestedStyle(query)
         val eligible = facts.filter {
@@ -48,7 +49,8 @@ internal object MemoryRecallPolicy {
                 (it.validUntilMillis == null || it.validUntilMillis > now) &&
                 !MemoryInstructionPrecedence.conflicts(currentStyle, it)
         }
-        val ranked = rank(query, eligible, previousContext, policy.rankByRecency, policy.rankByFrequency, now, semanticScores)
+        val scores = if (policy.semanticRecall) semanticScores else emptyMap()
+        val ranked = rank(query, eligible, previousContext, policy.rankByRecency, policy.rankByFrequency, now, scores)
         val neighbors = if (policy.meaningAwareMemory) MemoryGraphRecall.expand(ranked.take(3), eligible).filterNot { neighbor -> ranked.any { it.id == neighbor.id } } else emptyList()
         val prioritized = (if (policy.alwaysRecallPinned) ranked.sortedByDescending { it.pinned } else ranked) + neighbors
         val selected = mutableListOf<VaultFact>()
@@ -116,7 +118,8 @@ internal object MemoryRecallPolicy {
             val followUp = if (continuity.isNotEmpty()) continuity.intersect(terms).filterNot { it in generic }.size.coerceAtMost(3) * 0.6 else 0.0
             val broadProfile = if (broad && fact.fact.entity.id == "user") 3.0 else 0.0
             val meaning = fact.meaning
-            val similarity = semanticScores[fact.id] ?: 0.0
+            // Callers may restore or supply scores without passing through the optional vector adapter.
+            val similarity = semanticScores[fact.id]?.takeIf { it.isFinite() && it in 0.0..1.0 } ?: 0.0
             val semantic = if (similarity >= 0.55) (similarity - 0.45) * 10.0 else 0.0
             val meaningAnchor = exact > 0.0 || specificSynonym || followUp > 0.0 || semantic > 0.0
             val meaningIntent = if (!meaningAnchor || meaning == null) {
@@ -137,7 +140,8 @@ internal object MemoryRecallPolicy {
             val recency = if (useRecency) 0.6 / (1.0 + ageDays / 30.0) else 0.0
             val frequency = if (useFrequency) ln(1.0 + fact.occurrences.coerceAtLeast(1)) * 0.4 else 0.0
             // Boost only relevant facts; repetition cannot force unrelated context into a prompt.
-            val score = if (relevance > 0.0) relevance + recency + frequency + fact.confidence * 0.2 else 0.0
+            val confidence = fact.confidence.takeIf { it.isFinite() && it in 0f..1f } ?: 0f
+            val score = if (relevance > 0.0) relevance + recency + frequency + confidence * 0.2 else 0.0
             fact to score
         }.filter { it.second > 0.0 }
             .sortedWith(compareByDescending<Pair<VaultFact, Double>> { it.second }.thenByDescending { it.first.pinned }.thenByDescending { it.first.savedAtMillis })

@@ -197,17 +197,12 @@ internal class IntelligenceExecutionPolicy private constructor(
             val complex = complex(task, taskKind)
             val eligible = owner == IntelligenceExecutionOwner.ORDINARY && complex && outputTokens >= 256
             val callLimit = maxAdvisoryCalls.coerceAtMost(4)
-            val planningRequested = eligible &&
-                callLimit >= 2 &&
-                (
-                    effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO) ||
-                        effort == IntelligenceEffort.BALANCED &&
-                        (
-                            taskKind == IntelligenceTaskKind.RESEARCH ||
-                                taskKind == IntelligenceTaskKind.REASONING &&
-                                callLimit >= 3
-                        )
-                    )
+            val deepEffort = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+            val balancedResearch = effort == IntelligenceEffort.BALANCED && taskKind == IntelligenceTaskKind.RESEARCH
+            val balancedReasoning = effort == IntelligenceEffort.BALANCED &&
+                taskKind == IntelligenceTaskKind.REASONING &&
+                callLimit >= 3
+            val planningRequested = eligible && callLimit >= 2 && (deepEffort || balancedResearch || balancedReasoning)
             val planning = planningRequested && !atomicVitalStatusLookup(task, taskKind)
             if (planningRequested && !planning) reasons += "ATOMIC_FACT_PLAN_SKIPPED"
             val desiredReviews = if (eligible) desiredReviews(effort, taskKind) else 0

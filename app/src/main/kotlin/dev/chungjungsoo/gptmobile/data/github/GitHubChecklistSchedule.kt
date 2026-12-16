@@ -39,7 +39,8 @@ internal object GitHubChecklistSchedule {
         catalog: ProviderEvent.ToolCall?,
         acquisitionAllowed: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
-        acquisitionCalls: Int? = null
+        acquisitionCalls: Int? = null,
+        preferBreadth: Boolean = false
     ): Plan = phases.measureBlocking(GitHubEvidencePhase.Kind.SCHEDULER_PLANNING) {
         fun authorizedCall(call: ProviderEvent.ToolCall) = authorized.any { tool ->
             tool.modelVisible &&
@@ -378,6 +379,36 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
+        // Representative read-only suites establish breadth before spending their
+        // remaining allowance on nonurgent remote continuations. The exact page
+        // recipes stay retained; neither the denominator nor the scope changes.
+        val breadthPending = preferBreadth && acquisitionAllowed && (pendingReads.isNotEmpty() || hiddenPending.isNotEmpty())
+        fun unobservedRead(candidate: ProviderEvent.ToolCall): Boolean {
+            val action = candidate.arguments.text("action")
+            if (action.isBlank() || candidate.name to candidate.arguments in issuedPages ||
+                "view_cursor" in candidate.arguments || "cursor" in candidate.arguments ||
+                (candidate.arguments["page"] as? JsonPrimitive)?.longOrNull?.let { it != 1L } == true ||
+                !GitHubAuthorizationBoundary.isReplayableRead(candidate.name, candidate.arguments)
+            ) return false
+            return observations.none { receipt ->
+                receipt["success"] == JsonPrimitive(true) &&
+                    receipt.text("tool").githubOperationFamily() == candidate.name.githubOperationFamily() &&
+                    (receipt["arguments"] as? JsonObject)?.text("action") == action
+            }
+        }
+        val breadthRead = if (breadthPending) ready.firstOrNull(::unobservedRead) else null
+        val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null) {
+            unique.firstOrNull { candidate ->
+                unobservedRead(candidate) &&
+                    reasons[candidate] in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED")
+            }?.let { candidate ->
+                val args = scopedArguments.getValue(candidate)
+                if (ToolArgumentValidator.errors(args, discovery.inputSchema).isNotEmpty()) return@let null
+                ProviderEvent.ToolCall("checklist-discovery-" + GitHubEvidenceBook.digest(args.toString() + "|breadth:" + readCalls).take(20), discovery.name, args)
+            }
+        } else {
+            null
+        }
         val graphQualification = ready.firstOrNull { candidate ->
             graphPreparation(candidate) &&
                 (candidate.arguments["options"] as? JsonObject)?.get("qualification_scope") == JsonPrimitive("BOUNDED_SOURCE_SAMPLE") &&
@@ -398,6 +429,8 @@ internal object GitHubChecklistSchedule {
             independentAfterPages != null -> independentAfterPages to "INDEPENDENT_READ_AFTER_PAGINATION"
             independentSchemaAfterPages != null -> independentSchemaAfterPages to "INDEPENDENT_SCHEMA_AFTER_PAGINATION"
             graphQualification != null -> graphQualification to "BOUNDED_GRAPH_QUALIFICATION"
+            breadthRead != null -> breadthRead to "REPRESENTATIVE_FIRST_READ"
+            breadthDiscovery != null -> breadthDiscovery to "REPRESENTATIVE_FIRST_SCHEMA"
             pendingReads.isNotEmpty() -> pendingReads.first() to "ISSUED_PENDING_PAGE"
             firstCatalog != null && observations.any { it["success"] == JsonPrimitive(true) && authorizedRead(it) } -> firstCatalog to "FIRST_CATALOG_PAGE"
             readBeforeRediscovery != null -> readBeforeRediscovery to "READY_READ_BEFORE_REDISCOVERY"
@@ -441,6 +474,7 @@ internal object GitHubChecklistSchedule {
                 }
             )
             put("recent_remote_page_streak", remotePageStreak)
+            put("representative_breadth_priority", preferBreadth)
             put("pending_expired_count", (pendingReads + hiddenPending).count { expiry(it)?.let { deadline -> deadline <= nowMillis } == true })
             (pendingReads + hiddenPending).mapNotNull(::expiry).minOrNull()?.let { put("next_page_expiry_ms", it) }
             put("pending_queue", pendingQueue)

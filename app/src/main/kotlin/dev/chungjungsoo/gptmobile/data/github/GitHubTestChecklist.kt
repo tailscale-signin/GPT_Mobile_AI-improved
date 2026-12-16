@@ -666,9 +666,10 @@ internal object GitHubTestChecklist {
         } else {
             null
         }
+        val representative = GitHubRepresentativeScope.operations(task) != null
         val inventories = if (hasLiveContext && integration(task)) {
             val scoped = GitHubSelfTestPrerequisites.selected(trusted(receipts))?.receipts.orEmpty()
-            capabilities.filter { it.automatic && it.action in setOf("branches", "list", "tags", "runs") }
+            capabilities.filter { it.automatic && (representative || it.action in setOf("branches", "list", "tags", "runs")) }
                 .mapNotNull { initialRead(it, tools, scoped, task) }
                 .filter { dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(it.name, it.arguments) }
         } else {
@@ -699,7 +700,8 @@ internal object GitHubTestChecklist {
             if (acquisitionAllowed) GitHubAuthorizedCatalog.next(advertised, receipts, tools) else null,
             acquisitionAllowed,
             nowMillis = nowMillis,
-            acquisitionCalls = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls, verificationReserve, requested = Int.MAX_VALUE)
+            acquisitionCalls = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls, verificationReserve, requested = Int.MAX_VALUE),
+            preferBreadth = representative
         )
         val selectedBudget = buildJsonObject {
             val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)

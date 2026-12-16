@@ -176,6 +176,31 @@ class GitHubChecklistFairnessTest {
         assertEquals(nextPage, GitHubChecklistSchedule.select(tools, tools, receipts, listOf(nextPage), nextPage, null, true).next)
     }
 
+    @Test fun representativeReadEstablishesBreadthBeforeNonurgentRemoteContinuation() {
+        val first = read(context, "branches", 1)
+        val page = read(context, "branches", 2)
+        val independent = read(context, "repository")
+        val result = buildJsonObject {
+            put("continuation_call", buildJsonObject {
+                put("tool", page.name)
+                put("arguments", page.arguments)
+            })
+        }
+        val receipts = linkedMapOf("first" to receipt(first, result))
+        val tools = listOf(context)
+        fun plan(breadth: Boolean, allowed: Boolean = true, candidates: List<ProviderEvent.ToolCall> = listOf(page, independent)) =
+            GitHubChecklistSchedule.select(tools, tools, receipts, candidates, page, null, allowed, preferBreadth = breadth)
+        assertEquals(page, plan(false).next)
+        val selected = plan(true)
+        assertEquals(independent, selected.next)
+        assertEquals(JsonPrimitive("REPRESENTATIVE_FIRST_READ"), selected.snapshot["selection_reason"])
+        assertEquals(JsonPrimitive(1), selected.snapshot["pending_ready_count"])
+        assertEquals(page, plan(true, allowed = false).next)
+        receipts["independent"] = receipt(independent)
+        assertEquals(page, plan(true).next)
+        assertEquals(page, plan(true, candidates = listOf(page)).next)
+    }
+
     @Test fun reservesAndCurrentAuthorizationStillGateFairDiscovery() {
         val catalog = ProgressiveToolCatalog(listOf(context, issue), "Test all GitHub tools")
         val visible = read(context, "repository")

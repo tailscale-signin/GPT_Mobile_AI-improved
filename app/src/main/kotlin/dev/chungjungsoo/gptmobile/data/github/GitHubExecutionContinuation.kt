@@ -289,7 +289,7 @@ internal object GitHubExecutionContinuation {
             Regex("(?i)\\b(?:review|audit|examine|issues|bugs|solutions)\\b").containsMatchIn(request) -> "Use the retained source to report supported findings, their impact, and specific proposed solutions."
             else -> "Use the retained source to answer the requested explanation and identify the specific evidence still missing."
         }
-        return "Recent source reads and searches have stopped adding actionable evidence. $next If a prepared task context has no source windows, read its pinned source/test candidates before another broad search. Prefer task-relevant authored source and tests over generated/vendor assets unless those assets are the requested target. Preserve established findings and distinguish searched coverage from the unsearched remainder. Resume an incomplete search only through its exact issued continuation when the accepted scope requires more coverage and the remaining budget allows it."
+        return "Recent source reads and searches have stopped adding actionable evidence. $next If a prepared task context has no source windows, read its pinned source/test candidates before another broad search. Prefer task-relevant authored source and tests over generated/vendor assets unless those assets are the requested target. Preserve established findings and distinguish searched coverage from the unsearched remainder. For a read with exhausted transport retries, retain the unresolved requirement, use independent authorized evidence where available, and do not repeat the exhausted request or bypass its cooldown. Resume an incomplete search only through its exact issued continuation when the accepted scope requires more coverage and the remaining budget allows it."
     }
 
     private fun continuationRequest(task: String, current: String) = GitHubRequestCompletion.intentText(if (GitHubTaskContinuity.control(current)) task else current)
@@ -835,7 +835,38 @@ internal class GitHubReadRoundProgress(private val detectFailedReads: Boolean = 
             it.name.githubOperationFamily() == "github_release" &&
                 (it.arguments["action"] as? JsonPrimitive)?.content in setOf("status", "tags", "detail")
         }
+        // An exact exhausted transport allowance is stronger than repeated model
+        // attempts. Replan immediately, without renewing retries or authorizing a write.
+        val matchedResults = exchange.results.associateBy { it.callId }
+        val exactRound = exchange.calls.all { it.callId.isNotBlank() } &&
+            exchange.calls.map { it.callId }.toSet().size == exchange.calls.size &&
+            exchange.results.size == exchange.calls.size &&
+            matchedResults.keys == exchange.calls.map { it.callId }.toSet()
+        if (detectFailedReads && exactRound && exchange.calls.all { item ->
+                val result = matchedResults.getValue(item.callId)
+                val execution = result.executionReceipt
+                val allowance = execution?.get("retry_allowance") as? JsonObject
+                "view_cursor" !in item.arguments &&
+                    GitHubAuthorizationBoundary.isReplayableRead(item.name, item.arguments) &&
+                    !GitHubAuthorizationBoundary.isBranchSelection(item.name, item.arguments) &&
+                    result.dispatched && !result.sharedResult && result.isError &&
+                    result.errorCode in GitHubTransportRecovery.codes &&
+                    execution?.get("schema") == JsonPrimitive("github.dispatch.v1") &&
+                    execution["call_id"] == JsonPrimitive(item.callId) &&
+                    execution["tool"] == JsonPrimitive(item.name) &&
+                    execution["error_code"] == JsonPrimitive(result.errorCode) &&
+                    execution["phase"] == JsonPrimitive("READ_FAILED") &&
+                    execution["requires_reconciliation"] == JsonPrimitive(false) &&
+                    listOf("mutation_requests", "accepted_mutations", "rejected_mutations", "unknown_mutations").all { execution[it] == JsonPrimitive(0) } &&
+                    allowance?.get("schema") == JsonPrimitive("github.retry-allowance.v1") &&
+                    allowance["retries_remaining"] == JsonPrimitive(0)
+            }
+        ) {
+            requested = true
+            return true
+        }
         val failures = if (detectFailedReads &&
+            exactRound &&
             (readsOnly || releaseReadsOnly) &&
             exchange.results.size == exchange.calls.size &&
             exchange.results.all { result ->

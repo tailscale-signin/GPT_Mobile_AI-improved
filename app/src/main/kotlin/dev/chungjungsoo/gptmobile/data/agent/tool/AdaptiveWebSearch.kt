@@ -241,7 +241,7 @@ internal object AuthoritativeSearchEvidence {
         SourceFamily(Regex("\\b(?:pixel phone|google pixel)\\b"), setOf("support.google.com", "store.google.com")),
         SourceFamily(Regex("\\b(?:android sdk|jetpack compose)\\b"), setOf("developer.android.com"))
     )
-    private val excludedWords = setOf("the", "and", "did", "has", "was", "are", "still", "search", "online", "latest", "current", "today", "official", "source", "sources", "dead", "alive", "died", "passed", "away")
+    private val excludedWords = setOf("the", "and", "did", "has", "was", "are", "still", "search", "online", "latest", "current", "today", "official", "source", "sources", "dead", "alive", "die", "died", "dies", "passed", "away")
     private val words = Regex("[\\p{L}\\p{N}]{3,}")
     private val lifeStatus = families.first().terms
     private val statusQuestion = Regex("""(?i)^(?:(?:is|was|has|did)\s+)(.+?)\s+(?:still alive|dead|alive|die|died|passed away)\??$""")

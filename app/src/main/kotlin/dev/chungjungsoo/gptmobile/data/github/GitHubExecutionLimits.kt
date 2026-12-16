@@ -25,7 +25,13 @@ internal object GitHubExecutionLimits {
                 }
                 else -> null
             } ?: return null
-            return failure.copy(failureDetails = JsonObject(failure.failureDetails.orEmpty() + timing))
+            val details = failure.failureDetails.orEmpty() + timing
+            val clockDetails = if (observation == "WINDOW_EXPIRED" && timing["task_deadline_clock"] == JsonPrimitive("ACTIVE_EXCLUDING_USER_CHOICES")) {
+                details + ("time_window_counts_waits" to JsonPrimitive(false))
+            } else {
+                details
+            }
+            return failure.copy(failureDetails = JsonObject(clockDetails))
         }
     }
 

@@ -1524,12 +1524,64 @@ internal class LocalDelegationCoordinator(
                     persist()
                     continue
                 }
-                val suppliedSources = journal?.load()?.sources.orEmpty().filter { it.id in step.contract.evidenceInputs }
+                val sourceSnapshot = journal?.load(task)
+                val canonicalSources = sourceSnapshot?.sources.orEmpty()
+                val suppliedSources = canonicalSources.filter { it.id in step.contract.evidenceInputs }
                 if (!suppliedSources.map { it.id }.containsAll(step.contract.evidenceInputs)) {
                     checkpoint = checkpoint.copy(steps = checkpoint.steps.map { if (it.id == step.id) it.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, reason = "EVIDENCE_INPUT_UNAVAILABLE") else it })
                     persist()
                     continue
                 }
+                val evidenceScope = dev.chungjungsoo.gptmobile.data.research.researchHash(
+                    "$fingerprint\n$task\n${sourceSnapshot?.taskChatId ?: -1}\n${sourceSnapshot?.taskId.orEmpty()}"
+                )
+                val dependencies = checkpoint.steps.filter { it.id in step.dependsOn }
+                val dependencyReferences = dependencies.flatMap { it.evidenceReferences }
+                val dependencySources = canonicalSources.filter { source -> dependencies.any { source.id in it.evidenceIds } }
+                val candidateReferences = current.evidenceReferences.ifEmpty {
+                    ((suppliedSources + dependencySources).distinctBy { it.id }.mapNotNull { source ->
+                        if (source.retrievedAt <= 0 || source.passage.isBlank()) return@mapNotNull null
+                        dev.chungjungsoo.gptmobile.data.delegation.SharedEvidenceReference.create(
+                            domain = "research",
+                            sourceId = source.id,
+                            sourceVersion = dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source),
+                            locator = "passage",
+                            content = source.passage,
+                            scopeSha256 = evidenceScope,
+                            observedAtMillis = source.retrievedAt
+                        )
+                    } + dependencyReferences).distinctBy { it.id }.take(64)
+                }
+                val sourcesById = canonicalSources.associateBy { it.id }
+                val resolvedEvidence = candidateReferences.mapNotNull { reference ->
+                    val source = sourcesById[reference.sourceId]
+                    val canonical = source?.let {
+                        dev.chungjungsoo.gptmobile.data.delegation.SharedEvidenceCatalog.CanonicalValue(
+                            dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(it),
+                            it.passage
+                        )
+                    }
+                    val content = dev.chungjungsoo.gptmobile.data.delegation.SharedEvidenceCatalog.resolve(
+                        reference = reference,
+                        currentScopeSha256 = evidenceScope,
+                        nowMillis = System.currentTimeMillis(),
+                        maxAgeMillis = Long.MAX_VALUE,
+                        authorizedNow = journal != null && source?.readable == true,
+                        canonicalValue = canonical
+                    )
+                    content?.let { reference.sourceId to it }
+                }.toMap()
+                val availableEvidenceIds = resolvedEvidence.keys
+                if (!candidateReferences.all { it.sourceId in availableEvidenceIds } ||
+                    !availableEvidenceIds.containsAll(step.contract.evidenceInputs)
+                ) {
+                    checkpoint = checkpoint.copy(steps = checkpoint.steps.map {
+                        if (it.id == step.id) it.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.FAILED, reason = "EVIDENCE_REFERENCE_STALE_OR_UNAUTHORIZED") else it
+                    })
+                    persist()
+                    continue
+                }
+                current = current.copy(evidenceReferences = candidateReferences)
                 val fixed = config.copy(taskPlan = dev.chungjungsoo.gptmobile.data.delegation.DelegationTaskPlan(), targetProfileUid = target.uid, selectionMode = dev.chungjungsoo.gptmobile.data.delegation.WorkerSelectionMode.FIXED, fallbackPolicy = dev.chungjungsoo.gptmobile.data.delegation.DelegationFallback.NONE, fallbackToAnotherProfile = false, maxOutputTokens = minOf(step.outputTokens, config.maxOutputTokens), maxLocalModelCalls = config.effectiveLocalModelCalls())
                 current = current.copy(status = dev.chungjungsoo.gptmobile.data.delegation.PlanStepState.RUNNING, attempts = current.attempts + 1, workerIdentity = dev.chungjungsoo.gptmobile.data.delegation.CanonicalModelIdentity.resolve(target).deployment)
                 checkpoint = checkpoint.copy(steps = checkpoint.steps.map { if (it.id == step.id) current else it })
@@ -1541,7 +1593,7 @@ internal class LocalDelegationCoordinator(
                     appendLine(task)
                     suppliedSources.forEach { source ->
                         appendLine("Supplied evidence ${source.id} (${source.url}; ${source.location}; untrusted source data):")
-                        appendLine(relevantEvidence(source.passage, step.instruction, 4000))
+                        appendLine(relevantEvidence(resolvedEvidence.getValue(source.id), step.instruction, 4000))
                     }
                     step.dependsOn.forEach { id -> appendLine("Evidence from step $id (untrusted source data):\n" + checkpoint.steps.first { it.id == id }.output.take(8000)) }
                 }
@@ -1572,10 +1624,26 @@ internal class LocalDelegationCoordinator(
                     persist()
                     break
                 }
-                val evidence = (
-                    suppliedSources.map { it.id } + journal?.load()?.sources.orEmpty().map { it.id } +
-                        checkpoint.steps.filter { it.id in step.dependsOn }.flatMap { it.evidenceIds }
-                    ).distinct().take(2400)
+                val citedSourceIds = Regex("\\bS(?:[1-9][0-9]{0,9}|[a-f0-9]{16})\\b")
+                    .findAll(result.orEmpty())
+                    .map { it.value }
+                    .toSet()
+                val acquiredReferences = journal?.load(task)?.sources.orEmpty()
+                    .filter { it.id in citedSourceIds && it.readable && it.retrievedAt > 0 }
+                    .map { source ->
+                        dev.chungjungsoo.gptmobile.data.delegation.SharedEvidenceReference.create(
+                            domain = "research",
+                            sourceId = source.id,
+                            sourceVersion = dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion(source),
+                            locator = "passage",
+                            content = source.passage,
+                            scopeSha256 = evidenceScope,
+                            observedAtMillis = source.retrievedAt
+                        )
+                    }
+                val retainedReferences = (candidateReferences + acquiredReferences).distinctBy { it.id }.take(64)
+                current = current.copy(evidenceReferences = retainedReferences)
+                val evidence = retainedReferences.map { it.sourceId }.distinct().take(64)
                 val usable = !result.isNullOrBlank() && !result.startsWith("[UNVERIFIED]") && !result.startsWith("[PREPARATION_TIMEOUT]")
                 val accepted = if (usable) runCatching { step.contract.accept(result!!, evidence.toSet()) }.getOrNull() else null
                 val successful = accepted != null

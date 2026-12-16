@@ -2306,7 +2306,8 @@
       "commands": [],
       "documents": [],
       "invariants": [
-        "Child scope, output requirements, deadline, failure state and parent authority remain bounded; independent work can proceed after a dependency failure without accepting stale child results."
+        "Child scope, output requirements, deadline, failure state and parent authority remain bounded; independent work can proceed after a dependency failure without accepting stale child results.",
+        "Evidence references are scope-bound and re-resolved by their owner; they grant no tools or completion."
       ],
       "routing": {
         "role": "executor",
@@ -2314,8 +2315,8 @@
         "proof": "Helper identity, source references and primary verification",
         "admission": "Configured helper and permitted transfer",
         "decline": "Continue on the primary where a helper is unavailable",
-        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt#delegatesToConfiguredProfileAndEnforcesPerTurnBudget",
-        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ModelDelegationToolTest.kt#gitHubCapabilityRefusalIsAnErrorAndStopsRepeatedHelperCalls",
+        "positive_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt#evidenceReferenceRoundTripsAndRevalidates",
+        "negative_fixture": "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt#staleEvidenceReferenceIsRejected",
         "plugins": [
           "model_delegation"
         ],

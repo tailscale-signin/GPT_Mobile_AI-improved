@@ -90,9 +90,11 @@ class ToolReconciliationEvidenceTest {
         )
         val compacted = result.copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, debt.toJson()) })
         assertTrue(ToolReconciliationEvidence.requiresReconciliation(compacted, replayableRead = true))
-        val settled = result.copy(executionReceipt = buildJsonObject {
-            put(ObservedExecutionOutcome.FIELD, debt.copy(recovery = ObservedExecutionOutcome.Recovery.NONE, unresolvedOperations = 0).toJson())
-        })
+        val settled = result.copy(
+            executionReceipt = buildJsonObject {
+                put(ObservedExecutionOutcome.FIELD, debt.copy(recovery = ObservedExecutionOutcome.Recovery.NONE, unresolvedOperations = 0).toJson())
+            }
+        )
         assertFalse(ToolReconciliationEvidence.requiresReconciliation(settled, replayableRead = true))
     }
 

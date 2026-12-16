@@ -142,7 +142,7 @@ internal class GitHubInvestigationProgress(private val acceptedTask: String = ""
         recentPageFailures.addLast(exchange.results.any { it.errorCode in pageFailures })
         while (recentPageFailures.size > 8) recentPageFailures.removeFirst()
         return when {
-            zeroGainRecoveryRounds >= 2 -> "Two recovery rounds added no new task-relevant facts or source ranges. Use one bounded native alternative, or deliver the retained partial findings and the exact missing evidence; do not repeat the same model recovery."
+            zeroGainRecoveryRounds >= 4 -> "Four recovery rounds added no new task-relevant facts or source ranges. Use one bounded native alternative, or deliver the retained partial findings and the exact missing evidence; do not repeat the same model recovery."
             recentPageFailures.count { it } >= 4 -> "Repeated saved-page failures prevented further progress. Report the retained findings, exact failures and remaining source-recovery actions."
             staleRounds >= 4 && !requiredCoverageAdvanced && observationLimitReached -> "The bounded investigation observation inventory is full and no independently verified source progress was observed in four rounds. Retain the evidence and report the remaining scope; do not treat replayed reads as new findings."
             staleRounds >= 4 && !requiredCoverageAdvanced -> "Four rounds added no new source or result evidence. Retain the exact search frontier; replan the next task-relevant source read or report the concrete remaining blocker. Cursor movement alone is not source inspection."

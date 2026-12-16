@@ -27,7 +27,7 @@ internal object OpenAiResponsesReasoning {
         }
         if (!mechanical && apiUrl.trim().trimEnd('/') == "https://api.openai.com/v1" &&
             model in nativeProMode && (
-                constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO ||
+                constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM ||
                     constraints.gitHubEffort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
                 )
         ) {

@@ -197,7 +197,7 @@ val prepareGatewayControlTestKeystore by tasks.registering {
             "-keystore", keystore.absolutePath,
             "-storepass", "gateway-host-fixture",
             "-keypass", "gateway-host-fixture",
-            "-noprompt",
+            "-noprompt"
         ).inheritIO().start().waitFor()
         check(exitCode == 0) { "JDK keytool could not create the Gateway transport test certificate." }
     }

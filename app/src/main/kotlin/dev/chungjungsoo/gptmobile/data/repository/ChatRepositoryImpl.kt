@@ -9334,7 +9334,7 @@ class ChatRepositoryImpl(
                         },
                         publish = { send(it) },
                         tokenBudget = if (budgetSettings.totalRunTokens == Int.MAX_VALUE) 8192 else (budgetSettings.totalRunTokens / 10).coerceIn(0, 8192),
-                        deterministic = false
+                        deterministic = dev.chungjungsoo.gptmobile.data.github.GitHubTestChecklist.integration(githubEffectiveTask)
                     )
                 } else {
                     null

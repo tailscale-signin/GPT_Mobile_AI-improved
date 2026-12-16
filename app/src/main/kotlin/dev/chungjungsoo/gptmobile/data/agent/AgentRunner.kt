@@ -1299,7 +1299,12 @@ class AgentRunner(
                     val current = exposedDefinitions.filter { it.name in executableToolByName }
                     val independent = session.independentRecoveryAction(current, exchanges)
                     if (independent != null &&
-                        dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) &&
+                        (dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(independent.name, independent.arguments) ||
+                            independent.name == ProgressiveToolCatalog.NAME &&
+                            unproductiveDiscoveryRounds < 2 &&
+                            observedLimit - observedToolCalls >= 2 &&
+                            limits.maxRounds - rounds >= 2 &&
+                            ToolBudgetPolicy.remainingAllowance(executionToolCallLimit, toolCallCount) >= 2) &&
                         !dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isBranchSelection(independent.name, independent.arguments) &&
                         failureScope(independent) !in blockedReadScopes &&
                         current.any { it.name == independent.name && it.modelVisible && ToolArgumentValidator.errors(independent.arguments, it.inputSchema).isEmpty() } &&
@@ -1308,7 +1313,7 @@ class AgentRunner(
                     ) {
                         unsuccessfulGitHubRounds = 0
                         consecutiveGitHubDispatchFailures = 0
-                        emit(AgentRunEvent.Notice("An independent authorized GitHub read remains. Continuing the saved checklist without retrying the failed operation.", persistent = false))
+                        emit(AgentRunEvent.Notice("An authorized GitHub read remains. Continuing the saved checklist within its remaining budget.", persistent = false))
                         return true
                     }
                 }
@@ -1896,8 +1901,9 @@ class AgentRunner(
         executionToolCallLimit: Int,
         exchanges: List<AgentToolExchange>
     ): Boolean {
+        if (!state.finalResponseRequested) return false
         val retainedExecutionEvidence = exchanges.any { exchange ->
-            exchange.results.any { result -> result.dispatched || result.sharedResult }
+            exchange.results.any { result -> result.dispatched }
         }
         val failure = GitHubIntegrationFinalization.failure(
             githubTask = limits.githubTask,

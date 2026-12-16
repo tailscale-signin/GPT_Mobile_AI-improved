@@ -248,14 +248,39 @@ internal class GitHubVerifiedSession(
         val remaining = remainingToolCalls()
         val budget = evidence.stageBudget(receipts, remaining, GitHubSelfTestFixtures.minimumCalls(authorizedTools))
         return withContext(computationDispatcher) {
-            GitHubTestChecklist.nextIndependentRead(
-                task,
-                current,
-                receipts,
-                remaining,
-                (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0,
-                readyAtMillis = now()
-            )
+            val reserve = (budget["verification_reserve"] as? JsonPrimitive)?.intOrNull ?: 0
+            val at = now()
+            if (GitHubChecklistScope.readOnly(task)) {
+                // Match the next native round, including reads outside the current schema window.
+                // This preview only postpones finalization. The real round rechecks admission.
+                val authorized = authorizedTools.filter { it.modelVisible && evidence.trustsTool(it.name) }
+                if (authorized.isEmpty() || GitHubIntegrationRunContext.invalidated(receipts)) return@withContext null
+                val plan = GitHubTestChecklist.schedule(task, authorized, current, receipts, remaining, verificationReserve = reserve, nowMillis = at)
+                val next = plan.next ?: return@withContext null
+                if (next.name == GitHubAuthorizedCatalog.TOOL) {
+                    return@withContext next.takeIf { preparesIndependentRead(plan, receipts, at) }
+                }
+                return@withContext next.takeIf { independentReadReady(it.name, it.arguments, receipts, at) }
+            }
+            GitHubTestChecklist.nextIndependentRead(task, current, receipts, remaining, reserve, readyAtMillis = at)
+        }
+    }
+
+    private fun independentReadReady(name: String, arguments: JsonObject, receipts: Map<String, JsonObject>, at: Long): Boolean {
+        if (!GitHubAuthorizationBoundary.isReplayableRead(name, arguments) || GitHubAuthorizationBoundary.isBranchSelection(name, arguments)) return false
+        val candidate = ProviderEvent.ToolCall("checklist-preview", name, arguments)
+        return (GitHubTransportRecovery.retryNotBefore(receipts.values, candidate) ?: 0L) <= at &&
+            !GitHubTransportRecovery.exhaustedRead(receipts.values, name, arguments)
+    }
+
+    private fun preparesIndependentRead(plan: GitHubChecklistSchedule.Plan, receipts: Map<String, JsonObject>, at: Long): Boolean {
+        val candidates = plan.snapshot["candidates"] as? JsonArray ?: return false
+        return candidates.filterIsInstance<JsonObject>().any { row ->
+            val name = (row["tool"] as? JsonPrimitive)?.contentOrNull ?: return@any false
+            val arguments = row["arguments"] as? JsonObject ?: return@any false
+            row["discovery_selected"] == JsonPrimitive(true) &&
+                (row["admission"] as? JsonPrimitive)?.contentOrNull in setOf("EXACT_SCHEMA_DISCOVERY_REQUIRED", "SCHEMA_BUDGET_RECOVERY_REQUIRED", "ACTION_SCHEMA_DISCOVERY_REQUIRED") &&
+                independentReadReady(name, arguments, receipts, at)
         }
     }
 

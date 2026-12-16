@@ -330,6 +330,37 @@ class ToolCallBudgetCheckpointTest {
         assertNull(checkpoint().acquire(2))
     }
 
+    @Test fun retiredRenewalCannotReopenSpentCallsAfterAnotherAcceptedRenewal() = runTest {
+        var row: JsonObject? = null
+        fun checkpoint() = ToolCallBudgetCheckpoint("renewal-replay", { row }, { row = it })
+        checkpoint().initialize(1, "first-accepted")
+        assertEquals(1, checkpoint().acquire(1))
+        assertEquals(0, checkpoint().initialize(2, "second-accepted"))
+        assertEquals(1, checkpoint().acquire(2))
+        val before = row
+        assertTrue(runCatching { checkpoint().initialize(100, "first-accepted") }.isFailure)
+        assertEquals(before, row)
+        assertEquals(1, checkpoint().initialize(2, "second-accepted"))
+        assertEquals(2, checkpoint().acquire(2))
+        assertNull(checkpoint().acquire(2))
+        assertEquals(0, checkpoint().initialize(3, "third-accepted"))
+        assertTrue(runCatching { checkpoint().initialize(100, "second-accepted") }.isFailure)
+        assertTrue(runCatching { checkpoint().initialize(100, "first-accepted") }.isFailure)
+        assertEquals(1, checkpoint().acquire(3))
+    }
+
+    @Test fun malformedRenewalHistoryCannotBeReplacedByANewAllowance() = runTest {
+        var row: JsonObject? = null
+        val checkpoint = ToolCallBudgetCheckpoint("renewal-invalid-history", { row }, { row = it })
+        checkpoint.initialize(1, "accepted")
+        checkpoint.acquire(1)
+        row = JsonObject(row!! + ("retired_renewals" to JsonPrimitive("invalid")))
+        val before = row
+        assertTrue(runCatching { checkpoint.initialize(100, "another") }.isFailure)
+        assertEquals(before, row)
+        assertNull(checkpoint.acquire(1))
+    }
+
     @Test fun restoredSharedBudgetBlocksEveryBoundToolBeforeDispatch() = runTest {
         var row: JsonObject? = null
         var dispatched = 0

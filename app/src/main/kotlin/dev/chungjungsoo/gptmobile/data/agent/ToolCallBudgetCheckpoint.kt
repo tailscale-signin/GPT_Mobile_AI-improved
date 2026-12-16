@@ -2,6 +2,7 @@ package dev.chungjungsoo.gptmobile.data.agent
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -19,16 +20,30 @@ class ToolCallBudgetCheckpoint(
     private val lock = locks[(scope.hashCode() and Int.MAX_VALUE) % locks.size]
 
     suspend fun initialize(limit: Int, explicitRenewalId: String? = null, previouslyDispatched: Int = 0): Int = lock.withLock {
-        require(explicitRenewalId == null || explicitRenewalId.length <= 256)
+        require(explicitRenewalId == null || explicitRenewalId.isNotBlank() && explicitRenewalId.length <= 256)
         val previous = read()
         check(previous != null || !hasRecord()) { "The existing tool allowance is unreadable; it cannot be reset automatically." }
-        val renewed = explicitRenewalId != null && previous?.get("renewal") != JsonPrimitive(explicitRenewalId)
+        val priorRenewal = previous?.get("renewal")?.let(::renewalIdentity)
+        val retired = previous?.get("retired_renewals")?.let { value ->
+            require(value is JsonArray && value.size <= MAX_RETIRED_RENEWALS)
+            value.map(::renewalIdentity).also { ids ->
+                require(ids.size == ids.toSet().size && priorRenewal != null && priorRenewal !in ids)
+            }
+        }.orEmpty()
+        val renewed = explicitRenewalId != null && explicitRenewalId != priorRenewal
+        if (renewed) {
+            check(explicitRenewalId !in retired) { "A retired tool allowance renewal cannot be replayed." }
+            check(priorRenewal == null || retired.size < MAX_RETIRED_RENEWALS) { "Tool allowance renewal history is full; a new task is required." }
+        }
         val state = if (previous == null || renewed) {
             buildJsonObject {
                 put("version", 1)
                 put("limit", limit.coerceAtLeast(0))
                 put("used", if (renewed) 0 else previouslyDispatched.coerceAtLeast(0))
                 explicitRenewalId?.let { put("renewal", it) }
+                if (renewed && priorRenewal != null) {
+                    put("retired_renewals", JsonArray((retired + priorRenewal).map { JsonPrimitive(it) }))
+                }
             }.also { write(it) }
         } else {
             previous
@@ -113,6 +128,11 @@ class ToolCallBudgetCheckpoint(
 
     internal suspend fun remainingResultBytes(limit: Int): Int = withResultAllowance(limit) { it to 0 }
 
+    private fun renewalIdentity(value: kotlinx.serialization.json.JsonElement): String {
+        require(value is JsonPrimitive && value.isString)
+        return value.content.also { require(it.isNotBlank() && it.length <= 256) }
+    }
+
     private fun used(state: JsonObject): Int {
         require(state["version"] in setOf(JsonPrimitive(1), JsonPrimitive(2), JsonPrimitive(3))) { "Unsupported tool budget checkpoint." }
         if (state["version"] == JsonPrimitive(2)) require(state["metadata_requests"] is JsonObject) { "The retained metadata allowance is unreadable; it cannot be renewed." }
@@ -124,6 +144,7 @@ class ToolCallBudgetCheckpoint(
     }
 
     companion object {
+        private const val MAX_RETIRED_RENEWALS = 256
         private val locks = Array(64) { Mutex() }
         private data class MemoryKey(val chatId: Int, val binding: String)
         private class MemoryState(var value: JsonObject? = null, var deleted: Boolean = false)

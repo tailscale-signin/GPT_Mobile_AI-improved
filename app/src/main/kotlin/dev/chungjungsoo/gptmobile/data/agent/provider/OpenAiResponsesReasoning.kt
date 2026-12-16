@@ -31,7 +31,7 @@ internal object OpenAiResponsesReasoning {
         // OpenAI-compatible proxies need their own route qualification.
         if (modelId.startsWith("gpt-6") && (!officialEndpoint || modelId !in optional)) return null
         if (!mechanical && officialEndpoint &&
-            model in nativeProMode && (
+            modelId in nativeProMode && (
                 constraints.preferredIntelligenceEffort() == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM ||
                     constraints.gitHubEffort == dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
                 )

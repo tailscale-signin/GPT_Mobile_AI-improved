@@ -26,18 +26,21 @@ internal object GitHubCriterionAcceptance {
         now: Long,
         sourceBinding: JsonObject? = null
     ): GitHubRequestCompletion.Assessment? {
-        val linked = linkedIds.mapNotNull(receipts::get).filter(::eligible).filter {
-            sourceBinding == null || it["repository"] == sourceBinding["repository"] && it["binding"] == sourceBinding["binding"]
+        val scopedReceipts = if (sourceBinding == null) {
+            receipts
+        } else {
+            receipts.filterValues { it["repository"] == sourceBinding["repository"] && it["binding"] == sourceBinding["binding"] }
         }
+        val linked = linkedIds.mapNotNull(scopedReceipts::get).filter(::eligible)
         val observations = linked.flatMap(::sourceObservations).filter { sourceBinding == null || it.revision == sourceBinding.text("head_sha") }
         return when (criterion.producer) {
-            GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, receipts, comparisonOnly = true)
+            GitHubAcceptanceContract.Producer.COMPARISON_OBSERVATION -> diffReview(linkedIds, scopedReceipts, comparisonOnly = true)
             GitHubAcceptanceContract.Producer.SOURCE_OBSERVATION -> inspection(criterion.text, observations)
             GitHubAcceptanceContract.Producer.DEFECT_ANALYSIS ->
                 if (observations.any { !instructionPath(it.path) }) passed("The checked finding cites observed source content") else missing("Link the nonempty source windows supporting this correctness finding; an instruction or search inventory alone does not establish a defect")
             GitHubAcceptanceContract.Producer.EVIDENCE_REPORT ->
                 if (linked.isNotEmpty()) passed("The report cites checked observations; every earlier deliverable remains a separate acceptance obligation") else missing("Link the exact changes and validation observations, including any stated limitations")
-            GitHubAcceptanceContract.Producer.DIFF_REVIEW -> diffReview(linkedIds, receipts)
+            GitHubAcceptanceContract.Producer.DIFF_REVIEW -> diffReview(linkedIds, scopedReceipts)
             GitHubAcceptanceContract.Producer.DRAFT_PULL_REQUEST -> draftPullRequest(criterion.text, acceptance, receipts, now)
             GitHubAcceptanceContract.Producer.REGRESSION_AND_TESTS -> {
                 if (acceptance == null) return null

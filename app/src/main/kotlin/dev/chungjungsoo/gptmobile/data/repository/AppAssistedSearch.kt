@@ -730,7 +730,7 @@ internal object AppAssistedSearch {
                     emit(ApiState.Notice("I’ve reached this turn’s limit for opening pages. The search results are still available.", true))
                     break
                 }
-                if (page.errorCode == "PERMISSION_DENIED") {
+                if (page.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")) {
                     stopReason = "READER_PERMISSION_DENIED"
                     break
                 }

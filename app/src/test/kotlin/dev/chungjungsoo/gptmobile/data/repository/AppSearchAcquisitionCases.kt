@@ -262,7 +262,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun readFailuresAndBudgetStopsRemainExplicitEvidenceGaps() {
-        for (failure in listOf("PERMISSION_DENIED", "PAGE_EFFORT_EXHAUSTED", "CHALLENGE")) {
+        for (failure in listOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PAGE_EFFORT_EXHAUSTED", "CHALLENGE")) {
             val sources = (1..3).map { source("https://apnews.com/failure-$it") }
             val search = aggregateSearch("failed-reader-$failure", sources)
             var reads = 0
@@ -295,6 +295,10 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
             assertTrue(requireNotNull(state.evidenceReceipt).unresolvedReasons.contains("PAGE_EVIDENCE_MISSING"))
             assertEquals(if (failure == "CHALLENGE") 3 else 1, reads)
+            if (failure in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")) {
+                assertEquals("READER_PERMISSION_DENIED", state.evidenceReceipt?.completionReason)
+                assertEquals(1, state.evidenceReceipt?.pageReadAttempts)
+            }
             assertTrue(requireNotNull(evidence).contains("Title only; page not read."))
         }
     }

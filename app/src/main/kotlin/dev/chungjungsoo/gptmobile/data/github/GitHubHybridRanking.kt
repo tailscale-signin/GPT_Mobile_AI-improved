@@ -5,6 +5,9 @@ import kotlin.math.ln
 
 /** Bounded BM25F over retained metadata. Ranking never establishes source or access evidence. */
 internal object GitHubHybridRanking {
+    // Semantic rankers return cosine similarity. Reject impossible values before
+    // rank fusion so a corrupt or mismatched vector cannot win solely by scale.
+    private const val MAX_COSINE_ROUNDING_DRIFT = 1e-6
     private val words = Regex("[\\p{L}\\p{N}]+")
     private val camel = Regex("([a-z0-9])([A-Z])")
     private val acronym = Regex("([A-Z])([A-Z][a-z])")
@@ -97,11 +100,20 @@ internal object GitHubHybridRanking {
         if (file.references.isNotBlank()) append("\nReference candidates: ").append(file.references.take(500))
     }
 
+    /** Keep only valid cosine results; tolerate harmless floating-point drift at 1. */
+    fun validatedSemanticScores(semantic: Map<String, Double>, allowedPaths: Set<String>): Map<String, Double> =
+        semantic.entries.asSequence()
+            .filter {
+                it.key in allowedPaths && it.value.isFinite() && it.value > 0.0 &&
+                    it.value <= 1.0 + MAX_COSINE_ROUNDING_DRIFT
+            }
+            .associate { it.key to it.value.coerceAtMost(1.0) }
+
     /** Reciprocal-rank fusion avoids treating cosine similarity as a calibrated BM25F score. */
     fun fuse(lexical: Map<String, Double>, semantic: Map<String, Double>, allowedPaths: Set<String>): Map<String, Double> {
         val lexicalOrder = lexical.entries.filter { it.key in allowedPaths && it.value.isFinite() && it.value > 0 }
             .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
-        val semanticOrder = semantic.entries.filter { it.key in allowedPaths && it.value.isFinite() && it.value > 0 }
+        val semanticOrder = validatedSemanticScores(semantic, allowedPaths).entries
             .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
         val result = linkedMapOf<String, Double>()
         lexicalOrder.forEachIndexed { rank, entry -> result[entry.key] = 1.0 / (60 + rank + 1) }

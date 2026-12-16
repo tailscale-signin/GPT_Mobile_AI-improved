@@ -362,7 +362,7 @@ object GitHubTaskContextBundle {
                 } else {
                     null
                 }
-                )?.filter { (path, score) -> path in candidateSources && score.isFinite() && score > 0 }
+                )?.let { GitHubHybridRanking.validatedSemanticScores(it, candidateSources.keys) }
             semanticApplied = semanticApplied || !semanticScores.isNullOrEmpty()
             val selectedScores = if (semanticScores.isNullOrEmpty()) candidateScores else GitHubHybridRanking.fuse(candidateScores, semanticScores, candidateSources.keys)
             val orderedSources = candidateSources.values.sortedWith(

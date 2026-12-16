@@ -119,8 +119,9 @@ internal object GitHubAcceptanceWork {
         val seen = mutableSetOf<String>()
         return rows.any { value ->
             val row = value as? JsonObject ?: return@any true
-            val id = (row["id"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-            id.isNullOrBlank() || !seen.add(id)
+            val id = (row["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?: return@any true
+            !seen.add(id)
         }
     }
 

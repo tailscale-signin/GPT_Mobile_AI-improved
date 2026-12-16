@@ -114,6 +114,11 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val material = Regex("""(?i)\b(?:dead|died|alive|passed away|disputed|controversial|retracted|safety|recall|medical|dosage|legal|financial|investment|election|verify|corroborate)\b""")
         private val fact = Regex("(?i)^(?:is|are|was|were|who|when|where|what|how many)\\b")
 
+        // Keep explicit freshness and additional question clauses out of the direct-fact shortcut.
+        // These are optional review signals, never a grant to acquire external sources.
+        private val freshFact = Regex("""(?i)\b(?:latest|most recent|up.to.date|as of today|right now|today(?:'s)?)\b""")
+        private val additionalQuestion = Regex("""(?i)(?:\?\s*\S|\b(?:and|then|also)\s+(?:what|who|when|where|which|why|how|is|are|was|were|explain|describe|list|show)\b)""")
+
         private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away))\??$""")
         private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
         private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
@@ -124,9 +129,10 @@ internal class IntelligenceExecutionPolicy private constructor(
                 text.isEmpty() || greeting.matches(text) || literalRequest(text) -> IntelligenceTaskKind.CONVERSATION
                 code.containsMatchIn(text) -> IntelligenceTaskKind.CODE
                 document.containsMatchIn(text) -> IntelligenceTaskKind.DOCUMENT
-                research.containsMatchIn(text) || material.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
+                research.containsMatchIn(text) || material.containsMatchIn(text) || fact.containsMatchIn(text) && freshFact.containsMatchIn(text) -> IntelligenceTaskKind.RESEARCH
                 reasoning.containsMatchIn(text) -> IntelligenceTaskKind.REASONING
                 composition.containsMatchIn(text) -> IntelligenceTaskKind.COMPOSITION
+                fact.containsMatchIn(text) && additionalQuestion.containsMatchIn(text) -> IntelligenceTaskKind.REASONING
                 text.length <= 200 && fact.containsMatchIn(text) -> IntelligenceTaskKind.FACT_LOOKUP
                 else -> IntelligenceTaskKind.GENERAL
             }

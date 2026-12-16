@@ -35,6 +35,33 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun explicitFreshnessAndCompoundQuestionsReceiveProportionalReview() {
+        val fresh = listOf("What is the latest release?", "Who is the president right now?", "What are today's prices?")
+        val compound = listOf("Who wrote Hamlet? Who wrote Macbeth?", "What is a compiler and how does it work?", "What is a cache? Explain its purpose.")
+        for ((tasks, kind) in listOf(fresh to IntelligenceTaskKind.RESEARCH, compound to IntelligenceTaskKind.REASONING)) {
+            for (task in tasks) {
+                val instant = accept(IntelligenceEffort.INSTANT, task)
+                assertEquals(task, kind, instant.taskKind)
+                assertFalse(task, instant.active)
+                val balanced = accept(IntelligenceEffort.BALANCED, task)
+                assertEquals(1, balanced.reviewPasses)
+                val pro = accept(IntelligenceEffort.PRO, task)
+                assertTrue(task, pro.planningEnabled)
+                assertEquals(2, pro.reviewPasses)
+                assertTrue(IntelligenceExecutionPolicy.shouldBufferAnswer(task, IntelligenceEffort.PRO, IntelligenceExecutionOwner.ORDINARY, 1_024, 4))
+                assertEquals(pro.receipt(), IntelligenceExecutionPolicy.restore(pro.receipt()).receipt())
+            }
+        }
+    }
+
+    @Test
+    fun simpleConjunctionsAndLiteralCopiesDoNotBecomeCompoundResearch() {
+        for (task in listOf("What are salt and pepper?", "Who wrote Romeo and Juliet?", "Reply with exactly TODAY and nothing else.")) {
+            assertFalse(task, accept(IntelligenceEffort.PRO, task).active)
+        }
+    }
+
+    @Test
     fun atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview() {
         for (task in listOf("Is hulk hogan dead?", "Has Hulk Hogan died?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
             for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {

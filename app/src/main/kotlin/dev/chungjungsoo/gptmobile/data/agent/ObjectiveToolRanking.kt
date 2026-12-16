@@ -61,7 +61,8 @@ internal class ObjectiveToolRanking(objective: String) {
             fun succeeded(call: ProviderEvent.ToolCall): Boolean {
                 if (call.callId.isBlank() || callCounts[call.callId] != 1 || resultCounts[call.callId] != 1) return false
                 val result = results[call.callId] ?: return false
-                return result.dispatched && !result.isError && result.errorCode == null && !result.outputBudgetExhausted
+                // Shared results are useful content, not independent observations of this call.
+                return result.dispatched && !result.sharedResult && !result.isError && result.errorCode == null && !result.outputBudgetExhausted
             }
             // The latest exchange supersedes earlier selection hints. Parallel
             // observations in that exchange must agree before a hint is retained.

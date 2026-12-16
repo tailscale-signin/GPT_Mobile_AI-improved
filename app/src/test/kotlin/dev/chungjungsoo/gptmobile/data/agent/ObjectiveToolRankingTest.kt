@@ -42,6 +42,8 @@ class ObjectiveToolRankingTest {
         assertEquals(write, first(listOf(result)))
         assertEquals(context, first(listOf(result, result)))
         assertEquals(context, first(listOf(result.copy(errorCode = "STALE"))))
+        assertEquals(context, first(listOf(result.copy(sharedResult = true))))
+        assertEquals(context, first(listOf(result.copy(outputBudgetExhausted = true))))
         assertEquals(listOf(write), planner.forSession(listOf(write), emptyList()))
     }
 
@@ -90,6 +92,8 @@ class ObjectiveToolRankingTest {
         fun first(response: AgentToolResult) = planner.forSession(listOf(current, other), listOf(AgentToolExchange(listOf(call), listOf(response)))).first()
         assertEquals(other, first(result))
         assertEquals(current, first(result.copy(dispatched = false)))
+        assertEquals(current, first(result.copy(sharedResult = true)))
+        assertEquals(current, first(result.copy(outputBudgetExhausted = true)))
         assertEquals(current, first(result.copy(callId = "unrelated")))
     }
 
@@ -133,6 +137,7 @@ class ObjectiveToolRankingTest {
         val failed = exchange("b", receipt("b").copy(errorCode = "STALE"))
         val unknown = exchange("c", null)
         val recovered = exchange("d", receipt("d"))
+        val shared = exchange("s", receipt("s").copy(sharedResult = true))
         val parallel = AgentToolExchange(
             listOf(call("e"), call("f")),
             listOf(receipt("e"), receipt("f").copy(isError = true))
@@ -142,6 +147,8 @@ class ObjectiveToolRankingTest {
             listOf(good) to write,
             listOf(good, failed) to context,
             listOf(good, unknown) to context,
+            listOf(good, shared) to context,
+            listOf(good, shared, recovered) to write,
             listOf(good, failed, recovered) to write,
             listOf(good, parallel) to context,
             listOf(good, good) to context

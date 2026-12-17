@@ -2917,12 +2917,16 @@ internal class McpAgentTool(
             throw cancelled
         } catch (error: Exception) {
             return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, "MCP_CONNECTION_UNAVAILABLE", "MCP connection unavailable. Check installation, enable state and credentials in Tool connections.")
-                .copy(executionReceipt = JsonObject(clientManager.failureReportFields(connectionUid, error, "configuration") + buildJsonObject {
-                    put("failed_stage", "tool_precheck")
-                    put("dispatched", false)
-                    put("requires_reconciliation", false)
-                    put("retryable", false)
-                }))
+                .copy(
+                    executionReceipt = JsonObject(
+                        clientManager.failureReportFields(connectionUid, error, "configuration") + buildJsonObject {
+                            put("failed_stage", "tool_precheck")
+                            put("dispatched", false)
+                            put("requires_reconciliation", false)
+                            put("retryable", false)
+                        }
+                    )
+                )
         }
         val trustedMetadata = metadata?.invoke()
         val result = try {

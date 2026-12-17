@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d35bc05287a4764cdd2fd459e82a1ff37f2773b3187c4f3b53559835b46160b2",
+  "source_digest": "4634ad58a772935cf3f0b017c22718c407d67f3b77b00a96e8efa2afd40b02ce",
   "file_count": 4097,
-  "indexed_line_count": 730125,
+  "indexed_line_count": 730140,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 754,
-      "indexed_line_count": 131686
+      "indexed_line_count": 131700
     },
     {
       "id": "accessibility_and_localization",
@@ -97,7 +97,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 52,
-      "indexed_line_count": 9164
+      "indexed_line_count": 9165
     },
     {
       "id": "network",
@@ -14265,8 +14265,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayDashboardMonitor.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "e6d136d8110ebc6496c7649bd886c89a083f1611299995380ab302fe159198d6",
-      "indexed_lines": 226
+      "sha256": "8322a97c39737fb8e0b64ba1bbbcbff5a648c37173e941b1c5d584df15a5e3a6",
+      "indexed_lines": 227
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayDiagnosticBridge.kt",
@@ -22084,8 +22084,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubGatewayStatusPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "4b5ff5411d81f9842e658333a01f866a86e3ee23d27007cfd153c2230bf77879",
-      "indexed_lines": 487
+      "sha256": "446f336f0f8d93b1c1259ac65615e5d2a777bb059a85353f4d916efcbe720639",
+      "indexed_lines": 501
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubGatewayStatusViewModel.kt",

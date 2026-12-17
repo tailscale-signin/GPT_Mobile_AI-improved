@@ -104,7 +104,8 @@ internal data class GatewayResourceHistory(
             val last = retained.lastOrNull()
             // Cached refreshes are not additional measured samples. A missing observation is a gap.
             val accept = last == null ||
-                point.atMillis > last.atMillis && (point.atMillis - last.atMillis >= 3_000 || point.percent == null || point.source != last.source)
+                point.atMillis > last.atMillis &&
+                (point.atMillis - last.atMillis >= 3_000 || point.percent == null || point.source != last.source)
             (if (accept) retained + point else retained).takeLast(240)
         }
         return GatewayResourceHistory(observation.snapshot.instanceId, at, next)

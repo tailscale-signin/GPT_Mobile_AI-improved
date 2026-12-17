@@ -358,12 +358,22 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, longHis
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(1, 5, 15, 1440, 10080).forEach { choice ->
             TextButton(onClick = { minutes = choice }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                val label = when (choice) { 1440 -> "24 h"; 10080 -> "7 d"; else -> "$choice min" }
+                val label = when (choice) {
+                    1440 -> "24 h"
+                    10080 -> "7 d"
+                    else -> "$choice min"
+                }
                 Text(if (minutes == choice) "✓ $label" else label)
             }
         }
     }
-    val maximum = if (metric.temperature) 150.0 else if (metric == GatewayResourceMetric.PROCESS_CPU) maxOf(100.0, available.maxOfOrNull { it.percent ?: 0.0 } ?: 100.0) else 100.0
+    val maximum = if (metric.temperature) {
+        150.0
+    } else if (metric == GatewayResourceMetric.PROCESS_CPU) {
+        maxOf(100.0, available.maxOfOrNull { it.percent ?: 0.0 } ?: 100.0)
+    } else {
+        100.0
+    }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val selected = selectedAt?.let { time -> points.minByOrNull { kotlin.math.abs(it.atMillis - time) } } ?: points.lastOrNull()
     val unit = if (metric.temperature) " °C" else "%"
@@ -381,11 +391,15 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, longHis
             val y = size.height * line / 4
             drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         }
-        (if (longRange) {
-            points.zipWithNext().filter { (left, right) ->
-                left.percent != null && right.percent != null && left.source == right.source && right.atMillis - left.atMillis in 1L..7_200_000L
+        (
+            if (longRange) {
+                points.zipWithNext().filter { (left, right) ->
+                    left.percent != null && right.percent != null && left.source == right.source && right.atMillis - left.atMillis in 1L..7_200_000L
+                }
+            } else {
+                gatewayResourceSegments(points)
             }
-        } else gatewayResourceSegments(points)).forEach { (left, right) ->
+            ).forEach { (left, right) ->
             drawLine(color, position(left.atMillis, requireNotNull(left.percent)), position(right.atMillis, requireNotNull(right.percent)), strokeWidth = 2.dp.toPx())
         }
         available.forEach { point -> drawCircle(color, 2.dp.toPx(), position(point.atMillis, requireNotNull(point.percent))) }

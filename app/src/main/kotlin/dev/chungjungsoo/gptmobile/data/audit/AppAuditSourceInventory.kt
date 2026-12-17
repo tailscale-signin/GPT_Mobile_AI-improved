@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "d35bc05287a4764cdd2fd459e82a1ff37f2773b3187c4f3b53559835b46160b2"
+    val sourceDigest: String = "4634ad58a772935cf3f0b017c22718c407d67f3b77b00a96e8efa2afd40b02ce"
     val fileCount: Int = 4097
-    val lineCount: Int = 730125
+    val lineCount: Int = 730140
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,7 +28,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9319),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 754, 131686),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 754, 131700),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 356, 70065),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 125, 30731),
@@ -37,7 +37,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("model_providers", "Model providers and adapters", 80, 11494),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 51, 5109),
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15239),
-        AppAuditSourceArea("gateway_client", "Android gateway client", 52, 9164),
+        AppAuditSourceArea("gateway_client", "Android gateway client", 52, 9165),
         AppAuditSourceArea("network", "Networking and readiness", 128, 13564),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 507, 95867),
         AppAuditSourceArea("research", "Research and source acquisition", 167, 22444),

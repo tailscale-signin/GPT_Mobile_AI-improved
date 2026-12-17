@@ -2628,7 +2628,8 @@ class AgentToolResolver @Inject constructor(
                                         )
                                     }
                                     if (inventorySource.settings.automaticToolRecovery &&
-                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "MCP_DISCOVERY_REQUIRED", "INVALID_ARGUMENTS") &&
+                                        !result.dispatched &&
+                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "MCP_DISCOVERY_REQUIRED", "MCP_CONNECTION_UNAVAILABLE", "INVALID_ARGUMENTS") &&
                                         registry?.beginRecovery(inventorySource.key, entry) == true &&
                                         profileIntelligence?.current(inventorySource, inventoryModel) == true
                                     ) {
@@ -2916,14 +2917,19 @@ internal class McpAgentTool(
             throw cancelled
         } catch (error: Exception) {
             return dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error(callId, "MCP_CONNECTION_UNAVAILABLE", "MCP connection unavailable. Check installation, enable state and credentials in Tool connections.")
-                .copy(executionReceipt = clientManager.failureReportFields(connectionUid, error, "configuration"))
+                .copy(executionReceipt = JsonObject(clientManager.failureReportFields(connectionUid, error, "configuration") + buildJsonObject {
+                    put("failed_stage", "tool_precheck")
+                    put("dispatched", false)
+                    put("requires_reconciliation", false)
+                    put("retryable", false)
+                }))
         }
         val trustedMetadata = metadata?.invoke()
         val result = try {
             try {
                 clientManager.callTool(initialConfig, remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
             } catch (error: Exception) {
-                if (error is CancellationException || authType != ToolConnectionAuthType.OAUTH || !error.isUnauthorized()) throw error
+                if (error is CancellationException || error is McpLocalToolRejection || error is McpOutputContractRejected || error is McpContinuationAdmissionRejected || authType != ToolConnectionAuthType.OAUTH || !error.isUnauthorized()) throw error
                 clientManager.callTool(config(true, initialConfig.authorizationHeader), remoteToolName, remoteArguments, callId, trustedMetadata, beforeDispatch, expectedTool, expectedDeclaration)
             }
         } catch (rejected: McpLocalToolRejection) {
@@ -3009,7 +3015,7 @@ internal suspend fun completedMcpInventoryMetadata(block: suspend () -> Unit) {
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        if (dev.chungjungsoo.gptmobile.data.agent.memoryDeferred(failure) == null) throw failure
+        dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("MCP", "OPTIONAL_INVENTORY_UPDATE_DEFERRED · completedResultRetained=true · failure=${failure.javaClass.simpleName}", "W")
     }
 }
 

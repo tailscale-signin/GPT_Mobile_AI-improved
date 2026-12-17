@@ -2628,7 +2628,7 @@ class AgentToolResolver @Inject constructor(
                                         )
                                     }
                                     if (inventorySource.settings.automaticToolRecovery &&
-                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "INVALID_ARGUMENTS") &&
+                                        result.errorCode in setOf("UNKNOWN_TOOL", "MCP_SCHEMA_CHANGED", "MCP_DISCOVERY_REQUIRED", "INVALID_ARGUMENTS") &&
                                         registry?.beginRecovery(inventorySource.key, entry) == true &&
                                         profileIntelligence?.current(inventorySource, inventoryModel) == true
                                     ) {

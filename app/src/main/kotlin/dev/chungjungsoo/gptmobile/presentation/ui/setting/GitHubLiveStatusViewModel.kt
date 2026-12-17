@@ -130,7 +130,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
 
     /** A collected snapshot may still belong to the preceding workspace. Fail closed until the current state arrives. */
     fun statusFor(connection: ToolConnection, selection: GitHubRepositoryContext, observed: GitHubLiveStatus): GitHubLiveStatus =
-        if (scope == scopeKey(connection, selection) && observed === mutable.value) observed else GitHubLiveStatus()
+        if (scope == scopeKey(connection, selection) && observed == mutable.value) observed else GitHubLiveStatus()
 
     private fun statusAction(connection: ToolConnection, selection: GitHubRepositoryContext, failureText: String, action: suspend () -> String?) = viewModelScope.launch {
         val requestedScope = scopeKey(connection, selection)

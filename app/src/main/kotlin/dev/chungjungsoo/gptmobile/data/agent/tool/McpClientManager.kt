@@ -929,7 +929,11 @@ class McpClientManager internal constructor(
         return dev.chungjungsoo.gptmobile.data.diagnostics.McpReportDiagnostics.fields(
             connectionUid = connectionUid,
             failurePhase = if (policyBlocked) "local_validation" else phase,
-            failureCategory = if (policyBlocked) "POLICY_BLOCKED" else dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.classify(error).name,
+            failureCategory = when {
+                policyBlocked -> "POLICY_BLOCKED"
+                error is McpLocalToolRejection -> error.code
+                else -> dev.chungjungsoo.gptmobile.data.network.LocalServiceHealth.classify(error).name
+            },
             connectionState = snapshot?.state?.name,
             readinessState = snapshot?.toolReadiness?.name,
             connectionHealth = snapshot?.connectionHealth?.name,

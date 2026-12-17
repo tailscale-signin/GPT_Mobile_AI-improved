@@ -195,6 +195,7 @@ fun HomeScreen(
     }
     val currentTab by homeViewModel.currentTab.collectAsStateWithLifecycle()
     val chatListState by homeViewModel.chatListState.collectAsStateWithLifecycle()
+    val queuedGatewayChatIds by homeViewModel.queuedGatewayChatIds.collectAsStateWithLifecycle()
     val showSelectModelDialog by homeViewModel.showSelectModelDialog.collectAsStateWithLifecycle()
     val showDeleteWarningDialog by homeViewModel.showDeleteWarningDialog.collectAsStateWithLifecycle()
     val platformState by homeViewModel.platformState.collectAsStateWithLifecycle()
@@ -553,6 +554,7 @@ fun HomeScreen(
                                         usingPlatform = usingPlatform,
                                         profileLabels = chatProfileLabels,
                                         isGateway = chatRoom.conversationMode == ConversationMode.GATEWAY || chatRoom.id in homeFeatures.conversationGateway || chatProfiles.any { it.uid in gatewayProfileUids },
+                                        isGatewayQueued = chatRoom.id in queuedGatewayChatIds,
                                         isServerChat = chatProfiles.singleOrNull()?.compatibleType in setOf(ClientType.OLLAMA, ClientType.LLAMA, ClientType.LITERT_LM),
                                         onItemClick = {
                                             if (chatListState.isSelectionMode) {
@@ -605,6 +607,7 @@ fun HomeScreen(
                                         usingPlatform = usingPlatform,
                                         profileLabels = chatProfileLabels,
                                         isGateway = chatRoom.conversationMode == ConversationMode.GATEWAY || chatRoom.id in homeFeatures.conversationGateway || chatProfiles.any { it.uid in gatewayProfileUids },
+                                        isGatewayQueued = chatRoom.id in queuedGatewayChatIds,
                                         isServerChat = chatProfiles.singleOrNull()?.compatibleType in setOf(ClientType.OLLAMA, ClientType.LLAMA, ClientType.LITERT_LM),
                                         onItemClick = {
                                             homeViewModel.openConversation(chatRoom, openExistingChat)
@@ -1036,6 +1039,7 @@ fun FancySwipeChatCard(
     usingPlatform: String,
     profileLabels: List<dev.chungjungsoo.gptmobile.data.model.ProfileLabel>,
     isGateway: Boolean = chatRoom.conversationMode == ConversationMode.GATEWAY,
+    isGatewayQueued: Boolean = false,
     isServerChat: Boolean = false,
     isResearch: Boolean = false,
     isGitHub: Boolean = false,
@@ -1196,6 +1200,7 @@ fun FancySwipeChatCard(
                 usingPlatform = usingPlatform,
                 profileLabels = profileLabels,
                 isGateway = isGateway,
+                isGatewayQueued = isGatewayQueued,
                 isServerChat = isServerChat,
                 isResearch = isResearch,
                 isGitHub = isGitHub,
@@ -1223,6 +1228,7 @@ internal fun ChatListItem(
     usingPlatform: String,
     profileLabels: List<dev.chungjungsoo.gptmobile.data.model.ProfileLabel>,
     isGateway: Boolean = chatRoom.conversationMode == ConversationMode.GATEWAY,
+    isGatewayQueued: Boolean = false,
     isServerChat: Boolean = false,
     isResearch: Boolean = false,
     isGitHub: Boolean = false,
@@ -1341,6 +1347,13 @@ internal fun ChatListItem(
             supportingContent = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ProfileNameText(usingPlatform, compact)
+                    if (isGatewayQueued) {
+                        Text(
+                            "Queued — awaiting Gateway connection",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     searchMatch?.snippet?.let { snippet ->
                         Text(snippet, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val source = when (searchMatch.kind) {

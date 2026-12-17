@@ -111,6 +111,13 @@ class HomeViewModel @Inject constructor(
     private val _chatListState = MutableStateFlow(ChatListState())
     val chatListState: StateFlow<ChatListState> = _chatListState.asStateFlow()
 
+    val queuedGatewayChatIds = (database?.pendingPromptDao()?.observePending() ?: flowOf(emptyList()))
+        .map { prompts ->
+            prompts.filter { runCatching { it.details().gateway != null }.getOrDefault(false) }
+                .mapTo(mutableSetOf<Int>()) { it.chatId }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+
     val folders = foldersRepository.folders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _selectedFolderId = MutableStateFlow<String?>(null)
     val selectedFolderId = _selectedFolderId.asStateFlow()

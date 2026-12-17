@@ -1,7 +1,9 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.setting
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -64,7 +66,10 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringControlPolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import dev.chungjungsoo.gptmobile.data.localruntime.DeviceHardwareGovernor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -444,6 +449,7 @@ internal fun GitHubExecutionDashboard(
                             Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
                             Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
                             Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
+                            DashboardDeviceResources()
                         }
                         DashboardSection.GATEWAY -> if (boundJob != null) {
                             DashboardCard(section.label) {
@@ -491,6 +497,7 @@ internal fun GitHubExecutionDashboard(
                                     }
                                 }
                                 Text("Worker records are reported job data, not a live host utilization measurement.", style = MaterialTheme.typography.bodySmall)
+                                Text("Gateway host CPU, GPU and RAM · Not available in this job observation", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true || staged.isNotEmpty() || patchStage != null) {
@@ -650,6 +657,93 @@ internal fun DashboardElapsedTime(start: Long, end: Long?, running: Boolean) {
     }
     val observedEnd = if (running) now else end
     if (observedEnd != null) Text("Elapsed · ${(observedEnd - start).coerceAtLeast(0)} s")
+}
+
+internal fun dashboardProcessCpuPercent(previousCpuMs: Long, cpuMs: Long, previousElapsedMs: Long, elapsedMs: Long): Double? {
+    if (previousCpuMs < 0 || previousElapsedMs < 0 || cpuMs < previousCpuMs || elapsedMs <= previousElapsedMs) return null
+    return (cpuMs - previousCpuMs).toDouble() / (elapsedMs - previousElapsedMs) * 100.0
+}
+
+internal fun dashboardMemoryUsedFraction(totalBytes: Long, availableBytes: Long): Float? =
+    if (totalBytes > 0 && availableBytes in 0..totalBytes) (totalBytes - availableBytes).toDouble().div(totalBytes).toFloat() else null
+
+private data class DashboardDeviceResourceSample(
+    val cpuPercent: Double?,
+    val availableRamBytes: Long?,
+    val totalRamBytes: Long?,
+    val hardwareSummary: String?,
+    val observedAt: Long
+)
+
+/** Only samples the Android client, on demand, while its resource panel is visible and resumed. */
+@Composable
+private fun DashboardDeviceResources() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(if (expanded) "Hide phone resource monitor" else "Inspect phone resources")
+    }
+    if (expanded) {
+        val context = LocalContext.current.applicationContext
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val sample by produceState<DashboardDeviceResourceSample?>(null, context, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var previousCpu: Long? = null
+                var previousElapsed: Long? = null
+                try {
+                    while (true) {
+                        val cpu = android.os.Process.getElapsedCpuTime()
+                        val elapsed = SystemClock.elapsedRealtime()
+                        val cpuPercent = previousCpu?.let { before ->
+                            previousElapsed?.let { clock -> dashboardProcessCpuPercent(before, cpu, clock, elapsed) }
+                        }
+                        previousCpu = cpu
+                        previousElapsed = elapsed
+                        value = withContext(Dispatchers.IO) {
+                            val memory = runCatching {
+                                val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                                manager?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
+                            }.getOrNull()
+                            val total = memory?.totalMem?.takeIf { it > 0 }
+                            val available = memory?.availMem?.takeIf { total != null && it in 0..total }
+                            DashboardDeviceResourceSample(
+                                cpuPercent = cpuPercent,
+                                availableRamBytes = available,
+                                totalRamBytes = total,
+                                hardwareSummary = runCatching { DeviceHardwareGovernor.inspectHardwareState(context).summary() }.getOrNull(),
+                                observedAt = System.currentTimeMillis()
+                            )
+                        }
+                        delay(5000)
+                    }
+                } finally {
+                    value = null
+                }
+            }
+        }
+        Text("Android client only · not Gateway hardware", style = MaterialTheme.typography.labelLarge)
+        val observed = sample
+        if (observed == null) {
+            Text("Waiting for a visible-session measurement", style = MaterialTheme.typography.bodySmall)
+        } else {
+            val cpu = observed.cpuPercent?.let { String.format(java.util.Locale.getDefault(), "%.1f%%", it) } ?: "Not measured yet"
+            Text("App CPU · $cpu of one logical core")
+            Text("Multithreaded CPU usage can exceed 100%. This is not total device utilization.", style = MaterialTheme.typography.bodySmall)
+            val total = observed.totalRamBytes
+            val available = observed.availableRamBytes
+            if (total != null && available != null) {
+                Text("System RAM available · ${available / 1048576} / ${total / 1048576} MiB")
+                dashboardMemoryUsedFraction(total, available)?.let { fraction ->
+                    androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                }
+                Text("Bar shows unavailable RAM, not app-specific memory.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("System RAM · Not measured")
+            }
+            observed.hardwareSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("Observed · ${java.text.DateFormat.getTimeInstance().format(java.util.Date(observed.observedAt))}", style = MaterialTheme.typography.bodySmall)
+        }
+        Text("GPU utilization · Not measured", style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 private fun JsonObject.dashboardField(key: String): String? =

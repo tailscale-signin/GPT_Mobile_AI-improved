@@ -71,12 +71,15 @@ class Extractor:
         versions = {name: installed_version(name) for name in PINS}
         return {"versions": versions, "requiredVersions": PINS, "htmlReady": versions["trafilatura"] == PINS["trafilatura"],
                 "pdfTextReady": shutil.which("pdftotext") is not None,
+                "jsonReady": True, "jsonMode": "captured_bytes_only",
                 "browserReady": False, "browserReason": "Metered browser egress qualification pending",
                 "ocrReady": self.ocr_ready(), "ocrReason": "Opt-in English OCR; requires local pdftoppm, Tesseract and eng traineddata; at most three pages",
                 "ocrPageLimit": 3, "ocrLanguage": "eng"}
 
     def extract(self, response, scope, cancelled):
-        if response.status in (401, 403):
+        if response.status == 402:
+            raise CrawlerError("SOURCE_PAYMENT_REQUIRED", "The source requires payment; no alternate access will be attempted.")
+        if response.status in (401, 403, 407, 451):
             raise CrawlerError("LOGIN_REQUIRED", "The source requires access that this reader does not have.")
         if response.status == 429:
             raise CrawlerError("RATE_LIMITED", "The source rate limit was reached.")
@@ -106,6 +109,11 @@ class Extractor:
             if not text.strip() and metadata.script_count:
                 raise CrawlerError("ENGINE_UNAVAILABLE", "This page needs rendering; the metered browser component is not ready.")
             limitations = ["Extraction completeness and scientific quality have not been appraised."]
+        elif mime == "application/json" or mime.endswith("+json"):
+            require(not response.truncated, "A truncated JSON artifact cannot be validated as a complete document.", "PARSE_FAILED")
+            method, engine, version = "structured_json", "json", "1"
+            text = self._process(response.body, engine, cancelled)
+            limitations = ["JSON syntax was validated; schema, field semantics and factual quality were not independently verified."]
         elif mime == "text/plain":
             method, engine, version = "plain_text", "utf8", "1"
             text = response.body.decode("utf-8", errors="replace")
@@ -140,7 +148,7 @@ class Extractor:
             require(self.ocr_ready(), "Optional offline OCR is unavailable.", "ENGINE_UNAVAILABLE")
         elif engine == "pdf":
             require(shutil.which("pdftotext") is not None, "Install the optional PDF text component.", "ENGINE_UNAVAILABLE")
-        else:
+        elif engine != "json":
             require(installed_version(engine) == PINS[engine], f"Install the pinned {engine} component.", "ENGINE_UNAVAILABLE")
         with tempfile.TemporaryDirectory(prefix="gptmobile-crawler-") as directory:
             source, target = Path(directory) / "artifact", Path(directory) / "text"
@@ -194,7 +202,12 @@ def _worker(engine, source, target):
                 output.write("\n")
         return
     artifact = Path(source).read_bytes()
-    if engine == "trafilatura":
+    if engine == "json":
+        text = artifact.decode("utf-8-sig", errors="strict")
+        def reject_nonfinite(value):
+            raise ValueError("Non-standard JSON number")
+        json.loads(text, parse_constant=reject_nonfinite)
+    elif engine == "trafilatura":
         from trafilatura import extract
         text = extract(artifact, include_comments=False, include_tables=True, output_format="txt") or ""
     elif engine == "scrapling":

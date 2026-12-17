@@ -215,6 +215,29 @@ internal object GitHubAcceptanceWork {
     fun step(row: JsonObject): Step? {
         if (gated(row)) return Step("Wait for the recorded decision or permission.")
         if (deferred(row)) return Step("Verify the listed prerequisite criteria first.")
+        // An explicit acquisition blocker outranks the generic evidence producer.
+        // These are read-only planning hints, not permission to dispatch or create fixtures.
+        when (GitHubCriterionBlocker.from(row.text("blocker_code"))) {
+            GitHubCriterionBlocker.WORKFLOW_RUN_OR_JOB_REQUIRED ->
+                return Step("Identify the accepted revision's workflow run and executed job before assessing CI.", listOf("github_ci"))
+            GitHubCriterionBlocker.REPOSITORY_INPUT_REQUIRED ->
+                return Step("Observe the exact authorized repository revision or source path before continuing.", listOf("github_context", "github_read"))
+            GitHubCriterionBlocker.MILESTONE_ID_REQUIRED ->
+                return Step("Read the milestone inventory and select an observed milestone.", listOf("github_issue"))
+            GitHubCriterionBlocker.PULL_REQUEST_ID_REQUIRED ->
+                return Step("Read the pull request inventory and select the matching observed PR.", listOf("github_pr"))
+            GitHubCriterionBlocker.ISSUE_ID_REQUIRED ->
+                return Step("Read the issue inventory and select the matching observed issue.", listOf("github_issue"))
+            GitHubCriterionBlocker.OPERATION_IDENTITY_REQUIRED ->
+                return Step("Resolve the exact operation from the authorized catalog before dispatch.")
+            GitHubCriterionBlocker.CONTINUATION_REQUIRED ->
+                return Step("Follow the exact retained continuation without repeating completed operations.")
+            GitHubCriterionBlocker.OPERATION_FAILED ->
+                return Step("Inspect the exact failed operation and reconcile its outcome before retrying.")
+            GitHubCriterionBlocker.LIVE_EVIDENCE_REQUIRED, GitHubCriterionBlocker.EXECUTION_NOT_EXERCISED ->
+                return Step("Identify the required live operation and verify its authorization and remaining budget before execution.")
+            else -> Unit
+        }
         nextProof(row)?.let { proof ->
             if ((proof["pending_dependencies"] as? JsonArray).orEmpty().isNotEmpty()) return Step("Verify the listed subordinate proof prerequisites under the original criterion.")
             if (proof.text("phase") in setOf("CONDITIONAL_RESOLUTION", "ACCEPTED_CONDITIONS")) {

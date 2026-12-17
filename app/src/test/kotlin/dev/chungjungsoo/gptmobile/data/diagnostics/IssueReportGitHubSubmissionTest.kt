@@ -44,6 +44,62 @@ class IssueReportGitHubSubmissionTest {
         put("user", buildJsonObject { put("id", account) })
     }
 
+    @Test fun similarReportsReuseConfirmedIssueAndRecoverLostCommentWithoutAnotherWrite() {
+        val owner = report.copy(title = "Voice playback stopped", description = "First reproduction.")
+        val newer = report.copy(reportId = "93d84431-c695-4ff4-973b-3a80d63d5993", title = "The voice playback stops!", description = "Different reproduction.")
+        val directory = files.newFolder()
+        val outbox = IssueReportOutbox(directory)
+        outbox.approve(owner, route = route)
+        outbox.sent(owner.reportId, 742)
+        val entry = outbox.approve(newer, route = route)
+        val group = IssueReportGrouping.find(entry, outbox.entries()).target
+        assertEquals(IssueReportOutbox.GroupTarget(742, owner.reportId), group)
+        val ownerBody = IssueReportGitHubSubmission.render(owner, owner.approvedPayload()).getValue("body")
+        val newBody = IssueReportGitHubSubmission.render(newer, newer.approvedPayload()).getValue("body")
+        val root = "https://api.github.com/repos/${IssueReportGitHubSubmission.REPOSITORY}/issues/742"
+        val comment = buildJsonObject {
+            put("body", newBody)
+            put("issue_url", root)
+            put("user", buildJsonObject { put("id", 42) })
+        }
+        val methods = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            methods += request.method
+            when {
+                request.method == "POST" -> {
+                    assertEquals("$root/comments", request.url.toString())
+                    val posted = IssueReport.json.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
+                    assertEquals(newBody, posted["body"])
+                    throw IOException("Lost comment receipt")
+                }
+                request.url.encodedPath.endsWith("/comments") -> response(request, 200, "[$comment]")
+                else -> response(request, 200, JsonObject(receipt(body = ownerBody) + ("state" to JsonPrimitive("open"))).toString())
+            }
+        }.build()
+        val submission = IssueReportGitHubSubmission(client)
+        assertTrue(submission.sendGrouped(entry, "private-token", group) { target -> outbox.dispatching(newer.reportId, route, target) } is IssueReportSubmission.Failure)
+        val uncertain = requireNotNull(IssueReportOutbox(directory).load(newer.reportId))
+        assertTrue(uncertain.mayHaveBeenSubmitted)
+        assertEquals(group, uncertain.groupTarget)
+        assertEquals(IssueReportSubmission.Confirmed(742), submission.sendGrouped(uncertain, "private-token", null) { error("Only receipt reads are permitted") })
+        assertEquals(listOf("GET", "POST", "GET"), methods)
+    }
+
+    @Test fun groupingDoesNotCombineGenericOrUnrelatedReportsOrAnotherAccount() {
+        val first = report.copy(title = "Voice playback stopped", description = "First report.")
+        val second = first.copy(title = "The voice playback stops", description = "Another device.")
+        assertTrue(IssueReportGrouping.sameTopic(first, second))
+        assertFalse(IssueReportGrouping.sameTopic(first, second.copy(title = "GitHub workspace fails")))
+        assertFalse(IssueReportGrouping.sameTopic(first.copy(title = "App bug", description = "Audio is silent."), second.copy(title = "App bug", description = "Repository access is missing.")))
+        val outbox = IssueReportOutbox(files.newFolder())
+        outbox.approve(first, route = route)
+        outbox.sent(first.reportId, 742)
+        val other = second.copy(reportId = "93d84431-c695-4ff4-973b-3a80d63d5993")
+        val entry = outbox.approve(other, route = route.copy(accountId = "43", accountLogin = "other-author"))
+        assertEquals(null, IssueReportGrouping.find(entry, outbox.entries()).target)
+    }
+
     @Test fun composerAndToolExtensionsKeepNativeSubmissionIndependentWithExactApprovedBody() {
         val samples = listOf(
             mapOf("diagnostic_area" to "APP", "composer_generation" to 1, "composer_events_dropped" to 0, "composer_event_1" to "RELEASE_BACKGROUND_TAP", "composer_event_1_age_ms" to 0),

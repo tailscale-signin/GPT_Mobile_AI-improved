@@ -2353,10 +2353,13 @@ class ChatRepositoryImpl(
         if (exclusive) {
             val supported = room?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY &&
                 dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
-                room?.isTemporary == false && stage == null &&
-                chatToolConfig?.github == null && chatToolConfig?.combined == null &&
+                room?.isTemporary == false &&
+                stage == null &&
+                chatToolConfig?.github == null &&
+                chatToolConfig?.combined == null &&
                 chatToolConfig?.research?.researchToggle != true &&
-                chatToolConfig?.voiceResponsePolicy == null && userMessages.none { it.attachments.isNotEmpty() }
+                chatToolConfig?.voiceResponsePolicy == null &&
+                userMessages.none { it.attachments.isNotEmpty() }
             if (!supported) {
                 emit(ApiState.Error("Exclusive execution requires a saved Gateway chat without attachments or additional workflows. Start a new Gateway chat for this connection.", errorCode = "GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", taskOutcome = "BLOCKED"))
                 emit(ApiState.Done)
@@ -2392,11 +2395,15 @@ class ChatRepositoryImpl(
                 intelligenceEffort = chatToolConfig?.intelligenceEffort,
                 profileReasoningPreferences = chatToolConfig?.profileReasoningPreferences
             )
-        } else policy?.let { (chatToolConfig ?: ChatMcpToolConfig()).withVoicePolicy(it) } ?: chatToolConfig
+        } else {
+            policy?.let { (chatToolConfig ?: ChatMcpToolConfig()).withVoicePolicy(it) } ?: chatToolConfig
+        }
         if (exclusive) {
             val level = tools?.intelligenceEffort.gatewayExclusiveLevel()
-            emitAll(completeChatWithPrivacy(userMessages, assistantMessages, platform, runId, tools, stage)
-                .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level)))
+            emitAll(
+                completeChatWithPrivacy(userMessages, assistantMessages, platform, runId, tools, stage)
+                    .flowOn(privacy + dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn(level))
+            )
             return@flow
         }
         if (policy?.translationOnly == true) {
@@ -7235,7 +7242,8 @@ class ChatRepositoryImpl(
             },
             maxOutputTokens = resolvedOutputCap,
             allowTools = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn] == null &&
-                !editorialPass && chatToolConfig?.voiceResponsePolicy?.translationOnly != true,
+                !editorialPass &&
+                chatToolConfig?.voiceResponsePolicy?.translationOnly != true,
             sourceTranslation = chatToolConfig?.voiceResponsePolicy?.translationOnly == true,
             // A chat switch is authoritative; otherwise the migrated per-profile enum owns Llama reasoning.
             reasoningModeOverride = chatToolConfig?.reasoning?.let {

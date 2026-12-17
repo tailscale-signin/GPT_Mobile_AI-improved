@@ -64,6 +64,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     internal val route = mutableRoute.asStateFlow()
     internal val draft = mutableDraft.asStateFlow()
     internal data class SubmissionPresentation(val report: IssueReportOutbox.Entry, val showSuccess: Boolean)
+
     // A single emission owns the progress-to-success transition. Independent flows
     // can briefly remove the dialog or expose an unrelated pending incident.
     internal val submissionPresentation = combine(mutableReports, selectedReport) { reports, selected ->

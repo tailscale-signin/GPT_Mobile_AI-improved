@@ -21,10 +21,13 @@ class GitHubEffectiveRecoveryTest {
             val report = buildJsonObject {
                 put("task_outcome", "BLOCKED")
                 put("failure_code", code)
-                put("original_failure", buildJsonObject {
-                    put("code", "GITHUB_TASK_INCOMPLETE")
-                    put("recovery_action", "INSPECT_EXECUTION_FAILURE")
-                })
+                put(
+                    "original_failure",
+                    buildJsonObject {
+                        put("code", "GITHUB_TASK_INCOMPLETE")
+                        put("recovery_action", "INSPECT_EXECUTION_FAILURE")
+                    }
+                )
             }
             val decision = GitHubEffectiveRecovery.resolve(report)
             assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, decision.kind)

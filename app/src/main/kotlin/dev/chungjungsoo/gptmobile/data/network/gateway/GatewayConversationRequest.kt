@@ -62,16 +62,21 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val commandId = if (persistent) {
         val exclusive = config.gatewayExclusiveLevel?.let { "|$it" }.orEmpty()
         researchHash("${config.queueScope}|${config.requestRole}$exclusive|$serialized")
-    } else null
+    } else {
+        null
+    }
     val metadata = buildJsonObject {
         put("store_conversation", persistent)
         config.gatewayExclusiveLevel?.let { level ->
             check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro"))
             check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
-            put("exclusive_execution", buildJsonObject {
-                put("version", 3)
-                put("level", level)
-            })
+            put(
+                "exclusive_execution",
+                buildJsonObject {
+                    put("version", 3)
+                    put("level", level)
+                }
+            )
         }
         config.profileUid?.let { put("profile_id", it) }
         if (persistent) {

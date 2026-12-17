@@ -33,8 +33,12 @@ class GatewayExclusivePolicyTest {
 
     @Test
     fun responseRequiresDurableExclusiveReceipt() {
-        val headers = mapOf("X-Gateway-Execution-Mode" to "GATEWAY_EXCLUSIVE", "X-Gateway-Detach-Safe" to "true",
-            "X-Gateway-Job-ID" to "job", "X-Gateway-Policy-Hash" to "sha256:" + "a".repeat(64))
+        val headers = mapOf(
+            "X-Gateway-Execution-Mode" to "GATEWAY_EXCLUSIVE",
+            "X-Gateway-Detach-Safe" to "true",
+            "X-Gateway-Job-ID" to "job",
+            "X-Gateway-Policy-Hash" to "sha256:" + "a".repeat(64)
+        )
         requireGatewayExclusiveReceipt(config, 200, headers::get)
         assertTrue(runCatching { requireGatewayExclusiveReceipt(config, 200) { null } }.isFailure)
         requireGatewayExclusiveReceipt(config, 503) { null }

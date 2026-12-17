@@ -13,12 +13,14 @@ import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
     @Test fun missingCiClaimsWithZeroEligibleReceiptsSelectReadOnlyProofAcquisition() {
-        val missing = JsonObject(row("ci") + mapOf(
-            "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
-            "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
-            "eligible_receipt_count" to JsonPrimitive(0),
-            "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
-        ))
+        val missing = JsonObject(
+            row("ci") + mapOf(
+                "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
+                "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+                "eligible_receipt_count" to JsonPrimitive(0),
+                "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
+            )
+        )
         val step = requireNotNull(GitHubAcceptanceWork.step(missing))
         assertEquals(listOf("github_ci"), step.tools)
         assertTrue(step.action.contains("do not rerun jobs"))

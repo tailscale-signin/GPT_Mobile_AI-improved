@@ -78,17 +78,24 @@ internal class GatewayReadSupervisor<T>(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        if (rejectionMillis > 0) synchronized(lock) {
-                            cached.remove(authority)
-                            if (rejected.size >= 128 && authority !in rejected) rejected.remove(rejected.keys.first())
-                            rejected[authority] = Rejection(error, now() + rejectionMillis)
+                        if (rejectionMillis > 0) {
+                            synchronized(lock) {
+                                cached.remove(authority)
+                                if (rejected.size >= 128 && authority !in rejected) rejected.remove(rejected.keys.first())
+                                rejected[authority] = Rejection(error, now() + rejectionMillis)
+                            }
                         }
-                        if (isTransient(error)) synchronized(lock) {
-                            val count = ((failures[authority]?.count ?: 0) + 1).coerceAtMost(8)
-                            val delay = if (count < 3) 0L else
-                                (5_000L shl (count - 3).coerceIn(0, 5)).coerceAtMost(120_000L) + jitter().coerceIn(0, 999)
-                            if (failures.size >= 128 && authority !in failures) failures.remove(failures.keys.first())
-                            failures[authority] = Failure(count, now() + delay, error)
+                        if (isTransient(error)) {
+                            synchronized(lock) {
+                                val count = ((failures[authority]?.count ?: 0) + 1).coerceAtMost(8)
+                                val delay = if (count < 3) {
+                                    0L
+                                } else {
+                                    (5_000L shl (count - 3).coerceIn(0, 5)).coerceAtMost(120_000L) + jitter().coerceIn(0, 999)
+                                }
+                                if (failures.size >= 128 && authority !in failures) failures.remove(failures.keys.first())
+                                failures[authority] = Failure(count, now() + delay, error)
+                            }
                         }
                         throw error
                     }
@@ -119,5 +126,4 @@ internal class GatewayReadSupervisor<T>(
     }
 }
 
-internal class GatewayReadCircuitOpen(val remainingMillis: Long, cause: Throwable) :
-    IllegalStateException("Gateway metadata connection is cooling down.", cause)
+internal class GatewayReadCircuitOpen(val remainingMillis: Long, cause: Throwable) : IllegalStateException("Gateway metadata connection is cooling down.", cause)

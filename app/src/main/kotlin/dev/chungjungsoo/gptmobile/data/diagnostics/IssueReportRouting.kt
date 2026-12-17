@@ -67,7 +67,9 @@ class IssueReportRouting @Inject constructor(
                 val group = if (entry.mayHaveBeenSubmitted) IssueReportGrouping.Match() else IssueReportGrouping.find(entry, outbox.entries())
                 if (group.awaitingCanonical) return IssueReportSubmission.Failure("REPORT_GITHUB_CONFIRMATION_PENDING", retryable = true)
                 val submission = IssueReportGitHubSubmission()
-                val target = if (entry.mayHaveBeenSubmitted || group.target != null) group.target else {
+                val target = if (entry.mayHaveBeenSubmitted || group.target != null) {
+                    group.target
+                } else {
                     val report = runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), entry.payload) }.getOrNull()
                         ?: return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
                     try {

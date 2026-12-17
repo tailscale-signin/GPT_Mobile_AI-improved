@@ -62,10 +62,12 @@ internal object IssueReportGrouping {
         if (first.source != "manual" || second.source != "manual") return false
         val a = words(first.title.orEmpty()).toSet() - generic
         val b = words(second.title.orEmpty()).toSet() - generic
+
         // Require substantial shared content and identical numeric/negative qualifiers.
         fun qualifiers(words: Set<String>) = words.filter { word -> word.any(Char::isDigit) || word in setOf("no", "not", "never", "without", "disable", "enable") }.toSet()
         val shared = a intersect b
-        return shared.size >= 4 && qualifiers(a) == qualifiers(b) &&
+        return shared.size >= 4 &&
+            qualifiers(a) == qualifiers(b) &&
             shared.size.toDouble() / (a union b).size >= 0.8
     }
 

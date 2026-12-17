@@ -5,8 +5,8 @@
   "previous_receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/delegation-contract/receipt.json",
   "qualification": "Kotlin 2.4.20 JVM 17 with serialization plugin, JUnit 4.13.2",
   "ports": {
-    "ResearchHash.kt": "Exact researchHash declaration extracted from ResearchEvidence.kt",
-    "TemplateRole.kt": "Role enum extracted from DelegationTemplate.kt"
+    "ResearchHash.kt.txt": "Exact researchHash declaration extracted from ResearchEvidence.kt",
+    "TemplateRole.kt.txt": "Role enum extracted from DelegationTemplate.kt"
   },
   "test_output": "JUnit version 4.13.2\n.........\nTime: 0.141\n\nOK (9 tests)\n",
   "source_binding": {

@@ -25,8 +25,12 @@ internal object ToolReconciliationEvidence {
         // A present but unsupported outcome cannot establish settlement. Match
         // the search aggregator's fail-closed behavior across restoration paths.
         val observedDebt = receipt?.containsKey(ObservedExecutionOutcome.FIELD) == true &&
-            (observed == null || !observed.supported ||
-                observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE || (observed.unresolvedOperations ?: 0) > 0)
+            (
+                observed == null ||
+                    !observed.supported ||
+                    observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE ||
+                    (observed.unresolvedOperations ?: 0) > 0
+                )
         return receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
             (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
             observedDebt ||

@@ -119,8 +119,12 @@ internal class IssueReportGitHubSubmission(
                 val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
                 if ("<!-- approved-payload-sha256:$digest -->" !in body.lineSequence()) continue
                 val previous = runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), payload) }.getOrNull() ?: continue
-                if (previous.reportId == id && runCatching { previous.approvedPayload() }.isSuccess &&
-                    IssueReportGrouping.sameTopic(report, previous)) return target
+                if (previous.reportId == id &&
+                    runCatching { previous.approvedPayload() }.isSuccess &&
+                    IssueReportGrouping.sameTopic(report, previous)
+                ) {
+                    return target
+                }
             }
         }
         return null

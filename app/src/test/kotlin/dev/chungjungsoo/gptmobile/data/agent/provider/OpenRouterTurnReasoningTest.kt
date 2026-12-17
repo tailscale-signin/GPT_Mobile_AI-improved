@@ -60,6 +60,23 @@ class OpenRouterTurnReasoningTest {
         assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-repair"), advertised, false)?.effort)
     }
 
+    @Test fun binaryOnlyRoutesEnableDeepAndProReviewWithoutInventingIntensity() {
+        val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet())
+        for (effort in IntelligenceEffort.entries) {
+            val constraints = RequestConstraints(
+                intelligenceEffort = effort,
+                reasoningModeOverride = ReasoningMode.AUTO,
+                profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.AUTO, ReasoningPreferenceOrigin.USER)
+            )
+            val review = constraints.forRole("intelligence-review")
+            val expected = if (effort in setOf(IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) OpenRouterReasoning(enabled = true) else null
+            assertEquals(expected, OpenRouterTurnReasoning.request(false, review, binary, false))
+            assertNull(OpenRouterTurnReasoning.request(false, review, binary, true))
+            assertNull(OpenRouterTurnReasoning.request(false, constraints.forRole("intelligence-plan"), binary, false))
+            assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(false, review.copy(reasoningModeOverride = ReasoningMode.OFF), binary, false))
+        }
+    }
+
     @Test fun serializedReceiptsRetainPermissionSourceAndNeverClaimEffectiveReasoning() {
         val constraints = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, reasoningModeOverride = ReasoningMode.ON)
         val control = OpenRouterTurnReasoning.request(false, constraints, advertised, false)!!

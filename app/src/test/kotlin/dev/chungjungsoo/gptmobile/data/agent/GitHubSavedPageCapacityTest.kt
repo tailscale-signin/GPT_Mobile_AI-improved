@@ -754,6 +754,21 @@ class GitHubSavedPageCapacityTest {
         assertTrue(state.pendingSavedPageDeliveries(listOf(AgentToolExchange(listOf(call), listOf(original))), ToolResultDeliveryProof.capture(listOf(original))).isEmpty())
     }
 
+    @Test fun aRereadWithDifferentBytesCannotDischargeAKnownBodyDigest() {
+        val fixture = Fixture()
+        val call = requireNotNull(fixture.next(tokens = 3000))
+        val original = fixture.read(call)
+        val projected = original.copy(
+            content = requireNotNull(GitHubReplayRecovery.compact(original.content, 512)),
+            executionReceipt = JsonObject(requireNotNull(original.executionReceipt) + ("saved_view_body_sha256" to JsonPrimitive("0".repeat(64))))
+        )
+        val reread = call.copy(callId = "exact-reread")
+        val actual = fixture.read(reread)
+        val history = listOf(AgentToolExchange(listOf(call), listOf(projected)), AgentToolExchange(listOf(reread), listOf(actual)))
+        val pending = GitHubReplayRecovery.State().pendingSavedPageDeliveries(history, ToolResultDeliveryProof.capture(listOf(actual)))
+        assertEquals(mapOf(call.callId to "0".repeat(64)), pending)
+    }
+
     @Test fun compactSequenceAdvancesOnlyAfterTheTerminalNativeSavedPage() {
         val name = "github_context__selected"
         val views = GitHubResultViews(pageBytes = 4096)

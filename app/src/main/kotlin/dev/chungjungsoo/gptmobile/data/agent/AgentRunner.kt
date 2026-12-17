@@ -768,8 +768,8 @@ class AgentRunner(
             RoundResult(calls = listOf(automaticRead.call), completed = true, observedCalls = 1)
         } else {
             val fitted = recordFittedGitHubCatalog(executableToolByName.values, roundDefinitions, rounds)
-            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), unknownOutcomes, admittedReplayLimit, pendingSavedPages, savedPageReading, intelligenceRequest = intelligenceRequest, captureIntelligenceAnswer = intelligenceControl != null, answerOnlySynthesis = answerOnlySynthesis, resizeSavedPage = { pending, allowance ->
-                automaticRecovery?.deliveryRefused(pending, allowance)
+            collectRound(session, roundDefinitions, exchanges, (observedLimit - observedToolCalls).coerceAtLeast(0), searchContext.successful, searchContext.names, consumedCallIds, deliveredResultDigests, retainedUnknownOutcome || unknownOutcomes.isNotEmpty(), unknownOutcomes, admittedReplayLimit, pendingSavedPages, savedPageReading, intelligenceRequest = intelligenceRequest, captureIntelligenceAnswer = intelligenceControl != null, answerOnlySynthesis = answerOnlySynthesis, canRecoverSavedPage = { pending, allowance, exceedsAllowance ->
+                if (exceedsAllowance) automaticRecovery?.deliveryRefused(pending, allowance)
                 automaticRecovery?.restoreMissingPage(pending, exchanges, authorizedPageTools, allowance, reopenAvailable = true) != null
             }).also { observed ->
                 savedPageRecoveryMemory?.flush()
@@ -782,7 +782,7 @@ class AgentRunner(
             val latest = checkpoint?.recoverySnapshot()
             if (latest != null && latest.savedPageReading != savedPageReading) {
                 val knownCalls = SavedPageReading.fingerprints(savedPageReading) + exchanges.flatMap { it.calls }.associate { it.callId to ToolHandoffReceipt.fingerprint(it) }
-                val quarantined = latest.savedPageReading == null && latest.savedPageReadingRecovery?.matches(savedPageReading) == true
+                val quarantined = latest.savedPageReadingRecovery?.matches(savedPageReading) == true
                 if (!quarantined && !SavedPageReading.canRefresh(savedPageReading, latest.savedPageReading, knownCalls)) {
                     emit(
                         AgentRunEvent.Provider(
@@ -3300,7 +3300,7 @@ class AgentRunner(
         captureIntelligenceAnswer: Boolean = false,
         answerOnlySynthesis: Boolean = false,
         physicalBudget: dev.chungjungsoo.gptmobile.data.network.WorkerRequestBudget? = null,
-        resizeSavedPage: (Map<String, String?>, Int) -> Boolean = { _, _ -> false }
+        canRecoverSavedPage: (Map<String, String?>, Int, Boolean) -> Boolean = { _, _, _ -> false }
     ): RoundResult {
         val calls = mutableListOf<ProviderEvent.ToolCall>()
         val admission = ToolRoundAdmission(minOf(MAX_BUFFERED_TOOL_CALLS, remainingObserved), maxSameTool = MAX_SAME_TOOL_CALLS_PER_RUN)
@@ -3542,10 +3542,9 @@ class AgentRunner(
                     pairCosts.size == owed.size && smallestPair != null && smallestPair > sourceAllowance -> "SAVED_PAGE_EXCEEDS_ALLOWANCE"
                     else -> "SAVED_PAGE_DELIVERY_MISMATCH"
                 }
-                if (state == "SAVED_PAGE_EXCEEDS_ALLOWANCE" && mayStage && resizeSavedPage(owed, sourceAllowance)) {
-                    // The fully framed reading stage is authoritative. Reuse its
-                    // measured allowance when selecting an issued smaller page;
-                    // do not retry the same oversized body at the outer limit.
+                if (mayStage && canRecoverSavedPage(owed, sourceAllowance, state == "SAVED_PAGE_EXCEEDS_ALLOWANCE")) {
+                    // Reuse the measured allowance when reopening exact bytes
+                    // or selecting an issued smaller page.
                     unacknowledgedSavedPages = owed.keys
                     savedPageSourceAllowance = sourceAllowance
                     return@flow

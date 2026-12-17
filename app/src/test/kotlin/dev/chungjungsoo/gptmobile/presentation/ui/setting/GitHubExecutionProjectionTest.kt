@@ -39,7 +39,9 @@ class GitHubExecutionProjectionTest {
 
     @Test fun repeatedCallIsGroupedButDistinctAttemptsRemainVisible() {
         val state = GitHubProgrammerState(
-            chatId = 1, context = context, runs = listOf(run("run", status = AgentRunStatus.PARTIAL)),
+            chatId = 1,
+            context = context,
+            runs = listOf(run("run", status = AgentRunStatus.PARTIAL)),
             events = listOf(
                 event("first", "run", "a", 0, ToolEventStatus.FAILED),
                 event("duplicate", "run", "a", 0, ToolEventStatus.FAILED),

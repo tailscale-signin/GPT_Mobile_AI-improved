@@ -51,16 +51,22 @@ class GitHubActionIdentityTest {
         val first = buildJsonObject {
             put("owner", "Owner")
             put("repo", "Repo")
-            put("filter", buildJsonObject {
-                put("a", 1)
-                put("b", 2)
-            })
+            put(
+                "filter",
+                buildJsonObject {
+                    put("a", 1)
+                    put("b", 2)
+                }
+            )
         }
         val reordered = buildJsonObject {
-            put("filter", buildJsonObject {
-                put("b", 2)
-                put("a", 1)
-            })
+            put(
+                "filter",
+                buildJsonObject {
+                    put("b", 2)
+                    put("a", 1)
+                }
+            )
             put("repo", "repo")
             put("owner", "owner")
         }

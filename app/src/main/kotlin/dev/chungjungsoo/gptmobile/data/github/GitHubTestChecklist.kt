@@ -701,7 +701,7 @@ internal object GitHubTestChecklist {
             acquisitionAllowed,
             nowMillis = nowMillis,
             acquisitionCalls = GitHubChecklistBudget.acquisitionCapacity(receipts, remainingToolCalls, verificationReserve, requested = Int.MAX_VALUE),
-            preferBreadth = representative
+            preferBreadth = representative || GitHubChecklistScope.readOnly(task)
         )
         val selectedBudget = buildJsonObject {
             val remaining = GitHubChecklistBudget.remaining(receipts, remainingToolCalls)

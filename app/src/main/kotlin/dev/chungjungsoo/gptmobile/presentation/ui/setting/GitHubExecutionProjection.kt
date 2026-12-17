@@ -7,7 +7,15 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 
 internal enum class ExecutionState {
-    PENDING, RUNNING, WAITING, COMPLETED, VERIFIED, FAILED, BLOCKED, CANCELLED, UNKNOWN
+    PENDING,
+    RUNNING,
+    WAITING,
+    COMPLETED,
+    VERIFIED,
+    FAILED,
+    BLOCKED,
+    CANCELLED,
+    UNKNOWN
 }
 
 internal data class ExecutionOperation(
@@ -75,16 +83,22 @@ internal fun projectExecutionDashboard(
     // Evidence is retained per criterion. Count only evidence bound to the current head.
     val verification = boundJob?.completionVerification
     val rows = verification?.get("requirements") as? kotlinx.serialization.json.JsonArray
-    val verified = if (criteria != null && headSha.isNotBlank() &&
+    val verified = if (criteria != null &&
+        headSha.isNotBlank() &&
         boundJob?.headSha.equals(headSha, true) &&
-        (verification?.get("head_sha") as? kotlinx.serialization.json.JsonPrimitive)?.content.equals(headSha, true) && rows != null
+        (verification?.get("head_sha") as? kotlinx.serialization.json.JsonPrimitive)?.content.equals(headSha, true) &&
+        rows != null
     ) {
         rows.filterIsInstance<kotlinx.serialization.json.JsonObject>()
             .filter { (it["status"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "BEHAVIOR_VERIFIED" }
             .mapNotNull { (it["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content }
             .distinct().count { id -> criteria.any { it.id == id } }
-    } else null
-    return ExecutionDashboardState(runs, operations, status, operations.count { it.state == ExecutionState.COMPLETED },
+    } else {
+        null
+    }
+    return ExecutionDashboardState(
+        runs, operations, status, operations.count { it.state == ExecutionState.COMPLETED },
         operations.count { it.error }, tokens { it.inputTokens }, tokens { it.outputTokens }, verified, criteria?.size,
-        state.context?.commitSha?.let { headSha.isNotBlank() && !it.equals(headSha, true) } == true)
+        state.context?.commitSha?.let { headSha.isNotBlank() && !it.equals(headSha, true) } == true
+    )
 }

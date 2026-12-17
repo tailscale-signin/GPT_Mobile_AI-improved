@@ -200,7 +200,9 @@ internal object GitHubReplayRecovery {
                 val identity = immutablePageIdentity(read) ?: return@forEach
                 recoveryMemory?.delivered(read.call, identity[2], identity[3], identity[1], requireNotNull(read.deliveryDigest))
             }
-            val deliveredPages = delivered.mapNotNull(::immutablePageIdentity).toSet()
+            val deliveredPages = delivered.mapNotNull { read ->
+                immutablePageIdentity(read)?.let { it to read.deliveryDigest }
+            }.groupBy({ it.first }, { it.second })
             // Legacy restored projections may establish native admission without
             // retaining the original body. An unknown digest must block delivery,
             // even if that projection has its own successful provider receipt.
@@ -208,12 +210,12 @@ internal object GitHubReplayRecovery {
             // this does not mark the older call or its unknown body as delivered.
             val pending = verifiedReads.filter { (id, read) ->
                 (read.deliveryDigest == null || deliveredResultDigests[id] != read.deliveryDigest) &&
-                    immutablePageIdentity(read) !in deliveredPages &&
+                    deliveredPages[immutablePageIdentity(read)].orEmpty().none { read.deliveryDigest == null || it == read.deliveryDigest } &&
                     !rangeDelivered(read, delivered)
             }
             if (pending.size < 2) return pending.mapValues { it.value.deliveryDigest }
             val bodies = exchanges.flatMap { it.results }.associateBy { it.callId }
-            val witnesses = mutableMapOf<List<String>, String>()
+            val witnesses = mutableMapOf<Pair<List<String>, String?>, String>()
             for ((id, read) in pending) {
                 val identity = immutablePageIdentity(read) ?: continue
                 val body = bodies[id]?.content ?: continue
@@ -221,10 +223,10 @@ internal object GitHubReplayRecovery {
                     envelope(body)?.get("schema") == JsonPrimitive("github.operation.v1") &&
                     ToolResultDeliveryProof.digest(body) == read.deliveryDigest
                 ) {
-                    witnesses[identity] = id
+                    witnesses[identity to read.deliveryDigest] = id
                 }
             }
-            return pending.filter { (id, read) -> immutablePageIdentity(read)?.let(witnesses::get)?.let { it == id } != false }
+            return pending.filter { (id, read) -> immutablePageIdentity(read)?.let { witnesses[it to read.deliveryDigest] }?.let { it == id } != false }
                 .mapValues { (_, read) -> read.deliveryDigest }
         }
 
@@ -232,7 +234,13 @@ internal object GitHubReplayRecovery {
             if (read.deliveryDigest == null) return false
             val range = read.range ?: return false
             val identity = immutableRangeIdentity(read) ?: return false
-            return range.coveredBy(delivered.filter { immutableRangeIdentity(it) == identity }.mapNotNull { it.range })
+            val page = immutablePageIdentity(read)
+            return range.coveredBy(
+                delivered.filter {
+                    immutableRangeIdentity(it) == identity &&
+                        (immutablePageIdentity(it) != page || it.deliveryDigest == read.deliveryDigest)
+                }.mapNotNull { it.range }
+            )
         }
 
         private fun immutableRangeIdentity(read: VerifiedRead): List<String>? {

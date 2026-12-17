@@ -52,18 +52,27 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 internal enum class DashboardLayout { ADAPTIVE, MISSION_CONTROL, TIMELINE, COMPACT }
 
 internal enum class DashboardSection(val label: String) {
-    OVERVIEW("Execution overview"), MISSION("Mission Control"), TIMELINE("Execution timeline"),
-    REPOSITORY("Repository overview"), CI("CI and workflow results"), FLOW("Neural execution flow"),
-    FINDINGS("Key findings"), IMPLEMENTATION("Implementation tracker"), INTELLIGENCE("Intelligence monitor"),
-    GATEWAY("Gateway monitor"), FILES("Files and changes"), ROOT_CAUSE("Root cause analysis"),
-    LOGS("Technical evidence and logs"), RECOVERY("Recovery and continuation"), REPORT("Final execution report")
+    OVERVIEW("Execution overview"),
+    MISSION("Mission Control"),
+    TIMELINE("Execution timeline"),
+    REPOSITORY("Repository overview"),
+    CI("CI and workflow results"),
+    FLOW("Neural execution flow"),
+    FINDINGS("Key findings"),
+    IMPLEMENTATION("Implementation tracker"),
+    INTELLIGENCE("Intelligence monitor"),
+    GATEWAY("Gateway monitor"),
+    FILES("Files and changes"),
+    ROOT_CAUSE("Root cause analysis"),
+    LOGS("Technical evidence and logs"),
+    RECOVERY("Recovery and continuation"),
+    REPORT("Final execution report")
 }
 
 private fun ExecutionState.label() = name.lowercase().replaceFirstChar { it.uppercase() }
@@ -131,41 +140,50 @@ internal fun GitHubExecutionDashboard(
             }
             TextButton(onClick = { settings = !settings }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Display") }
         }
-        if (settings) DashboardCard("Status display settings") {
-            DashboardLayout.entries.forEach { option ->
-                FilterChip(selected = layout == option, onClick = {
-                    layout = option
-                    prefs.edit().putString("layout", option.name).apply()
-                }, label = { Text(option.name.lowercase().replace('_', ' ')) })
-            }
-            FilterChip(selected = motion, onClick = {
-                motion = !motion
-                prefs.edit().putBoolean("motion", motion).apply()
-            }, label = { Text("Animations") })
-            Text("${visible.size}/15 components", style = MaterialTheme.typography.labelMedium)
-            DashboardSection.entries.forEach { section ->
-                FilterChip(selected = section in visible, onClick = {
-                    visible = if (section in visible) visible - section else visible + section
-                    prefs.edit().putBoolean(section.name, section in visible).apply()
-                }, label = { Text(section.label) })
+        if (settings) {
+            DashboardCard("Status display settings") {
+                DashboardLayout.entries.forEach { option ->
+                    FilterChip(selected = layout == option, onClick = {
+                        layout = option
+                        prefs.edit().putString("layout", option.name).apply()
+                    }, label = { Text(option.name.lowercase().replace('_', ' ')) })
+                }
+                FilterChip(selected = motion, onClick = {
+                    motion = !motion
+                    prefs.edit().putBoolean("motion", motion).apply()
+                }, label = { Text("Animations") })
+                Text("${visible.size}/15 components", style = MaterialTheme.typography.labelMedium)
+                DashboardSection.entries.forEach { section ->
+                    FilterChip(selected = section in visible, onClick = {
+                        visible = if (section in visible) visible - section else visible + section
+                        prefs.edit().putBoolean(section.name, section in visible).apply()
+                    }, label = { Text(section.label) })
+                }
             }
         }
-        if (critical || DashboardSection.OVERVIEW in visible) DashboardCard("Execution overview") {
-            Text(boundJob?.state ?: projection.status.label(), style = MaterialTheme.typography.headlineSmall,
-                color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            if (projection.status == ExecutionState.RUNNING && animationsEnabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (projection.verifiedRequirements != null && projection.totalRequirements != null && projection.totalRequirements > 0) {
-                Text("${projection.verifiedRequirements}/${projection.totalRequirements} requirements verified")
-                LinearProgressIndicator(progress = { projection.verifiedRequirements.toFloat() / projection.totalRequirements }, modifier = Modifier.fillMaxWidth())
-            } else Text("Requirement progress unverified", style = MaterialTheme.typography.bodySmall)
-            Text("Intelligence · ${state.profileSettings.intelligenceLevel.name.lowercase().replace('_', ' ')}")
-            Text("Profile · ${profileName ?: "Not selected"}")
-            Text("Execution · ${if (boundJob != null) "Gateway" else "Local or hybrid"}")
-            Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
-            val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
-            val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
-            if (start != null) Text("Elapsed · ${((end ?: now / 1000) - start).coerceAtLeast(0)} s")
-            if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
+        if (critical || DashboardSection.OVERVIEW in visible) {
+            DashboardCard("Execution overview") {
+                Text(
+                    boundJob?.state ?: projection.status.label(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+                if (projection.status == ExecutionState.RUNNING && animationsEnabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (projection.verifiedRequirements != null && projection.totalRequirements != null && projection.totalRequirements > 0) {
+                    Text("${projection.verifiedRequirements}/${projection.totalRequirements} requirements verified")
+                    LinearProgressIndicator(progress = { projection.verifiedRequirements.toFloat() / projection.totalRequirements }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    Text("Requirement progress unverified", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Intelligence · ${state.profileSettings.intelligenceLevel.name.lowercase().replace('_', ' ')}")
+                Text("Profile · ${profileName ?: "Not selected"}")
+                Text("Execution · ${if (boundJob != null) "Gateway" else "Local or hybrid"}")
+                Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
+                val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
+                val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
+                if (start != null) Text("Elapsed · ${((end ?: now / 1000) - start).coerceAtLeast(0)} s")
+                if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
+            }
         }
         if (layout == DashboardLayout.COMPACT) {
             Text("${selection.fullName} · ${selection.ref} · ${projection.completedCalls} completed calls")
@@ -238,13 +256,15 @@ internal fun GitHubExecutionDashboard(
                             projection.operations.filter { it.error }.takeLast(10).forEach { Text("${it.title} · failed") }
                             Text("Suspected causes require supporting evidence.", style = MaterialTheme.typography.bodySmall)
                         }
-                        DashboardSection.IMPLEMENTATION -> if (boundJob != null) DashboardCard(section.label) {
-                            Text("Changed files · ${boundJob.changedFiles.size}")
-                            boundJob.acceptance.forEach { criterion ->
-                                Text("${criterion.id} · ${criterion.checks.joinToString("; ")}", style = MaterialTheme.typography.bodySmall)
+                        DashboardSection.IMPLEMENTATION -> if (boundJob != null) {
+                            DashboardCard(section.label) {
+                                Text("Changed files · ${boundJob.changedFiles.size}")
+                                boundJob.acceptance.forEach { criterion ->
+                                    Text("${criterion.id} · ${criterion.checks.joinToString("; ")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("Verification · ${projection.verifiedRequirements?.toString() ?: "Unverified"}/${projection.totalRequirements ?: "Unknown"}")
+                                Text("Tests reported · ${boundJob.tests.size}")
                             }
-                            Text("Verification · ${projection.verifiedRequirements?.toString() ?: "Unverified"}/${projection.totalRequirements ?: "Unknown"}")
-                            Text("Tests reported · ${boundJob.tests.size}")
                         }
                         DashboardSection.INTELLIGENCE -> DashboardCard(section.label) {
                             Text("Model · ${projection.runs.map { it.modelSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
@@ -254,26 +274,32 @@ internal fun GitHubExecutionDashboard(
                             Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
                             Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
                         }
-                        DashboardSection.GATEWAY -> if (boundJob != null) DashboardCard(section.label) {
-                            Text("Job · ${boundJob.id}")
-                            Text("State · ${boundJob.state}")
-                            Text("Revision · ${boundJob.revision}")
-                            Text("Recovery attempts · ${boundJob.repairAttempts}")
-                        }
-                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true) DashboardCard(section.label) {
-                            val before = boundJob.sourceSha
-                            val after = boundJob.headSha
-                            if (before != null && after != null) {
-                                TextButton(onClick = { open(links?.compare(before, after)) }) { Text("View revision diff") }
-                            }
-                            boundJob.changedFiles.take(100).forEach { path ->
-                                TextButton(onClick = { open(links?.source(path, boundJob.headSha ?: headSha)) }) { Text(path) }
+                        DashboardSection.GATEWAY -> if (boundJob != null) {
+                            DashboardCard(section.label) {
+                                Text("Job · ${boundJob.id}")
+                                Text("State · ${boundJob.state}")
+                                Text("Revision · ${boundJob.revision}")
+                                Text("Recovery attempts · ${boundJob.repairAttempts}")
                             }
                         }
-                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0) DashboardCard(section.label) {
-                            Text("Symptom · ${projection.failedCalls} failed operations")
-                            Text("Cause · Unverified")
-                            Text("Inspect the technical evidence and CI logs before assigning a cause.")
+                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true) {
+                            DashboardCard(section.label) {
+                                val before = boundJob.sourceSha
+                                val after = boundJob.headSha
+                                if (before != null && after != null) {
+                                    TextButton(onClick = { open(links?.compare(before, after)) }) { Text("View revision diff") }
+                                }
+                                boundJob.changedFiles.take(100).forEach { path ->
+                                    TextButton(onClick = { open(links?.source(path, boundJob.headSha ?: headSha)) }) { Text(path) }
+                                }
+                            }
+                        }
+                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0) {
+                            DashboardCard(section.label) {
+                                Text("Symptom · ${projection.failedCalls} failed operations")
+                                Text("Cause · Unverified")
+                                Text("Inspect the technical evidence and CI logs before assigning a cause.")
+                            }
                         }
                         DashboardSection.LOGS -> DashboardCard(section.label) {
                             var query by rememberSaveable { mutableStateOf("") }
@@ -296,29 +322,37 @@ internal fun GitHubExecutionDashboard(
                                 context.startActivity(Intent.createChooser(intent, "Share redacted receipts"))
                             }, enabled = report.isNotBlank()) { Text("Export receipts") }
                         }
-                        DashboardSection.RECOVERY -> if (critical) DashboardCard(section.label) {
-                            Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
-                            Text("Interruption · ${projection.status.label()}")
-                            recoveryDetails()
+                        DashboardSection.RECOVERY -> if (critical) {
+                            DashboardCard(section.label) {
+                                Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
+                                Text("Interruption · ${projection.status.label()}")
+                                recoveryDetails()
+                            }
                         }
-                        DashboardSection.REPORT -> if (projection.status in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) DashboardCard(section.label) {
-                            Text("Outcome · ${projection.status.label()}")
-                            Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
-                            Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
+                        DashboardSection.REPORT -> if (projection.status in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) {
+                            DashboardCard(section.label) {
+                                Text("Outcome · ${projection.status.label()}")
+                                Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
+                                Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
+                            }
                         }
                         DashboardSection.OVERVIEW -> Unit
                     }
                     Unit
                 }
-                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        sections.filterIndexed { index, _ -> index % 2 == 0 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            sections.filterIndexed { index, _ -> index % 2 == 0 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            sections.filterIndexed { index, _ -> index % 2 == 1 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                        }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        sections.filterIndexed { index, _ -> index % 2 == 1 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        sections.forEach { androidx.compose.runtime.key(it) { content(it) } }
                     }
-                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    sections.forEach { androidx.compose.runtime.key(it) { content(it) } }
                 }
             }
         }
@@ -328,9 +362,12 @@ internal fun GitHubExecutionDashboard(
 
 @Composable
 private fun DashboardCard(title: String, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) {},
-        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .24f))) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) {},
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .24f))
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             content()
@@ -352,8 +389,10 @@ private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
         Modifier.fillMaxWidth().height(320.dp).clipToBounds().pointerInput(job.id) {
             detectTransformGestures { _, delta, scale, _ ->
                 zoom = (zoom * scale).coerceIn(.5f, 2f)
-                pan = Offset((pan.x + delta.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
-                    (pan.y + delta.y).coerceIn(-nodes.size * 56.dp.toPx() * zoom, size.height.toFloat()))
+                pan = Offset(
+                    (pan.x + delta.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
+                    (pan.y + delta.y).coerceIn(-nodes.size * 56.dp.toPx() * zoom, size.height.toFloat())
+                )
             }
         }
     ) {
@@ -384,9 +423,11 @@ private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
             }
         ) {
             nodes.forEach { node ->
-                TextButton(onClick = { selected = if (selected == node.id) null else node.id },
+                TextButton(
+                    onClick = { selected = if (selected == node.id) null else node.id },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 36.dp)) {
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 36.dp)
+                ) {
                     Text(node.id, style = MaterialTheme.typography.titleSmall)
                 }
             }

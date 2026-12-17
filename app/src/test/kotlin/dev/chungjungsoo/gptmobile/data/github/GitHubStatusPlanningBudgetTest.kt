@@ -224,7 +224,7 @@ class GitHubStatusPlanningBudgetTest {
         assertEquals(JsonPrimitive(head), checksOnly.arguments["commit_sha"])
         val shadowCandidates = mutableListOf<ProviderEvent.ToolCall>()
         val shadow = requireNotNull(GitHubStatusRequest.nextCall(tools, rows, now, 0, task, "owner/repo", 30, listOf(criteria[2]), protectLastPages = false, observeCandidate = shadowCandidates::add))
-        assertEquals(JsonPrimitive("list"), shadow.arguments["action"])
+        assertEquals(checksOnly.arguments, shadow.arguments)
         assertEquals(checksOnly.arguments, shadowCandidates.single().arguments)
     }
 

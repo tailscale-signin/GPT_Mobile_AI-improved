@@ -55,10 +55,13 @@ class SavedPageReadingIntegrityTest {
     @Test
     fun damagedReadingDoesNotDiscardIndependentVerifiedRows() {
         val other = buildJsonObject {
-            put("other", buildJsonObject {
-                put("invocation_sha256", "c".repeat(64))
-                put("body_sha256", "d".repeat(64))
-            })
+            put(
+                "other",
+                buildJsonObject {
+                    put("invocation_sha256", "c".repeat(64))
+                    put("body_sha256", "d".repeat(64))
+                }
+            )
         }
         val first = SavedPageReading.append(null, source(), "First finding.")
         val damaged = SavedPageReading.append(first, other, "Untrusted finding.")

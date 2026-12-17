@@ -848,7 +848,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
                 consumedCallIds = state.consumedCallIds,
                 deliveredResultDigests = state.deliveredResultDigests,
                 savedPageReading = state.savedPageReading,
-                savedPageReadingRecovery = state.quarantinedReading?.notice.takeIf { state.savedPageReading == null },
+                savedPageReadingRecovery = state.quarantinedReading?.notice,
                 // Observe these receipts once, but replay the assistant batch only
                 // after its unsettled members also have terminal results.
                 pendingCompletedExchange = pendingCompleted.takeIf { it.isNotEmpty() }?.let { settled ->
@@ -873,7 +873,7 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             // Both dispatcher handoffs must complete before releasing the guard.
             // A cancelled snapshot must leave the next restoration fenced.
             providerRecoveryValidated = true
-            return snapshot.copy(consumedCallIds = current.consumedCallIds, deliveredResultDigests = current.deliveredResultDigests, savedPageReading = current.savedPageReading, savedPageReadingRecovery = current.quarantinedReading?.notice.takeIf { current.savedPageReading == null }, jobContext = current.jobContext)
+            return snapshot.copy(consumedCallIds = current.consumedCallIds, deliveredResultDigests = current.deliveredResultDigests, savedPageReading = current.savedPageReading, savedPageReadingRecovery = current.quarantinedReading?.notice, jobContext = current.jobContext)
         }
         return snapshot
     }

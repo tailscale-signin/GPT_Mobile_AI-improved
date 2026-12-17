@@ -379,7 +379,7 @@ internal object GitHubChecklistSchedule {
         } else {
             null
         }
-        // Representative read-only suites establish breadth before spending their
+        // Read-only suites establish breadth before spending their
         // remaining allowance on nonurgent remote continuations. The exact page
         // recipes stay retained; neither the denominator nor the scope changes.
         val breadthPending = preferBreadth && acquisitionAllowed && (pendingReads.isNotEmpty() || hiddenPending.isNotEmpty())

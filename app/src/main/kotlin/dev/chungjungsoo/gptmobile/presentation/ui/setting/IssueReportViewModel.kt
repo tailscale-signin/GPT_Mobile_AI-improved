@@ -63,13 +63,13 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
     internal val routes = mutableRoutes.asStateFlow()
     internal val route = mutableRoute.asStateFlow()
     internal val draft = mutableDraft.asStateFlow()
-    internal val submission = combine(mutableReports, selectedReport) { reports, selected ->
-        reports.firstOrNull { it.reportId == selected?.reportId }
-            ?.takeUnless { selected?.closeWhenSent == true && it.state == IssueReportOutbox.State.SENT }
-    }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    internal val success = combine(mutableReports, selectedReport) { reports, selected ->
-        reports.firstOrNull { selected != null && it.reportId == selected.reportId && selected.closeWhenSent && it.state == IssueReportOutbox.State.SENT }
+    internal data class SubmissionPresentation(val report: IssueReportOutbox.Entry, val showSuccess: Boolean)
+    // A single emission owns the progress-to-success transition. Independent flows
+    // can briefly remove the dialog or expose an unrelated pending incident.
+    internal val submissionPresentation = combine(mutableReports, selectedReport) { reports, selected ->
+        reports.firstOrNull { it.reportId == selected?.reportId }?.let { report ->
+            SubmissionPresentation(report, selected?.closeWhenSent == true && report.state == IssueReportOutbox.State.SENT)
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     internal val receipts = combine(mutableReports, selectedReport, announced) { reports, selected, seen ->
         reports.filter { it.reportId != selected?.reportId && it.state in setOf(IssueReportOutbox.State.SENT, IssueReportOutbox.State.FAILED) && it.receiptKey !in seen }
@@ -242,7 +242,7 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
 
     internal fun finishSuccess(reportId: String) {
         val selected = selectedReport.value
-        if (selected == null || selected.reportId != reportId || !selected.closeWhenSent || success.value?.reportId != reportId) return
+        if (selected == null || selected.reportId != reportId || !selected.closeWhenSent || mutableReports.value.none { it.reportId == reportId && it.state == IssueReportOutbox.State.SENT }) return
         closeSubmission()
     }
 
@@ -422,6 +422,9 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
                     }
                 }
                 val saved = IssueReportWorker.enqueue(context, report, approvedRoute, incident)
+                // Publish the saved entry before changing modal ownership so the
+                // submission dialog never waits for the next WorkManager refresh.
+                mutableReports.update { reports -> if (reports.any { it.reportId == saved.reportId }) reports else listOf(saved) + reports }
                 if (owner == modalGeneration) {
                     if (incident == null) {
                         mutableManual.value = false

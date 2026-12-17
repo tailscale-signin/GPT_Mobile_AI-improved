@@ -28,6 +28,17 @@ class CrawlerCompanionTest {
         assertThrows(IllegalArgumentException::class.java) { CrawlerCompanionEvidence.normalize(Json.parseToJsonElement("""{"schemaVersion":1,"operation":"fetch","error":{"code":"PERMISSION_DENIED"}}"""), "https://example.org") }
     }
 
+    @Test fun discoveryIndexCannotBeImportedAsCompleteArticleEvidence() {
+        val body = "<rss/>"
+        val hash = crawlHash(body)
+        val payload = Json.parseToJsonElement("""{"schemaVersion":1,"operation":"fetch","data":{"evidence":{"outputTruncated":false,"chunks":[{"document":{"sourceId":"index","documentRevision":"revision","requestedUrl":"https://example.org/feed","resolvedUrl":"https://example.org/feed","storedCharacters":6,"retrievalStatus":"readable","coverage":{"discoveryOnly":true}},"text":"$body","textHash":"$hash","startOffset":0,"endOffset":6,"offsetUnit":"UNICODE_CODE_POINT_V1"}]}}}""")
+        val normalized = CrawlerCompanionEvidence.normalize(payload, "https://example.org/feed") as kotlinx.serialization.json.JsonObject
+        assertEquals(JsonPrimitive(true), normalized["truncated"])
+        val metadata = normalized["citationMetadata"] as kotlinx.serialization.json.JsonObject
+        assertEquals(JsonPrimitive(true), metadata["discoveryOnly"])
+        assertEquals(JsonPrimitive(body), normalized["content"])
+    }
+
     @Test fun nestedIntelligencePolicyUsesTheSameUnicodeCanonicalSignature() {
         val payload = buildJsonObject {
             put("principal", "profile")

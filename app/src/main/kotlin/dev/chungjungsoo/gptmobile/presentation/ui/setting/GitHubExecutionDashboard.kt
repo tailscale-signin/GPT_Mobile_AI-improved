@@ -74,7 +74,7 @@ internal fun GitHubExecutionDashboard(
     selection: GitHubRepositoryContext,
     headSha: String,
     job: GatewayEngineeringJob?,
-    endpoint: String,
+    endpoint: String?,
     profileName: String?,
     connection: ToolConnection,
     statusModel: GitHubLiveStatusViewModel,

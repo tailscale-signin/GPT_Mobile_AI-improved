@@ -28,7 +28,7 @@ import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 
 @Composable
-internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, onRun: (GitHubQuickWorkflow) -> Unit) {
+internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, running: Boolean = false, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, onRun: (GitHubQuickWorkflow) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var configured by remember(workflows) { mutableStateOf<GitHubQuickWorkflow?>(null) }
     configured?.let { workflow ->
@@ -46,7 +46,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (!enabled) {
-                        Text("You can inspect these settings while a response is running. Run is available when the composer is ready.", style = MaterialTheme.typography.bodySmall)
+                        Text("Finish preparing or sending the current draft before submitting a workflow.", style = MaterialTheme.typography.bodySmall)
                     }
                     if (workflow.id == "integration") {
                         Text("Execution", style = MaterialTheme.typography.titleSmall)
@@ -101,7 +101,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
                     }
                     configured = null
                     onRun(workflow.copy(prompt = prompt))
-                }) { Text("Run workflow") }
+                }) { Text(if (running) "Queue workflow" else "Run workflow") }
             },
             dismissButton = { TextButton(onClick = { configured = null }) { Text("Cancel") } }
         )
@@ -121,6 +121,7 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
                     }
                 )
             }
+            if (workflows.isEmpty()) DropdownMenuItem(text = { Text("No workflows configured") }, enabled = false, onClick = {})
             workflows.forEach { workflow ->
                 DropdownMenuItem(text = { Text(workflow.title) }, leadingIcon = { ThemeIcon(Icons.Rounded.AccountTree, null) }, onClick = {
                     expanded = false

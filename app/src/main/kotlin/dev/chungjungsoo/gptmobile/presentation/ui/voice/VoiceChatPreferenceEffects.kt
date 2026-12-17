@@ -101,6 +101,8 @@ internal fun VoiceChatRestorePreferencesEffect(
                 recognitionComputeAutomatic = saved.recognitionComputeAutomatic
                 recognitionThreads = saved.recognitionThreads
                 captions = saved.captions
+                savedState.quickReplies.value = saved.quickReplies
+                savedState.translationTextSize.intValue = saved.translationTextSize
                 editBeforeSend = saved.review
                 spokenReplies = saved.spokenReplies
                 buttonSounds = saved.buttonSounds

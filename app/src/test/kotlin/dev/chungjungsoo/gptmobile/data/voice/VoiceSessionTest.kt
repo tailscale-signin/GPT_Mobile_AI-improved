@@ -11,6 +11,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceSessionTest {
+    @Test fun followUpsRequireNaturalCompletionAndCannotSubmitTwice() {
+        val audio = Audio()
+        val sent = mutableListOf<String>()
+        val session = VoiceSession(audio, { sent += it; true }, {})
+        try {
+            session.access(true, false, true)
+            assertTrue(session.beginMessage("answer", manual = true))
+            session.reply("answer", "A useful answer.")
+            session.sendFollowUp("A useful answer.", "Expand")
+            assertTrue(sent.isEmpty())
+            audio.done?.invoke()
+            assertTrue(session.state.followUpsReady)
+            session.sendFollowUp("An older answer.", "Expand")
+            assertTrue(sent.isEmpty())
+            session.sendFollowUp("A useful answer.", "Expand")
+            session.sendFollowUp("A useful answer.", "Expand")
+            assertEquals(listOf("Expand"), sent)
+            assertFalse(session.state.followUpsReady)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun interruptedPlaybackDoesNotOfferFollowUps() {
+        val audio = Audio()
+        val session = VoiceSession(audio, { true }, {})
+        try {
+            session.access(true, false, true)
+            assertTrue(session.beginMessage("answer", manual = true))
+            session.reply("answer", "A useful answer.")
+            session.pause()
+            audio.done?.invoke()
+            assertFalse(session.state.followUpsReady)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun silencedInputWaitsWithoutResendingAndExplicitRetryFencesOldCallbacks() {
         val output = Audio()
         val sent = mutableListOf<String>()

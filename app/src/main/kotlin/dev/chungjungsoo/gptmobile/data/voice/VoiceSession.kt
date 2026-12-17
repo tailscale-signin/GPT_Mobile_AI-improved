@@ -107,6 +107,7 @@ data class VoiceState(
     val playbackCaption: String? = null,
     val readingDetails: Boolean = false,
     val replyComplete: Boolean = false,
+    val followUpsReady: Boolean = false,
     /** Stable through preview, playback and pause; a new reply or explicit replay gets a new owner. */
     val captionPresentationId: Long = 0,
     val translationPrompt: VoiceTranslationPrompt? = null,
@@ -334,6 +335,9 @@ class VoiceSession(
                 update(state.copy(playbackCaption = completedProjection))
             }
         }
+        if (completedSpokenReply && state.replyComplete && state.reply.isNotBlank()) {
+            update(state.copy(followUpsReady = true))
+        }
     }
     fun tick() {
         if (state.phase != VoicePhase.CLOSED && state.retryAtMillis > 0 && now() >= state.retryAtMillis) {
@@ -348,6 +352,19 @@ class VoiceSession(
         replaceDraft()
         draftPending = false
         update(state.copy(phase = VoicePhase.PAUSED, recognitionLanguage = null, notice = null))
+    }
+    /** Submit only against the completed answer currently shown. A captured draft takes priority. */
+    fun sendFollowUp(expectedReply: String, prompt: String) {
+        if (!state.followUpsReady || state.reply != expectedReply || waiting || draftPending ||
+            (state.phase != VoicePhase.PAUSED && state.transcript.isNotBlank()) || state.phase !in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING) ||
+            prompt.isBlank() || !accessAllowed()
+        ) return
+        val continueListening = listenAfterSpokenReply
+        pause("quick_reply")
+        listenAfterSpokenReply = continueListening
+        draftPending = true
+        update(state.copy(phase = VoicePhase.REVIEWING, transcript = prompt.take(8000), followUpsReady = false))
+        sendDraft(prompt)
     }
     fun sendDraft(text: String = state.transcript) {
         if (state.phase != VoicePhase.REVIEWING || !accessAllowed() || submittedDraft != null) return
@@ -420,7 +437,7 @@ class VoiceSession(
         audio.bindDiagnostics(diagnosticProbe)
         waiting = true
         draftPending = awaitsAdmission
-        update(state.copy(phase = VoicePhase.THINKING, transcript = prompt, translationPrompt = translationPrompt(prompt), recognitionTranscript = state.recognitionTranscript?.withText(prompt), recognitionLanguage = languageForSubmittedDraft(prompt), reply = "", level = 0f, readingDetails = false, replyComplete = false, captionPresentationId = captionPresentationSequence.incrementAndGet()))
+        update(state.copy(phase = VoicePhase.THINKING, transcript = prompt, translationPrompt = translationPrompt(prompt), recognitionTranscript = state.recognitionTranscript?.withText(prompt), recognitionLanguage = languageForSubmittedDraft(prompt), reply = "", level = 0f, readingDetails = false, replyComplete = false, followUpsReady = false, captionPresentationId = captionPresentationSequence.incrementAndGet()))
         if (pending != null) {
             if (!ownsPreparation(pending, submitting = true)) return
             preparingDraft = null
@@ -545,7 +562,7 @@ class VoiceSession(
         } else {
             state.translationPrompt
         }
-        update(state.copy(phase = VoicePhase.THINKING, translationPrompt = source, reply = "", notice = null, spokenRange = null, level = 0f, readingDetails = includeSpeechDetails, replyComplete = false, captionPresentationId = captionPresentationSequence.incrementAndGet()))
+        update(state.copy(phase = VoicePhase.THINKING, translationPrompt = source, reply = "", notice = null, spokenRange = null, level = 0f, readingDetails = includeSpeechDetails, replyComplete = false, followUpsReady = false, captionPresentationId = captionPresentationSequence.incrementAndGet()))
         return true
     }
     private fun update(next: VoiceState, errorCode: String = "VOICE_SESSION_FAILED", error: Throwable? = null, reportFailure: Boolean = true, failureFields: Map<String, Any?> = emptyMap()) {
@@ -561,6 +578,8 @@ class VoiceSession(
             next.captionPresentationId == state.captionPresentationId &&
             next.reply == state.reply
         state = next.copy(
+            followUpsReady = next.followUpsReady && next.reply == state.reply &&
+                !(next.phase in setOf(VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) && next.transcript.isNotBlank()),
             awaitingReply = waiting,
             hasDraft = draftPending,
             submittedDraftRequestId = submittedDraft?.requestId,

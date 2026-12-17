@@ -216,6 +216,7 @@ class AndroidVoiceAudio internal constructor(
 
     /** Empty keeps single-source recognition. A pair requests qualified offline Android language switching. */
     var translationLanguages: List<String> = emptyList()
+    var translationListening: Boolean = false
     var allowOnlineSpeech: Boolean = false
     var speechRate: Float = 1f
 
@@ -593,6 +594,13 @@ class AndroidVoiceAudio internal constructor(
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDevice)
+                if (translationListening) {
+                    // Recognition services may ignore endpoint hints. Allow short utterances
+                    // and pauses inside a sentence during live translation.
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 250L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+                }
                 if (automaticTranslation && Build.VERSION.SDK_INT >= 34) {
                     putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
                     putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(translationPair))

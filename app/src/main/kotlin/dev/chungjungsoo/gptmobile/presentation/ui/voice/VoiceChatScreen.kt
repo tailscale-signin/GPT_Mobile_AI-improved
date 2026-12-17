@@ -199,6 +199,8 @@ internal class VoiceChatSessionSavedState(
     val listenAfterPermission: MutableState<Boolean>,
     val permissionRequestInFlight: MutableState<Boolean>,
     val captions: MutableState<Boolean>,
+    val quickReplies: MutableState<Boolean>,
+    val translationTextSize: MutableIntState,
     val settingsOpen: MutableState<Boolean>,
     val draft: MutableState<String>,
     val language: MutableState<String>,
@@ -240,6 +242,8 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     listenAfterPermission = rememberSaveable { mutableStateOf(false) },
     permissionRequestInFlight = rememberSaveable { mutableStateOf(false) },
     captions = rememberSaveable { mutableStateOf(true) },
+    quickReplies = rememberSaveable { mutableStateOf(true) },
+    translationTextSize = rememberSaveable { mutableIntStateOf(36) },
     settingsOpen = rememberSaveable { mutableStateOf(false) },
     draft = rememberSaveable { mutableStateOf("") },
     language = rememberSaveable { mutableStateOf(SpeechLanguages.recognitionDefault()) },
@@ -452,6 +456,8 @@ private fun VoiceChatSessionScreen(
         session.stopAutomaticListening()
     }
     var captions by savedState.captions
+    var quickReplies by savedState.quickReplies
+    var translationTextSize by savedState.translationTextSize
     var settingsOpen by savedState.settingsOpen
     var draft by savedState.draft
     var language by savedState.language
@@ -607,7 +613,9 @@ private fun VoiceChatSessionScreen(
         localRecognition.languageTag = captureLanguage()
         localRecognition.automaticLanguages = captureLanguages()
         systemAudio.translationLanguages = captureLanguages()
+        systemAudio.translationListening = translationMode
         tuningConfiguration.apply(tuning, outputSpeechProfile().dictionaryLanguage, java.util.Locale.forLanguageTag(captureLanguage()).language)
+        audio.listeningStyle = if (translationMode) dev.chungjungsoo.gptmobile.data.voice.VoiceListeningStyle.THOUGHTFUL else tuning.listeningStyle
         systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
         model.voiceReplyPolicy = translationOutput?.target?.responsePolicy?.takeIf { translationMode }
             ?: VoiceResponsePolicy.forLanguage(replyLanguage, translationMode, portugueseProfile)
@@ -764,7 +772,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun savePreferences() {
-        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
+        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
     }
     fun useLocalTranslationRecognition() {
         if (!preferencesApplied || !translationMode) return
@@ -1173,6 +1181,8 @@ private fun VoiceChatSessionScreen(
                     kokoroVoice = kokoroVoice,
                     editBeforeSend = editBeforeSend,
                     captions = captions,
+                    quickReplies = quickReplies,
+                    translationTextSize = translationTextSize,
                     spokenReplies = spokenReplies,
                     buttonSounds = buttonSounds,
                     kokoroModel = kokoroModel,
@@ -1248,6 +1258,8 @@ private fun VoiceChatSessionScreen(
                         savePreferences()
                     },
                     changeCaptions = ::changeAssistantCaptions,
+                    changeQuickReplies = { quickReplies = it; savePreferences() },
+                    changeTranslationTextSize = { translationTextSize = it; savePreferences() },
                     changeSpokenReplies = ::setSpokenReplies,
                     changeButtonSounds = {
                         buttonSounds = it
@@ -1621,6 +1633,8 @@ private fun VoiceChatSessionScreen(
                     profiles = profiles.filter { it.enabled },
                     selectedProfileId = selectedProfile?.uid,
                     captions = captions,
+                    quickReplies = quickReplies,
+                    translationTextSize = translationTextSize,
                     session = state,
                     status = status,
                     remaining = remaining,
@@ -1702,6 +1716,7 @@ private fun VoiceChatSessionScreen(
                         session.editDraft(draft)
                     },
                     sendDraft = { session.sendDraft(draft) },
+                    sendFollowUp = { reply, prompt -> session.sendFollowUp(reply, prompt) },
                     listen = { listen() },
                     recordAgain = {
                         session.discardDraft()

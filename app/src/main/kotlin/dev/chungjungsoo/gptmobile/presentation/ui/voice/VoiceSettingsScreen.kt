@@ -96,7 +96,9 @@ internal data class VoiceSettingsUiState(
     val modelChangeRunning: Boolean,
     val modelChangeError: String?,
     val benchmarkRunning: Boolean = false,
-    val speechBackend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT
+    val speechBackend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT,
+    val quickReplies: Boolean = true,
+    val translationTextSize: Int = 36
 )
 
 internal class VoiceSettingsActions(
@@ -112,6 +114,8 @@ internal class VoiceSettingsActions(
     val selectRecognitionThreads: (Int) -> Unit,
     val changeReview: (Boolean) -> Unit,
     val changeCaptions: (Boolean) -> Unit,
+    val changeQuickReplies: (Boolean) -> Unit = {},
+    val changeTranslationTextSize: (Int) -> Unit = {},
     val changeSpokenReplies: (Boolean) -> Unit,
     val changeButtonSounds: (Boolean) -> Unit,
     val selectKokoroThreads: (Int) -> Unit,
@@ -184,6 +188,7 @@ internal fun VoiceSettingsScreen(
                             enabled = !state.session.awaitingReply
                         )
                         VoiceSettingSwitch("AI reply captions", state.captions, actions.changeCaptions)
+                        VoiceSettingSwitch("Intelligent quick replies", state.quickReplies, actions.changeQuickReplies)
                         VoiceSettingSwitch("Spoken replies", state.spokenReplies, actions.changeSpokenReplies)
                         VoiceSettingSwitch("Review before sending", state.editBeforeSend, actions.changeReview)
                         VoiceSettingSwitch("Button sounds", state.buttonSounds, actions.changeButtonSounds)
@@ -191,6 +196,11 @@ internal fun VoiceSettingsScreen(
                 }
                 VoiceSettingsTab.LANGUAGES -> {
                     VoiceSettingsCard("Reply & translation") { languageContent() }
+                    VoiceSettingsCard("Translation text size") {
+                        listOf(22, 28, 36, 48).forEach { size ->
+                            TextButton(onClick = { actions.changeTranslationTextSize(size) }) { Text("${size} sp" + if (state.translationTextSize == size) " ✓" else "") }
+                        }
+                    }
                     VoiceSettingsCard("What you speak") {
                         RecognitionLanguageChoice(state.language, state.recognitionBackend, state.recognitionConfiguration.model, actions.changeLanguage)
                     }

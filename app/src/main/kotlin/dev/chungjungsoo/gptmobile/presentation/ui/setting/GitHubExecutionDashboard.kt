@@ -133,6 +133,9 @@ internal fun GitHubExecutionDashboard(
         }
     }
     val animationsEnabled = motion && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val currentChecks = live.rows.filter { it.parentId == null && headSha.isNotBlank() && it.headSha.equals(headSha, true) }
+    val failedChecks = currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
+    val activeCalls = projection.operations.count { it.state == ExecutionState.RUNNING }
     val now by produceState(System.currentTimeMillis(), projection.status, lifecycle) {
         if (projection.status == ExecutionState.RUNNING) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -196,6 +199,19 @@ internal fun GitHubExecutionDashboard(
                         else -> Text("Requirement progress unverified", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DashboardMetric("Completed calls", projection.completedCalls.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                    DashboardMetric("Failed calls", projection.failedCalls.toString(), MaterialTheme.colorScheme.error, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DashboardMetric("Active calls", activeCalls.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                    DashboardMetric(
+                        "Observed failed runs",
+                        if (live.checkedAt == null || currentChecks.isEmpty()) "Unknown" else failedChecks.toString(),
+                        MaterialTheme.colorScheme.error,
+                        Modifier.weight(1f)
+                    )
+                }
                 Text("Intelligence · ${state.profileSettings.intelligenceLevel.name.lowercase().replace('_', ' ')}")
                 Text("Profile · ${profileName ?: "Not selected"}")
                 Text("Execution · ${if (boundJob != null) "Gateway" else "Local or hybrid"}")
@@ -243,8 +259,8 @@ internal fun GitHubExecutionDashboard(
                             }
                         }
                         DashboardSection.CI -> DashboardCard(section.label) {
-                            val current = live.rows.filter { it.parentId == null && it.headSha.equals(headSha, true) }
-                            Text("Failed runs · ${current.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }}")
+                            val current = currentChecks
+                            Text("Observed failed runs · ${if (current.isEmpty()) "Unknown" else failedChecks.toString()}")
                             if (live.checkedAt == null) Text("Checks not yet observed")
                             current.take(8).forEach { row ->
                                 var expanded by rememberSaveable(row.id) { mutableStateOf(false) }
@@ -321,7 +337,19 @@ internal fun GitHubExecutionDashboard(
                                 Text("Job · ${boundJob.id}")
                                 Text("State · ${boundJob.state}")
                                 Text("Revision · ${boundJob.revision}")
-                                Text("Recovery attempts · ${boundJob.repairAttempts}")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DashboardMetric("Repair attempts", boundJob.repairAttempts.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                                    DashboardMetric("Worker records", boundJob.workspaceWorkers.size.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                }
+                                Text("Durable detach · ${if (boundJob.detachSafe) "Supported for job" else "Not confirmed"}")
+                                boundJob.executionMode?.let { Text("Reported execution mode · ${redactLogMessage(it)}") }
+                                boundJob.workspaceNextAction?.let {
+                                    Text("Reported next action · ${redactLogMessage(it.take(400))}")
+                                }
+                                boundJob.batchProgress?.let { batch ->
+                                    Text(redactLogMessage(batch.readableLabel))
+                                }
+                                Text("Worker records are reported job data, not a live host utilization measurement.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true || staged.isNotEmpty() || patchStage != null) {
@@ -358,8 +386,12 @@ internal fun GitHubExecutionDashboard(
                                 live.rows.filter { it.status == "failure" && it.headSha.equals(headSha, true) }.take(5).forEach { row ->
                                     TextButton(onClick = { open(row.url) }) { Text("${row.title} · attempt ${row.attempt}") }
                                 }
-                                Text("Verified cause · Unavailable")
+                                Text("Verified cause · Unavailable", color = MaterialTheme.colorScheme.tertiary)
+                                boundJob?.workspaceNextAction?.let {
+                                    Text("Reported next action · ${redactLogMessage(it.take(400))}")
+                                }
                                 Text("Post-repair verification · ${projection.verifiedRequirements?.let { "$it requirements verified" } ?: "Unavailable"}")
+                                Text("A completed operation or passing check does not by itself establish the cause.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         DashboardSection.LOGS -> DashboardCard(section.label) {
@@ -431,6 +463,21 @@ internal fun GitHubExecutionDashboard(
             }
         }
         if (details && DashboardSection.CI in visible) repositoryDetails()
+    }
+}
+
+@Composable
+internal fun DashboardMetric(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = lerp(MaterialTheme.colorScheme.surfaceContainerLow, accent, .06f),
+        border = BorderStroke(1.dp, accent.copy(alpha = .30f))
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

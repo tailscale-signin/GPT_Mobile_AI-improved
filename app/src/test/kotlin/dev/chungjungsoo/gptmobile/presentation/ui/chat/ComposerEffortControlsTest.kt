@@ -63,6 +63,27 @@ class ComposerEffortControlsTest {
         }
     }).around(compose)
 
+    @Test fun workflowStaysInPlaceWithStopImmediatelyToItsLeft() {
+        val running = mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                ChatInputBox(
+                    attachmentsEnabled = false,
+                    isRunning = running.value,
+                    showWorkflow = true
+                )
+            }
+        }
+        val workflow = compose.onNodeWithTag("github_workflows")
+        val idleBounds = workflow.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("chat_stop").assertDoesNotExist()
+        compose.runOnIdle { running.value = true }
+        val executingBounds = workflow.fetchSemanticsNode().boundsInRoot
+        val stopBounds = compose.onNodeWithTag("chat_stop").fetchSemanticsNode().boundsInRoot
+        assertEquals(idleBounds.right, executingBounds.right, 1f)
+        assertTrue(stopBounds.right <= executingBounds.left)
+    }
+
     private class Fixture(text: String) {
         val input = TextFieldState(text)
         val effort = mutableStateOf<IntelligenceEffort?>(IntelligenceEffort.BALANCED)

@@ -523,8 +523,8 @@ fun OpponentChatBubble(
                                         hasError = isError
                                     )
                                 }
-                                if (githubTask != null && (holdGitHubAnswer || githubPresentation?.progressOnly != true && timeline.any { publicCheckpointLine(it) != null })) {
-                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, expanded = true, active = isLoading)
+                                if (githubTask != null && (holdGitHubAnswer || timeline.any { publicCheckpointLine(it) != null })) {
+                                    GitHubLiveProgressCard(timeline, githubTask, toolEvents, active = isLoading)
                                 }
                                 if (githubPresentation?.progressOnly == true) {
                                     Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

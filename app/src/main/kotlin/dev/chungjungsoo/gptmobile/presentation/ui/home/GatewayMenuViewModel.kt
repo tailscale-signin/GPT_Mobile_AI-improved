@@ -36,6 +36,7 @@ internal data class GatewayMenuConnection(
     val model: String = "",
     val configurationRevision: String? = null
 ) {
+    val canShowGatewayTab: Boolean get() = availability.isConnected && verifiedScope != null
     val canBrowseHistory: Boolean get() = availability.isConnected || verifiedScope != null
     val navigationIdentity: String get() = gatewayIdentityKey(routeIdentity, verifiedScope?.configurationRevision.orEmpty(), verifiedScope?.gatewayId.orEmpty(), verifiedScope?.principalId.orEmpty())
 }
@@ -84,8 +85,12 @@ internal fun gatewayMenuConnections(
                                     val remembered = knownProfiles.remember(profile, direct.instanceId, revision, direct.conversationSyncSupported)
                                     // Retain the durable installation and account identity while
                                     // online so a later offline submission can bind to it.
-                                    if (remembered && direct.isConnected && direct.conversationSyncSupported &&
-                                        inputs.scopes[profile.uid] == null && jobs != null && config != null
+                                    if (remembered &&
+                                        direct.isConnected &&
+                                        direct.conversationSyncSupported &&
+                                        inputs.scopes[profile.uid] == null &&
+                                        jobs != null &&
+                                        config != null
                                     ) {
                                         try {
                                             val identity = jobs.identity(config)

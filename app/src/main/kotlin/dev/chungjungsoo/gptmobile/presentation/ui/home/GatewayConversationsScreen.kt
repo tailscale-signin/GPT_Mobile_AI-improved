@@ -87,12 +87,11 @@ internal fun GatewayConversationsScreen(
 ) {
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val gatewayOnline = connections.any { it.availability.isConnected }
-    var wasOnline by remember { mutableStateOf(gatewayOnline) }
+    val gatewayOnline = connections.any { it.canShowGatewayTab }
     LaunchedEffect(gatewayOnline) {
-        if (gatewayOnline) wasOnline = true
-        else if (wasOnline) onBack()
+        if (!gatewayOnline) onBack()
     }
+    if (!gatewayOnline) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val selected = connections.firstOrNull { it.profileUid == state.connectionUid }
     var searching by rememberSaveable { mutableStateOf(false) }

@@ -181,9 +181,10 @@ fun HomeScreen(
     navigateToGateway: () -> Unit = {},
     onSearchMatchClick: ((dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch) -> Unit)? = null
 ) {
-    // Start the retained process monitor; destination visibility never depends on a probe.
     val gatewayMenu: GatewayMenuViewModel = hiltViewModel()
     val gatewayConnections by gatewayMenu.connections.collectAsStateWithLifecycle()
+    val gatewayQueueStates by homeViewModel.gatewayQueueStates.collectAsStateWithLifecycle(emptyMap())
+    val queuedGatewayChatIds by homeViewModel.queuedGatewayChatIds.collectAsStateWithLifecycle()
     val gatewayProfileUids = remember(gatewayConnections) { gatewayConnections.filter { it.canBrowseHistory }.mapTo(mutableSetOf()) { it.profileUid } }
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -195,7 +196,6 @@ fun HomeScreen(
     }
     val currentTab by homeViewModel.currentTab.collectAsStateWithLifecycle()
     val chatListState by homeViewModel.chatListState.collectAsStateWithLifecycle()
-    val queuedGatewayChatIds by homeViewModel.queuedGatewayChatIds.collectAsStateWithLifecycle()
     val showSelectModelDialog by homeViewModel.showSelectModelDialog.collectAsStateWithLifecycle()
     val showDeleteWarningDialog by homeViewModel.showDeleteWarningDialog.collectAsStateWithLifecycle()
     val platformState by homeViewModel.platformState.collectAsStateWithLifecycle()
@@ -427,7 +427,7 @@ fun HomeScreen(
                     HomeNavigationTabs(
                         selected = if (currentTab == HomeTab.FAVORITES) HomeDestination.FAVORITES else HomeDestination.CHATS,
                         onChats = { homeViewModel.selectTab(HomeTab.CHATS) },
-                        gatewayOnline = gatewayConnections.any { it.availability.isConnected },
+                        gatewayOnline = gatewayConnections.any { it.canShowGatewayTab },
                         onGateway = navigateToGateway,
                         onFavorites = { homeViewModel.selectTab(HomeTab.FAVORITES) }
                     )
@@ -548,13 +548,14 @@ fun HomeScreen(
                                         chatListState = chatListState,
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
+                                        gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
+                                            ?: "Queued — awaiting Gateway connection".takeIf { chatRoom.id in queuedGatewayChatIds },
                                         hasUnreadResponse = hasUnreadResponse,
                                         isResearch = isResearch,
                                         isGitHub = isGitHub,
                                         usingPlatform = usingPlatform,
                                         profileLabels = chatProfileLabels,
                                         isGateway = chatRoom.conversationMode == ConversationMode.GATEWAY || chatRoom.id in homeFeatures.conversationGateway || chatProfiles.any { it.uid in gatewayProfileUids },
-                                        isGatewayQueued = chatRoom.id in queuedGatewayChatIds,
                                         isServerChat = chatProfiles.singleOrNull()?.compatibleType in setOf(ClientType.OLLAMA, ClientType.LLAMA, ClientType.LITERT_LM),
                                         onItemClick = {
                                             if (chatListState.isSelectionMode) {
@@ -601,13 +602,14 @@ fun HomeScreen(
                                         chatListState = chatListState,
                                         isGenerating = isGenerating,
                                         workProgress = conversationProgress[chatRoom.id],
+                                        gatewayQueueNotice = gatewayQueueStates[chatRoom.id]?.let { it.message ?: it.label }
+                                            ?: "Queued — awaiting Gateway connection".takeIf { chatRoom.id in queuedGatewayChatIds },
                                         hasUnreadResponse = hasUnreadResponse,
                                         isResearch = isResearch,
                                         isGitHub = isGitHub,
                                         usingPlatform = usingPlatform,
                                         profileLabels = chatProfileLabels,
                                         isGateway = chatRoom.conversationMode == ConversationMode.GATEWAY || chatRoom.id in homeFeatures.conversationGateway || chatProfiles.any { it.uid in gatewayProfileUids },
-                                        isGatewayQueued = chatRoom.id in queuedGatewayChatIds,
                                         isServerChat = chatProfiles.singleOrNull()?.compatibleType in setOf(ClientType.OLLAMA, ClientType.LLAMA, ClientType.LITERT_LM),
                                         onItemClick = {
                                             homeViewModel.openConversation(chatRoom, openExistingChat)
@@ -1039,7 +1041,6 @@ fun FancySwipeChatCard(
     usingPlatform: String,
     profileLabels: List<dev.chungjungsoo.gptmobile.data.model.ProfileLabel>,
     isGateway: Boolean = chatRoom.conversationMode == ConversationMode.GATEWAY,
-    isGatewayQueued: Boolean = false,
     isServerChat: Boolean = false,
     isResearch: Boolean = false,
     isGitHub: Boolean = false,
@@ -1052,7 +1053,8 @@ fun FancySwipeChatCard(
     compact: Boolean = false,
     modifier: Modifier = Modifier,
     animateStatus: Boolean = true,
-    workProgress: ConversationWorkProgress? = null
+    workProgress: ConversationWorkProgress? = null,
+    gatewayQueueNotice: String? = null
 ) {
     val progress = dismissState.progress
     val swipeDirection = dismissState.dismissDirection
@@ -1200,7 +1202,6 @@ fun FancySwipeChatCard(
                 usingPlatform = usingPlatform,
                 profileLabels = profileLabels,
                 isGateway = isGateway,
-                isGatewayQueued = isGatewayQueued,
                 isServerChat = isServerChat,
                 isResearch = isResearch,
                 isGitHub = isGitHub,
@@ -1211,7 +1212,8 @@ fun FancySwipeChatCard(
                 rowActions = rowActions,
                 compact = compact,
                 animateStatus = animateStatus,
-                workProgress = workProgress
+                workProgress = workProgress,
+                gatewayQueueNotice = gatewayQueueNotice
             )
         }
     }
@@ -1228,7 +1230,6 @@ internal fun ChatListItem(
     usingPlatform: String,
     profileLabels: List<dev.chungjungsoo.gptmobile.data.model.ProfileLabel>,
     isGateway: Boolean = chatRoom.conversationMode == ConversationMode.GATEWAY,
-    isGatewayQueued: Boolean = false,
     isServerChat: Boolean = false,
     isResearch: Boolean = false,
     isGitHub: Boolean = false,
@@ -1240,6 +1241,7 @@ internal fun ChatListItem(
     compact: Boolean = false,
     animateStatus: Boolean = true,
     workProgress: ConversationWorkProgress? = null,
+    gatewayQueueNotice: String? = null,
     searchMatch: dev.chungjungsoo.gptmobile.data.repository.ChatSearchMatch? = null
 ) {
     var menuOpen by rememberSaveable(chatRoom.id) { mutableStateOf(false) }
@@ -1347,13 +1349,6 @@ internal fun ChatListItem(
             supportingContent = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ProfileNameText(usingPlatform, compact)
-                    if (isGatewayQueued) {
-                        Text(
-                            "Queued — awaiting Gateway connection",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     searchMatch?.snippet?.let { snippet ->
                         Text(snippet, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         val source = when (searchMatch.kind) {
@@ -1365,6 +1360,7 @@ internal fun ChatListItem(
                         }
                         Text(source + if (chatRoom.isArchived) " · Archived" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
+                    gatewayQueueNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     ConversationProgressBar(workProgress, motionEnabled)
                     chatRoom.draftText?.takeIf { it.isNotBlank() }?.let { draft ->
                         Text("Draft: $draft", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

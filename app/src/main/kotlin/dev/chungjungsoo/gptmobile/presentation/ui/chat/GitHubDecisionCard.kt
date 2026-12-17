@@ -210,7 +210,7 @@ private fun GitHubDecisionOptionButton(index: Int, option: dev.chungjungsoo.gptm
 }
 
 @Composable
-internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), expanded: Boolean = false, active: Boolean = true) {
+internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem>, task: String = "", events: List<dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent> = emptyList(), active: Boolean = true) {
     // Search receipts contain JSON and URLs; parse them off the composition thread.
     val search by produceState<GitHubSearchActivity?>(null, events) {
         value = withContext(Dispatchers.Default) { gitHubSearchActivity(events) }

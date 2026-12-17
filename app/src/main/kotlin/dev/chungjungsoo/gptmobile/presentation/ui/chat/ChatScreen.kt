@@ -1471,7 +1471,7 @@ private fun ChatScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                         inputState = chatViewModel.question,
                         diagnostics = composerDiagnostics,
-                        showWorkflow = chatToolConfig.github != null,
+                        showWorkflow = chatToolConfig.github != null || startup.visible && startup.selection.mode == dev.chungjungsoo.gptmobile.data.model.NewChatType.GITHUB,
                         workflows = chatToolConfig.github?.let { github ->
                             featureSettings.githubProfileOverrides[github.mainProfileUid]?.quickWorkflows
                                 ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile.quickWorkflows
@@ -3764,20 +3764,20 @@ fun ChatInputBox(
                     }
                     val trailingActions: @Composable () -> Unit = {
                         if (isRunning) {
+                            if (composerSelected && expansion >= 0.99f && (hasQuestionText || selectedAttachments.isNotEmpty())) sendControl()
                             FilledIconButton(
                                 onClick = onCancelButtonClick,
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = composerColors.button, contentColor = composerColors.onButton),
                                 modifier = Modifier.size(48.dp).testTag("chat_stop")
                             ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
+                        } else if (!showWorkflow || hasQuestionText || selectedAttachments.isNotEmpty()) {
+                            sendControl()
                         }
                         if (showWorkflow) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !isRunning, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
+                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !isRunning && !hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty(), integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }
-                        }
-                        if (!isRunning || composerSelected && expansion >= 0.99f && (hasQuestionText || selectedAttachments.isNotEmpty())) {
-                            sendControl()
                         }
                     }
                     val density = LocalDensity.current

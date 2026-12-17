@@ -75,7 +75,8 @@ class HomeViewModel @Inject constructor(
     private val combinedBudgets: dev.chungjungsoo.gptmobile.data.agent.CombinedTurnBudgetStore? = null,
     gatewayPreparation: GatewayModelPreparationRepository? = null,
     private val conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
-    private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null
+    private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null,
+    gatewayQueue: dev.chungjungsoo.gptmobile.data.queue.DurablePromptQueue? = null
 ) : ViewModel() {
     private val gatewayModelSelection = GatewayModelSelectionController(gatewayPreparation, viewModelScope)
     val gatewayModelPreparation = gatewayModelSelection.states
@@ -117,7 +118,6 @@ class HomeViewModel @Inject constructor(
                 .mapTo(mutableSetOf<Int>()) { it.chatId }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-
     val folders = foldersRepository.folders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _selectedFolderId = MutableStateFlow<String?>(null)
     val selectedFolderId = _selectedFolderId.asStateFlow()
@@ -125,7 +125,8 @@ class HomeViewModel @Inject constructor(
     private var outcomeAnchors = emptyMap<Int, Int?>()
     private var outcomeQuery = ""
     private var allChats = emptyList<ChatRoomV2>()
-    private var gatewayOwnedChatIds = emptySet<Int>()
+    private val serverOwnedChatIds = MutableStateFlow<Set<Int>?>(if (database == null) emptySet() else null)
+    val gatewayQueueStates = gatewayQueue?.gatewayStates ?: flowOf(emptyMap())
     private val _folderError = MutableStateFlow<String?>(null)
     val folderError = _folderError.asStateFlow()
     private val _deletionReceipt = MutableStateFlow<dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt?>(null)
@@ -137,9 +138,9 @@ class HomeViewModel @Inject constructor(
 
     private fun publishFolderChats() {
         val searching = _searchQuery.value.isNotBlank() || _chatListState.value.isSearchMode && searchState.value.request.scope != dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchScope.ALL
+        val owned = serverOwnedChatIds.value ?: return
         val visible = allChats.filter {
-            it.id !in gatewayOwnedChatIds &&
-                (searching || _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value)
+            it.id !in owned && (searching || _selectedFolderId.value == null || folderMembers[it.id] == _selectedFolderId.value)
         }
         _chatListState.update { it.copy(chats = sortChats(visible), selectedChatIds = it.selectedChatIds.intersect(visible.mapTo(mutableSetOf()) { room -> room.id })) }
     }
@@ -208,7 +209,9 @@ class HomeViewModel @Inject constructor(
     val platformState = _platformState.asStateFlow()
 
     private val _archivedChats = MutableStateFlow<List<ChatRoomV2>>(emptyList())
-    val archivedChats = _archivedChats.asStateFlow()
+    val archivedChats = combine(_archivedChats, serverOwnedChatIds) { rooms, owned ->
+        if (owned == null) emptyList() else rooms.filterNot { it.id in owned }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
@@ -274,8 +277,10 @@ class HomeViewModel @Inject constructor(
     val favoriteMessages: StateFlow<List<MessageV2>> = combine(
         rawFavoriteMessagesState,
         _selectedFavoriteGroup,
-        _messageGroups
-    ) { rawFavorites, selectedGroup, msgGroups ->
+        _messageGroups,
+        serverOwnedChatIds
+    ) { allFavorites, selectedGroup, msgGroups, owned ->
+        val rawFavorites = if (owned == null) emptyList() else allFavorites.filterNot { it.chatId in owned }
         if (selectedGroup == GROUP_ALL) {
             rawFavorites
         } else {
@@ -293,8 +298,8 @@ class HomeViewModel @Inject constructor(
 
     private val _activeChatIds = MutableStateFlow<Set<Int>>(emptySet())
     val activeChatIds = _activeChatIds.asStateFlow()
-    val completedGenerations = combine(completionStore.items, featureSettings) { rows, features ->
-        homeUnreadReplies(rows, emptyMap())
+    val completedGenerations = combine(completionStore.items, serverOwnedChatIds) { rows, owned ->
+        if (owned == null) emptyList() else homeUnreadReplies(rows, emptyMap()).filterNot { it.chatId in owned || it.visibleChatId in owned }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val unreadChatIds = completedGenerations.map { rows -> rows.mapTo(mutableSetOf()) { it.visibleChatId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
@@ -360,10 +365,6 @@ class HomeViewModel @Inject constructor(
         )
 
     init {
-        database?.gatewayJobDao()?.observeAttachedConversations()?.onEach { records ->
-            gatewayOwnedChatIds = records.mapNotNull { it.localChatId }.toSet()
-            publishFolderChats()
-        }?.launchIn(viewModelScope)
         if (gatewayPreparation != null) {
             combine(_platformState, _chatListState.map { it.selectedPlatformUids }.distinctUntilChanged(), settingRepository.observeFeatureSettings()) { available, selected, features ->
                 val profiles = available.filter { it.enabled && it.uid in selected }
@@ -385,6 +386,12 @@ class HomeViewModel @Inject constructor(
                 _folderError.value = "Pinned conversation order could not be loaded."
             }
         }
+        database?.gatewayJobDao()?.observeAttachedConversations()?.map { records ->
+            records.mapNotNullTo(mutableSetOf()) { it.localChatId }.toSet()
+        }?.distinctUntilChanged()?.onEach { ids ->
+            serverOwnedChatIds.value = ids
+            publishFolderChats()
+        }?.launchIn(viewModelScope)
         settingRepository.observePlatformV2s().onEach(::replacePlatforms).launchIn(viewModelScope)
         foldersRepository.members.onEach { members ->
             folderMembers = members.associate { it.chatId to it.folderId }
@@ -717,6 +724,7 @@ class HomeViewModel @Inject constructor(
 
     fun openConversation(room: ChatRoomV2, onOpen: (ChatRoomV2, Int?) -> Unit) {
         viewModelScope.launch {
+            if (serverOwnedChatIds.value?.contains(room.id) != false || database?.gatewayJobDao()?.conversationsForChat(room.id)?.isNotEmpty() == true) return@launch
             if (outcomeQuery == _searchQuery.value) {
                 outcomeAnchors[room.id]?.let {
                     onOpen(room, it)
@@ -871,7 +879,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             var rawChats = chatRepository.fetchChatListV2()
             val hidden = hiddenWorkspaceChildIds()
-            val visibleChats = rawChats.filterNot { it.id in hidden }
+            val owned = serverOwnedChatIds.value.orEmpty()
+            val visibleChats = rawChats.filterNot { it.id in hidden || it.id in owned }
 
             // Keep the main screen manageable without aggressively hiding history.
             // Once more than 20 chats are visible, archive alternating oldest eligible

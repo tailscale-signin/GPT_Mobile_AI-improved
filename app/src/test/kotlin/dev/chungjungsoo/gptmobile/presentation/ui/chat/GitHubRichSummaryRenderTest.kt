@@ -60,7 +60,7 @@ class GitHubRichSummaryRenderTest {
         }
         compose.waitForIdle()
         compose.onNodeWithTag("github_activity_rich_summary").assertExists()
-        compose.onNodeWithTag("github_summary_copy_csv").assertExists()
+        compose.onNodeWithTag("github_summary_copy_csv").assertDoesNotExist()
         compose.onNodeWithTag("github_check_count_chart").assertExists()
         compose.onNodeWithText("Recorded check distribution").assertExists()
     }
@@ -108,7 +108,7 @@ class GitHubRichSummaryRenderTest {
         }
         compose.onNodeWithContentDescription("In progress: 100000 recorded checks").assertExists()
         compose.onNodeWithContentDescription("Successful: 100000 recorded checks").assertExists()
-        compose.onNodeWithTag("github_summary_copy_csv").assertExists()
+        compose.onNodeWithTag("github_summary_copy_csv").assertDoesNotExist()
     }
 
     @Test fun sourceOnlySummaryDoesNotInventATableOrGraph() {

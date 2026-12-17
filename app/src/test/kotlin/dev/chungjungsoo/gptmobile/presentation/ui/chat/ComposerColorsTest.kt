@@ -24,7 +24,8 @@ class ComposerColorsTest {
             val colors = composerColors(scheme)
             assertEquals(1f, colors.surface.alpha, 0f)
             assertTrue(colors.surface.luminance() < scheme.background.luminance())
-            assertTrue(colors.outline.luminance() > scheme.background.luminance())
+            val dark = scheme.background.luminance() < 0.5f
+            assertEquals(dark, colors.outline.luminance() > scheme.background.luminance())
             assertNotEquals(Color.Black, colors.surface)
         }
     }

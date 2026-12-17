@@ -461,7 +461,7 @@ class DurablePromptQueue @Inject constructor(
             when {
                 unsupported -> "This Gateway must support saved conversations before queued work can start."
                 configuration -> "The original Gateway profile needs its connection or access settings repaired. Your message is saved."
-                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Gateway is offline. Your message is saved on this device and will resume after reconnecting."
+                observation?.status == dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus.OFFLINE -> "Queued — awaiting Gateway connection"
                 else -> "Checking the original Gateway and exact model. Your message is saved on this device."
             },
             runId,

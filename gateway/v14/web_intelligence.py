@@ -9,6 +9,7 @@ import re
 import socket
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -146,17 +147,26 @@ class IsolatedRenderer:
     """Optional offline renderer. The operator launcher must enforce OS isolation."""
     def __init__(self, launcher=None):
         self.launcher = launcher or os.environ.get("WEB_INTELLIGENCE_ISOLATED_LAUNCHER")
+        self.python = os.environ.get("WEB_INTELLIGENCE_PYTHON", sys.executable)
 
     @property
     def available(self):
-        return bool(self.launcher and os.path.isabs(self.launcher) and os.path.isfile(self.launcher))
+        return bool(self.launcher and os.path.isabs(self.launcher) and os.path.isfile(self.launcher)
+                    and os.path.isabs(self.python) and os.path.isfile(self.python))
 
-    def render(self, html, deadline, cancelled):
+    def backends(self):
         if not self.available:
+            return ()
+        configured = os.environ.get("WEB_INTELLIGENCE_RENDERER_BACKENDS", "crawl4ai_offline").split(",")
+        return tuple(dict.fromkeys(name.strip() for name in configured
+                                   if name.strip() in ("crawl4ai_offline", "crawlee_offline")))
+
+    def render(self, html, deadline, cancelled, backend="crawl4ai_offline"):
+        if not self.available or backend not in self.backends():
             raise WebError("RENDERER_UNAVAILABLE")
         worker = str(Path(__file__).with_name("web_render_worker.py").resolve())
-        process = subprocess.Popen([self.launcher, sys.executable, "-I", worker],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        process = subprocess.Popen([self.launcher, self.python, "-I", worker, backend],
+                                   start_new_session=os.name == "posix", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "WINDIR")})
         try:
             payload = json.dumps({"html": html[:MAX_BYTES]}).encode()
@@ -178,7 +188,10 @@ class IsolatedRenderer:
             raise WebError("RENDERER_FAILED") from error
         finally:
             if process.poll() is None:
-                process.kill()
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
             process.wait()
 
 
@@ -555,7 +568,8 @@ class WebIntelligence:
                     candidates = []
                     renderer = getattr(self.reader, "renderer", None)
                     if renderer and renderer.available and hasattr(error, "render_input"):
-                        candidates.append(("crawl4ai_offline", self.registry.rank("crawl4ai_offline", origin, memory=1)))
+                        for name in renderer.backends():
+                            candidates.append((name, self.registry.rank(name, origin, memory=1)))
                     if self.remote.available:
                         candidates.append(("firecrawl", self.registry.rank("firecrawl", origin, cost=1, memory=.5,
                             admitted=getattr(cancelled, "allow_remote", False) and getattr(cancelled, "allow_paid", False))))
@@ -563,8 +577,8 @@ class WebIntelligence:
                     for _, backend in admitted:
                         remote_start = time.monotonic()
                         try:
-                            if backend == "crawl4ai_offline":
-                                text = renderer.render(error.render_input, deadline, cancelled)
+                            if backend in ("crawl4ai_offline", "crawlee_offline"):
+                                text = renderer.render(error.render_input, deadline, cancelled, backend)
                                 page = dict(error.render_page, backend=backend, text=text, complete=len(text) < 60000)
                             else:
                                 page = self.remote.read(url, deadline, cancelled, self.reader)

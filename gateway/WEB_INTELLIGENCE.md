@@ -42,12 +42,20 @@ is owned by the Gateway process.
 
 ## Optional rendering
 
-Crawl4AI rendering is available for script shells when the Gateway operator
+Crawl4AI and Crawlee rendering are available for script shells when the Gateway operator
 sets WEB_INTELLIGENCE_ISOLATED_LAUNCHER to an absolute executable path.
 The executable must launch the supplied Python interpreter and worker inside
-an OS-enforced sandbox with networking disabled, restricted filesystem
-access and resource limits. Install Crawl4AI and its browser in that isolated
-environment using the operator's reviewed dependency process. The worker
+an OS-enforced sandbox with external networking disabled, restricted filesystem
+access and resource limits. Crawlee uses a loopback-only server inside that
+sandbox. Install the selected SDKs and browsers using the operator's reviewed
+dependency process. Set `WEB_INTELLIGENCE_RENDERER_BACKENDS` to a
+comma-separated list of `crawl4ai_offline` and `crawlee_offline` to
+enable installed renderers. Set `WEB_INTELLIGENCE_PYTHON` to the absolute
+interpreter path of the reviewed renderer environment if it differs from the
+Gateway interpreter. The optional Windows installer
+`install_web_intelligence.ps1` accepts a hash-locked requirements file and
+creates a new environment. Chromium download requires the explicit
+`-InstallChromium` switch. The installer does not configure OS isolation. The worker
 receives already retrieved HTML and cannot load external scripts in this
 configuration. Without an isolated launcher, browser rendering is unavailable.
 The application does not install or enable paid services automatically.
@@ -71,7 +79,7 @@ including owner isolation, recovery, citation matching and resource limits.
 They do not establish live website performance, live provider quality,
 browser sandbox qualification or Android device behavior.
 
-Crawl4AI and Firecrawl require separate deployment and qualification.
-Crawlee and standalone SearXNG adapters are not included. Brave and other
+Crawl4AI, Crawlee and Firecrawl require separate deployment and qualification.
+A standalone SearXNG adapter is not included. Brave and other
 search providers can be used through explicitly approved Gateway MCP tools. Existing configured MCP search
 and Android reader connections remain subject to their current permissions.

@@ -54,7 +54,9 @@ def install_web_intelligence(app, runtime, transaction, authorized):
             {"id": "http", "capabilities": ["read", "crawl", "extract"], "available": True},
             {"id": "gateway_mcp_search", "capabilities": ["search"], "availability": "discovered_on_request"},
             {"id": "crawl4ai_offline", "capabilities": ["render"],
-             "available": bool(getattr(getattr(engine.reader, "renderer", None), "available", False))},
+             "available": "crawl4ai_offline" in getattr(getattr(engine.reader, "renderer", None), "backends", lambda: ())()},
+            {"id": "crawlee_offline", "capabilities": ["render"],
+             "available": "crawlee_offline" in getattr(getattr(engine.reader, "renderer", None), "backends", lambda: ())()},
             {"id": "firecrawl", "capabilities": ["render"], "available": engine.remote.available}],
             "health": engine.registry.snapshot(principal.id), "environment": "gateway", "ownership": "gateway"}
 

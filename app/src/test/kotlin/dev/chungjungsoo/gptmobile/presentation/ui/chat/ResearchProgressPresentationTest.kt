@@ -49,13 +49,13 @@ class ResearchProgressPresentationTest {
         assertEquals(ResearchAttemptState.entries.size, ResearchAttemptState.entries.map(::researchAttemptTitle).distinct().size)
     }
 
-    @Test fun receiptHistoryIsBoundedAndDoesNotCopyRawProviderDiagnostics() {
+    @Test fun receiptHistoryPreservesAllStagesWithoutCopyingRawProviderDiagnostics() {
         val records = (1L..50L).map { sequence ->
             ResearchOperationalReceipt(sequence, "attempt", 2, if (sequence % 2L == 0L) ResearchAttemptState.SEARCHING else ResearchAttemptState.WAITING_RESOURCE, code = "PRIVATE PROVIDER DATA", time = sequence)
         }
         val history = researchActivityHistory(execution().copy(receipts = records))
-        assertEquals(30, history.size)
-        assertEquals(21L, history.first().sequence)
+        assertEquals(50, history.size)
+        assertEquals(1L, history.first().sequence)
         assertTrue(history.none { researchAttemptTitle(it.state).contains("PRIVATE") })
     }
 }

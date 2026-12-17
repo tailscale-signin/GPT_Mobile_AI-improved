@@ -41,5 +41,5 @@ internal fun researchActivityHistory(execution: ResearchExecutionRecord): List<R
     }.sortedBy { it.sequence }.distinctBy { it.sequence }
     return current.filterIndexed { index, receipt ->
         index == 0 || current[index - 1].state != receipt.state || current[index - 1].dispatched != receipt.dispatched
-    }.takeLast(30)
+    }
 }

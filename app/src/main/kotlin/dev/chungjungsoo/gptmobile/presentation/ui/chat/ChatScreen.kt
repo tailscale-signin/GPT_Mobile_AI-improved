@@ -1464,6 +1464,10 @@ private fun ChatScreenContent(
                         )
                     }
                     ChatInputBox(
+                        workflowInspectionRuns = if (chatToolConfig.github != null) {
+                            activeAgentRuns.values.filter { it.chatId == chatRoom.id }.mapNotNull { agentRunsById[it.runId] }
+                        } else emptyList(),
+                        onInspectWorkflow = { inspectedWorkflow = it },
                         integrationBudgetSummary = integrationBudget?.summary,
                         integrationEffectiveCalls = integrationBudget?.effective,
                         integrationProfileType = chatToolConfig.github?.mainProfileUid?.let { uid -> appAllPlatforms.singleOrNull { it.uid == uid }?.compatibleType },
@@ -1750,14 +1754,14 @@ private fun ChatSavedWorkflowInspectionDialog(
         val current = agentRunsById[expected.runId]
         if (current != null &&
             current.chatId == chatId &&
-            dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameAttempt(expected, current)
+            dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowRecovery.sameIdentity(expected, current)
         ) {
             SavedWorkflowDialog(
                 run = current,
                 load = chatViewModel::loadSavedWorkflow,
                 onRecover = { action ->
                     onClear()
-                    chatViewModel.recoverInspectedWorkflow(expected, action)
+                    chatViewModel.recoverInspectedWorkflow(current, action)
                 },
                 onClose = { onClear() }
             )
@@ -3506,6 +3510,8 @@ fun ChatInputBox(
     attachmentsEnabled: Boolean = true,
     workflows: List<dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow> = emptyList(),
     showWorkflow: Boolean = workflows.isNotEmpty(),
+    workflowInspectionRuns: List<AgentRun> = emptyList(),
+    onInspectWorkflow: (AgentRun) -> Unit = {},
     integrationBudgetSummary: String? = null,
     integrationEffectiveCalls: Int? = null,
     integrationProfileType: dev.chungjungsoo.gptmobile.data.model.ClientType? = null,
@@ -3774,7 +3780,7 @@ fun ChatInputBox(
                             sendControl()
                         }
                         if (showWorkflow) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !isRunning && !hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty(), integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
+                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !isRunning && !hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty(), inspectionRuns = workflowInspectionRuns, onInspect = onInspectWorkflow, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }

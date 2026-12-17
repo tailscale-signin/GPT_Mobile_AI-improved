@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "4634ad58a772935cf3f0b017c22718c407d67f3b77b00a96e8efa2afd40b02ce",
+  "source_digest": "df3f658f8ef752d6be3256443fce4b8f571f8fbd9fc657eb2529df3a89313968",
   "file_count": 4097,
-  "indexed_line_count": 730140,
+  "indexed_line_count": 730184,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 754,
-      "indexed_line_count": 131700
+      "indexed_line_count": 131728
     },
     {
       "id": "accessibility_and_localization",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 507,
-      "indexed_line_count": 95867
+      "indexed_line_count": 95883
     },
     {
       "id": "research",
@@ -8553,8 +8553,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayChatProfilePolicy.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "a9644efbccb3e7af9c2d215bf8965144d81567c90001e12d53a902b6bda46532",
-      "indexed_lines": 19
+      "sha256": "8577bcbb02215fce80c792ab6782fddada6e107bdf6a5f2df77b6d841b9c10c4",
+      "indexed_lines": 23
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayCommandReconciliation.kt",
@@ -8581,8 +8581,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayConversationRepository.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "3416514c31fe3ff7aa57dcd2a97f9179b9164c36ddd9232030bbdeb6129afe36",
-      "indexed_lines": 1001
+      "sha256": "3371aba1eef4fb45a1edf875427c2c9285648b69a562073a893af092ec6c814e",
+      "indexed_lines": 1010
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayCopilotOperations.kt",
@@ -19704,8 +19704,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "154a28d78095ae99b024393f935397650adc782b68f6c1b013ad15bc7085d709",
-      "indexed_lines": 4088
+      "sha256": "633c5ca7d601f4b55d47266dc72237bcb5e4388a9adb88fa70ad1b12bbba3ece",
+      "indexed_lines": 4094
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -19795,8 +19795,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatViewModel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a54a91bf1fcc81c6b838e26ab2e500cb15cfa95cdde552120ca6e938963af045",
-      "indexed_lines": 6508
+      "sha256": "54195924b9a0f4e64e1e5cac48b6a41ef171345281945e72ff8fe0d7b089bcdd",
+      "indexed_lines": 6514
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CloudModelPickerDialog.kt",
@@ -20404,8 +20404,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/GitHubWorkflowButton.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ea9a0709ebb8062a71c533219bf02eca5f2456f2bfe763a841b26294700dd602",
-      "indexed_lines": 123
+      "sha256": "ae40d524250912e59692ed71aff8373390545a8afbfb2567520990a2dc2dad09",
+      "indexed_lines": 133
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/InlineExecutionTrace.kt",
@@ -20642,8 +20642,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchAttemptProgressCard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "3f6784efc0e6e6b5bf3798b45f4017286ba1e23f2f8f251a97cbc9fb9a01876f",
-      "indexed_lines": 115
+      "sha256": "02dc0d0a35a6a4763a9b6395f9d1069aa06bbd3e59e9ebc6c5de397485a3b9c1",
+      "indexed_lines": 109
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchInterruptedReview.kt",
@@ -20691,7 +20691,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ResearchProgressPresentation.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "15b09e43d04f0dd8fef46178de80af339d8ecf21a2e5282dcd38112c4799691f",
+      "sha256": "c219c783bb34c1266bb6ff5d6d806638cb816dd859661ad804ced8e0f3287523",
       "indexed_lines": 45
     },
     {
@@ -20754,8 +20754,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/SavedWorkflowDialog.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "688c7349ced06c25b2c7b7403fa144a5d85de8283cb3b6cfa3c0100cf00abac1",
-      "indexed_lines": 93
+      "sha256": "b4a751dc2e66d51b1e279f75e8a9b635edc4362cf676a7fce2331ff9c52d7eb5",
+      "indexed_lines": 94
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ScanPagePicker.kt",
@@ -21895,8 +21895,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "aac3bc2d8017fdf717465ca3f4b035516fc52774bb6c2e970b9ecabf4ba1c7a4",
-      "indexed_lines": 659
+      "sha256": "50d19f31095205061f5acfaedd7352e66c9c5dfb54f223115f87eedec62b96ac",
+      "indexed_lines": 670
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
@@ -23729,8 +23729,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubWorkflowRecovery.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "b784fc9040a5a399a067582442feb012722496370343fe36f2bc5d01547698b2",
-      "indexed_lines": 56
+      "sha256": "149b72be8092f2c687c59135c94921cf0196e13853bc6e69374aedcf73f1bc22",
+      "indexed_lines": 59
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/workspace/GitHubWorkflowViewModel.kt",

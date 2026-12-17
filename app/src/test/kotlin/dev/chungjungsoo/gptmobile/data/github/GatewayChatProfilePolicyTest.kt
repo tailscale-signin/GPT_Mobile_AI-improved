@@ -23,6 +23,15 @@ class GatewayChatProfilePolicyTest {
         assertEquals(listOf(second), GatewayChatProfilePolicy.eligible(listOf(gateway, second), setOf(second.uid)))
     }
 
+    @Test fun explicitOfflineSelectionIsBoundToTheProfileAndEndpoint() {
+        val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(gateway.uid, gateway.apiUrl)
+        assertTrue(GatewayChatProfilePolicy.explicitlyExclusive(gateway, setOf(key)))
+        assertFalse(GatewayChatProfilePolicy.explicitlyExclusive(gateway, emptySet()))
+        assertFalse(GatewayChatProfilePolicy.explicitlyExclusive(gateway.copy(uid = "other"), setOf(key)))
+        assertFalse(GatewayChatProfilePolicy.explicitlyExclusive(gateway.copy(apiUrl = "http://192.168.1.5:8090"), setOf(key)))
+        assertFalse(GatewayChatProfilePolicy.explicitlyExclusive(gateway.copy(enabled = false), setOf(key)))
+    }
+
     @Test fun disabledMissingModelAmbiguousIdentityAndChangedProviderAreExcluded() {
         val invalid = listOf(
             gateway.copy(enabled = false),

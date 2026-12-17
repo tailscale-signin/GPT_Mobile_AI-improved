@@ -5,6 +5,10 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.validGatewayAvailabilityM
 import java.net.URI
 
 internal object GatewayChatProfilePolicy {
+    /** An explicitly selected Gateway route remains selected while its server is offline. */
+    fun explicitlyExclusive(profile: PlatformV2, connections: Set<String>): Boolean =
+        configured(profile) && dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl) in connections
+
     fun configured(profile: PlatformV2): Boolean = profile.uid.isNotBlank() &&
         GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile) &&
         validGatewayAvailabilityModel(profile.model) &&

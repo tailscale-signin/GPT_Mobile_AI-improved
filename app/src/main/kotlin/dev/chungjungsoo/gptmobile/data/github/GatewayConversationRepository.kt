@@ -809,7 +809,16 @@ class GatewayConversationRepository @Inject constructor(
                 ?: original?.chatId
                 ?: if (createRoom) {
                     database.chatRoomDao().addChatRoom(
-                        ChatRoomV2(title = snapshot.title.take(160), enabledPlatform = listOf(profileUid), activePlatform = listOf(profileUid))
+                        ChatRoomV2(
+                            title = snapshot.title.take(160),
+                            enabledPlatform = listOf(profileUid),
+                            activePlatform = listOf(profileUid),
+                            conversationMode = if (snapshot.repository == null) {
+                                dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY
+                            } else {
+                                dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.STANDARD
+                            }
+                        )
                     ).toInt()
                 } else {
                     null

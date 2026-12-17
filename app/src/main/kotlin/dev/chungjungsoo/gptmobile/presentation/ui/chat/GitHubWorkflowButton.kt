@@ -22,12 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import dev.chungjungsoo.gptmobile.data.github.GitHubFixtureTestMode
 import dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.presentation.common.FadingDropdownMenu
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon
 
 @Composable
-internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, onRun: (GitHubQuickWorkflow) -> Unit) {
+internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled: Boolean, inspectionRuns: List<AgentRun> = emptyList(), onInspect: (AgentRun) -> Unit = {}, integrationBudgetSummary: String? = null, integrationEffectiveCalls: Int? = null, integrationProfileType: ClientType? = null, onRun: (GitHubQuickWorkflow) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var configured by remember(workflows) { mutableStateOf<GitHubQuickWorkflow?>(null) }
     configured?.let { workflow ->
@@ -103,13 +104,22 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
         )
     }
     Box {
-        FilledIconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.testTag("github_workflows")) {
+        FilledIconButton(onClick = { expanded = true }, modifier = Modifier.testTag("github_workflows")) {
             ThemeIcon(Icons.Rounded.AccountTree, "Workflows")
         }
         FadingDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text("Run a workflow", style = MaterialTheme.typography.titleSmall) }, enabled = false, onClick = {})
+            inspectionRuns.forEach { run ->
+                DropdownMenuItem(
+                    text = { Text("Inspect saved workflow · ${run.status}") },
+                    onClick = {
+                        expanded = false
+                        onInspect(run)
+                    }
+                )
+            }
             workflows.forEach { workflow ->
-                DropdownMenuItem(text = { Text(workflow.title) }, leadingIcon = { ThemeIcon(Icons.Rounded.AccountTree, null) }, onClick = {
+                DropdownMenuItem(text = { Text(workflow.title) }, enabled = enabled, leadingIcon = { ThemeIcon(Icons.Rounded.AccountTree, null) }, onClick = {
                     expanded = false
                     if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(workflow.prompt) || workflow.id in setOf("integration", "improve")) {
                         configured = workflow

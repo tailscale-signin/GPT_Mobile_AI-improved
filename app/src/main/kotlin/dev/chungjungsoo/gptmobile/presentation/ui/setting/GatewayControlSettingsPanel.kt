@@ -71,6 +71,7 @@ import kotlinx.serialization.json.booleanOrNull
 internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileUid: String? = null, initialPairingLink: String? = null, model: GatewayControlViewModel = hiltViewModel()) {
     val profiles by model.profiles.collectAsStateWithLifecycle()
     val states by model.states.collectAsStateWithLifecycle()
+    val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     var selected by rememberSaveable(initialProfileUid, initialPairingLink) { mutableStateOf(initialProfileUid) }
@@ -150,6 +151,16 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
+                        if (dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(it)) {
+                            val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(it.uid, it.apiUrl)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Use Gateway for this profile", style = MaterialTheme.typography.titleSmall)
+                                    Text("Queue new chats on this device while the Gateway is offline.", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Switch(checked = key in exclusiveConnections, onCheckedChange = { enabled -> model.setExclusive(it, enabled) }, enabled = !busy)
+                            }
+                        }
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
                             val options = choices[it.uid to it.apiUrl].orEmpty()

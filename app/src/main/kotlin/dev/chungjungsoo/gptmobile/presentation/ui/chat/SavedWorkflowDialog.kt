@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.TaskRecoveryAction
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
+import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubAcceptanceStatus
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubRequirementMeter
 import dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowSnapshot
@@ -81,7 +82,7 @@ internal fun SavedWorkflowDialog(
             }
         },
         confirmButton = {
-            val action = saved?.inspectionAction()
+            val action = saved?.inspectionAction()?.takeIf { run.status in AgentRunStatus.terminal }
             if (action != null) {
                 TextButton(onClick = { onRecover(action) }) {
                     Text(if (action == TaskRecoveryAction.RESUME_VERIFICATION) "Resume verification" else "Resume saved task")

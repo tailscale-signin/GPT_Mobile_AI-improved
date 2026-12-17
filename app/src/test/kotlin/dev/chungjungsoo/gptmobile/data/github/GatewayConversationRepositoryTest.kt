@@ -335,6 +335,11 @@ class GatewayConversationRepositoryTest {
         val first = repository.openConversation("profile", "gateway", "owner", "conversation")
         val second = repository.openConversation("profile", "gateway", "owner", "conversation")
         assertEquals(first.chatId, second.chatId)
+        assertEquals(
+            dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY,
+            db.gatewayJobDao().localChat(first.chatId)?.conversationMode
+        )
+        assertEquals(first.chatId, db.gatewayJobDao().conversationsForChat(first.chatId).single().localChatId)
         assertEquals(2, messageCount(first.chatId))
         db.chatRoomDao().deleteChatRooms(requireNotNull(db.gatewayJobDao().localChat(first.chatId)))
         val retained = requireNotNull(db.gatewayJobDao().conversation(key))

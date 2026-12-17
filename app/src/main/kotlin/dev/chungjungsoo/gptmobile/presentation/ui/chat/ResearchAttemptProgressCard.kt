@@ -44,7 +44,6 @@ internal fun ResearchAttemptProgressCard(
     val attempt = execution.attempt
     val presentation = remember(execution) { researchProgressPresentation(execution) }
     val history = remember(execution) { researchActivityHistory(execution) }
-    var expanded by rememberSaveable(execution.accepted.taskId, attempt.attemptId) { mutableStateOf(false) }
     var showSources by rememberSaveable(execution.accepted.taskId) { mutableStateOf(false) }
     val canRetry = (attempt.state.terminal && attempt.state != ResearchAttemptState.COMPLETED) || attempt.state == ResearchAttemptState.BLOCKED_CONFIGURATION
     val needsReconciliation = attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS
@@ -79,18 +78,13 @@ internal fun ResearchAttemptProgressCard(
                 OutlinedButton(onClick = onReviewInterruptedRequests) { Text("Review interrupted requests") }
             }
             if (history.isNotEmpty()) {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("research_activity_history")) {
-                    Text(if (expanded) "Hide activity" else "Show activity · ${history.size} recorded stages")
-                }
-                if (expanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("research_activity_receipts")) {
-                        history.forEach { receipt ->
-                            Text(
-                                researchAttemptTitle(receipt.state) + if (receipt.dispatched) " · request dispatched" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("research_activity_receipts")) {
+                    history.forEach { receipt ->
+                        Text(
+                            researchAttemptTitle(receipt.state) + if (receipt.dispatched) " · request dispatched" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

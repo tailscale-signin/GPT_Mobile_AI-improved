@@ -14,7 +14,7 @@ internal fun gitHubModeConnections(state: ToolConnectionsViewModel.ToolConnectio
 }
 
 /** Account inventory order cannot choose a connection or replace an unavailable selection. */
-internal fun gitHubModeConnection(state: ToolConnectionsViewModel.ToolConnectionsUiState, selectedConnectionUid: String?): ToolConnection? {
+internal fun gitHubModeConnection(state: ToolConnectionsViewModel.ToolConnectionsUiState, selectedConnectionUid: String? = null): ToolConnection? {
     val connections = gitHubModeConnections(state)
     return if (selectedConnectionUid == null) connections.singleOrNull() else connections.singleOrNull { it.connectionUid == selectedConnectionUid }
 }

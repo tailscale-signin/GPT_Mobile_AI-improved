@@ -32,4 +32,13 @@ class GitHubOperationPriorityTest {
         assertEquals(0L, GitHubOperationPriority.estimate(Int.MAX_VALUE, failed, true))
         assertTrue(GitHubOperationPriority.estimate(Int.MAX_VALUE, invalid, true) <= 2_052_000L)
     }
+
+    @Test fun urgencyAndRiskAffectOnlyTheEstimatedValue() {
+        val action = GitHubOperationPriority.ActionValue(800, 4, 1, 1000, 0)
+        val baseline = GitHubOperationPriority.score(action)
+        assertEquals(baseline * 2, GitHubOperationPriority.score(action.copy(urgency = 2)))
+        assertEquals(baseline / 2, GitHubOperationPriority.score(action.copy(riskCostMillis = 1000)))
+        assertEquals(0L, GitHubOperationPriority.score(action.copy(usefulProgressPermille = -1)))
+        assertTrue(GitHubOperationPriority.score(action.copy(urgency = Int.MAX_VALUE)) <= baseline * 8)
+    }
 }

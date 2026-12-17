@@ -228,6 +228,20 @@ class GitHubStatusPlanningBudgetTest {
         assertEquals(checksOnly.arguments, shadowCandidates.single().arguments)
     }
 
+    @Test fun resumedSubsetDoesNotAcquireUnrelatedObservations() {
+        val rows = linkedMapOf<String, JsonObject>()
+        val headOnly = listOf(criteria[0])
+        val status = requireNotNull(next(rows, 32, headOnly))
+        assertEquals(JsonPrimitive("status"), status.arguments["action"])
+        rows[status.callId] = receipt(status)
+        assertEquals(null, next(rows, 31, headOnly))
+
+        val policy = requireNotNull(next(rows, 31, listOf(GitHubStatusRequest.POLICY_REQUIREMENT)))
+        assertEquals(JsonPrimitive("branch"), policy.arguments["action"])
+        rows[policy.callId] = receipt(policy)
+        assertEquals(null, next(rows, 30, listOf(GitHubStatusRequest.POLICY_REQUIREMENT)))
+    }
+
     @Test fun knownReviewDecisionsCanCompleteBeforeAnUnaffordableCheckTraversal() {
         val rows = initial(6)
         val call = requireNotNull(next(rows, 26))

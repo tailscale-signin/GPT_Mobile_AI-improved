@@ -1,10 +1,12 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +50,23 @@ class SavedPageReadingIntegrityTest {
         assertEquals(SavedPageReadingIntegrityReason.DUPLICATE_SOURCE_ID, recovered.failures.single().reason)
         assertFalse(recovered.notesAccepted)
         SavedPageReading.validate(once, calls, digests)
+    }
+
+    @Test
+    fun damagedReadingDoesNotDiscardIndependentVerifiedRows() {
+        val other = buildJsonObject {
+            put("other", buildJsonObject {
+                put("invocation_sha256", "c".repeat(64))
+                put("body_sha256", "d".repeat(64))
+            })
+        }
+        val first = SavedPageReading.append(null, source(), "First finding.")
+        val damaged = SavedPageReading.append(first, other, "Untrusted finding.")
+        val recovered = requireNotNull(SavedPageReading.recoverValidReading(damaged, calls, digests))
+        assertEquals(first, recovered)
+        SavedPageReading.validate(recovered, calls, digests)
+        assertNull(SavedPageReading.recoverValidReading(SavedPageReading.append(null, other, "Untrusted."), calls, digests))
+        assertEquals(2, (damaged["reads"] as JsonArray).size)
     }
 
     private fun failure(reading: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>): SavedPageReadingIntegrityReason {

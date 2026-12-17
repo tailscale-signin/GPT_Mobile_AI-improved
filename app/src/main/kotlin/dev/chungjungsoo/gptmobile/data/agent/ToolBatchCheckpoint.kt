@@ -376,10 +376,14 @@ class ToolBatchCheckpoint(private val file: File?, private val binding: String, 
             authorized
         } catch (_: SavedPageReadingIntegrityFailure) {
             // All authority, raw result, delivery, provider-retry and job checks above
-            // remain mandatory. Only derived notes are removed from model context.
+            // remain mandatory. Preserve independently valid rows when another
+            // derived row is damaged; the original stays in private quarantine.
             val recovery = SavedPageReading.recoverAuthorizedSources(reading, fingerprints, authorized.deliveredResultDigests)
             val notice = SavedPageReadingRecoveryNotice(recovery.failures.map { it.reason.name }.distinct(), recovery.authorizedSourceIds, boundedReadingDigest(reading))
-            authorized.copy(savedPageReading = null, quarantinedReading = QuarantinedReading(reading, notice))
+            authorized.copy(
+                savedPageReading = SavedPageReading.recoverValidReading(reading, fingerprints, authorized.deliveredResultDigests),
+                quarantinedReading = QuarantinedReading(reading, notice)
+            )
         }
     }
 

@@ -794,7 +794,7 @@ internal object GitHubReplayRecovery {
         } else {
             canonical
         }
-        return name + normalized.toSortedMap().toString()
+        return dev.chungjungsoo.gptmobile.data.github.GitHubActionIdentity.readKey(name, JsonObject(normalized))
     }
 
     /** Consume only an exact local read cursor issued by native replay recovery. */

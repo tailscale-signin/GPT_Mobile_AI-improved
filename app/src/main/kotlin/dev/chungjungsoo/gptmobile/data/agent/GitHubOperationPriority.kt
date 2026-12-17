@@ -14,16 +14,41 @@ internal object GitHubOperationPriority {
     private const val DEFAULT_RELIABILITY_PERMILLE = 800
     private const val DEFAULT_LATENCY_MS = 2000L
 
+    /** Estimates order already-admitted actions. It never grants execution authority. */
+    data class ActionValue(
+        val usefulProgressPermille: Int,
+        val acceptanceValue: Int,
+        val urgency: Int,
+        val costMillis: Long,
+        val riskCostMillis: Long
+    )
+
+    fun score(value: ActionValue): Long {
+        val probability = value.usefulProgressPermille.coerceIn(0, 1000)
+        val gain = value.acceptanceValue.coerceIn(0, 513).toLong()
+        val urgency = value.urgency.coerceIn(1, 8)
+        val cost = value.costMillis.coerceIn(250L, 30_000L)
+        val risk = value.riskCostMillis.coerceIn(0L, 30_000L)
+        return gain * probability * urgency * 1000L / (cost + risk)
+    }
+
     fun estimate(
         downstream: Int,
         measurement: GitHubNextActionPolicy.RouteMeasurement?,
-        readOnly: Boolean
+        readOnly: Boolean,
+        urgency: Int = 1
     ): Long {
         val observed = measurement?.takeIf { it.samples >= 3 }
         val reliability = observed?.successPermille ?: DEFAULT_RELIABILITY_PERMILLE
         val latency = (observed?.latencyMillis?.takeIf { it >= 0 } ?: DEFAULT_LATENCY_MS).coerceIn(250L, 30_000L)
-        val riskMultiplier = if (readOnly) 1 else 2
-        val gain = downstream.coerceIn(0, 512) + 1L
-        return gain * reliability * 1000L / (latency * riskMultiplier)
+        return score(
+            ActionValue(
+                usefulProgressPermille = reliability,
+                acceptanceValue = downstream.coerceIn(0, 512) + 1,
+                urgency = urgency,
+                costMillis = latency,
+                riskCostMillis = if (readOnly) 0 else latency
+            )
+        )
     }
 }

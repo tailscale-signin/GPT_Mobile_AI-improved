@@ -334,7 +334,12 @@ internal object GitHubNextActionPolicy {
             val measuredRoute = exact?.let { measured(it.key, it.value) }?.takeIf { it.samples >= 3 }
             val downstreamCount = downstream(focus.criterion)
             val readOnly = selected.operations.isNotEmpty() && selected.operations.all { proofReadRoute(it, selected.actions[it]) }
-            val priority = GitHubOperationPriority.estimate(downstreamCount, measuredRoute, readOnly)
+            val priority = GitHubOperationPriority.estimate(
+                downstreamCount,
+                measuredRoute,
+                readOnly,
+                urgency = if (unlocks > 0) 2 else 1
+            )
             Candidate(selected, rank, unlocks, downstreamCount, blocked && !proofRecovery && focus.stage != "PREREQUISITE", reuse, measuredRoute, priority, GitHubProofObligation.from(row, selected.stage))
         }
         val next = candidates.minWithOrNull(

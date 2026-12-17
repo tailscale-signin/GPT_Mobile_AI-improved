@@ -200,6 +200,28 @@ internal object SavedPageReading {
         return SavedPageReadingRecovery(authorized, failures)
     }
 
+    /**
+     * Retain only independently valid, unchanged reading rows. A row can discuss
+     * multiple sources, so a damaged identity quarantines the entire row.
+     * Validation of the accumulated rows also rejects duplicate source IDs.
+     */
+    fun recoverValidReading(value: JsonObject, fingerprints: Map<String, String>, delivered: Map<String, String>): JsonObject? {
+        if (value["schema"] != JsonPrimitive(SCHEMA) || ReplayJsonBytes.countUpTo(value, MAX_BYTES) > MAX_BYTES) return null
+        val rows = value["reads"] as? JsonArray ?: return null
+        if (rows.size !in 1..ToolResultDeliveryProof.MAX_RESULTS) return null
+        val retained = mutableListOf<kotlinx.serialization.json.JsonElement>()
+        for (row in rows) {
+            val candidate = JsonObject(value + ("reads" to JsonArray(retained + row)))
+            try {
+                validate(candidate, fingerprints, delivered)
+                retained += row
+            } catch (_: SavedPageReadingIntegrityFailure) {
+                // Keep the original private checkpoint for diagnosis.
+            }
+        }
+        return if (retained.isEmpty()) null else JsonObject(value + ("reads" to JsonArray(retained)))
+    }
+
     fun fingerprints(value: JsonObject?): Map<String, String> = reads(value).flatMap { row ->
         ((row as JsonObject).getValue("sources") as JsonObject).map { (id, source) ->
             id to (((source as JsonObject).getValue("invocation_sha256") as JsonPrimitive).content)

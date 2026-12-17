@@ -24,6 +24,14 @@ internal object GitHubStatusRequest {
 
     /** Base reads happen first; remaining accepted calls can follow pinned pages or health obligations. */
     fun nextCall(tools: List<AgentToolDefinition>, receipts: Map<String, JsonObject>, now: Long = System.currentTimeMillis(), epoch: Long? = null, task: String = "status", acceptedRepository: String? = null, remainingCalls: Int? = null, acceptedCriteria: List<String>? = null, protectLastPages: Boolean = true, observeCandidate: (ProviderEvent.ToolCall) -> Unit = {}, onDeferred: (DeferredRead) -> Unit = {}): ProviderEvent.ToolCall? {
+        val currentCriteria = requirements(task)
+        val accepted = acceptedCriteria ?: currentCriteria
+        // A resumed task may retain only a subset of the original contract.
+        // Do not spend its allowance on unrelated observations.
+        if (accepted.none { it in currentCriteria }) return null
+        val needsChecks = currentCriteria[2] in accepted || currentCriteria[3] in accepted
+        val needsCommitsAndPulls = currentCriteria[1] in accepted
+        val needsReviews = REVIEWS_REQUIREMENT in accepted
         val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun retainedAttemptIdentity(receipt: JsonObject): Boolean {
@@ -154,7 +162,7 @@ internal object GitHubStatusRequest {
             return null
         }
         call("github_context", buildJsonObject { put("action", "status") })?.let { return it }
-        if (head != null) {
+        if (head != null && needsChecks) {
             val scopedChecks = selectedReceipts.values.filter { row ->
                 contextTool != null &&
                     sameOperation((row["tool"] as? JsonPrimitive)?.content.orEmpty(), contextTool.name) &&
@@ -195,7 +203,7 @@ internal object GitHubStatusRequest {
                 }
             )?.let { return it }
         }
-        val inventory = head?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
+        val inventory = head?.takeIf { needsChecks }?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
         fun subsequentCheckPage(): ProviderEvent.ToolCall? {
             val page = inventory?.nextPage ?: return null
             return call(
@@ -209,19 +217,19 @@ internal object GitHubStatusRequest {
                 afterReceiptId = inventory.receiptIds.lastOrNull()
             )
         }
-        val currentCriteria = requirements(task)
-        val accepted = acceptedCriteria ?: currentCriteria
         fun independentRead(): Pair<ProviderEvent.ToolCall, String>? {
-            call(
-                "github_pr",
-                buildJsonObject {
-                    put("action", "list")
-                    put("state", "open")
-                    put("per_page", if (health(task)) 100 else 5)
-                    put("page", 1)
-                }
-            )?.let { return it to currentCriteria[1] }
-            if (head != null) {
+            if (needsCommitsAndPulls || needsReviews) {
+                call(
+                    "github_pr",
+                    buildJsonObject {
+                        put("action", "list")
+                        put("state", "open")
+                        put("per_page", if (health(task)) 100 else 5)
+                        put("page", 1)
+                    }
+                )?.let { return it to if (needsCommitsAndPulls) currentCriteria[1] else REVIEWS_REQUIREMENT }
+            }
+            if (head != null && needsCommitsAndPulls) {
                 call(
                     "github_context",
                     buildJsonObject {
@@ -231,7 +239,7 @@ internal object GitHubStatusRequest {
                     }
                 )?.let { return it to currentCriteria[1] }
             }
-            if (health(task) && head != null && branch != null) {
+            if (head != null && branch != null && POLICY_REQUIREMENT in accepted) {
                 call(
                     "github_context",
                     buildJsonObject {
@@ -239,6 +247,8 @@ internal object GitHubStatusRequest {
                         put("branch", branch)
                     }
                 )?.let { return it to POLICY_REQUIREMENT }
+            }
+            if (head != null && branch != null && FAILURES_REQUIREMENT in accepted) {
                 call(
                     "github_ci",
                     buildJsonObject {
@@ -252,7 +262,7 @@ internal object GitHubStatusRequest {
             return null
         }
         val independent = independentRead()
-        val reviews = if (health(task) && head != null && branch != null) GitHubStatusEvidence.reviews(selectedReceipts, now, epoch) else null
+        val reviews = if (needsReviews && head != null && branch != null) GitHubStatusEvidence.reviews(selectedReceipts, now, epoch) else null
         val liveReviewInventory = reviews != null &&
             GitHubStatusEvidence.openPullPages(selectedReceipts, now, epoch).values.any {
                 (it["arguments"] as? JsonObject)?.get("verify_live") == JsonPrimitive(true)
@@ -348,7 +358,7 @@ internal object GitHubStatusRequest {
         // experimental check-page protection is in shadow mode or disabled.
         preferredReview?.let { return it }
         subsequentCheckPage()?.let { return it }
-        if (!health(task) || head == null || branch == null) return null
+        if (!needsReviews || head == null || branch == null) return null
         // Use only observed PR identities and revision leases, including bounded
         // inventories whose full review coverage cannot yet be established.
         reviews?.pending?.firstNotNullOfOrNull(::reviewCall)?.let { return it }

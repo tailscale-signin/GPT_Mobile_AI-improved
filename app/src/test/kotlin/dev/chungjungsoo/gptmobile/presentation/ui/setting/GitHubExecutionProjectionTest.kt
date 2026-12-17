@@ -4,7 +4,11 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRun
 import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringAcceptance
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,6 +79,43 @@ class GitHubExecutionProjectionTest {
         val ordered = sections(DashboardLayout.ADAPTIVE, failed = true)
         assertEquals(ordered.size, ordered.distinct().size)
         assertFalse(DashboardSection.OVERVIEW in ordered)
+    }
+
+    @Test fun queuedLocalRunIsNotReportedAsRunning() {
+        val state = GitHubProgrammerState(chatId = 1, context = context, runs = listOf(run("queued", status = AgentRunStatus.QUEUED)))
+        assertEquals(ExecutionState.QUEUED, projectExecutionDashboard(state, null, context.commitSha).status)
+    }
+
+    @Test fun gatewayPhaseDoesNotInventExecutionOrCompletion() {
+        assertEquals(ExecutionState.QUEUED, gatewayDashboardStatus("QUEUED"))
+        assertEquals(ExecutionState.RUNNING, gatewayDashboardStatus("VERIFY"))
+        assertEquals(ExecutionState.WAITING, gatewayDashboardStatus("VERIFY", paused = true))
+        assertEquals(ExecutionState.WAITING, gatewayDashboardStatus("MERGE_READY"))
+        assertEquals(ExecutionState.WAITING, gatewayDashboardStatus("CANCELLING"))
+        assertEquals(ExecutionState.COMPLETED, gatewayDashboardStatus("COMPLETED"))
+        assertEquals(ExecutionState.FAILED, gatewayDashboardStatus("FAILED"))
+        assertEquals(ExecutionState.CANCELLED, gatewayDashboardStatus("CANCELLED"))
+        assertEquals(ExecutionState.UNKNOWN, gatewayDashboardStatus("FUTURE_PHASE"))
+    }
+
+    @Test fun conflictingVerificationAndWrongBranchCannotCreditRequirements() {
+        val state = GitHubProgrammerState(chatId = 1, context = context)
+        val verification = Json.parseToJsonElement(
+            """{"head_sha":"${context.commitSha}","requirements":[{"id":"r1","status":"BEHAVIOR_VERIFIED"},{"id":"r1","status":"FAILED"},{"id":"r2","status":"BEHAVIOR_VERIFIED"}]}"""
+        ).jsonObject
+        val job = GatewayEngineeringJob(
+            id = "job", repository = "owner/repo", branch = "branch", chatId = 1,
+            state = "VERIFY", revision = 1, createdAt = 1.0, deadline = 10.0, message = "verify",
+            headSha = context.commitSha,
+            acceptance = listOf(
+                GatewayEngineeringAcceptance("r1", listOf("a.kt"), listOf("check")),
+                GatewayEngineeringAcceptance("r2", listOf("b.kt"), listOf("check"))
+            ),
+            completionVerification = verification
+        )
+        assertEquals(1, projectExecutionDashboard(state, job, context.commitSha).verifiedRequirements)
+        assertNull(projectExecutionDashboard(state, job.copy(branch = "other"), context.commitSha).verifiedRequirements)
+        assertNull(projectExecutionDashboard(state, job, "b".repeat(40)).verifiedRequirements)
     }
 
     @Test fun headMovementMarksEvidenceStale() {

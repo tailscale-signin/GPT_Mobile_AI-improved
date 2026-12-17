@@ -146,7 +146,7 @@ class BenchmarkExportTest {
         assertEquals("1", efficiency.getValue("successfulTasks").jsonPrimitive.content)
         assertEquals("200.0", efficiency.getValue("elapsedMsPerSuccessfulTask").jsonPrimitive.content)
         assertEquals(kotlinx.serialization.json.JsonNull, efficiency.getValue("apiCostEstimateMicrosPerSuccessfulTask"))
-        assertEquals("benchmark-task-efficiency-v1", efficiency.getValue("policyVersion").jsonPrimitive.content)
+        assertEquals("benchmark-task-efficiency-v2", efficiency.getValue("policyVersion").jsonPrimitive.content)
         assertTrue(root.getValue("units").jsonObject.containsKey("apiCostEstimate"))
     }
 

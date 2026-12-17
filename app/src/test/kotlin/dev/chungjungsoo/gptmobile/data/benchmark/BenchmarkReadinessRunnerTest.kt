@@ -692,7 +692,7 @@ class BenchmarkReadinessRunnerTest {
     }
 
     @Test fun nativeUnsupportedRetainsFailureAndVerifiesThreeSeparatePromptProbesForEachSchema() = runTest {
-        val second = BenchmarkCase("generic", "Generic JSON", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = "{\"type\":\"object\"}")
+        val second = BenchmarkCase("generic", "Generic JSON", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = BenchmarkFixtureSchemas.basicJson)
         var calls = 0
         val result = BenchmarkReadinessRunner({ _, _ -> metadata(true) }, { test, context, retained ->
             calls++
@@ -802,7 +802,7 @@ class BenchmarkReadinessRunnerTest {
 
     @Test fun retiredSchemaFailureBlocksOnlyItsExactSchemaAndToolsAreStillProbed() = runTest {
         val schema = requireNotNull(plan.single().responseSchemaJson)
-        val second = BenchmarkCase("second-json", "Other JSON", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = "{\"type\":\"object\"}")
+        val second = BenchmarkCase("second-json", "Other JSON", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = BenchmarkFixtureSchemas.basicJson)
         val tool = BenchmarkCase("tool", "Tool", "tools", "Call a fixture")
         val basic = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
         val calls = mutableListOf<String>()
@@ -869,7 +869,7 @@ class BenchmarkReadinessRunnerTest {
 
     @Test fun confirmedSchemaRejectionRetiresOnlyItsSchemaAndOtherReadinessContinues() = runTest {
         val rejected = plan.single()
-        val other = BenchmarkCase("other", "Other schema", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = "{\"type\":\"object\",\"properties\":{\"status\":{\"type\":\"string\"}}}")
+        val other = BenchmarkCase("other", "Other schema", "json", "Return ready", "{\"status\":\"ready\"}", responseSchemaJson = BenchmarkFixtureSchemas.basicJson)
         val tool = BenchmarkCase("tool", "Tool", "tools", "Use fixture")
         val plain = BenchmarkCase("plain", "Plain", "task", "Reply READY", "READY")
         val calls = mutableListOf<String>()
@@ -898,7 +898,7 @@ class BenchmarkReadinessRunnerTest {
     }
 
     @Test fun genericHttpRejectionStopsProfileButKeepsActualCauseAheadOfPendingTools() = runTest {
-        val other = plan.single().copy(id = "other", responseSchemaJson = "{\"type\":\"object\"}")
+        val other = plan.single().copy(id = "other", responseSchemaJson = BenchmarkFixtureSchemas.basicJson)
         val tool = BenchmarkCase("tool", "Tool", "tools", "Use fixture")
         var calls = 0
         val receipt = BenchmarkReadinessRunner(

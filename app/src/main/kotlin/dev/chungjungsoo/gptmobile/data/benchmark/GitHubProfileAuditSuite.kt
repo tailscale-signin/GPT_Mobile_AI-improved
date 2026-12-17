@@ -178,7 +178,13 @@ internal object GitHubProfileAuditSuite {
                 }
             }
             "github_ci" -> when (action) {
-                "run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel", "jobs" -> num("run_id", 1)
+                "run", "artifacts", "rerun", "rerun_failed_jobs", "rerun_all", "cancel", "jobs" -> {
+                    num("run_id", 1)
+                    if (action in setOf("rerun", "rerun_failed_jobs", "rerun_all", "cancel")) {
+                        num("run_attempt", 1)
+                        str("expected_head_sha", sha)
+                    }
+                }
                 "job", "logs" -> num("job_id", 1)
                 "dispatch" -> {
                     str("workflow_id", "ci.yml")

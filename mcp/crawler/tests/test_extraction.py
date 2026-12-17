@@ -88,6 +88,40 @@ class CapturedExtractionTest(unittest.TestCase):
             Extractor().extract(response, "scope", threading.Event())
         self.assertEqual("SOURCE_PAYMENT_REQUIRED", caught.exception.code)
 
+    def test_html_parser_fallback_uses_same_artifact_and_never_retries_cancellation(self):
+        from unittest.mock import patch
+        artifact = b"<html><main>Captured article</main></html>"
+        extractor = Extractor(enable_crawl4ai_markdown=True)
+        with patch.object(extractor, "html_candidates", return_value=["trafilatura", "scrapling", "crawl4ai"]), patch.object(
+                extractor, "_process", side_effect=[CrawlerError("PARSE_FAILED", "Parser failed"), "", "# Captured article"]) as process:
+            document, _ = extractor.extract(self.response(artifact), "scope", threading.Event())
+            self.assertEqual("crawl4ai", document["engine"])
+            self.assertEqual("html_markdown", document["method"])
+            self.assertEqual(digest(artifact), document["artifactHash"])
+            self.assertEqual(3, process.call_count)
+            self.assertTrue(all(call.args[0] == artifact for call in process.call_args_list))
+        with patch.object(extractor, "html_candidates", return_value=["trafilatura", "crawl4ai"]), patch.object(
+                extractor, "_process", side_effect=CrawlerError("CANCELLED", "Cancelled")) as process:
+            with self.assertRaises(CrawlerError) as caught:
+                extractor.extract(self.response(artifact), "scope", threading.Event())
+            self.assertEqual("CANCELLED", caught.exception.code)
+            self.assertEqual(1, process.call_count)
+
+    def test_crawl4ai_markdown_requires_explicit_opt_in_and_pinned_version(self):
+        from unittest.mock import patch
+        with patch("crawler_server.extraction.installed_version", side_effect=lambda name: PINS[name]):
+            self.assertNotIn("crawl4ai", Extractor().html_candidates())
+            self.assertIn("crawl4ai", Extractor(enable_crawl4ai_markdown=True).html_candidates())
+        with patch("crawler_server.extraction.installed_version", return_value="unqualified"):
+            self.assertEqual([], Extractor(enable_crawl4ai_markdown=True).html_candidates())
+
+    @unittest.skipUnless(installed_version("crawl4ai") == PINS["crawl4ai"], "Optional pinned Crawl4AI not installed")
+    def test_real_crawl4ai_worker_converts_captured_html_without_browser(self):
+        artifact = b"<html><main><h1>Captured research</h1><p>Verified source text.</p></main></html>"
+        text = Extractor(enable_crawl4ai_markdown=True)._process(artifact, "crawl4ai", threading.Event())
+        self.assertIn("Captured research", text)
+        self.assertIn("Verified source text", text)
+
     def test_login_wall_is_not_published_as_evidence(self):
         with self.assertRaises(CrawlerError) as caught:
             Extractor().extract(self.response(b'<html><title>Sign in</title><input type="password"></html>'), "scope", threading.Event())

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "6b4442988682d8a05264ff8cdc8890265b2cba8006538621b761e550a2b4e27b",
+  "source_digest": "62783f769996f744726e5f86d04e7a609c3d2dcf191cc8b9e1f3ea861cab9120",
   "file_count": 4091,
-  "indexed_line_count": 726950,
+  "indexed_line_count": 726957,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 356,
-      "indexed_line_count": 69940
+      "indexed_line_count": 69945
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 125,
-      "indexed_line_count": 30710
+      "indexed_line_count": 30712
     },
     {
       "id": "mcp_plugins",
@@ -3975,8 +3975,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "8e0d1ccbf33ed83028d9f96106eb0f0f4e0763891dc8062aeb086eb238e9a848",
-      "indexed_lines": 987
+      "sha256": "f612121da200fd8f2a9e80f126a0e908afa7356ca5de9beef20f9e703a0af233",
+      "indexed_lines": 989
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceRecoveryAccess.kt",
@@ -15469,8 +15469,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "faa97f66e276c5e5c4e7e954825a8dfdf6821bf42940699fe4e7e1e50c075fb6",
-      "indexed_lines": 11511
+      "sha256": "4f19980ffe3ed139e7432dacd25f01158d92d86666524ae793795e2e6f124ec0",
+      "indexed_lines": 11516
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",

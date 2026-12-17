@@ -8199,7 +8199,10 @@ class ChatRepositoryImpl(
                     instruction
                 )
                 openPrimarySession(
-                    currentRequestTurns, role, textOnly = true, passOutputTokens = cap,
+                    currentRequestTurns,
+                    role,
+                    textOnly = true,
+                    passOutputTokens = cap,
                     preparedPlatform = platform.withSystemPrompt(helperPrompt)
                 )
             },
@@ -8212,8 +8215,10 @@ class ChatRepositoryImpl(
                 val project = latestUser?.let { knowledge?.scopeForChat(it.chatId) }
                     ?.takeUnless { it.isTemporary }?.project?.instructions.orEmpty()
                 val helperBase = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
-                    platform.systemPrompt, project,
-                    dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(acceptanceRequest).instruction(), ""
+                    platform.systemPrompt,
+                    project,
+                    dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(acceptanceRequest).instruction(),
+                    ""
                 )
                 val estimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(helperBase).toLong() +
                     (inputCharacters.toLong() + 2) / 3 + outputTokens + contextPlan.turns.sumOf {

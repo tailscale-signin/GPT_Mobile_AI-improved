@@ -614,9 +614,11 @@ class MultiEngineSearchTool(
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
         // budget. Successful siblings and the original failed receipt remain.
-        val focusedEvidenceReady = focused && AuthoritativeSearchEvidence.sufficient(
-            query, initial.filterNot { it.result.isError }.flatMap { resultSources(it.result) }
-        )
+        val focusedEvidenceReady = focused &&
+            AuthoritativeSearchEvidence.sufficient(
+                query,
+                initial.filterNot { it.result.isError }.flatMap { resultSources(it.result) }
+            )
         if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
             for (index in selected.indices) {
                 val prior = initial[index]

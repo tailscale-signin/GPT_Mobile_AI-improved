@@ -30,7 +30,7 @@ internal object GitHubStageBudget {
         return (admittedContext ?: rejectedContext)?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
     }
 
-    fun resolve(context: Int, outputCap: Int?, role: String, effort: IntelligenceEffort? = null): Allowance {
+    fun resolve(context: Int, outputCap: Int?, role: String, effort: IntelligenceEffort? = null, hasDraft: Boolean = false): Allowance {
         val preferred = when {
             role == GitHubReviewCompatibility.OUTPUT_RETRY_ROLE -> GitHubReviewCompatibility.OUTPUT_RETRY_TOKENS
             role.endsWith("-preflight") -> GitHubReviewCompatibility.OUTPUT_TOKENS
@@ -57,9 +57,9 @@ internal object GitHubStageBudget {
             val serialized = middle + 1536
             if (serialized + RequestAdmission.estimateSafety(serialized) <= available) lower = middle else upper = middle - 1
         }
-        // Cursor selection carries a small action envelope. Substantive answers
-        // and evidence verification retain their separate, larger allocations.
-        val input = if (role == CONTINUATION_ROLE) minOf(lower.toInt(), 8192) else lower.toInt()
+        // Cursor selection carries a small action envelope. A retained answer
+        // needs the full admitted input window to preserve its exact context.
+        val input = if (role == CONTINUATION_ROLE && !hasDraft) minOf(lower.toInt(), 8192) else lower.toInt()
         return Allowance(input, output, visibleOutputReserve(output, role))
     }
 }

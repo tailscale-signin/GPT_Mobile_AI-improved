@@ -456,6 +456,19 @@ class GitHubRequirementToolFocusTest {
         assertNotNull(events.filterIsInstance<AgentRunEvent.ToolFinished>().singleOrNull())
     }
 
+    @Test fun readyIssueRepairPrecedesFurtherIndependentInvestigation() {
+        fun phase(id: String, stage: String) = JsonObject(
+            row(id) + ("issue_phases" to JsonArray(listOf(buildJsonObject {
+                put("stage", stage)
+                put("state", "NOT_TESTED")
+            })))
+        )
+        val report = checkpoint(phase("issue-diagnosis", "DIAGNOSIS"), phase("issue-repair", "CHANGE"))
+        val decision = GitHubNextActionPolicy.decide(report) { _, _ -> true }
+        assertEquals("issue-repair", decision.focus?.criterion)
+        assertEquals("CHANGE", decision.focus?.stage)
+    }
+
     @Test fun activeChoosesAnAvailablePrerequisiteAndShadowRetainsLegacyChoice() {
         val definitions = definitions("github_ci", "github_issue")
         val report = checkpoint(

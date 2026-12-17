@@ -319,10 +319,11 @@ internal object GitHubNextActionPolicy {
             val unlocks = dependents[focus.criterion].orEmpty().distinct().size
             val rank = when {
                 reuse -> 0
-                focus.stage in setOf("ISSUE_INVENTORY", "PREREQUISITE") || unlocks > 0 -> 1
-                focus.stage in setOf("DIAGNOSIS", "CHANGE", "TEST", "CLOSURE") -> 2
-                focus.actions.any { (tool, action) -> GitHubAuthorizationBoundary.isReplayableRead(tool, buildJsonObject { put("action", action) }) } -> 3
-                else -> 4
+                focus.stage in setOf("CHANGE", "CLOSURE", "PREREQUISITE") -> 1
+                unlocks > 0 -> 2
+                focus.stage in setOf("TEST", "DIAGNOSIS", "ISSUE_INVENTORY") -> 3
+                focus.actions.any { (tool, action) -> GitHubAuthorizationBoundary.isReplayableRead(tool, buildJsonObject { put("action", action) }) } -> 4
+                else -> 5
             }
             val selected = if (reuse) {
                 focus.copy(identity = GitHubEvidenceBook.digest(focus.identity + "|reuse"), query = "Verify the observations already linked to this criterion.", operations = emptyList(), actions = emptyMap(), stage = "LINKED_EVIDENCE")

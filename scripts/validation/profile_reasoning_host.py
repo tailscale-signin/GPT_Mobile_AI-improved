@@ -54,7 +54,7 @@ def main():
         return selected
 
     owners = [
-        'github/GitHubStageBudget', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
+        'github/GitHubStageBudget', 'github/GatewayChatProfilePolicy', 'context/ProfileReasoningPreference', 'context/EffectiveProfileSettings', 'context/ReasoningPolicy', 'agent/IntelligenceEffort',
         'agent/AnswerOnlySynthesisScope', 'agent/provider/RequestConstraints', 'agent/provider/ProviderSessionDispatcher',
         'agent/provider/GitHubReasoningPolicy', 'agent/provider/OpenAiResponsesReasoning',
         'agent/provider/OpenRouterTurnReasoning', 'agent/provider/OpenRouterTurnRouting', 'agent/provider/GeminiAdaptiveEffort',
@@ -71,7 +71,7 @@ def main():
     whole('app/src/main/kotlin/dev/chungjungsoo/gptmobile/domain/model/OpenRouterSettings.kt')
     tests = [
         'openrouter/OpenRouterWorkspaceContractTest', 'openrouter/OpenRouterPresenceTest',
-        'github/GitHubMechanicalStageBudgetTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest',
+        'github/GitHubMechanicalStageBudgetTest', 'agent/provider/GitHubReasoningPolicyTest', 'context/ProfileReasoningPreferenceTest', 'context/EffectiveProfileSettingsTest', 'agent/provider/OpenRouterTurnReasoningTest', 'agent/provider/OpenRouterTurnRoutingTest',
         'agent/provider/AnswerOnlySynthesisDispatchTest', 'agent/provider/GitHubSelectedProviderDispatchTest', 'agent/provider/ProfileReasoningDispatchTest', 'agent/provider/OpenAiResponsesReasoningTest',
         'agent/provider/AnthropicAdaptiveEffortTest', 'agent/provider/DeepSeekAdaptiveEffortTest',
         'agent/provider/GeminiAdaptiveEffortTest', 'network/ReasoningControlReceiptTest',
@@ -82,6 +82,14 @@ def main():
     def header(package):
         return 'package dev.chungjungsoo.gptmobile.data.' + package + '\nimport kotlinx.serialization.*\nimport kotlinx.serialization.json.*\n'
     declarations = {
+        'ResponseDetail.kt': header('agent') + declaration('agent/ResponseDetail.kt', '@Serializable\nenum class ResponseDetail {', '\n\n    fun instruction(') + '\n}\n',
+        'GatewayExclusiveTurn.kt': header('network.gateway') + declaration('network/gateway/GatewayExclusivePolicy.kt', 'internal class GatewayExclusiveTurn(', '\n/** A successful HTTP response'),
+        'GatewayAvailabilityModel.kt': header('network.gateway') + declaration('network/gateway/GatewayAvailability.kt', 'internal fun validGatewayAvailabilityModel(', '\n\n'),
+        'GatewayProfilePolicy.kt': header('github') + 'import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2\nimport dev.chungjungsoo.gptmobile.data.model.*\n' +
+            'internal object GitHubAutonomousEngineeringPolicy {\n' +
+            declaration('github/GitHubAutonomousEngineeringPolicy.kt', '    fun enabled(', '    fun instruction(') + '}\n',
+        'Locality.kt': header('model') +
+            declaration('model/ModelDelegationSettings.kt', 'fun ClientType.isLocalPlatform()', '/** UI workload presets'),
         'StageAdmission.kt': header('context') + 'internal object RequestAdmission {\n' + declaration('context/RequestAdmission.kt', '    fun estimateSafety(', '\n}') + '\n}\n',
         'ReviewCompatibility.kt': header('github') + 'internal object GitHubReviewCompatibility {\n' + declaration('github/GitHubReviewCompatibility.kt', '        const val OUTPUT_TOKENS =', '        fun isPreflightRole(') + '\n}\n',
         'ReviewSchema.kt': header('github') + 'internal object GitHubReviewSchema {\n' + declaration('github/GitHubReviewSchema.kt', '    const val OUTPUT_TOKENS =', '\n\n') + '\n}\n',
@@ -124,7 +132,7 @@ class CombinedExecutionContext(val plan:Plan?=null,val role:String="") { class P
 class TaskObjectiveScope: AbstractCoroutineContextElement(Key) { companion object Key: CoroutineContext.Key<TaskObjectiveScope>; val permitsAnyTools=true; val permitsOpaqueTools=true; val hasToolExclusions=false; fun permits(tool:AgentToolDefinition)=true }
 ''',
         'DispatcherPorts.kt': header('agent.provider') + 'internal fun dev.chungjungsoo.gptmobile.data.agent.AgentProviderSession.withRemoteInferenceAdmission(route:String)=this\n',
-        'PlatformPorts.kt': header('database.entity') + 'data class PlatformV2(val name:String, val uid:String="profile", val compatibleType:dev.chungjungsoo.gptmobile.data.model.ClientType=dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI,val reasoning:Boolean=false,val apiUrl:String="",val model:String="")\n',
+        'PlatformPorts.kt': header('database.entity') + 'data class PlatformV2(val name:String, val uid:String="profile", val compatibleType:dev.chungjungsoo.gptmobile.data.model.ClientType=dev.chungjungsoo.gptmobile.data.model.ClientType.OPENAI,val reasoning:Boolean=false,val apiUrl:String="",val model:String="",val enabled:Boolean=true)\n',
         'ResearchPorts.kt': header('research') + 'fun researchHash(value:String)=value.hashCode().toString()\n',
         'OllamaPorts.kt': header('ollama') + '@Serializable data class OllamaOptions(val temperature:Float?=null)\n',
         'NetworkPorts.kt': header('network') + '''

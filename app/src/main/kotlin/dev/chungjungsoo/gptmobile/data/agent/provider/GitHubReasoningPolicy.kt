@@ -88,13 +88,8 @@ internal object GitHubReasoningPolicy {
     fun automaticVisibleDelivery(constraints: RequestConstraints): Boolean =
         constraints.allowReasoning &&
             constraints.reasoningModeOverride in setOf(null, ReasoningMode.AUTO) &&
-            // Claim extraction formats already collected evidence. Its helper effort
-            // must not inherit the primary engineering level and starve the JSON.
-            (
-                constraints.requestRole == "github-claim-extraction" ||
-                    constraints.gitHubIntelligenceLevel !in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING, dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE) &&
-                    constraints.gitHubEffort != dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM
-                ) &&
+            // AUTO allows a softer advertised effort for visible recovery at
+            // every level. Explicit ON/OFF preferences remain authoritative.
             constraints.requestRole in setOf(dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE, "github-final-summary", "github-claim-extraction")
 
     /**
@@ -110,9 +105,9 @@ internal object GitHubReasoningPolicy {
         if (hasFallbackCandidates || advertised?.reasoningControlAdvertised != true) return null
         val wanted = constraints.preferredIntelligenceEffort() ?: return null
         val choices = when (wanted) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("max", "xhigh", "high", "low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM -> listOf("max", "xhigh", "high", "medium", "low", "minimal")
             dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW -> if (constraints.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT) listOf("minimal", "low") else listOf("low", "minimal")
-            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH -> listOf("high", "low", "minimal")
+            dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.HIGH -> listOf("high", "medium", "low", "minimal")
             else -> listOf(wanted.wire)
         }
         return choices.firstOrNull { it in advertised.reasoningEfforts }

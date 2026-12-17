@@ -55,8 +55,8 @@ class GitHubReasoningPolicyTest {
         for (mode in listOf(ReasoningMode.ON, ReasoningMode.OFF)) {
             assertEquals(original.gitHubEffort, original.copy(reasoningModeOverride = mode).forRole(role).gitHubEffort)
         }
-        assertEquals(original.gitHubEffort, original.copy(gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING).forRole(role).gitHubEffort)
-        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM, original.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM).forRole(role).gitHubEffort)
+        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW, original.copy(gitHubIntelligenceLevel = dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING).forRole(role).gitHubEffort)
+        assertEquals(dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.LOW, original.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM).forRole(role).gitHubEffort)
     }
 
     @Test fun visibleOutputRecoveryKeepsExplicitHighEffortAndTheAcceptedOutputLimit() {
@@ -101,11 +101,11 @@ class GitHubReasoningPolicyTest {
         assertNull(GitHubReasoningPolicy.visibleOutputEffort(repair.forRole("primary"), advertised))
         for (level in listOf(dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.DEEP_ENGINEERING, dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE)) {
             val explicit = repair.copy(gitHubIntelligenceLevel = level)
-            assertFalse(GitHubReasoningPolicy.automaticVisibleDelivery(explicit))
-            assertNull(GitHubReasoningPolicy.visibleOutputEffort(explicit, advertised))
-            assertNull(GitHubReasoningPolicy.visibleOutputEffort(explicit.forRole("github-final-summary"), advertised))
+            assertTrue(GitHubReasoningPolicy.automaticVisibleDelivery(explicit))
+            assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(explicit, advertised))
+            assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(explicit.forRole("github-final-summary"), advertised))
         }
-        assertNull(GitHubReasoningPolicy.visibleOutputEffort(repair.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM), advertised))
+        assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(repair.copy(gitHubEffort = dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort.MAXIMUM), advertised))
         val claims = repair.forRole("github-claim-extraction")
         assertEquals("none", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised.copy(reasoningMandatory = false)))
         assertEquals("low", GitHubReasoningPolicy.visibleOutputEffort(claims, advertised))

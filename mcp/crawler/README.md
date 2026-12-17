@@ -44,6 +44,22 @@ real-worker regression test requires the pinned package. Neither a package
 installation nor this flag qualifies browser acquisition: `browserReady`
 remains false.
 
+## Explicit historical replay
+
+An explicitly supplied Wayback replay URL on `web.archive.org` is handled
+through the existing metered HTTP reader, not a separate unmetered archive
+client. The resolved replay must identify a valid 14-digit capture timestamp
+and the same original source URL. Metadata distinguishes the requested and
+resolved replay URLs, original source, replay timestamp, and actual retrieval
+time. The timestamp is derived from the resolved URL rather than an independent
+archive attestation. Historical evidence does not verify the current live page.
+
+Archive indexes and ambiguous replay URLs are not published as dated source
+evidence. Automatic live-to-archive fallback, CDX discovery, live link traversal
+from a replay, and automatic archive freshness reuse are disabled. Existing
+scope, DNS, redirect, robots, access and grant checks still apply. No live
+Wayback acceptance is implied by the fixture regression tests.
+
 ## Captured structured data and discovery
 
 The same metered HTTP pipeline supports UTF-8 JSON, CSV, TSV, Markdown and XML.

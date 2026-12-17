@@ -834,7 +834,11 @@ class GitHubIssuePublisher:
 
     def append(self, number, issue, owner_id):
         token = self._installation_token()
-        target = self._request(f"/repos/{REPOSITORY}/issues/{number}", token)
+        try:
+            target = self._request(f"/repos/{REPOSITORY}/issues/{number}", token)
+        except GitHubRequestError as error:
+            # No comment dispatch was attempted; this read may safely be retried.
+            raise ReportError(503, "GITHUB_UNAVAILABLE", max(60, error.retry_after)) from None
         if not isinstance(target, dict) or target.get("number") != number or "pull_request" in target:
             raise GitHubRequestError()
         author, body = target.get("user"), target.get("body")
@@ -844,15 +848,16 @@ class GitHubIssuePublisher:
             raise GroupTargetUnavailable()
         if target.get("state") != "open":
             raise GitHubRequestError()
+        comment_body = "### Reported title\n\n    " + issue["title"] + "\n\n" + issue["body"]
         try:
-            result = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments", token, {"body": issue["body"]})
+            result = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments", token, {"body": comment_body})
         except GitHubRequestError as error:
             if error.status in (401, 403, 404, 410, 429):
                 raise ReportError(503, "GITHUB_UNAVAILABLE", max(60, error.retry_after)) from None
             if error.status == 422:
                 raise ReportError(422, "GITHUB_REJECTED") from None
             raise
-        if not isinstance(result, dict) or not self._comment_matches(result, number, issue["body"]):
+        if not isinstance(result, dict) or not self._comment_matches(result, number, comment_body):
             raise GitHubRequestError()
         return number
 

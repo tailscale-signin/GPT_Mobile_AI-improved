@@ -65,8 +65,10 @@ internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String)
     if (job == null) return emptyList()
     val verification = job.completionVerification
     val rows = verification?.get("requirements") as? JsonArray
-    val bound = headSha.isNotBlank() && job.headSha.equals(headSha, true) &&
-        (verification?.get("head_sha") as? JsonPrimitive)?.contentOrNull.equals(headSha, true) && rows != null
+    val bound = headSha.isNotBlank() &&
+        job.headSha.equals(headSha, true) &&
+        (verification?.get("head_sha") as? JsonPrimitive)?.contentOrNull.equals(headSha, true) &&
+        rows != null
     val observations = rows.orEmpty().filterIsInstance<JsonObject>()
         .groupBy { (it["id"] as? JsonPrimitive)?.contentOrNull }
     return job.acceptance.distinctBy { it.id }.map { criterion ->

@@ -76,3 +76,15 @@ backend. Backend support and effective reasoning remain unmeasured.
 A local HTTP Gateway test exercises all five levels against a simulated backend
 and checks their durable invocation records. This does not qualify live models,
 remote providers, Windows installation or the complete exclusive capability.
+
+## Shared capability reads
+
+Gateway capability discovery now shares compatible physical reads across
+clients using the same network client and authenticated route. Each consumer
+can cancel independently. Explicitly owned reads and mutation requests retain
+their own execution. The supervisor bounds its state and active reads, caches
+short-lived observations, and applies a jittered circuit breaker to repeated
+transport failures. Authentication, TLS and provider failures retain their
+existing classification. Network epochs and capability revisions invalidate
+stale observations. Android execution of the new regression tests remains
+pending a working Gradle and Android environment.

@@ -6,10 +6,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,28 +22,36 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -100,6 +110,17 @@ internal fun GitHubExecutionDashboard(
             }
         }
     }
+    val animationsEnabled = motion && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val now by produceState(System.currentTimeMillis(), projection.status, lifecycle) {
+        if (projection.status == ExecutionState.RUNNING) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    value = System.currentTimeMillis()
+                    delay(1000)
+                }
+            }
+        }
+    }
     val critical = projection.status in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
     val objective = projection.runs.firstOrNull()?.let { run -> state.messages.firstOrNull { it.id == run.userMessageId }?.content }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,7 +153,7 @@ internal fun GitHubExecutionDashboard(
         if (critical || DashboardSection.OVERVIEW in visible) DashboardCard("Execution overview") {
             Text(boundJob?.state ?: projection.status.label(), style = MaterialTheme.typography.headlineSmall,
                 color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            if (projection.status == ExecutionState.RUNNING && motion) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (projection.status == ExecutionState.RUNNING && animationsEnabled) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (projection.verifiedRequirements != null && projection.totalRequirements != null && projection.totalRequirements > 0) {
                 Text("${projection.verifiedRequirements}/${projection.totalRequirements} requirements verified")
                 LinearProgressIndicator(progress = { projection.verifiedRequirements.toFloat() / projection.totalRequirements }, modifier = Modifier.fillMaxWidth())
@@ -143,7 +164,7 @@ internal fun GitHubExecutionDashboard(
             Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
             val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
             val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
-            if (start != null) Text("Elapsed · " + if (end != null) "${(end - start).coerceAtLeast(0)} s" else "Started ${java.text.DateFormat.getTimeInstance().format(java.util.Date(start * 1000))}")
+            if (start != null) Text("Elapsed · ${((end ?: now / 1000) - start).coerceAtLeast(0)} s")
             if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
         }
         if (layout == DashboardLayout.COMPACT) {
@@ -162,16 +183,23 @@ internal fun GitHubExecutionDashboard(
                         }
                         DashboardSection.TIMELINE -> DashboardCard(section.label) {
                             if (projection.operations.isEmpty()) Text("No recorded operations")
-                            projection.operations.takeLast(100).forEach { operation ->
+                            var pageSize by rememberSaveable(state.chatId) { mutableStateOf(50) }
+                            projection.operations.takeLast(pageSize).forEach { operation ->
                                 androidx.compose.runtime.key(operation.id) {
                                     var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
                                     TextButton(onClick = { expanded = !expanded }) { Text("${operation.state.label()} · ${operation.title}") }
-                                    AnimatedVisibility(visible = expanded) {
+                                    if (animationsEnabled) {
+                                        AnimatedVisibility(visible = expanded) {
+                                            Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    } else if (expanded) {
                                         Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
-                            if (projection.operations.size > 100) Text("Showing latest 100 operations. See logs for additional records.")
+                            if (projection.operations.size > pageSize) {
+                                TextButton(onClick = { pageSize += 50 }) { Text("Load earlier operations") }
+                            }
                         }
                         DashboardSection.REPOSITORY -> DashboardCard(section.label) {
                             Text(selection.fullName)
@@ -202,23 +230,7 @@ internal fun GitHubExecutionDashboard(
                         }
                         DashboardSection.FLOW -> if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
                             DashboardCard(section.label) {
-                                var zoom by remember { mutableStateOf(1f) }
-                                var offset by remember { mutableStateOf(0f) }
-                                Column(Modifier.fillMaxWidth().pointerInput(Unit) {
-                                    detectTransformGestures { _, pan, scale, _ ->
-                                        zoom = (zoom * scale).coerceIn(.75f, 2f)
-                                        offset = (offset + pan.x).coerceIn(-200f, 200f)
-                                    }
-                                }.padding(start = (offset.coerceAtLeast(0f)).dp)) {
-                                    boundJob.acceptance.forEach { criterion ->
-                                        var selected by rememberSaveable(criterion.id) { mutableStateOf(false) }
-                                        TextButton(onClick = { selected = !selected }) {
-                                            Text(criterion.id, style = MaterialTheme.typography.titleSmall.copy(fontSize = MaterialTheme.typography.titleSmall.fontSize * zoom))
-                                        }
-                                        if (criterion.dependsOn.isNotEmpty()) Text("Depends on · ${criterion.dependsOn.joinToString()}")
-                                        if (selected) Text(criterion.checks.joinToString("\n"))
-                                    }
-                                }
+                                RequirementDependencyGraph(boundJob)
                             }
                         }
                         DashboardSection.FINDINGS -> DashboardCard(section.label) {
@@ -235,92 +247,4 @@ internal fun GitHubExecutionDashboard(
                             Text("Tests reported · ${boundJob.tests.size}")
                         }
                         DashboardSection.INTELLIGENCE -> DashboardCard(section.label) {
-                            Text("Model · ${projection.runs.map { it.modelSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
-                            Text("Provider · ${projection.runs.map { it.providerSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
-                            Text("Recorded runs · ${projection.runs.size}")
-                            Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
-                            Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
-                            Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
-                        }
-                        DashboardSection.GATEWAY -> if (boundJob != null) DashboardCard(section.label) {
-                            Text("Job · ${boundJob.id}")
-                            Text("State · ${boundJob.state}")
-                            Text("Revision · ${boundJob.revision}")
-                            Text("Recovery attempts · ${boundJob.repairAttempts}")
-                        }
-                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true) DashboardCard(section.label) {
-                            val before = boundJob.sourceSha
-                            val after = boundJob.headSha
-                            if (before != null && after != null) {
-                                TextButton(onClick = { open(links?.compare(before, after)) }) { Text("View revision diff") }
-                            }
-                            boundJob.changedFiles.take(100).forEach { path ->
-                                TextButton(onClick = { open(links?.source(path, boundJob.headSha ?: headSha)) }) { Text(path) }
-                            }
-                        }
-                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0) DashboardCard(section.label) {
-                            Text("Symptom · ${projection.failedCalls} failed operations")
-                            Text("Cause · Unverified")
-                            Text("Inspect the technical evidence and CI logs before assigning a cause.")
-                        }
-                        DashboardSection.LOGS -> DashboardCard(section.label) {
-                            var query by rememberSaveable { mutableStateOf("") }
-                            var failuresOnly by rememberSaveable { mutableStateOf(false) }
-                            OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search receipts") }, singleLine = true)
-                            FilterChip(selected = failuresOnly, onClick = { failuresOnly = !failuresOnly }, label = { Text("Failures only") })
-                            val records = projection.operations.filter { (!failuresOnly || it.error) && ("${it.title} ${it.evidenceId} ${it.state}").contains(query, true) }
-                            val report = records.takeLast(100).joinToString("\n") { redactLogMessage("${it.evidenceId} · ${it.title} · ${it.state}") }
-                            records.takeLast(50).forEach { operation ->
-                                var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
-                                TextButton(onClick = { expanded = !expanded }) { Text("${operation.title} · ${operation.state.label()}") }
-                                if (expanded) {
-                                    val event = state.events.firstOrNull { it.eventId == operation.evidenceId && it.runId == operation.runId }
-                                    Text(redactLogMessage("${operation.evidenceId} · sequence ${operation.sequence}"), style = MaterialTheme.typography.bodySmall)
-                                    event?.error?.let { Text(redactLogMessage(it.take(4000)), style = MaterialTheme.typography.bodySmall) }
-                                }
-                            }
-                            TextButton(onClick = {
-                                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
-                                context.startActivity(Intent.createChooser(intent, "Share redacted receipts"))
-                            }, enabled = report.isNotBlank()) { Text("Export receipts") }
-                        }
-                        DashboardSection.RECOVERY -> if (critical) DashboardCard(section.label) {
-                            Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
-                            Text("Interruption · ${projection.status.label()}")
-                            recoveryDetails()
-                        }
-                        DashboardSection.REPORT -> if (projection.status in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) DashboardCard(section.label) {
-                            Text("Outcome · ${projection.status.label()}")
-                            Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
-                            Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
-                        }
-                        DashboardSection.OVERVIEW -> Unit
-                    }
-                }
-                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        sections.filterIndexed { index, _ -> index % 2 == 0 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        sections.filterIndexed { index, _ -> index % 2 == 1 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
-                    }
-                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    sections.forEach { androidx.compose.runtime.key(it) { content(it) } }
-                }
-            }
-        }
-        if (details && DashboardSection.CI in visible) repositoryDetails()
-    }
-}
-
-@Composable
-private fun DashboardCard(title: String, content: @Composable () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) {},
-        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .24f))) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            content()
-        }
-    }
-}
+                            Text("

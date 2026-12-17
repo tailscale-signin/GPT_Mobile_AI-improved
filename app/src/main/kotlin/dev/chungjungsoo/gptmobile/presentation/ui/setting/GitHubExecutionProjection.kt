@@ -44,7 +44,8 @@ internal fun projectExecutionDashboard(
     val runs = scoped.filter { it.userMessageId == latest?.userMessageId }.sortedBy { it.runId }
     val ids = runs.mapTo(hashSetOf()) { it.runId }
     val operations = state.events.filter { it.runId in ids }
-        .distinctBy { it.runId to it.callId }
+        .groupBy { it.runId to it.callId }
+        .values.map { observations -> observations.maxBy { it.sequence } }
         .sortedWith(compareBy<ToolEvent>({ it.startedAt ?: Long.MAX_VALUE }, { it.runId }, { it.sequence }))
         .map { event ->
             val status = when {

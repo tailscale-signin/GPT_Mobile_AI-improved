@@ -233,6 +233,43 @@ class CrawlerPolicySafetyTest {
         }
     }
 
+    @Test fun typedPaymentPermissionAndScopeFailuresNeverDispatchFallback() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-typed-restrictions").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val failures = listOf("SOURCE_PAYMENT_REQUIRED", "PERMISSION_DENIED", "SOURCE_SCOPE_BLOCKED", "SOURCE_CHANGED")
+            for (code in failures) {
+                var remoteCalls = 0
+                val native = reader { callId, _ ->
+                    AgentToolResult(callId, ToolResultContent.Text("Source unavailable"), true, errorCode = code)
+                }
+                val remote = reader { callId, url ->
+                    remoteCalls++
+                    evidence(callId, url)
+                }
+                val accepted = scope("typed-restriction-$code")
+                val crawler = MultiCrawlerTool(store, accepted, listOf(CrawlEngine("native", "Native", native), CrawlEngine("remote", "Remote", remote)), robots(), 1, 0, { true }, budgetBound = true)
+                crawler.execute("restriction-$code", buildJsonObject { put("url", "https://typed-restriction.example/$code") })
+                val job = store.list(accepted).single()
+                assertEquals(0, remoteCalls)
+                assertEquals(1, job.readerAttempts)
+                assertEquals(1, job.readerHealth.getValue("native").policyStops)
+                assertEquals(0, job.pageIds.size)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun receiptStatusStopsFallbackEvenWhenErrorCodeAndTextAreGeneric() {
+        for (status in listOf(401, 402, 403, 407, 429, 451)) {
+            assertTrue(crawlerStopsFallback(CrawlerReaderFailure("READER_FAILED", status, "Unavailable")))
+        }
+        for (status in listOf(404, 410, 500, 503)) {
+            assertFalse(crawlerStopsFallback(CrawlerReaderFailure("READER_FAILED", status, "Unavailable")))
+        }
+    }
+
     @Test fun ordinaryEmptyEvidenceStillUsesAnAuthorizedExtractionFallback() = runBlocking {
         val directory = Files.createTempDirectory("crawler-empty-extraction").toFile()
         try {

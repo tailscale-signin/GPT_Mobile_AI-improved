@@ -249,6 +249,7 @@ class ProgressiveToolCatalog(
     private val issuedInventoryOffsets = mutableSetOf<Int>()
     private var lastSelection: String? = null
     private var unchangedSelections = 0
+
     // One correction per distinct live inventory, with a hard run-wide ceiling.
     private val inventoryRestartVersions = linkedSetOf<String>()
 

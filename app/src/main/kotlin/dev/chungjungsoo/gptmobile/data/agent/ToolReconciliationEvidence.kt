@@ -22,8 +22,11 @@ internal object ToolReconciliationEvidence {
     fun requiresReconciliation(result: AgentToolResult, replayableRead: Boolean = false): Boolean {
         val receipt = result.executionReceipt
         val observed = (receipt?.get(ObservedExecutionOutcome.FIELD) as? JsonObject)?.let(ObservedExecutionOutcome::fromJson)
-        val observedDebt = observed?.supported == true &&
-            (observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE || (observed.unresolvedOperations ?: 0) > 0)
+        // A present but unsupported outcome cannot establish settlement. Match
+        // the search aggregator's fail-closed behavior across restoration paths.
+        val observedDebt = receipt?.containsKey(ObservedExecutionOutcome.FIELD) == true &&
+            (observed == null || !observed.supported ||
+                observed.recovery == ObservedExecutionOutcome.Recovery.RECONCILE || (observed.unresolvedOperations ?: 0) > 0)
         return receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
             (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.content in ToolResultEnvelope.unknownOutcomeCodes ||
             observedDebt ||
@@ -44,6 +47,9 @@ internal object ToolReconciliationEvidence {
                 put("failed_stage", "task_verification")
                 put("requires_reconciliation", true)
                 put("pending_tool_receipt_state", "OUTCOMES_UNRESOLVED")
+                put("recovery_action", "RECONCILE_OUTCOME")
+                put("retryable", false)
+                put("resume_allowed", false)
                 put("request_replay_allowed", false)
                 put("logical_continuation_allowed", false)
                 put("partial_output_preserved", answerPresent)

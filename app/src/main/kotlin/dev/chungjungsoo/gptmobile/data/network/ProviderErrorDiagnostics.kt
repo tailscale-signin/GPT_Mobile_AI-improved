@@ -113,6 +113,12 @@ internal fun structuredProviderFailure(body: String, httpStatus: Int? = null): J
         }
     }
     httpStatus?.takeIf { it in 100..599 }?.let { fields["http_status"] = JsonPrimitive(it) }
+    // An explicit HTTP authentication/authorization refusal cannot authorize
+    // automatic replay, even when an upstream body advertises retryable=true.
+    if (httpStatus == 401 || httpStatus == 403) {
+        fields["retryable"] = JsonPrimitive(false)
+        fields["request_replay_allowed"] = JsonPrimitive(false)
+    }
     dev.chungjungsoo.gptmobile.data.network.error.ProviderContractFailure.find(
         (error?.get("code") as? JsonPrimitive)?.contentOrNull,
         (error?.get("message") as? JsonPrimitive)?.contentOrNull

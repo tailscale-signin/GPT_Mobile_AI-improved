@@ -144,7 +144,7 @@ class Coordinator:
             status = self.store.status(job, grant)
             if status['state'] in TERMINAL | {'paused'}:
                 break
-            if policy.get('adaptiveEarlyStopping', True) and not status['intelligence']['conflictingComparisons'] and status['progress']['newDocuments'] >= settings['sourceGoal']:
+            if policy.get('adaptiveEarlyStopping', True) and not status['intelligence']['conflictingComparisons'] and not status['progress']['failedUrls'] and not status['progress']['partialOrUnknownNewDocuments'] and status['progress']['readableNewDocuments'] >= settings['sourceGoal']:
                 reason, accepting = 'source_goal', False
             while pending and len(processing) < policy.get('inferenceSlots', 2):
                 document = pending.pop(0)

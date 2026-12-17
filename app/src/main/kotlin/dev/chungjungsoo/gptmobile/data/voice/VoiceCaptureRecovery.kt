@@ -21,13 +21,17 @@ enum class VoiceCaptureRecovery {
     EXPLICIT_RETRY
 }
 
-internal fun observedVoiceCaptureCause(code: String, cause: Throwable?): VoiceCaptureFailureCause? = when {
-    cause is LocalVoiceCaptureException -> cause.observedCaptureCause()
-    code == "VOICE_MICROPHONE_PERMISSION_REQUIRED" -> VoiceCaptureFailureCause.PERMISSION_REVOKED
-    code == "VOICE_MICROPHONE_RELEASE_UNCONFIRMED" -> VoiceCaptureFailureCause.RELEASE_UNCONFIRMED
-    code == "VOICE_MICROPHONE_POLICY_SILENCED" -> VoiceCaptureFailureCause.INPUT_POLICY_SILENCED
-    code == "VOICE_MICROPHONE_SYSTEM_MUTED" -> VoiceCaptureFailureCause.SYSTEM_MUTED
-    else -> null
+internal fun observedVoiceCaptureCause(code: String, cause: Throwable?): VoiceCaptureFailureCause? {
+    val native = (cause as? LocalVoiceCaptureException)?.observedCaptureCause()
+    // Never hide an unconfirmed release behind a permission or route error.
+    if (native == VoiceCaptureFailureCause.RELEASE_UNCONFIRMED || code == "VOICE_MICROPHONE_RELEASE_UNCONFIRMED") return VoiceCaptureFailureCause.RELEASE_UNCONFIRMED
+    if (native != null && native != VoiceCaptureFailureCause.UNKNOWN) return native
+    return when (code) {
+        "VOICE_MICROPHONE_PERMISSION_REQUIRED" -> VoiceCaptureFailureCause.PERMISSION_REVOKED
+        "VOICE_MICROPHONE_POLICY_SILENCED" -> VoiceCaptureFailureCause.INPUT_POLICY_SILENCED
+        "VOICE_MICROPHONE_SYSTEM_MUTED" -> VoiceCaptureFailureCause.SYSTEM_MUTED
+        else -> native
+    }
 }
 
 internal fun LocalVoiceCaptureException.observedCaptureCause(): VoiceCaptureFailureCause = when {

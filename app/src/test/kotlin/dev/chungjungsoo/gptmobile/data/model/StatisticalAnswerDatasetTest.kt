@@ -32,7 +32,7 @@ class StatisticalAnswerDatasetTest {
 
     @Test fun constantAxisUsesFiniteCenteredScale() {
         val scale = scatter.statisticalScale(listOf(0))
-        assertEquals(0f, scale.position(AnswerDataset.number("1")!!))
+        assertEquals(0f, scale.position(AnswerDataset.number("1")!!), 0.00001f)
         val constant = scatter.copy(rows = listOf(listOf("1", "4"))).statisticalScale(listOf(0))
         assertEquals(0.5f, constant.position(AnswerDataset.number("1")!!), 0.00001f)
     }

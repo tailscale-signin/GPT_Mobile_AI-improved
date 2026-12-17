@@ -252,7 +252,8 @@ internal class IntelligenceWorkflowSession(
                     // contract. Preserve the candidate and let the final owner decide.
                     val explicitFormatFailure = finalOutputContract.kind !in setOf("FREE_FORM", "UNRESOLVED") &&
                         finalOutputContract.failure(candidate) != null
-                    if (explicitFormatFailure) {
+                    val visualFailure = candidateFailures.any { it in setOf("REQUESTED_GRAPH_MISSING", "INVALID_OR_INCOMPLETE_VISUAL") }
+                    if (explicitFormatFailure || visualFailure) {
                         reasons += "CHECK_OUTPUT_CONTRACT_CONFLICT"
                         reviewStatus = "NOT_COMPLETED"
                         stopReason = "CHECK_OUTPUT_CONTRACT_CONFLICT"
@@ -459,7 +460,8 @@ internal class IntelligenceWorkflowSession(
         val context = evidence()
         val toolLimit = if (observations.isEmpty()) 0 else characterLimit * 2 / 3
         val toolText = StringBuilder()
-        val latest = observations.takeLast(12)
+        // Identical replayed receipts add no evidence; preserve distinct outcomes.
+        val latest = observations.asReversed().distinct().take(12).asReversed()
         var included = 0
         for ((call, result) in latest.asReversed()) {
             val remaining = toolLimit - toolText.length

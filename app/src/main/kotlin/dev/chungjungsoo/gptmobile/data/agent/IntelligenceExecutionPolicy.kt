@@ -82,7 +82,15 @@ internal class IntelligenceExecutionPolicy private constructor(
     }
 
     fun outputFor(role: String): Int = when (role) {
-        IntelligenceWorkflowSession.PLAN_ROLE -> minOf(outputTokens, if (effort == IntelligenceEffort.PRO) 768 else 512)
+        IntelligenceWorkflowSession.PLAN_ROLE -> minOf(
+            outputTokens,
+            when {
+                "ADAPTIVE_PLAN_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 768 else 512
+                effort == IntelligenceEffort.PRO -> 2_048
+                effort == IntelligenceEffort.DEEP -> 1_536
+                else -> 1_024
+            }
+        )
         IntelligenceWorkflowSession.REVIEW_ROLE -> minOf(
             outputTokens,
             when {
@@ -248,6 +256,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (eligible && desiredReviews > reviews) reasons += "ADVISORY_CALL_LIMIT"
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
+            if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)
             if (deadline < target) reasons += "TASK_DEADLINE"

@@ -53,12 +53,15 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
     private val jobPages = mutableMapOf<String, Int>()
     private val attempts = mutableMapOf<String, Int>()
     private var scope = ""
+    private var observerGeneration = 0L
+    private var requestGeneration = 0L
     private val comparisons = mutableSetOf<String>()
     fun compare(id: String) {
         comparisons.add(id)
         refresh()
     }
     fun refresh() {
+        requestGeneration++
         refresh.trySend(Unit)
     }
 
@@ -123,7 +126,11 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
             null
         }
 
-    private fun scopeKey(connection: ToolConnection, selection: GitHubRepositoryContext) = "${connection.connectionUid}:${selection.fullName}:${selection.ref}"
+    private fun scopeKey(connection: ToolConnection, selection: GitHubRepositoryContext) = "${connection.connectionUid}:${connection.endpointUrl}:${selection.fullName}:${selection.ref}"
+
+    /** A collected snapshot may still belong to the preceding workspace. Fail closed until the current state arrives. */
+    fun statusFor(connection: ToolConnection, selection: GitHubRepositoryContext, observed: GitHubLiveStatus): GitHubLiveStatus =
+        if (scope == scopeKey(connection, selection) && observed === mutable.value) observed else GitHubLiveStatus()
 
     private fun statusAction(connection: ToolConnection, selection: GitHubRepositoryContext, failureText: String, action: suspend () -> String?) = viewModelScope.launch {
         val requestedScope = scopeKey(connection, selection)
@@ -165,6 +172,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
 
     suspend fun observe(connection: ToolConnection, selection: GitHubRepositoryContext, refreshPulls: () -> Unit, pullHeads: () -> Set<String> = { emptySet() }) {
         val selectedScope = scopeKey(connection, selection)
+        val observer = ++observerGeneration
         if (scope != selectedScope) {
             scope = selectedScope
             pages = 1
@@ -176,9 +184,11 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
         var failures = 0
         var cycle = 0
         val pullChecks = mutableMapOf<String, Pair<Long, List<JsonObject>>>()
-        while (true) {
+        while (observer == observerGeneration && scope == selectedScope) {
             var nextDelay = 15_000L
             val filter = mutable.value.filter
+            val request = requestGeneration
+            fun currentRequest() = observer == observerGeneration && scope == selectedScope && request == requestGeneration && mutable.value.filter == filter
             try {
                 val current = requireNotNull(connections.getConnection(connection.connectionUid))
                 require(current.type == "GITHUB" && current.endpointUrl == connection.endpointUrl)
@@ -245,10 +255,11 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                         rows[index] = rows[index].copy(comparison = comparison)
                     }
                 }
-                if (scope != selectedScope || mutable.value.filter != filter) continue
+                if (!currentRequest()) continue
                 val account = auth.connectedAccount(connection.connectionUid)
                 val expires = auth.session(connection.connectionUid)?.expiresAt
                 val repo = read(root)
+                if (!currentRequest()) continue
                 val permissions = repo["permissions"] as? JsonObject
                 val health = listOf(
                     "Account: ${account?.login ?: "unavailable"}",
@@ -267,6 +278,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                if (!currentRequest()) continue
                 failures++
                 val apiError = failure as? EngineeringApiException
                 val authError = apiError?.status in setOf(401, 403, 404) && apiError?.retryAtEpochMs == null
@@ -282,6 +294,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                     error = if (authError) "Repository access could not be verified. Reconnect GitHub or review installation access." else "Refresh unavailable. Retained results are stale; Retry refresh or open GitHub."
                 )
             }
+            if (!currentRequest()) continue
             mutable.value = mutable.value.copy(nextCheckAt = System.currentTimeMillis() + nextDelay)
             withTimeoutOrNull(nextDelay) { refresh.receive() }
         }

@@ -129,6 +129,25 @@ class GitHubExecutionProjectionTest {
         assertTrue(stale.requirements.all { it.status == DashboardRequirementStatus.UNBOUND })
     }
 
+    @Test fun statusReadIdentityRejectsEverySupersededDimension() {
+        val current = GitHubStatusReadIdentity("connection:endpoint:owner/repo:branch", 4L, 9L, "CURRENT")
+        assertEquals(current, current.copy())
+        assertFalse(current == current.copy(scope = "connection:endpoint:owner/repo:other"))
+        assertFalse(current == current.copy(scope = "connection:other-endpoint:owner/repo:branch"))
+        assertFalse(current == current.copy(observer = 3L))
+        assertFalse(current == current.copy(request = 8L))
+        assertFalse(current == current.copy(filter = "HISTORY"))
+    }
+
+    @Test fun switchingAwayAndBackDoesNotReviveAnOldRead() {
+        val original = GitHubStatusReadIdentity("repo-a", 1L, 1L, "CURRENT")
+        val switched = original.copy(scope = "repo-b", observer = 2L)
+        val returned = switched.copy(scope = "repo-a", observer = 3L)
+        assertFalse(original == switched)
+        assertFalse(original == returned)
+        assertFalse(original == original.copy(request = 3L))
+    }
+
     @Test fun headMovementMarksEvidenceStale() {
         val state = GitHubProgrammerState(chatId = 1, context = context)
         assertTrue(projectExecutionDashboard(state, null, "b".repeat(40)).stale)

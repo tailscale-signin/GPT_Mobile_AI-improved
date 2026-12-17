@@ -137,7 +137,7 @@ internal fun GitHubExecutionDashboard(
     val failedChecks = currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
     val activeCalls = projection.operations.count { it.state == ExecutionState.RUNNING }
     val now by produceState(System.currentTimeMillis(), projection.status, lifecycle) {
-        if (projection.status == ExecutionState.RUNNING) {
+        if (projection.status == ExecutionState.RUNNING || projection.status == ExecutionState.WAITING) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     value = System.currentTimeMillis()
@@ -218,7 +218,8 @@ internal fun GitHubExecutionDashboard(
                 Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
                 val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
                 val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
-                if (start != null) Text("Elapsed · ${((end ?: now / 1000) - start).coerceAtLeast(0)} s")
+                val elapsedEnd = if (projection.status == ExecutionState.RUNNING || projection.status == ExecutionState.WAITING) now / 1000 else end
+                if (start != null && elapsedEnd != null) Text("Elapsed · ${(elapsedEnd - start).coerceAtLeast(0)} s")
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
@@ -277,7 +278,9 @@ internal fun GitHubExecutionDashboard(
                         }
                         DashboardSection.FLOW -> if (projection.operations.isNotEmpty() || boundJob?.acceptance?.any { it.dependsOn.isNotEmpty() } == true) {
                             DashboardCard(section.label) {
-                                if (projection.operations.isNotEmpty()) ExecutionDependencyGraph("Recorded run ownership", executionNodes(projection))
+                                if (projection.operations.isNotEmpty()) {
+                                    ExecutionDependencyGraph("Recorded run ownership and delegation", executionNodes(projection, state))
+                                }
                                 if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
                                     ExecutionDependencyGraph(
                                         "Gateway requirement dependencies",
@@ -497,20 +500,48 @@ private fun DashboardCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
-private data class ExecutionNode(val id: String, val label: String, val details: String, val parents: List<String>)
+private data class ExecutionNode(
+    val id: String,
+    val label: String,
+    val details: String,
+    val parents: List<String>,
+    val state: ExecutionState? = null
+)
 
-private fun executionNodes(projection: ExecutionDashboardState): List<ExecutionNode> {
+private fun executionNodes(projection: ExecutionDashboardState, state: GitHubProgrammerState): List<ExecutionNode> {
     val runs = projection.runs.map { ExecutionNode("run:${it.runId}", it.modelSnapshot, it.status, emptyList()) }
     val operations = projection.operations.takeLast(50).map {
-        ExecutionNode("operation:${it.id}", it.title, "${it.state.label()} · ${it.evidenceId}", listOf("run:${it.runId}"))
+        ExecutionNode("operation:${it.id}", it.title, "${it.state.label()} · ${it.evidenceId}", listOf("run:${it.runId}"), it.state)
     }
-    return runs + operations
+    // A shared assistant message can belong to multiple attempts. Do not guess which
+    // attempt owns a delegation marker in that case.
+    val uniqueOwners = projection.runs.groupBy { it.assistantMessageId }.mapNotNull { (id, owners) ->
+        owners.singleOrNull()?.let { id to it.runId }
+    }.toMap()
+    val delegations = state.messages.filter { it.chatId == state.chatId && it.id in uniqueOwners }.flatMap { message ->
+        val owner = uniqueOwners.getValue(message.id)
+        message.effectiveTimeline().filter { !it.delegationInvocationId.isNullOrBlank() }
+            .groupBy { it.delegationInvocationId.orEmpty() }.map { (invocation, markers) ->
+                val marker = markers.last()
+                ExecutionNode(
+                    "delegation:$owner:$invocation",
+                    redactLogMessage(marker.delegationProfile ?: "Delegated agent"),
+                    "Recorded delegation · ${if (markers.any { it.delegationRemote }) "Remote reported" else "Transport not confirmed"}",
+                    listOf("run:$owner")
+                )
+            }
+    }.takeLast(30)
+    return runs + delegations + operations
 }
 
 @Composable
 private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) {
     val indices = remember(nodes) { nodes.mapIndexed { index, node -> node.id to index }.toMap() }
-    val accent = MaterialTheme.colorScheme.primary
+    val scheme = MaterialTheme.colorScheme
+    val accent = scheme.primary
+    val error = scheme.error
+    val completed = lerp(scheme.tertiary, Color(0xFF36B98A), .48f)
+    val waiting = lerp(scheme.tertiary, Color(0xFFE5AA48), .48f)
     var zoom by remember(title) { mutableStateOf(1f) }
     var pan by remember(title) { mutableStateOf(Offset.Zero) }
     var selected by rememberSaveable(title) { mutableStateOf<String?>(null) }
@@ -548,7 +579,13 @@ private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) 
                         }
                         drawPath(path, accent.copy(alpha = .55f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
                     }
-                    drawCircle(accent, radius = 4.dp.toPx(), center = Offset(nodeX, (index + .5f) * rowHeight))
+                    val color = when (node.state) {
+                        ExecutionState.FAILED -> error
+                        ExecutionState.COMPLETED, ExecutionState.VERIFIED -> completed
+                        ExecutionState.BLOCKED, ExecutionState.WAITING -> waiting
+                        else -> accent
+                    }
+                    drawCircle(color, radius = 4.dp.toPx(), center = Offset(nodeX, (index + .5f) * rowHeight))
                 }
             }
         ) {
@@ -558,7 +595,10 @@ private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) 
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 36.dp)
                 ) {
-                    Text(node.label, style = MaterialTheme.typography.titleSmall)
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(node.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        node.state?.let { Text(it.label(), style = MaterialTheme.typography.labelSmall) }
+                    }
                 }
             }
         }

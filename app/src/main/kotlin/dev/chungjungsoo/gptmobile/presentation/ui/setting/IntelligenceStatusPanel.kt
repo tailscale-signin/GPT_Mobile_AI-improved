@@ -26,17 +26,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+private data class IntelligenceObservation(
+    val receipt: SearchEffortReceipt,
+    val inputTokens: Long?,
+    val outputTokens: Long?,
+    val elapsedMillis: Long?
+)
+
 /** Displays retained observations for the supplied runs only. Missing measurements remain unknown. */
 @Composable
 internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     val ids = remember(runIds) { runIds.toSet() }
-    var samples by remember(ids) { mutableStateOf(emptyList<SearchEffortReceipt>()) }
+    var samples by remember(ids) { mutableStateOf(emptyList<IntelligenceObservation>()) }
     var selected by remember(ids) { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
     var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
@@ -49,8 +57,25 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
                 val events = if (ids.isEmpty() || journal == null) emptyList() else journal.snapshot(ids, eventLimit = 512).events
                 val latest = events.filter { it.searchEffort != null }
                     .groupBy { it.runId }
-                    .values.mapNotNull { group ->
-                        group.maxWithOrNull(compareBy({ it.capturedAtMillis }, { it.sequence }))?.searchEffort
+                    .mapNotNull { (runId, group) ->
+                        val receipt = group.maxWithOrNull(compareBy({ it.capturedAtMillis }, { it.sequence }))?.searchEffort ?: return@mapNotNull null
+                        val runEvents = events.filter { it.runId == runId }
+                        val invocations = runEvents.filter { it.invocationId != null }.groupBy { it.invocationId }.values
+                        fun tokens(input: Boolean): Long? {
+                            val values = invocations.map { rows ->
+                                rows.sortedWith(compareBy({ it.capturedAtMillis }, { it.sequence }))
+                                    .mapNotNull { if (input) it.inputTokens else it.outputTokens }.lastOrNull()
+                            }
+                            if (values.isEmpty() || values.any { it == null }) return null
+                            return values.filterNotNull().fold(0L) { total, value -> total + value.coerceAtMost(Long.MAX_VALUE - total) }
+                        }
+                        val end = runEvents.filter { it.kind == RunDiagnosticKind.RUN_TERMINAL }.maxByOrNull { it.capturedAtMillis }
+                        val start = end?.let { terminal ->
+                            runEvents.filter { it.kind == RunDiagnosticKind.INPUT_PERSISTED && it.processSession == terminal.processSession }
+                                .minByOrNull { it.monotonicNanos ?: Long.MAX_VALUE }
+                        }
+                        val elapsed = start?.monotonicNanos?.let { first -> end?.monotonicNanos?.takeIf { it >= first }?.let { (it - first) / 1_000_000L } }
+                        IntelligenceObservation(receipt, tokens(true), tokens(false), elapsed)
                     }.take(50)
                 samples = latest
             } catch (cancelled: CancellationException) {
@@ -61,7 +86,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             delay(5_000)
         }
     }
-    val filtered = samples.filter { filter == null || it.effort == filter }
+    val filtered = samples.filter { filter == null || it.receipt.effort == filter }
     val index = selected.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Intelligence control center", style = MaterialTheme.typography.titleMedium)
@@ -109,7 +134,8 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             },
             style = MaterialTheme.typography.bodySmall
         )
-        val sample = filtered.getOrNull(index)
+        val observation = filtered.getOrNull(index)
+        val sample = observation?.receipt
         if (sample == null) {
             Text("No retained search measurements for this selection.", style = MaterialTheme.typography.bodySmall)
         } else {
@@ -117,6 +143,13 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             Text("${sample.effort.title} · observation ${index + 1} of ${filtered.size}")
             if (filtered.size > 1) {
                 Slider(value = index.toFloat(), onValueChange = { selected = it.roundToInt() }, valueRange = 0f..filtered.lastIndex.toFloat(), steps = (filtered.size - 2).coerceAtLeast(0))
+            }
+            observation?.let { measured ->
+                Text("Reported resource usage", style = MaterialTheme.typography.titleSmall)
+                val tokenScale = maxOf(1L, measured.inputTokens ?: 0L, measured.outputTokens ?: 0L)
+                ResourceUsageBar("Input tokens", measured.inputTokens, tokenScale, MaterialTheme.colorScheme.primary)
+                ResourceUsageBar("Output tokens", measured.outputTokens, tokenScale, MaterialTheme.colorScheme.tertiary)
+                Text("Elapsed to terminal · ${measured.elapsedMillis?.let { "${it} ms" } ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
             }
             val scale = maxOf(1, sample.logicalQueries, sample.physicalDispatches, sample.preflightSkips, sample.cacheHits)
             StatusBarMetric("Logical queries", sample.logicalQueries, scale, MaterialTheme.colorScheme.primary)
@@ -148,6 +181,19 @@ private fun StatusBarMetric(label: String, value: Int, scale: Int, color: Color)
         val shape = RoundedCornerShape(6.dp)
         Column(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape)) {
             if (value > 0) Column(Modifier.fillMaxWidth((value.toFloat() / scale).coerceIn(0f, 1f)).height(8.dp).background(color, shape)) {}
+        }
+    }
+}
+
+@Composable
+private fun ResourceUsageBar(label: String, value: Long?, scale: Long, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("$label · ${value ?: "Unknown"}", style = MaterialTheme.typography.labelMedium)
+        val shape = RoundedCornerShape(6.dp)
+        Column(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape)) {
+            if (value != null && value > 0) {
+                Column(Modifier.fillMaxWidth((value.toFloat() / scale).coerceIn(0f, 1f)).height(8.dp).background(color, shape)) {}
+            }
         }
     }
 }

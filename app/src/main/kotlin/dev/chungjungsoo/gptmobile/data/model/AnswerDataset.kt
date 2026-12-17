@@ -25,7 +25,7 @@ internal data class AnswerDataset(
     val supportsStatisticalChart: Boolean
         get() = version == 2 && rows.isNotEmpty() && when (type) {
             "scatter" -> columns.size == 2 && rows.all { row -> row.size == 2 && row.all { number(it) != null } }
-            "interval" -> columns.size == 4 && rows.map { it.firstOrNull() }.distinct().size == rows.size &&
+            "interval", "band" -> columns.size == 4 && (type != "band" || rows.size >= 2) && rows.map { it.firstOrNull() }.distinct().size == rows.size &&
                 intervalLabel.isNotBlank() && rows.all { row ->
                     if (row.size != 4 || row[0].isBlank()) false
                     else {
@@ -163,12 +163,12 @@ internal data class AnswerDataset(
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
             val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram")
             val series = data.version == 2 && data.type in seriesTypes
-            val statistical = data.version == 2 && data.type in setOf("scatter", "interval")
+            val statistical = data.version == 2 && data.type in setOf("scatter", "interval", "band")
             if ((!legacy && !series && !statistical) || !label(data.title, 120)) return null
             if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || data.dataStatus !in setOf("", "observed", "calculated", "estimated", "illustrative", "target")) return null
             if (legacy && (data.valueUnit.isNotEmpty() || data.dataStatus.isNotEmpty())) return null
             if (data.xUnit.isNotEmpty() && (data.type != "scatter" || !label(data.xUnit, 24))) return null
-            if (data.intervalLabel.isNotEmpty() && (data.type != "interval" || !label(data.intervalLabel, 80))) return null
+            if (data.intervalLabel.isNotEmpty() && (data.type !in setOf("interval", "band") || !label(data.intervalLabel, 80))) return null
             if (data.columns.size !in 1..8 || data.columns.any { !label(it, 80) } || data.columns.distinct().size != data.columns.size) return null
             if (data.rows.size !in 1..64 || data.rows.any { row -> row.size != data.columns.size || row.any { it.length > 256 || it.any(Char::isISOControl) } }) return null
             if (data.caption.length > 400 || data.caption.any(Char::isISOControl)) return null
@@ -234,7 +234,7 @@ internal data class AnswerDataset(
             if (textOnly.containsMatchIn(currentTask)) return ""
             if ((requiresGraph(currentTask) || explicitGraph.containsMatchIn(currentTask)) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                 """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
-                "Types: line or area for ordered trends; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; interval uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI). Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
+                "Types: line or area for ordered trends; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
             if (capacity < 4096) return ""
             if (!request.containsMatchIn(currentTask)) {
                 if (capacity < 16384 || currentTask.trim().length < 32) return ""

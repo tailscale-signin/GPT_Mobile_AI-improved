@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptureRecoveryTest {
+    @Test fun typedPermissionFailureSurvivesGenericNativeExceptionButNeverOverridesUnconfirmedRelease() {
+        val unknown = LocalVoiceCaptureException("Capture failed", "MICROPHONE_READ_FAILED", "capture_read")
+        val release = LocalVoiceCaptureException("Release failed", "MICROPHONE_RELEASE_TIMEOUT", "capture_read")
+        assertEquals(VoiceCaptureFailureCause.PERMISSION_REVOKED, observedVoiceCaptureCause("VOICE_MICROPHONE_PERMISSION_REQUIRED", unknown))
+        assertEquals(VoiceCaptureFailureCause.RELEASE_UNCONFIRMED, observedVoiceCaptureCause("VOICE_MICROPHONE_PERMISSION_REQUIRED", release))
+        assertEquals(VoiceCaptureFailureCause.RELEASE_UNCONFIRMED, observedVoiceCaptureCause("VOICE_MICROPHONE_RELEASE_UNCONFIRMED", unknown))
+        assertEquals(VoiceCaptureFailureCause.UNKNOWN, observedVoiceCaptureCause("UNKNOWN", unknown))
+    }
+
     @Test fun inputPolicySilencingWithTheSameOwnerNeverBecomesInternalContention() {
         val identity = VoiceMicrophoneLease.CaptureIdentity(sessionGeneration = 6, modelEpoch = 0, captureAttempt = 1)
         try {

@@ -357,6 +357,8 @@ def next_work(job, backend=None):
                 pending.extend(children[child])
         return len(seen) - 1
 
+    from v14.engineering_scope import accepted_scope
+    implement = accepted_scope(job['request']) == 'implement'
     decisions = []
     for item in ready:
         expected = required_cases(accepted, item)
@@ -378,7 +380,12 @@ def next_work(job, backend=None):
                             unobserved_case_count=len(unseen))
         decision['planning_estimate'] = planning_estimate(
             item, expected, unseen, downstream(item['id']), dispatch_required=shortest is None)
-        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]), -len(unseen),
+        # Once prerequisites are satisfied, prefer an authorized implementation
+        # package over another independent investigation. Dependency unlocks and
+        # reusable proof still take precedence. Role labels grant no permissions.
+        implementation = implement and item['role'] in {'editor', 'implementation worker'}
+        priority = (shortest is None, -downstream(item['id']), -len(children[item['id']]),
+                    not implementation if implement else False, -len(unseen),
                     -len(item['requirement_ids']), len(item['paths']), item['id'])
         decisions.append((priority, decision))
     return min(decisions, key=lambda candidate: candidate[0])[1]

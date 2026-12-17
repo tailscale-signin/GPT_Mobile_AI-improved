@@ -1517,6 +1517,11 @@ class GitHubEngineeringBackend:
             mode = job['request'].get('next_action_policy', 'LEGACY')
             decision = next_work(job, self) if mode != 'LEGACY' else None
             evidence = view(data)
+            if decision and mode == 'ACTIVE':
+                from v14.workspace_progress import strategy
+                adjustment = strategy(data, decision)
+                if adjustment:
+                    evidence['strategy_adjustment'] = adjustment
             focus = engineering_ci_failure.verified_repair_focus(job, data.get('files', {}))
             if focus:
                 evidence['verified_ci_repair'] = focus

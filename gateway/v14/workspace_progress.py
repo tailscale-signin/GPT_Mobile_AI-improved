@@ -62,11 +62,18 @@ def projection(data):
     return result
 
 
-def strategy(data):
+def strategy(data, next_package=None):
     progress = data.get('substantive_progress') or {}
     if (progress.get('source_sha') == data['head_sha']
             and progress.get('last_outcome') == 'NO_NEW_OBSERVATION'
             and progress.get('without_progress', 0) >= 3):
+        if next_package and next_package.get('head_sha') == data['head_sha']:
+            # A ready package was selected from the current accepted graph.
+            # This hint cannot authorize dispatch or declare completion.
+            return {'reason': 'NO_NEW_OBSERVATION', 'observed_repetitions': progress['without_progress'],
+                    'remaining_attempts': max(0, progress['limit'] - progress['without_progress']),
+                    'recommended_package': next_package, 'completion_authority': False,
+                    'basis': 'Use the ready accepted package to change strategy; recheck dispatch authority'}
         return {'reason': 'NO_NEW_OBSERVATION', 'observed_repetitions': progress['without_progress'],
                 'remaining_attempts': max(0, progress['limit'] - progress['without_progress']),
                 'recommended_action': {'action': 'task_context_bundle', 'head_sha': data['head_sha'], 'variant': 'TASK'},

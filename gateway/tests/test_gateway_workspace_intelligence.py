@@ -686,6 +686,19 @@ class WorkspaceIntelligenceTests(unittest.TestCase):
         self.assertEqual(('z-next', 2), (choice['id'], choice['unobserved_case_count']))
         self.assertFalse(choice['completion_authority'])
 
+    def test_ready_implementation_precedes_independent_investigation(self):
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'a-investigate', 'requirement_ids': ['r1'], 'role': 'investigator'},
+            {'id': 'z-edit', 'requirement_ids': ['r2'], 'role': 'editor'}]})
+        self.assertEqual('z-edit', workspace_task_plan.next_work(self.job)['id'])
+        self.job['request']['task_scope'] = 'read'
+        self.assertIsNone(workspace_task_plan.next_work(self.job))  # old policy is stale
+        self.job['data'].pop('workspace_task_plan')
+        workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [
+            {'id': 'a-investigate', 'requirement_ids': ['r1'], 'role': 'investigator'},
+            {'id': 'z-edit', 'requirement_ids': ['r2'], 'role': 'editor'}]})
+        self.assertEqual('a-investigate', workspace_task_plan.next_work(self.job)['id'])
+
     def test_scheduler_prioritizes_transitive_outstanding_dependencies(self):
         self.observe_check('unrelated', [])
         workspace_task_plan.act(self.job, {'action': 'task_plan', 'items': [

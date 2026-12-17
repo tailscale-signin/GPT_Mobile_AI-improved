@@ -194,6 +194,13 @@ class FairInferenceScheduler:
                     if self.clock() >= deadline:
                         error = TimeoutError('The selected backend inference queue deadline expired')
                         error.observation = self._memory_diagnostic(ticket, self._observation()) or dict(reasonCode='MODEL_SLOTS_BUSY', retryCondition='ACTIVE_REQUEST_FINISHED')
+                        # A deadline can expire before the first queue iteration
+                        # under scheduler pressure. Deliver the terminal observation
+                        # once so diagnostics retain the actual reason.
+                        if last_progress == -float('inf'):
+                            progress({'phase': 'model_queue', 'state': 'EXPIRED', 'lane': lane,
+                                      'queue_ms': int((self.clock() - ticket.created) * 1000),
+                                      'active_slots': len(self.active), 'admission': error.observation})
                         raise error
                     preferred, selected, blocked = self._fitting() if len(self.active) < self.slots else (None, None, None)
                     slot_ready, memory_ready = preferred is ticket, selected is ticket

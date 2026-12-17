@@ -18,6 +18,15 @@ class AdmissionDiagnosticsTests(TestCase):
         self.assertEqual(events[0]['admission']['reasonCode'], failure.exception.observation['reasonCode'])
         return events[0]['admission']
 
+    def test_expired_before_first_queue_iteration_reports_observation(self):
+        ticks = iter([0.0, 1.0, 1.0])
+        scheduler = FairInferenceScheduler(memory=lambda: {'host': {}, 'backend': {}}, clock=lambda: next(ticks))
+        events = []
+        with self.assertRaises(TimeoutError) as failure:
+            scheduler.acquire('background', memory_bytes=10, timeout=.01, progress=events.append)
+        self.assertEqual('EXPIRED', events[0]['state'])
+        self.assertEqual(failure.exception.observation, events[0]['admission'])
+
     def test_missing_host_observation_is_distinct_from_exhausted_host_capacity(self):
         unknown = self.queued(FairInferenceScheduler(memory=lambda: {'host': {}, 'backend': {}}), memory_bytes=10)
         self.assertEqual('HOST_MEMORY_UNMEASURED', unknown['reasonCode'])

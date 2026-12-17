@@ -227,6 +227,17 @@ class SubstantiveProgressTests(unittest.TestCase):
         self.assertFalse(hint['completion_authority'])
         self.assertEqual(saved['revision'], saved['data']['substantive_progress']['checkpoint_revision'])
 
+    def test_stagnation_suggests_current_ready_package_without_granting_authority(self):
+        from v14.workspace_progress import strategy
+        self.workspace(self.observation())
+        for _ in range(3):
+            saved = self.workspace(self.observation())
+        package = {'id': 'repair', 'head_sha': self.head, 'completion_authority': False}
+        hint = strategy(saved['data'], package)
+        self.assertEqual(package, hint['recommended_package'])
+        self.assertFalse(hint['completion_authority'])
+        self.assertNotIn('recommended_package', strategy(saved['data'], dict(package, head_sha='b' * 40)))
+
     def test_progress_identity_ignores_nested_timestamps_but_retains_outcome(self):
         row = {'action': 'check', 'head_sha': self.head,
                'result': {'status': 'FAILED', 'attempt_id': 'one', 'duration_ms': 10, 'output': 'failure'}}

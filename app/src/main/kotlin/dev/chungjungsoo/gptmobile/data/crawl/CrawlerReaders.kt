@@ -62,6 +62,30 @@ internal enum class CrawlerContentRefusal(val code: String, val detail: String) 
 
 internal class CrawlerContentRefused(val refusal: CrawlerContentRefusal) : IllegalStateException("${refusal.code}: ${refusal.detail}")
 
+/** Keep typed provider observations separate from untrusted error prose. */
+internal class CrawlerReaderFailure(
+    val code: String?,
+    val httpStatus: Int?,
+    detail: String
+) : IllegalStateException("${code.orEmpty()} ${detail.take(240)}")
+
+internal fun crawlerStopsFallback(error: Exception): Boolean {
+    if (error is CrawlerPolicyDenied || error is CrawlerContentRefused) return true
+    if (error is CrawlerReaderFailure) {
+        if (error.httpStatus in setOf(401, 402, 403, 407, 429, 451)) return true
+        if (error.code in setOf(
+                "PERMISSION_DENIED", "AUTH_REQUIRED", "SOURCE_FORBIDDEN", "SOURCE_ACCESS_BLOCKED",
+                "SOURCE_PAYMENT_REQUIRED", "SOURCE_SCOPE_BLOCKED", "ROBOTS_DENIED", "ROBOTS_POLICY_UNAVAILABLE",
+                "RATE_LIMITED", "SOURCE_CHANGED", "INVALID_ARGUMENTS", "PAGE_EFFORT_EXHAUSTED",
+                "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED"
+            )
+        ) return true
+    }
+    val detail = error.message.orEmpty()
+    return detail.contains("BUDGET_EXHAUSTED") || detail.contains("permission", ignoreCase = true) ||
+        Regex("(?i)HTTP (401|402|403|407|429|451)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|SOURCE_PAYMENT_REQUIRED|unsafe DNS|outside allowed domain").containsMatchIn(detail)
+}
+
 /** Keep the existing bounded detector; classify its refusal without publishing the source body. */
 internal fun crawlerContentRefusal(text: String): CrawlerContentRefusal? {
     if (!dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell(text)) return null
@@ -106,10 +130,13 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
             error("RATE_LIMITED: source cooldown applies to every selected reader")
         }
         check(allowed()) { "Crawler engine permission changed" }
-        check(result.errorCode != "PAGE_EFFORT_EXHAUSTED") { "BUDGET_EXHAUSTED:PAGE_EFFORT_EXHAUSTED" }
+        check(result.errorCode !in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED")) { "BUDGET_EXHAUSTED:${result.errorCode}" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
         if (result.isError) CrawlerContentRefusal.fromCode(result.errorCode)?.let { throw CrawlerContentRefused(it) }
-        check(!result.isError) { "${result.errorCode.orEmpty()} ${result.content.toString().take(240)}" }
+        if (result.isError) {
+            val httpStatus = (result.executionReceipt?.get("httpStatus") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            throw CrawlerReaderFailure(result.errorCode, httpStatus, result.content.toString())
+        }
         val content = result.retainedContent ?: result.content
         val payload = CrawlerCompanionEvidence.normalize(content.researchPayload(), url)
         val text = pageText(payload).ifBlank { if (payload is JsonPrimitive && payload.isString) payload.content else "" }

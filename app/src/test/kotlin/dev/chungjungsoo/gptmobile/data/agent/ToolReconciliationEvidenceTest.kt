@@ -60,6 +60,14 @@ class ToolReconciliationEvidenceTest {
         assertEquals(JsonPrimitive("MULTIPLE"), ToolReconciliationEvidence.summary(listOf(original(), unknown))["reconciliation_identity_state"])
     }
 
+    @Test fun multipleUnknownOperationsRetainExplicitNoReplayRecovery() {
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(original("first"), original("second")), true, true))
+        assertTrue(failure.message.contains("2 tracked"))
+        assertEquals(JsonPrimitive(2), failure.failureDetails?.get("reconciliation_tracked_operation_count"))
+        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("request_replay_allowed"))
+        assertEquals(JsonPrimitive("RECONCILE_OUTCOME"), failure.failureDetails?.get("recovery_action"))
+    }
+
     @Test fun projectionRequiresAnUnknownOutcomeAndRejectsMalformedIdentityFields() {
         val evidence = original()
         assertNull(ToolReconciliationEvidence.retained("CHAT_FAILED", evidence))

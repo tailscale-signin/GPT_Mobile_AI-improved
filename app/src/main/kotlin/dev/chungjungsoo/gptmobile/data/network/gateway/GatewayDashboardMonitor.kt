@@ -50,7 +50,8 @@ internal data class GatewayDashboardState(
     val phase: GatewayDashboardPhase = GatewayDashboardPhase.HIDDEN,
     val observation: GatewayDashboardObservation? = null,
     val message: String? = null,
-    val readiness: GatewayReadinessObservation? = null
+    val readiness: GatewayReadinessObservation? = null,
+    val resourceHistory: GatewayResourceHistory = GatewayResourceHistory()
 ) {
     // Fresh statistics are independent of model readiness. A reachable gateway
     // with an unavailable model can still report accurate devices and jobs.
@@ -58,6 +59,54 @@ internal data class GatewayDashboardState(
     fun recentDevices(now: Long): Int? = observation?.snapshot?.devices?.takeIf { devices -> devices.all { it.state in setOf("active", "recent", "idle") } }?.count { it.state in setOf("active", "recent") }?.takeIf { isFresh(now) }
     fun openJobs(now: Long): Long? = observation?.snapshot?.openJobs?.takeIf { isFresh(now) }
 }
+
+internal enum class GatewayResourceMetric(val label: String) {
+    SYSTEM_CPU("System CPU"),
+    PROCESS_CPU("Process CPU"),
+    RAM("RAM unavailable"),
+    GPU("GPU utilization"),
+    VRAM("VRAM unavailable")
+}
+
+internal data class GatewayResourcePoint(val atMillis: Long, val percent: Double?, val source: String?)
+
+internal data class GatewayResourceHistory(
+    val instanceId: String? = null,
+    val lastReceiptAt: Long? = null,
+    val series: Map<GatewayResourceMetric, List<GatewayResourcePoint>> = emptyMap()
+) {
+    fun append(observation: GatewayDashboardObservation): GatewayResourceHistory {
+        val resources = observation.snapshot.resources ?: return GatewayResourceHistory()
+        val at = observation.receivedAtMillis
+        val base = if (instanceId == observation.snapshot.instanceId && (lastReceiptAt == null || at >= lastReceiptAt)) this else GatewayResourceHistory()
+        if (base.lastReceiptAt == at) return base
+        val memory = resources.hostMemory
+        val gpu = resources.gpu
+        val system = resources.systemCpu
+        fun fraction(total: Long, available: Long) = (total - available).toDouble() / total * 100
+        val measured = mapOf(
+            GatewayResourceMetric.SYSTEM_CPU to GatewayResourcePoint(at - resources.sampleAgeMs, system?.utilizationPercent, system?.source),
+            GatewayResourceMetric.PROCESS_CPU to GatewayResourcePoint(at - resources.sampleAgeMs, resources.processCpuPercent, "PROCESS_CPU"),
+            GatewayResourceMetric.RAM to GatewayResourcePoint(at - resources.sampleAgeMs, memory?.let { fraction(it.totalBytes, it.availableBytes) }, memory?.source),
+            GatewayResourceMetric.GPU to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.utilizationPercent, gpu?.let { "NVIDIA_SMI" }),
+            GatewayResourceMetric.VRAM to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.let { fraction(it.totalBytes, it.availableBytes) }, gpu?.let { "NVIDIA_SMI" })
+        )
+        val next = measured.mapValues { (metric, point) ->
+            val retained = base.series[metric].orEmpty().filter { it.atMillis >= at - 900_000 }
+            val last = retained.lastOrNull()
+            // Cached refreshes are not additional measured samples. A missing observation is a gap.
+            val accept = last == null ||
+                point.atMillis > last.atMillis && (point.atMillis - last.atMillis >= 3_000 || point.percent == null || point.source != last.source)
+            (if (accept) retained + point else retained).takeLast(240)
+        }
+        return GatewayResourceHistory(observation.snapshot.instanceId, at, next)
+    }
+}
+
+internal fun gatewayResourceSegments(points: List<GatewayResourcePoint>): List<Pair<GatewayResourcePoint, GatewayResourcePoint>> =
+    points.zipWithNext().filter { (left, right) ->
+        left.percent != null && right.percent != null && left.source == right.source && right.atMillis - left.atMillis in 1L..15_000L
+    }
 
 /** Owned by the visible screen's coroutine: leaving Status cancels HTTP and the poll timer. */
 internal class GatewayDashboardMonitor(private val source: GatewayDashboardSource, private val routeAvailable: Flow<Boolean> = flowOf(true)) {
@@ -77,18 +126,29 @@ internal class GatewayDashboardMonitor(private val source: GatewayDashboardSourc
             publish(GatewayDashboardState(target, GatewayDashboardPhase.UNAVAILABLE, message = target.problem))
             return
         }
-        var saved = previous.observation.takeIf { previous.target?.identity == target.identity }
+        val sameTarget = previous.target?.identity == target.identity && previous.target?.selectedProfileUid == target.selectedProfileUid && previous.target?.model == target.model
+        var saved = previous.observation.takeIf { sameTarget }
+        var history = previous.resourceHistory.takeIf { sameTarget } ?: GatewayResourceHistory()
+        fun emit(state: GatewayDashboardState) {
+            history = when {
+                state.phase == GatewayDashboardPhase.DENIED -> GatewayResourceHistory()
+                state.phase in setOf(GatewayDashboardPhase.LIVE, GatewayDashboardPhase.DEGRADED) -> state.observation?.let(history::append) ?: GatewayResourceHistory()
+                state.observation == null -> GatewayResourceHistory()
+                else -> history
+            }
+            publish(state.copy(resourceHistory = history))
+        }
         var reconnecting = previous.phase in setOf(GatewayDashboardPhase.OFFLINE, GatewayDashboardPhase.STALE, GatewayDashboardPhase.UNAVAILABLE)
         routeAvailable.distinctUntilChanged().collectLatest { available ->
             if (!available) {
                 reconnecting = true
-                publish(GatewayDashboardState(target, GatewayDashboardPhase.OFFLINE, saved, "No network route. Saved jobs remain on the gateway; reconnect to check them."))
+                emit(GatewayDashboardState(target, GatewayDashboardPhase.OFFLINE, saved, "No network route. Saved jobs remain on the gateway; reconnect to check them."))
                 return@collectLatest
             }
             // Refresh taps while offline or during a cancelled request share the
             // first recovery probe; they do not create a second polling loop.
             refresh.tryReceive()
-            publish(
+            emit(
                 GatewayDashboardState(
                     target,
                     if (reconnecting) {
@@ -104,7 +164,7 @@ internal class GatewayDashboardMonitor(private val source: GatewayDashboardSourc
             var failures = 0
             while (true) {
                 var pause = 5_000L
-                if (failures > 0) publish(GatewayDashboardState(target, GatewayDashboardPhase.RECONNECTING, saved, "Checking gateway readiness…"))
+                if (failures > 0) emit(GatewayDashboardState(target, GatewayDashboardPhase.RECONNECTING, saved, "Checking gateway readiness…"))
                 val next = try {
                     // A network callback proves only that Android has a route.
                     // Readiness is observed on the selected authenticated gateway.
@@ -140,7 +200,7 @@ internal class GatewayDashboardMonitor(private val source: GatewayDashboardSourc
                     GatewayDashboardState(target, if (saved == null) GatewayDashboardPhase.UNAVAILABLE else GatewayDashboardPhase.STALE, saved, if (saved == null) "Gateway is unavailable. Check its connection." else "Refresh paused. Showing saved measurements.")
                 }
                 currentCoroutineContext().ensureActive()
-                publish(next)
+                emit(next)
                 if (next.phase == GatewayDashboardPhase.DENIED) refresh.receive() else withTimeoutOrNull(pause) { refresh.receive() }
             }
         }

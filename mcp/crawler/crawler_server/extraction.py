@@ -55,8 +55,29 @@ class MetadataParser(HTMLParser):
 
 
 class Extractor:
-    def __init__(self, max_output_bytes=8 * 1024 * 1024, timeout=25, enable_ocr=False):
+    def __init__(self, max_output_bytes=8 * 1024 * 1024, timeout=25, enable_ocr=False, enable_crawl4ai_markdown=False):
         self.max_output_bytes, self.timeout, self.enable_ocr = max_output_bytes, timeout, enable_ocr
+        self.enable_crawl4ai_markdown = enable_crawl4ai_markdown
+
+    def html_candidates(self):
+        # These are parsers of the same retained artifact, not network readers.
+        candidates = ["trafilatura", "scrapling"]
+        if self.enable_crawl4ai_markdown:
+            candidates.append("crawl4ai")
+        return [engine for engine in candidates if installed_version(engine) == PINS[engine]]
+
+    def _html_text(self, artifact, cancelled):
+        for engine in self.html_candidates():
+            require(not cancelled.is_set(), "Extraction cancelled.", "CANCELLED")
+            try:
+                text = self._process(artifact, engine, cancelled)
+            except CrawlerError as error:
+                if error.code not in {"PARSE_FAILED", "ENGINE_UNAVAILABLE"}:
+                    raise
+                continue
+            if text.strip():
+                return text, engine, PINS[engine]
+        return "", None, None
 
     def ocr_ready(self):
         if not self.enable_ocr or not shutil.which("pdftoppm") or not shutil.which("tesseract"):
@@ -69,7 +90,11 @@ class Extractor:
 
     def health(self):
         versions = {name: installed_version(name) for name in PINS}
-        return {"versions": versions, "requiredVersions": PINS, "htmlReady": versions["trafilatura"] == PINS["trafilatura"],
+        return {"versions": versions, "requiredVersions": PINS, "htmlReady": bool(self.html_candidates()),
+                "htmlCandidateEngines": self.html_candidates(),
+                "crawl4aiMarkdownConfigured": self.enable_crawl4ai_markdown,
+                "crawl4aiMarkdownInstalled": versions["crawl4ai"] == PINS["crawl4ai"],
+                "crawl4aiMarkdownMode": "captured_bytes_only",
                 "pdfTextReady": shutil.which("pdftotext") is not None,
                 "jsonReady": True, "jsonMode": "captured_bytes_only",
                 "csvReady": True, "xmlDiscoveryReady": True, "xmlDiscoveryMode": "captured_bytes_only",
@@ -104,11 +129,11 @@ class Extractor:
             title = " ".join(metadata.title).strip().lower()
             require(not (metadata.password and any(word in title for word in ("log in", "login", "sign in", "access"))), "The returned page is a login wall.", "LOGIN_REQUIRED")
             require(not any(word in title for word in ("verify you are human", "just a moment", "access denied")), "The source returned an access challenge.", "BLOCKED")
-            method, engine, version = "html", "trafilatura", PINS["trafilatura"]
-            text = self._process(response.body, engine, cancelled)
-            if not text.strip() and installed_version("scrapling") == PINS["scrapling"]:
-                text = self._process(response.body, "scrapling", cancelled)
-                engine, version = "scrapling", PINS["scrapling"]
+            require(bool(self.html_candidates()), "Install a pinned local HTML extraction component.", "ENGINE_UNAVAILABLE")
+            method = "html"
+            text, engine, version = self._html_text(response.body, cancelled)
+            if engine == "crawl4ai":
+                method = "html_markdown"
             if not text.strip() and metadata.script_count:
                 raise CrawlerError("ENGINE_UNAVAILABLE", "This page needs rendering; the metered browser component is not ready.")
             limitations = ["Extraction completeness and scientific quality have not been appraised."]
@@ -218,7 +243,23 @@ def _worker(engine, source, target):
                 output.write("\n")
         return
     artifact = Path(source).read_bytes()
-    if engine == "json":
+    if engine == "crawl4ai":
+        # Never start AsyncWebCrawler, Playwright, a seeder, a remote service, or an LLM.
+        # Defense in depth for Python-level network/process APIs, not an OS sandbox.
+        def deny_external_io(event, args):
+            if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.forkpty"}:
+                raise PermissionError("Captured Markdown extraction cannot dispatch external work")
+        sys.addaudithook(deny_external_io)
+        from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
+        result = DefaultMarkdownGenerator().generate_markdown(
+            artifact.decode("utf-8", errors="replace"),
+            options={"ignore_links": True, "ignore_images": True},
+            citations=False,
+        )
+        text = result.raw_markdown or ""
+        if text.startswith(("Error converting HTML to markdown:", "Error in markdown generation:")):
+            raise ValueError("Crawl4AI Markdown conversion failed")
+    elif engine == "json":
         text = artifact.decode("utf-8-sig", errors="strict")
         def reject_nonfinite(value):
             raise ValueError("Non-standard JSON number")

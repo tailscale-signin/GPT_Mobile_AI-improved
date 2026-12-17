@@ -79,8 +79,32 @@ data class CrawlJob(
     val readerAttempts: Int = 0,
     val cacheHits: Int = 0,
     val retainedBytes: Long = 0,
-    val requestKey: String = ""
+    val requestKey: String = "",
+    val readerHealth: Map<String, CrawlerReaderHealth> = emptyMap(),
+    val recoveredReads: Int = 0
 )
+
+/** Job-local observations, not a grant of authority or proof of physical HTTP requests. */
+@Serializable
+data class CrawlerReaderHealth(
+    val attempts: Int = 0,
+    val complete: Int = 0,
+    val partial: Int = 0,
+    val failed: Int = 0,
+    val policyStops: Int = 0
+) {
+    val settledCount: Int get() = complete + partial + failed + policyStops
+
+    // Site restrictions and interrupted attempts do not imply a reader outage.
+    internal val preference: Double get() = (1.0 + complete + partial * 0.25) / (2.0 + complete + partial + failed)
+}
+
+internal fun rankCrawlerReaders(ids: List<String>, health: Map<String, CrawlerReaderHealth>): List<String> =
+    ids.sortedWith(
+        compareBy<String> { if (it == "native") 0 else 1 }
+            .thenByDescending { health[it]?.preference ?: 0.5 }
+    )
+
 
 /** Per-object commits on IO. A committed page is durable before its job receipt references it. */
 class CrawlStore(private val root: File, private val maximumBytes: Long = 128L * 1024 * 1024) {

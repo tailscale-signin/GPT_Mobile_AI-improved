@@ -293,7 +293,11 @@ internal class MultiCrawlerTool(
             val knownMissing = mutableSetOf<String>()
             for (sourceId in saved.pageIds) {
                 val page = store.page(scope, sourceId)
-                if (page == null) knownMissing += sourceId else if (page.truncated) knownPartial += sourceId
+                if (page == null) {
+                    knownMissing += sourceId
+                } else if (page.truncated) {
+                    knownPartial += sourceId
+                }
             }
             return store.update(original.id) { current ->
                 val job = requireNotNull(current)

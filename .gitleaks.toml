@@ -4,6 +4,31 @@ useDefault = true
 [[rules]]
 id = "generic-api-key"
 
+# Reviewed public source blob IDs and dependency receipt SHA-256.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/context/ProviderTokenCalibration\.kt":\s*"024a6f7fadbe06a94d09120faa8fef563bed4d6c",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/OpenAIAPIImpl\.kt":\s*"13fce37bbfa7b507c9306cfa8ebe547556822122",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/architecture/feature-map\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayAPIImpl\.kt":\s*"6f605258059662f30e8512bce3df7020de21bee0",\s*$''']
+
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^docs/repairs/evidence/gateway-exclusive-continuation-2026-12-16/delegation-contract/receipt\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"kotlin-build-tools-api-2\.4\.20\.jar":\s*"47a622dce7231b1916334b69a00bc1094adf6577e6492f9f06b3d9c2450fe459",\s*$''']
+
 # BEGIN VERIFIED DECEMBER 14 PUBLIC DECLARATIONS
 # Exact paths and complete lines only: approved dependency digests, source blob IDs,
 # immutable producer-bound class digests, and one verified public JAR filename list.

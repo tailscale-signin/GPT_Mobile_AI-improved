@@ -416,7 +416,7 @@
     "tests/test_gateway_graph_summaries.py": "426614986b6ec936e5ea4d98a000ca27d76a6828255e6f3a9b549693c4604c5e",
     "tests/test_gateway_history_accounting.py": "a4161ac205f6c0322a7975c6fbdb413df13d1c2d303c3aaaa47ce64e5090bf1f",
     "tests/test_gateway_incremental_backup.py": "90812b6a3218492066f3f6b81d6610fc7d56ecfa1368c10f460d3eb9f3b9184b",
-    "tests/test_gateway_incremental_delivery.py": "a9606cad0b7f7f35eedbb0ea0700bd4bb10b20734c4e71772cb538127100e69d",
+    "tests/test_gateway_incremental_delivery.py": "78828b0a58452d4a02c05951bb244dc33f7d02651bad26df2ec99914ec26b634",
     "tests/test_gateway_inference_resources.py": "18fead03c2c645c71821a12a7bfbdc2ede76e784e01c3f61d638adcfaecf862d",
     "tests/test_gateway_intelligence_defaults.py": "c006c1b1108ab79def78d7cfd64a40140603ab9bd8de45348dbcc5418b28d34f",
     "tests/test_gateway_intelligence_evidence.py": "70dbfaa25f2bd2b6d8be1e5d4c71aeda2197c1d24c3922e924ee56b4ec8fc214",

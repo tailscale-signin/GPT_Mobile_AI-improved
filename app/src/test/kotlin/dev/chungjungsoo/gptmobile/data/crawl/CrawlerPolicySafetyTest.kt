@@ -301,6 +301,69 @@ class CrawlerPolicySafetyTest {
         }
     }
 
+    @Test fun repeatedIncompatibleReaderIsSkippedWithoutConsumingAnotherReaderAttempt() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-contract-skip").toFile()
+        try {
+            val store = CrawlStore(directory)
+            var remoteCalls = 0
+            val native = reader { callId, url -> evidence(callId, url, text = "") }
+            val incompatible = reader(qualified = false) { _, _ ->
+                remoteCalls++
+                error("Incompatible reader must never dispatch")
+            }
+            val accepted = scope("contract-skip").copy(persistent = true)
+            val crawler = MultiCrawlerTool(store, accepted, listOf(CrawlEngine("native", "Native", native), CrawlEngine("remote", "Remote", incompatible)), robots(), 2, 0, { true }, budgetBound = true, acquisitionWorkers = 1)
+            crawler.execute("contract-skip", buildJsonObject {
+                put("action", "start")
+                put("seeds", JsonArray(listOf(JsonPrimitive("https://contract-skip.example/one"), JsonPrimitive("https://contract-skip.example/two"))))
+            })
+            val job = CrawlStore(directory).list(accepted).single()
+            assertEquals(0, remoteCalls)
+            assertEquals(3, job.readerAttempts)
+            assertEquals(1, job.readerHealth.getValue("remote").contractRejections)
+            assertEquals(1, job.readerHealth.getValue("remote").contractSkips)
+            assertEquals("PARTIAL", job.state)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun partialCaptureIsRetainedButCannotBecomeCompletedEvidence() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-partial-outcome").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val native = reader { callId, url -> evidence(callId, url, text = "Public source excerpt. ".repeat(3000)) }
+            val accepted = scope("partial-outcome").copy(persistent = true)
+            val crawler = MultiCrawlerTool(store, accepted, listOf(CrawlEngine("native", "Native", native)), robots(), 1, 0, { true }, budgetBound = true)
+            crawler.execute("partial-outcome", buildJsonObject { put("url", "https://partial-outcome.example/page") })
+            val restored = CrawlStore(directory)
+            val job = restored.list(accepted).single()
+            assertEquals("PARTIAL", job.state)
+            assertEquals(1, job.pageIds.size)
+            assertEquals(job.pageIds.toSet(), job.partialSourceIds)
+            assertEquals(1, job.readerHealth.getValue("native").partial)
+            assertEquals(0, job.readerHealth.getValue("native").complete)
+            assertTrue(requireNotNull(restored.page(accepted, job.pageIds.single())).truncated)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun liveContractCheckRecognizesRepairedDeclaration() {
+        var qualified = false
+        val changingReader = object : AgentTool {
+            override val definition: AgentToolDefinition
+                get() = reader(qualified = qualified) { callId, url -> evidence(callId, url) }.definition
+
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult =
+                error("Contract checks must not dispatch")
+        }
+        val engine = CrawlEngine("remote", "Remote", changingReader)
+        assertFalse(engine.hasCompatibleContract("https://repaired-contract.example/page"))
+        qualified = true
+        assertTrue(engine.hasCompatibleContract("https://repaired-contract.example/page"))
+    }
+
     @Test fun ordinaryEmptyEvidenceStillUsesAnAuthorizedExtractionFallback() = runBlocking {
         val directory = Files.createTempDirectory("crawler-empty-extraction").toFile()
         try {

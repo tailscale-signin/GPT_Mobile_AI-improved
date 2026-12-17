@@ -92,6 +92,17 @@ internal fun crawlerStopsFallback(error: Exception): Boolean {
         Regex("(?i)HTTP (401|402|403|407|429|451)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|SOURCE_PAYMENT_REQUIRED|unsafe DNS|outside allowed domain").containsMatchIn(detail)
 }
 
+/** Only typed transient observations trip the circuit; refusal and unqualified schema never do. */
+internal fun crawlerTransientFailure(error: Exception): Boolean {
+    if (crawlerStopsFallback(error)) return false
+    return when (error) {
+        is CrawlerReaderFailure -> error.httpStatus in setOf(500, 502, 503, 504) ||
+            (error.httpStatus == null && error.code in setOf("TIMEOUT", "DNS_FAILED", "DNS_RECOVERY", "SOURCE_SERVER_ERROR", "TRANSPORT_TIMEOUT", "CONNECTION_FAILED", "NETWORK_ERROR"))
+        is java.net.SocketTimeoutException, is java.net.ConnectException, is java.net.UnknownHostException -> true
+        else -> false
+    }
+}
+
 /** Keep the existing bounded detector; classify its refusal without publishing the source body. */
 internal fun crawlerContentRefusal(text: String): CrawlerContentRefusal? {
     if (!dev.chungjungsoo.gptmobile.data.agent.tool.looksLikeConsentOrScriptShell(text)) return null

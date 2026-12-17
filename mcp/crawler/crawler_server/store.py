@@ -374,8 +374,10 @@ class Store(IntelligenceStore):
     def _document_coverage(db, job_id):
         """Count only explicitly readable newly captured sources toward a new-source goal."""
         rows = db.execute("SELECT metadata FROM documents WHERE job_id=? AND inherited=0", (job_id,)).fetchall()
-        readable = sum(json.loads(row[0]).get("retrievalStatus") == "readable" for row in rows)
-        return len(rows), readable
+        metadata = [json.loads(row[0]) for row in rows]
+        discovery = sum(doc.get("coverage", {}).get("discoveryOnly") is True for doc in metadata)
+        readable = sum(doc.get("retrievalStatus") == "readable" and doc.get("coverage", {}).get("discoveryOnly") is not True for doc in metadata)
+        return len(rows), readable, discovery
 
     def finish(self, job_id, grant, reason):
         with self.transaction() as db:
@@ -383,11 +385,11 @@ class Store(IntelligenceStore):
             if job["state"] in TERMINAL | {'paused'}:
                 return
             require(not db.execute("SELECT 1 FROM frontier WHERE job_id=? AND state='running'", (job_id,)).fetchone(), "A worker is still active.", "JOB_BUSY")
-            count, readable = self._document_coverage(db, job_id)
+            count, readable, discovery = self._document_coverage(db, job_id)
             goal = json.loads(job["effective"])["sourceGoal"]
             failures = db.execute("SELECT 1 FROM frontier WHERE job_id=? AND state='failed'", (job_id,)).fetchone()
             uncertain = db.execute("SELECT 1 FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job_id,)).fetchone()
-            complete = readable >= goal and readable == count and not failures and not uncertain
+            complete = readable >= goal and readable + discovery == count and not failures and not uncertain
             outcome = "complete" if complete else "partial" if count else "empty"
             db.execute("UPDATE jobs SET state='completed',outcome=?,reason=?,receipt_seq=receipt_seq+1 WHERE id=?", (outcome, reason, job_id))
 
@@ -418,13 +420,13 @@ class Store(IntelligenceStore):
             job = self._job(self.db, job_id, grant)
             counts = dict(self.db.execute("SELECT state,COUNT(*) FROM frontier WHERE job_id=? GROUP BY state", (job_id,)).fetchall())
             documents = dict(self.db.execute("SELECT inherited,COUNT(*) FROM documents WHERE job_id=? GROUP BY inherited", (job_id,)).fetchall())
-            total_new, readable_new = self._document_coverage(self.db, job_id)
+            total_new, readable_new, discovery_new = self._document_coverage(self.db, job_id)
             uncertain = self.db.execute("SELECT COUNT(*) FROM attempts WHERE job_id=? AND state IN ('reserved','uncertain')", (job_id,)).fetchone()[0]
             active_requests = self.db.execute("SELECT COUNT(*) FROM attempts WHERE job_id=? AND state='reserved'", (job_id,)).fetchone()[0]
             return {"jobId": job_id, "state": job["state"], "outcome": job["outcome"], "stopReason": job["reason"],
                     "requestedSettings": json.loads(job["requested"]), "effectiveSettings": json.loads(job["effective"]),
                     "progress": {"admittedUrls": sum(counts.values()), "activeWorkers": counts.get("running", 0), "pendingUrls": counts.get("queued", 0),
-                                 "failedUrls": counts.get("failed", 0), "newDocuments": total_new, "readableNewDocuments": readable_new, "partialOrUnknownNewDocuments": total_new - readable_new, "inheritedDocuments": documents.get(1, 0)},
+                                 "failedUrls": counts.get("failed", 0), "newDocuments": total_new, "readableNewDocuments": readable_new, "partialOrUnknownNewDocuments": total_new - readable_new - discovery_new, "discoveryNewDocuments": discovery_new, "inheritedDocuments": documents.get(1, 0)},
                     "accounting": {"receiptId": f"{job_id}:{job['receipt_seq']}", "sequence": job["receipt_seq"], "grantId": json.loads(job["grant_json"])["grant_id"],
                                    "physicalRequests": job["requests"], "downloadedBytes": job["downloaded"], "decodedBytes": job["decoded"],
                                    "uncertainRequests": uncertain, 'inFlightRequests': active_requests,

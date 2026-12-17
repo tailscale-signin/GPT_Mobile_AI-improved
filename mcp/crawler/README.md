@@ -28,6 +28,24 @@ Send authenticated JSON-RPC POST requests to `/mcp`. Initialization, discovery a
 - Upgrades check integrity and create a verified SQLite backup before migrating existing schema 1/2/3 databases. Rollback cannot open a newer schema. Cooldowns persist across process restart.
 - Result pagination is snapshot-stable and counts the full JSON-RPC envelope, including compatibility text. Too-small output budgets produce an error with a retained job reference rather than empty success.
 
+## Captured structured data and discovery
+
+The same metered HTTP pipeline supports UTF-8 JSON, CSV, TSV, Markdown and XML.
+JSON and delimited tables are syntax-checked in the bounded local extraction
+worker; their values, units and schema are not independently verified.
+XML is parsed locally with DTD and entity declarations prohibited. RSS, Atom
+and sitemap indexes yield at most 1,000 candidate links per captured artifact.
+Only deep crawls admit these links to the frontier, under the original host,
+depth, page, robots, DNS and shared physical-request constraints. Indexes do
+not grant new destinations or authority to fetch linked content.
+
+Discovery indexes remain available with their captured text and artifact hash,
+but the separate `discoveryNewDocuments` progress counter does not count
+toward the readable-article source goal. Android imports discovery-only
+indexes conservatively as partial evidence. A truncated structured artifact
+cannot be passed off as validated complete data. No browser backend is enabled
+by these formats.
+
 ## Managed destination-policy contract
 
 `fetch` declares `GPTMobileCrawlerPolicy/1` in the standard `$comment` annotation of its URL schema. This bounded declaration survives MCP schema projection and describes public DNS enforcement, same-scope redirects, complete RFC 9309 robots checks, the `GPTMobileCrawler/1.0` identity, and source cooldowns. Each acquired document carries an `acquisitionPolicy` receipt bound to its requested URL, final URL, accepted hosts, and every checked content redirect. The Android adapter rejects an absent or mismatched receipt and any final URL outside the accepted crawl scope. This is assurance from the selected provider; the phone does not claim to observe the provider's sockets.

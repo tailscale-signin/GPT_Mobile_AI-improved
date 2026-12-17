@@ -95,6 +95,29 @@ class CrawlerReaderRoutingTest {
     }
 
     @Test
+    fun archiveReplayKeepsHistoricalCaptureAndOriginalSourceIdentity() {
+        val requested = "https://web.archive.org/web/20200101id_/https://example.org/article?q=1"
+        val resolved = "https://web.archive.org/web/20200102030405id_/https://example.org/article?q=1"
+        val provenance = requireNotNull(crawlerArchiveProvenance(requested, resolved))
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("2020-01-02T03:04:05Z"), provenance["captureTime"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("20200101"), provenance["requestedTimestamp"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("https://example.org/article?q=1"), provenance["originalUrl"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), provenance["liveContentVerified"])
+        assertTrue(!CrawlHttpCache.reusable(CrawlPage(requested, resolved, content = "Historical evidence", engine = "native")))
+    }
+
+    @Test
+    fun ambiguousArchiveAndChangedOriginalSourceAreTerminal() {
+        val requested = "https://web.archive.org/web/20200101id_/https://example.org/article"
+        for (resolved in listOf(requested, "https://web.archive.org/web/20200102030405id_/https://other.example/article", "https://example.org/article", "https://web.archive.org/web/20209999030405id_/https://example.org/article")) {
+            val error = runCatching { crawlerArchiveProvenance(requested, resolved) }.exceptionOrNull()
+            assertTrue(error is CrawlerReaderFailure)
+            assertTrue(crawlerStopsFallback(error as CrawlerReaderFailure))
+        }
+        assertEquals(null, crawlerArchiveProvenance("https://example.org/article", "https://example.org/article"))
+    }
+
+    @Test
     fun unknownReadersDoNotGainSelectionAuthority() {
         val health = mapOf("unselected" to CrawlerReaderHealth(attempts = 5, complete = 5))
         assertEquals(listOf("native", "selected"), rankCrawlerReaders(listOf("selected", "native"), health))

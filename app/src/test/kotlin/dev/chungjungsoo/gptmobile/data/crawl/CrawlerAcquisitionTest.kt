@@ -45,6 +45,61 @@ class CrawlerAcquisitionTest {
     )
     private val robots = reader { AgentToolResult("robots", ToolResultContent.Text("User-agent: *\nDisallow:\n"), false) }
 
+    @Test fun missingEvidenceDowngradesCompletedJobAndDoesNotTrapResultCursor() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-missing-page-cursor").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val id = crawlHash("missing-page-cursor")
+            val missingIds = (1..5).map { crawlHash("missing-$it") }
+            val available = CrawlPage("https://missing-cursor.example/six", content = "Retained sixth page", engine = "native")
+            store.update(id) { CrawlJob(id, scope, listOf("native"), "smart", 6, 0, setOf("missing-cursor.example"), emptyList()) }
+            store.commitPage(id, available) { it.copy(pageIds = missingIds + available.sourceId, state = "COMPLETED") }
+            val noNetwork = reader { error("Retained results must never fetch") }
+            val crawler = MultiCrawlerTool(store, scope, listOf(CrawlEngine("native", "Native", noNetwork)), robots, 6, 0, { true }, budgetBound = true)
+            suspend fun resultAt(cursor: Int): JsonObject {
+                val result = crawler.execute("cursor-$cursor", buildJsonObject {
+                    put("action", "results")
+                    put("jobId", id)
+                    put("cursor", cursor)
+                })
+                assertFalse(result.isError)
+                return (result.content as ToolResultContent.Json).value as JsonObject
+            }
+            val first = resultAt(0)
+            assertEquals(JsonPrimitive("PARTIAL"), first["state"])
+            assertEquals(JsonPrimitive("PARTIAL"), first["evidenceOutcome"])
+            assertEquals(JsonPrimitive(5), first["missingSources"])
+            assertEquals(JsonArray(emptyList()), first["results"])
+            assertEquals(JsonPrimitive(5), first["nextCursor"])
+            val second = resultAt(5)
+            assertEquals(1, (second["results"] as JsonArray).size)
+            assertNull(second["nextCursor"])
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun explicitResultsCannotReplayEvidenceAfterReaderPermissionRevocation() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-results-revocation").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val id = crawlHash("revoked-results")
+            val page = CrawlPage("https://revoked-results.example/source", content = "Protected evidence", engine = "native")
+            store.update(id) { CrawlJob(id, scope, listOf("native"), "quick", 1, 0, setOf("revoked-results.example"), emptyList()) }
+            store.commitPage(id, page) { it.copy(pageIds = listOf(page.sourceId), state = "COMPLETED") }
+            val engine = CrawlEngine("native", "Native", reader { error("Must not fetch") }, allowed = { false })
+            val crawler = MultiCrawlerTool(store, scope, listOf(engine), robots, 1, 0, { true }, budgetBound = true)
+            val result = crawler.execute("revoked-results", buildJsonObject {
+                put("action", "results")
+                put("jobId", id)
+            })
+            assertTrue(result.isError)
+            assertFalse(result.content.toString().contains("Protected evidence"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun refreshedIdenticalContentKeepsBothOriginalCaptureTimesAndSelectsTheNewest() = runBlocking {
         val directory = Files.createTempDirectory("crawler-freshness").toFile()
         try {

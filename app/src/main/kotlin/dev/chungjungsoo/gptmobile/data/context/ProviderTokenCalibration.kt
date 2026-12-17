@@ -168,7 +168,8 @@ internal class ProviderTokenCalibration(private val now: () -> Long = System::cu
         if (seen.size >= MAX_KEYS * MAX_OBSERVATIONS * 2) return false
         seen[attempt] = at
         val samples = entries.getOrPut(evidence.keySha256) { ArrayDeque() }
-        val exceededReserve = evidence.applied && evidence.ratePartsPerMillion < 1_000_000L &&
+        val exceededReserve = evidence.applied &&
+            evidence.ratePartsPerMillion < 1_000_000L &&
             inputTokens > request.promptTokens &&
             inputTokens - request.promptTokens > maxOf(RequestAdmission.estimateSafety(request.promptTokens), evidence.maximumResidualTokens)
         samples += Observation(attempt, evidence.uncalibratedPromptTokens, inputTokens, at, exceededReserve)

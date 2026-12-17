@@ -103,14 +103,27 @@ internal fun crawlerContentRefusal(text: String): CrawlerContentRefusal? {
 }
 
 internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
+    /** Always recheck the live declaration; a repaired schema must not stay quarantined. */
+    fun checkedArguments(url: String): JsonObject {
+        val definition = tool.definition
+        if (id != "native" && !CrawlerRemotePolicy.supports(definition)) {
+            throw CrawlerAdapterContractRejected("this reader does not declare complete robots, redirect, public-destination and source-cooldown enforcement")
+        }
+        return crawlerArguments(definition, url) ?: throw CrawlerAdapterContractRejected("Reader has no compatible URL schema")
+    }
+
+    fun hasCompatibleContract(url: String): Boolean = try {
+        checkedArguments(url)
+        true
+    } catch (_: CrawlerAdapterContractRejected) {
+        false
+    }
+
     suspend fun read(callId: String, url: String): CrawlPage {
         check(allowed()) { "Crawler engine permission changed" }
         CrawlerOriginCooldown.requireAvailable(url)
         val requestPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
-        if (id != "native" && !CrawlerRemotePolicy.supports(tool.definition)) {
-            throw CrawlerAdapterContractRejected("this reader does not declare complete robots, redirect, public-destination and source-cooldown enforcement")
-        }
-        val arguments = crawlerArguments(tool.definition, url) ?: throw CrawlerAdapterContractRejected("Reader has no compatible URL schema")
+        val arguments = checkedArguments(url)
         val properties = tool.definition.inputSchema["properties"] as? JsonObject
         val bounded = JsonObject(arguments + if (properties?.containsKey("includeLinks") == true) mapOf("includeLinks" to JsonPrimitive(true)) else emptyMap())
         val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(if (id == "native") java.net.URI(url).host.removePrefix("www.") else java.net.URI(url).host))))) else bounded

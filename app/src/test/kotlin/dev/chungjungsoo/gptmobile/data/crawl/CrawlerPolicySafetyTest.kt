@@ -313,10 +313,13 @@ class CrawlerPolicySafetyTest {
             }
             val accepted = scope("contract-skip").copy(persistent = true)
             val crawler = MultiCrawlerTool(store, accepted, listOf(CrawlEngine("native", "Native", native), CrawlEngine("remote", "Remote", incompatible)), robots(), 2, 0, { true }, budgetBound = true, acquisitionWorkers = 1)
-            crawler.execute("contract-skip", buildJsonObject {
-                put("action", "start")
-                put("seeds", JsonArray(listOf(JsonPrimitive("https://contract-skip.example/one"), JsonPrimitive("https://contract-skip.example/two"))))
-            })
+            crawler.execute(
+                "contract-skip",
+                buildJsonObject {
+                    put("action", "start")
+                    put("seeds", JsonArray(listOf(JsonPrimitive("https://contract-skip.example/one"), JsonPrimitive("https://contract-skip.example/two"))))
+                }
+            )
             val job = CrawlStore(directory).list(accepted).single()
             assertEquals(0, remoteCalls)
             assertEquals(3, job.readerAttempts)

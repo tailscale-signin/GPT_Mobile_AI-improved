@@ -460,6 +460,7 @@ internal class MultiCrawlerTool(
                 throw cancel
             } catch (error: Exception) {
                 failure = error.message.orEmpty().take(240)
+                terminalStop = terminalStop || crawlerStopsFallback(error)
             }
         }
         check(allowed() && !cancelled.get()) { "Crawler permission changed before evidence commit" }

@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -78,13 +79,22 @@ internal fun InteractiveAnswerChart(data: AnswerDataset) {
             Text("Scale: ${scale.minimum.toPlainString()} to ${scale.maximum.toPlainString()}" +
                 if (data.valueUnit.isBlank()) "" else " ${data.valueUnit}", style = MaterialTheme.typography.labelSmall)
             Canvas(Modifier.fillMaxWidth().height(if (full) 300.dp else 190.dp)
-                .semantics { contentDescription = "Interactive ${mode} chart. Use observation slider and series controls for exact values." }
+                .semantics { contentDescription = "Interactive ${mode} chart. Drag horizontally or use the observation slider and series controls for exact values." }
                 .pointerInput(indices, mode) {
                     detectTapGestures { touch ->
                         val fraction = (touch.x / size.width).coerceIn(0f, 0.99999f)
                         val local = if (mode == "grouped-bar") (fraction * indices.size).toInt()
                             else ((fraction * indices.size) - 0.5f).roundToInt()
                         selected = indices[local.coerceIn(indices.indices)]
+                    }
+                }
+                .pointerInput(indices) {
+                    detectHorizontalDragGestures { change, _ ->
+                        if (size.width > 0) {
+                            val fraction = (change.position.x / size.width).coerceIn(0f, 0.99999f)
+                            selected = indices[(fraction * indices.size).toInt().coerceIn(indices.indices)]
+                            change.consume()
+                        }
                     }
                 }) {
                 val top = 9.dp.toPx()
@@ -156,6 +166,13 @@ internal fun InteractiveAnswerChart(data: AnswerDataset) {
                     TextButton(onClick = { windowSize = (windowSize * 2).coerceAtMost(data.rows.size) }, enabled = windowSize < data.rows.size) { Text("Zoom out") }
                     TextButton(onClick = { start = (safeStart - windowSize).coerceAtLeast(0) }, enabled = safeStart > 0) { Text("Previous") }
                     TextButton(onClick = { start = (safeStart + windowSize).coerceAtMost(data.rows.size - windowSize) }, enabled = indices.last() < data.rows.lastIndex) { Text("Next") }
+                    TextButton(onClick = {
+                        windowSize = data.rows.size.coerceAtMost(12)
+                        start = 0
+                        selected = 0
+                        visibleMask = (1 shl (data.columns.size - 1)) - 1
+                        mode = if (data.supportsSeriesChart) data.type else "grouped-bar"
+                    }) { Text("Reset view") }
                 }
             }
             Text(data.rows[selectedIndex][0], style = MaterialTheme.typography.titleSmall)

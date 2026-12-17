@@ -100,8 +100,7 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
     }
     val error by viewModel.error.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
-    val submission by viewModel.submission.collectAsStateWithLifecycle()
-    val success by viewModel.success.collectAsStateWithLifecycle()
+    val presentation by viewModel.submissionPresentation.collectAsStateWithLifecycle()
     val routes by viewModel.routes.collectAsStateWithLifecycle()
     // Capture the route rendered by this composition. A later StateFlow update
     // must not turn this frame's Save for later click into a delivery approval.
@@ -132,9 +131,9 @@ internal fun IssueReportHost(viewModel: IssueReportViewModel, showPrompts: Boole
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
     when {
-        success != null -> success?.let { receipt -> IssueReportSuccess(receipt.reportId, viewModel::finishSuccess) }
+        presentation?.showSuccess == true -> presentation?.report?.let { receipt -> IssueReportSuccess(receipt.reportId, viewModel::finishSuccess) }
         manual -> ManualIssueDialog(saving, error, manualPreview, reports, routes, route, draft, viewModel::updateDraft, viewModel::selectManualAttachment, viewModel::selectRoute, openGitHub, viewModel::closeManual, viewModel::submitManual, viewModel::previewManualDiagnostics, viewModel::selectReport)
-        submission != null -> submission?.let { report ->
+        presentation != null -> presentation?.report?.let { report ->
             IssueSubmissionDialog(report, saving, error, routes, route, viewModel::selectRoute, openGitHub, viewModel::closeSubmission, { approvedRoute -> viewModel.retrySubmission(report.reportId, approvedRoute) }, { viewModel.removeFailed(report.reportId) }, { viewModel.followUpReport(report) }) {
                 report.issueNumber?.let { number -> runCatching { uriHandler.openUri("$ISSUE_TRACKER/$number") } }
             }

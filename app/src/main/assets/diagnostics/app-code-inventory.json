@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "50b649360535b0e17525474d048f551394489a24742296e6169798dbaf51826d",
+  "source_digest": "c4b3a54dc08f1a02f5752e695bba329e4ae6d9cb198f00b305944e79df1b490b",
   "file_count": 4091,
-  "indexed_line_count": 726912,
+  "indexed_line_count": 726916,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -97,7 +97,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 51,
-      "indexed_line_count": 8888
+      "indexed_line_count": 8892
     },
     {
       "id": "network",
@@ -14139,8 +14139,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityFailureEvidence.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "e8c0167df0daac674377f0e93959decc8789600460c027104da305ad06cc8abf",
-      "indexed_lines": 140
+      "sha256": "5de23be78bffde8f1a0ef7fe9dd9b7cfdafc047dc16ef2b03f24ec7415420c64",
+      "indexed_lines": 144
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayCapabilityReadContext.kt",

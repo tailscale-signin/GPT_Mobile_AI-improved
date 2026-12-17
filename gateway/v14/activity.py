@@ -305,6 +305,32 @@ def system_cpu_delta(previous, current):
     return {'source': current[0], 'utilizationPercent': (total - idle) / total * 100}
 
 
+def cpu_temperature_snapshot(root="/sys/class/thermal"):
+    """Read a bounded set of explicitly CPU-labelled Linux thermal zones."""
+    from pathlib import Path
+    try:
+        zones = sorted(Path(root).glob("thermal_zone[0-9]*"))[:64]
+        readings = []
+        for zone in zones:
+            try:
+                with (zone / "type").open(encoding="ascii") as handle:
+                    kind = handle.read(128).strip().lower()
+                if kind not in {"x86_pkg_temp", "cpu-thermal", "cpu_thermal"}:
+                    continue
+                with (zone / "temp").open(encoding="ascii") as handle:
+                    raw = handle.read(32).strip()
+                if not raw.isdigit():
+                    continue
+                celsius = int(raw) / 1000
+                if 0 <= celsius <= 150:
+                    readings.append(celsius)
+            except (OSError, ValueError, UnicodeError):
+                continue
+        return {"source": "LINUX_CPU_THERMAL", "celsius": max(readings)} if readings else None
+    except (OSError, ValueError):
+        return None
+
+
 def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_time, system_clock=system_cpu_counters):
     """Installation metadata only; never identify another job, user or device."""
     from v14.inference_resources import host_memory, integer
@@ -334,7 +360,8 @@ def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_t
                 host = {'source': source, 'totalBytes': total, 'availableBytes': available}
         tracker.resource_clock, tracker.resource_cpu = now, cpu
         tracker.resource_sample = {'schemaVersion': 1, 'scope': 'this_installation',
-                                   'processCpuPercent': percent, 'hostMemory': host, 'systemCpu': system}
+                                   'processCpuPercent': percent, 'hostMemory': host, 'systemCpu': system,
+                                   'cpuTemperature': cpu_temperature_snapshot()}
         return dict(tracker.resource_sample, sampleAgeMs=0)
 
 
@@ -353,7 +380,7 @@ def gpu_resource_snapshot(runtime, tracker, *, clock=time.monotonic):
             sample = tracker.gpu_resource_sample
             return None if sample is None else dict(sample, sampleAgeMs=int((now - tracker.gpu_resource_at) * 1000))
         observed = device_memory_snapshot(runtime, clock=clock,
-                                          probe=lambda device: nvidia_memory(device, include_utilization=True))
+                                          probe=lambda device: nvidia_memory(device, include_utilization=True, include_temperature=True))
         sample = None
         if (observed.get('origin') == 'MEASURED' and observed.get('source') == 'NVIDIA_SMI'
                 and observed.get('profile_digest') == identity and observation_identity(runtime) == identity):
@@ -362,6 +389,8 @@ def gpu_resource_snapshot(runtime, tracker, *, clock=time.monotonic):
                 utilization = observed.get('utilization_percent')
                 sample = {'source': 'NVIDIA_SMI', 'totalBytes': total, 'availableBytes': available,
                           'utilizationPercent': utilization if type(utilization) is int and 0 <= utilization <= 100 else None}
+        if sample is not None and type(observed.get('temperature_celsius')) is int and 0 <= observed['temperature_celsius'] <= 150:
+            sample['temperatureCelsius'] = observed['temperature_celsius']
         tracker.gpu_resource_identity, tracker.gpu_resource_at, tracker.gpu_resource_sample = identity, now, sample
         return None if sample is None else dict(sample, sampleAgeMs=int((clock() - now) * 1000))
 

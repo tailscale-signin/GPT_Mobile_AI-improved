@@ -52,6 +52,7 @@ import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDashboardActivity
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDashboardDay
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDashboardPhase
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDashboardState
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayLongHistory
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResourceHistory
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayResourceMetric
 import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayResourceSegments
@@ -259,7 +260,10 @@ internal fun GitHubGatewayStatusContent(state: GatewayDashboardState, now: Long,
             } else {
                 Text("System CPU · Not measured", style = MaterialTheme.typography.bodySmall)
             }
-            GatewayResourceHistoryChart(state.resourceHistory, now, fresh)
+            val thermal = resources?.cpuTemperature
+            Text("CPU temperature · ${thermal?.let { String.format(locale, "%.1f °C", it) } ?: "Not measured"}", style = MaterialTheme.typography.bodySmall)
+            Text("GPU temperature · ${gpu?.temperatureCelsius?.let { String.format(locale, "%.0f °C", it) } ?: "Not measured"}", style = MaterialTheme.typography.bodySmall)
+            GatewayResourceHistoryChart(state.resourceHistory, state.longHistory, now, fresh)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Devices", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(state.recentDevices(now)?.let { "$it recent" } ?: "Not measured", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -318,7 +322,7 @@ internal fun GitHubGatewayStatusContent(state: GatewayDashboardState, now: Long,
 }
 
 @Composable
-private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Long, fresh: Boolean) {
+private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, longHistory: GatewayLongHistory, now: Long, fresh: Boolean) {
     if (history.series.isEmpty()) return
     var expanded by remember(history.instanceId) { mutableStateOf(false) }
     GitHubStatusDisclosure("Resource history", expanded, { expanded = !expanded })
@@ -327,15 +331,20 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Lo
     var minutes by remember(history.instanceId) { mutableStateOf(5) }
     var selectedAt by remember(history.instanceId, metric, minutes) { mutableStateOf<Long?>(null) }
     val locale = LocalConfiguration.current.locales[0]
+    val longRange = minutes > 15
     val start = now - minutes * 60_000L
-    val points = remember(history, metric, start, now) { history.series[metric].orEmpty().filter { it.atMillis in start..now } }
+    val points = remember(history, longHistory, metric, start, now, longRange) {
+        (if (longRange) longHistory.series else history.series)[metric].orEmpty().filter { it.atMillis in start..now }
+    }
     val available = points.filter { it.percent != null }
     val color = when (metric) {
         GatewayResourceMetric.SYSTEM_CPU, GatewayResourceMetric.PROCESS_CPU -> MaterialTheme.colorScheme.primary
         GatewayResourceMetric.RAM -> MaterialTheme.colorScheme.secondary
         GatewayResourceMetric.GPU, GatewayResourceMetric.VRAM -> MaterialTheme.colorScheme.tertiary
+        GatewayResourceMetric.CPU_TEMPERATURE, GatewayResourceMetric.GPU_TEMPERATURE -> MaterialTheme.colorScheme.error
     }
-    Text("Observed during this session · no background collection", style = MaterialTheme.typography.bodySmall)
+    Text("Session and saved history · collected while Status is open", style = MaterialTheme.typography.bodySmall)
+    if (!longHistory.storageAvailable) Text("Encrypted history storage unavailable", style = MaterialTheme.typography.bodySmall)
     if (!fresh) Text("Saved history · not live", style = MaterialTheme.typography.labelMedium)
     GatewayResourceMetric.entries.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -347,16 +356,18 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Lo
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        listOf(1, 5, 15).forEach { choice ->
+        listOf(1, 5, 15, 1440, 10080).forEach { choice ->
             TextButton(onClick = { minutes = choice }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Text(if (minutes == choice) "✓ $choice min" else "$choice min")
+                val label = when (choice) { 1440 -> "24 h"; 10080 -> "7 d"; else -> "$choice min" }
+                Text(if (minutes == choice) "✓ $label" else label)
             }
         }
     }
-    val maximum = if (metric == GatewayResourceMetric.PROCESS_CPU) maxOf(100.0, available.maxOfOrNull { it.percent ?: 0.0 } ?: 100.0) else 100.0
+    val maximum = if (metric.temperature) 150.0 else if (metric == GatewayResourceMetric.PROCESS_CPU) maxOf(100.0, available.maxOfOrNull { it.percent ?: 0.0 } ?: 100.0) else 100.0
     val grid = MaterialTheme.colorScheme.outlineVariant
     val selected = selectedAt?.let { time -> points.minByOrNull { kotlin.math.abs(it.atMillis - time) } } ?: points.lastOrNull()
-    Text("${metric.label} · 0–${String.format(locale, "%.0f", maximum)}%", style = MaterialTheme.typography.labelMedium)
+    val unit = if (metric.temperature) " °C" else "%"
+    Text("${metric.label} · 0–${String.format(locale, "%.0f", maximum)}$unit", style = MaterialTheme.typography.labelMedium)
     Canvas(
         Modifier.fillMaxWidth().height(144.dp).semantics {
             contentDescription = "${metric.label}, $minutes minute history, ${available.size} measured samples"
@@ -370,7 +381,11 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Lo
             val y = size.height * line / 4
             drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         }
-        gatewayResourceSegments(points).forEach { (left, right) ->
+        (if (longRange) {
+            points.zipWithNext().filter { (left, right) ->
+                left.percent != null && right.percent != null && left.source == right.source && right.atMillis - left.atMillis in 1L..7_200_000L
+            }
+        } else gatewayResourceSegments(points)).forEach { (left, right) ->
             drawLine(color, position(left.atMillis, requireNotNull(left.percent)), position(right.atMillis, requireNotNull(right.percent)), strokeWidth = 2.dp.toPx())
         }
         available.forEach { point -> drawCircle(color, 2.dp.toPx(), position(point.atMillis, requireNotNull(point.percent))) }
@@ -379,7 +394,7 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Lo
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("$minutes min ago", style = MaterialTheme.typography.labelSmall)
+        Text(if (longRange) "${minutes / 60} h ago" else "$minutes min ago", style = MaterialTheme.typography.labelSmall)
         Text("Now", style = MaterialTheme.typography.labelSmall)
     }
     if (points.size > 1) {
@@ -394,12 +409,13 @@ private fun GatewayResourceHistoryChart(history: GatewayResourceHistory, now: Lo
     if (selected == null) {
         Text("No observations in this range", style = MaterialTheme.typography.bodySmall)
     } else {
-        val stamp = java.text.DateFormat.getTimeInstance().format(java.util.Date(selected.atMillis))
-        val value = selected.percent?.let { String.format(locale, "%.1f%%", it) } ?: "Not measured"
+        val stamp = (if (longRange) java.text.DateFormat.getDateTimeInstance() else java.text.DateFormat.getTimeInstance()).format(java.util.Date(selected.atMillis))
+        val value = selected.percent?.let { String.format(locale, "%.1f%s", it, unit) } ?: "Not measured"
         Text("$stamp · $value", style = MaterialTheme.typography.bodyMedium)
     }
     Text("${available.size} measured samples · gaps indicate missing or interrupted observations", style = MaterialTheme.typography.bodySmall)
-    if (metric == GatewayResourceMetric.GPU || metric == GatewayResourceMetric.VRAM) {
+    if (longRange) Text("Latest observation per hour · up to 7 days", style = MaterialTheme.typography.bodySmall)
+    if (metric == GatewayResourceMetric.GPU || metric == GatewayResourceMetric.VRAM || metric == GatewayResourceMetric.GPU_TEMPERATURE) {
         Text("Qualified device observations; the selected device may change during the session.", style = MaterialTheme.typography.bodySmall)
     }
 }

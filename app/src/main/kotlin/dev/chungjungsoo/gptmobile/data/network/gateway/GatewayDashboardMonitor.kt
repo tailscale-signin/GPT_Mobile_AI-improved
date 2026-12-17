@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 
 internal data class GatewayDashboardTarget(
     val selectedProfileUid: String,
@@ -51,7 +52,8 @@ internal data class GatewayDashboardState(
     val observation: GatewayDashboardObservation? = null,
     val message: String? = null,
     val readiness: GatewayReadinessObservation? = null,
-    val resourceHistory: GatewayResourceHistory = GatewayResourceHistory()
+    val resourceHistory: GatewayResourceHistory = GatewayResourceHistory(),
+    val longHistory: GatewayLongHistory = GatewayLongHistory()
 ) {
     // Fresh statistics are independent of model readiness. A reachable gateway
     // with an unavailable model can still report accurate devices and jobs.
@@ -60,14 +62,18 @@ internal data class GatewayDashboardState(
     fun openJobs(now: Long): Long? = observation?.snapshot?.openJobs?.takeIf { isFresh(now) }
 }
 
-internal enum class GatewayResourceMetric(val label: String) {
+@Serializable
+internal enum class GatewayResourceMetric(val label: String, val temperature: Boolean = false) {
     SYSTEM_CPU("System CPU"),
     PROCESS_CPU("Process CPU"),
-    RAM("RAM unavailable"),
+    RAM("RAM"),
     GPU("GPU utilization"),
-    VRAM("VRAM unavailable")
+    VRAM("VRAM"),
+    CPU_TEMPERATURE("CPU temperature", true),
+    GPU_TEMPERATURE("GPU temperature", true)
 }
 
+@Serializable
 internal data class GatewayResourcePoint(val atMillis: Long, val percent: Double?, val source: String?)
 
 internal data class GatewayResourceHistory(
@@ -89,7 +95,9 @@ internal data class GatewayResourceHistory(
             GatewayResourceMetric.PROCESS_CPU to GatewayResourcePoint(at - resources.sampleAgeMs, resources.processCpuPercent, "PROCESS_CPU"),
             GatewayResourceMetric.RAM to GatewayResourcePoint(at - resources.sampleAgeMs, memory?.let { fraction(it.totalBytes, it.availableBytes) }, memory?.source),
             GatewayResourceMetric.GPU to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.utilizationPercent, gpu?.let { "NVIDIA_SMI" }),
-            GatewayResourceMetric.VRAM to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.let { fraction(it.totalBytes, it.availableBytes) }, gpu?.let { "NVIDIA_SMI" })
+            GatewayResourceMetric.VRAM to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.let { fraction(it.totalBytes, it.availableBytes) }, gpu?.let { "NVIDIA_SMI" }),
+            GatewayResourceMetric.CPU_TEMPERATURE to GatewayResourcePoint(at - resources.sampleAgeMs, resources.cpuTemperature, resources.cpuTemperature?.let { "LINUX_CPU_THERMAL" }),
+            GatewayResourceMetric.GPU_TEMPERATURE to GatewayResourcePoint(at - (gpu?.sampleAgeMs ?: 0), gpu?.temperatureCelsius, gpu?.temperatureCelsius?.let { "NVIDIA_SMI" })
         )
         val next = measured.mapValues { (metric, point) ->
             val retained = base.series[metric].orEmpty().filter { it.atMillis >= at - 900_000 }
@@ -109,7 +117,7 @@ internal fun gatewayResourceSegments(points: List<GatewayResourcePoint>): List<P
     }
 
 /** Owned by the visible screen's coroutine: leaving Status cancels HTTP and the poll timer. */
-internal class GatewayDashboardMonitor(private val source: GatewayDashboardSource, private val routeAvailable: Flow<Boolean> = flowOf(true)) {
+internal class GatewayDashboardMonitor(private val source: GatewayDashboardSource, private val routeAvailable: Flow<Boolean> = flowOf(true), private val historyStore: GatewayResourceHistoryStore? = null) {
     private val refresh = Channel<Unit>(Channel.CONFLATED)
 
     fun refresh() {
@@ -129,14 +137,24 @@ internal class GatewayDashboardMonitor(private val source: GatewayDashboardSourc
         val sameTarget = previous.target?.identity == target.identity && previous.target?.selectedProfileUid == target.selectedProfileUid && previous.target?.model == target.model
         var saved = previous.observation.takeIf { sameTarget }
         var history = previous.resourceHistory.takeIf { sameTarget } ?: GatewayResourceHistory()
-        fun emit(state: GatewayDashboardState) {
+        var longHistory = previous.longHistory.takeIf { sameTarget } ?: GatewayLongHistory()
+        suspend fun emit(state: GatewayDashboardState) {
             history = when {
                 state.phase == GatewayDashboardPhase.DENIED -> GatewayResourceHistory()
                 state.phase in setOf(GatewayDashboardPhase.LIVE, GatewayDashboardPhase.DEGRADED) -> state.observation?.let(history::append) ?: GatewayResourceHistory()
                 state.observation == null -> GatewayResourceHistory()
                 else -> history
             }
-            publish(state.copy(resourceHistory = history))
+            if (state.phase == GatewayDashboardPhase.DENIED) {
+                longHistory = GatewayLongHistory()
+                historyStore?.clear()
+            } else if (state.phase in setOf(GatewayDashboardPhase.LIVE, GatewayDashboardPhase.DEGRADED)) {
+                val observation = state.observation
+                if (observation != null && historyStore != null) {
+                    longHistory = historyStore.record(target.identity + ":" + target.selectedProfileUid, observation)
+                }
+            }
+            publish(state.copy(resourceHistory = history, longHistory = longHistory))
         }
         var reconnecting = previous.phase in setOf(GatewayDashboardPhase.OFFLINE, GatewayDashboardPhase.STALE, GatewayDashboardPhase.UNAVAILABLE)
         routeAvailable.distinctUntilChanged().collectLatest { available ->

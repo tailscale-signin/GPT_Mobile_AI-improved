@@ -72,11 +72,12 @@ class DeviceMemoryObserverTests(unittest.TestCase):
         from v14.activity import ActivityTracker, gpu_resource_snapshot
         tracker = ActivityTracker()
         clock = [100.0]
-        raw = (DEVICE + ', 16384, 4096, 42\n').encode()
+        raw = (DEVICE + ', 16384, 4096, 42, 67\n').encode()
         with patch('v14.inference_device_memory.shutil.which', return_value='/opt/driver/nvidia-smi'), \
                 patch('desktop.repository_validation.run', return_value=raw) as native:
             observed = gpu_resource_snapshot(self.runtime, tracker, clock=lambda: clock[0])
             self.assertEqual(42, observed['utilizationPercent'])
+            self.assertEqual(67, observed['temperatureCelsius'])
             self.assertEqual(4096 * MIB, observed['availableBytes'])
             self.assertNotIn(DEVICE, str(observed))
             clock[0] += 2

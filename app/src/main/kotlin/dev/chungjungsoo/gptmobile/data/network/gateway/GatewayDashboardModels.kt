@@ -36,12 +36,13 @@ internal data class GatewayDashboardResources(
     val hostMemory: GatewayDashboardHostMemory?,
     val sampleAgeMs: Long,
     val gpu: GatewayDashboardGpu? = null,
-    val systemCpu: GatewayDashboardSystemCpu? = null
+    val systemCpu: GatewayDashboardSystemCpu? = null,
+    val cpuTemperature: Double? = null
 )
 
 internal data class GatewayDashboardSystemCpu(val source: String, val utilizationPercent: Double)
 
-internal data class GatewayDashboardGpu(val totalBytes: Long, val availableBytes: Long, val utilizationPercent: Double?, val sampleAgeMs: Long)
+internal data class GatewayDashboardGpu(val totalBytes: Long, val availableBytes: Long, val utilizationPercent: Double?, val sampleAgeMs: Long, val temperatureCelsius: Double? = null)
 
 internal data class GatewayDashboardHostMemory(val source: String, val totalBytes: Long, val availableBytes: Long)
 
@@ -224,7 +225,7 @@ private fun parseDashboardResources(value: JsonObject): GatewayDashboardResource
         val available = row.count("availableBytes")
         val gpuAge = row.count("sampleAgeMs")?.takeIf { it <= 10_000 }
         if (row.text("source") == "NVIDIA_SMI" && total != null && total > 0 && available != null && available <= total && gpuAge != null) {
-            GatewayDashboardGpu(total, available, row.number("utilizationPercent")?.takeIf { it <= 100 }, gpuAge)
+            GatewayDashboardGpu(total, available, row.number("utilizationPercent")?.takeIf { it <= 100 }, gpuAge, row.number("temperatureCelsius")?.takeIf { it <= 150 })
         } else {
             null
         }
@@ -238,7 +239,9 @@ private fun parseDashboardResources(value: JsonObject): GatewayDashboardResource
             null
         }
     }
-    return GatewayDashboardResources(value.number("processCpuPercent"), memory, age, gpu, systemCpu)
+    val temperature = (value["cpuTemperature"] as? JsonObject)?.takeIf { it.text("source") == "LINUX_CPU_THERMAL" }
+        ?.number("celsius")?.takeIf { it <= 150 }
+    return GatewayDashboardResources(value.number("processCpuPercent"), memory, age, gpu, systemCpu, temperature)
 }
 
 private fun JsonObject.objects(key: String, maximum: Int) = (this[key] as? JsonArray).orEmpty().take(maximum).filterIsInstance<JsonObject>()

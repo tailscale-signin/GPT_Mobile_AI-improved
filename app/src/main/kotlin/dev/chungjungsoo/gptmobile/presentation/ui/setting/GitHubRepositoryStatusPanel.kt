@@ -83,7 +83,8 @@ internal fun rememberGitHubStatusActions(model: GitHubLiveStatusViewModel, conne
 
 @Composable
 internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: GitHubRepositoryContext, pulls: List<JsonObject>, refreshPulls: () -> Unit, chatId: Int? = null, profile: PlatformV2? = null, graphContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, model: GitHubLiveStatusViewModel = hiltViewModel(), graphProfile: PlatformV2? = null, onConfigureGateway: (() -> Unit)? = null, actions: GitHubStatusActions? = null, allowGatewayInventory: Boolean = true, progressModel: GitHubProgressViewModel = hiltViewModel(), observeLiveStatus: Boolean = true) {
-    val state by model.state.collectAsStateWithLifecycle()
+    val observedState by model.state.collectAsStateWithLifecycle()
+    val state = model.statusFor(connection, selection, observedState)
     val progress by progressModel.state.collectAsStateWithLifecycle()
     val progressScope = GitHubProgressViewModel.scopeKey(connection, selection)
     val history = progress.history.takeIf { progress.scopeKey == progressScope }

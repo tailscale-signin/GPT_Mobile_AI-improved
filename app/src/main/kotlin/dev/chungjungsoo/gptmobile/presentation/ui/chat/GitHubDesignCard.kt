@@ -41,6 +41,7 @@ internal fun GitHubDesignCard(
     design: GitHubDesign,
     storageKey: String,
     runStatus: String?,
+    learningAllowed: Boolean,
     states: kotlinx.coroutines.flow.StateFlow<Map<String, GitHubDesignSelection>>,
     load: (String, GitHubDesign) -> Unit,
     save: (String, GitHubDesignSelection) -> Unit,
@@ -56,6 +57,7 @@ internal fun GitHubDesignCard(
     var custom by remember(storageKey) { mutableStateOf("") }
     var showCustom by remember(storageKey) { mutableStateOf(false) }
     var preview by remember(storageKey) { mutableStateOf(false) }
+    var compare by remember(storageKey) { mutableStateOf(false) }
     LaunchedEffect(storageKey, design) { load(storageKey, design) }
     val current = allStates[storageKey] ?: return
     fun update(next: GitHubDesignSelection) {
@@ -134,6 +136,18 @@ internal fun GitHubDesignCard(
             if (preview) {
                 features.filter { it.id in current.selected }.forEach { Text("• ${it.title}", style = MaterialTheme.typography.bodySmall) }
             }
+            if (current.previous.isNotEmpty()) {
+                TextButton(onClick = { compare = !compare }) { Text(if (compare) "Hide revision comparison" else "Compare with previous revision") }
+                if (compare) {
+                    val previous = current.previous.last()
+                    val old = previous.features.associateBy { it.id }
+                    val latest = features.associateBy { it.id }
+                    Text("Revision ${previous.revision} → ${current.design.revision}", style = MaterialTheme.typography.titleSmall)
+                    features.filter { it.id !in old }.forEach { Text("Added · ${it.title}", style = MaterialTheme.typography.bodySmall) }
+                    previous.features.filter { it.id !in latest }.forEach { Text("Removed · ${it.title}", style = MaterialTheme.typography.bodySmall) }
+                    features.filter { it.id in old && old[it.id] != it }.forEach { Text("Changed · ${it.title}", style = MaterialTheme.typography.bodySmall) }
+                }
+            }
             if (current.submitted.isNotEmpty()) {
                 Text("Implementation requested · ${current.submitted.size} features", style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -143,6 +157,15 @@ internal fun GitHubDesignCard(
                 Text("Feature verification is available in the workflow evidence.", style = MaterialTheme.typography.bodySmall)
                 features.filter { it.id in current.submitted }.take(40).forEach {
                     Text("• ${it.title} · verification pending", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (learningAllowed) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = current.learnPreferences,
+                        onCheckedChange = { update(current.copy(learnPreferences = it)) }
+                    )
+                    Text("Remember choices for this workspace", style = MaterialTheme.typography.bodySmall)
                 }
             }
             TextButton(onClick = {

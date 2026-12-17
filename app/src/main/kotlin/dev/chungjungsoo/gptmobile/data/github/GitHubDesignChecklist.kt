@@ -31,12 +31,16 @@ data class GitHubDesign(
 )
 
 @Serializable
+data class GitHubDesignPreferences(val enabled: Boolean = false, val choices: Map<String, Boolean> = emptyMap())
+
+@Serializable
 data class GitHubDesignSelection(
     val design: GitHubDesign,
     val selected: Set<String>,
     val undo: List<Set<String>> = emptyList(),
     val redo: List<Set<String>> = emptyList(),
     val submitted: Set<String> = emptySet(),
+    val learnPreferences: Boolean = false,
     val previous: List<GitHubDesign> = emptyList()
 )
 
@@ -162,9 +166,24 @@ object GitHubDesignChecklist {
         return GitHubDesignSelection(
             merged, compatible(merged, mandatory + state.selected + additions),
             submitted = state.submitted.intersect(merged.features.map { it.id }.toSet()),
+            learnPreferences = state.learnPreferences,
             previous = (state.previous + state.design).takeLast(10)
         )
     }
+
+    fun applyPreferences(design: GitHubDesign, preferences: GitHubDesignPreferences): GitHubDesignSelection {
+        val initial = initial(design)
+        if (!preferences.enabled) return initial
+        val preferred = design.features.filter { feature ->
+            preferences.choices["${design.id}:${feature.id}"] ?: feature.recommended
+        }.map { it.id }
+        return initial.copy(selected = compatible(design, design.features.filter { it.mandatory }.map { it.id } + preferred), learnPreferences = true)
+    }
+
+    fun encodePreferences(value: GitHubDesignPreferences): String = json.encodeToString(value)
+
+    fun decodePreferences(value: String): GitHubDesignPreferences =
+        json.decodeFromString(value)
 
     fun encode(state: GitHubDesignSelection): String = json.encodeToString(state)
 

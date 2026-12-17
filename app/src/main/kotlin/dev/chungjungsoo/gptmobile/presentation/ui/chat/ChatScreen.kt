@@ -1167,6 +1167,7 @@ private fun ChatScreenContent(
                                     onShowNextRevision = chatViewModel::showNextAssistantRevision,
                                     onContinueClick = { chatViewModel.sendContinueResponse() },
                                     onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) },
+                                    designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
                                     gitHubDesignRuns = designRuns,
                                     loadGitHubDesign = chatViewModel::loadGitHubDesign,
@@ -2426,6 +2427,7 @@ internal fun ChatMessagePair(
     onShowNextRevision: (Int, Int) -> Unit,
     onContinueClick: () -> Unit = {},
     onActionClick: (String) -> Unit = {},
+    designLearningAllowed: Boolean = false,
     gitHubDesignRuns: Map<String, String> = emptyMap(),
     gitHubDesignStates: kotlinx.coroutines.flow.StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
     loadGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesign) -> Unit = { _, _ -> },
@@ -2971,6 +2973,7 @@ internal fun ChatMessagePair(
                     GitHubDesignCard(
                         design = design,
                         storageKey = "${message.chatId}:$scopeKey:${design.id}",
+                        learningAllowed = designLearningAllowed,
                         runStatus = gitHubDesignRuns["${message.chatId}:$scopeKey:${design.id}"],
                         states = gitHubDesignStates,
                         load = loadGitHubDesign,

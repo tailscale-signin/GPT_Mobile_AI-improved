@@ -2228,6 +2228,9 @@ class ChatViewModel @Inject constructor(
     }
 
     private val designWriteMutex = kotlinx.coroutines.sync.Mutex()
+    private val designPreferences = mutableMapOf<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences>()
+
+    private fun designWorkspaceScope(key: String): String = key.split(':').getOrNull(1).orEmpty()
     private val _gitHubDesignStates = kotlinx.coroutines.flow.MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection>>(emptyMap())
     internal val gitHubDesignStates = _gitHubDesignStates.asStateFlow()
 
@@ -2238,17 +2241,27 @@ class ChatViewModel @Inject constructor(
                 val existing = _gitHubDesignStates.value[key]
                 val store = designDraftStore ?: return@launch
                 val ephemeral = _chatRoom.value.isTemporary || _chatRoom.value.privacyModeLocked
+                val scope = designWorkspaceScope(key)
+                val preferences = if (ephemeral || scope.isBlank()) {
+                    dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences()
+                } else {
+                    designPreferences[scope] ?: (
+                        store.read("github-design-preferences:$scope")?.let(dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist::decodePreferences)
+                            ?: dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences()
+                        ).also { designPreferences[scope] = it }
+                }
                 val saved = existing ?: (if (ephemeral) null else store.read("github-design:$key"))?.let {
                     requireNotNull(dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.decode(it)) { "Invalid saved design" }
                 }
                 val next = when {
                     saved == null || saved.design.id != design.id ->
-                        dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.initial(design)
+                        dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.applyPreferences(design, preferences)
                     saved.design.revision < design.revision ->
                         dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.revise(saved, design)
                     else -> saved
                 }
-                _gitHubDesignStates.value = _gitHubDesignStates.value + (key to next)
+                val synchronized = next.copy(learnPreferences = preferences.enabled && !ephemeral)
+                _gitHubDesignStates.value = _gitHubDesignStates.value + (key to synchronized)
                 if (!ephemeral && next != saved) store.write("github-design:$key", dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.encode(next))
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
@@ -2261,15 +2274,37 @@ class ChatViewModel @Inject constructor(
     }
 
     internal fun saveGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) {
-        _gitHubDesignStates.value = _gitHubDesignStates.value + (key to state)
-        if (_chatRoom.value.isTemporary || _chatRoom.value.privacyModeLocked) return
+        val previous = _gitHubDesignStates.value[key]
+        val ephemeral = _chatRoom.value.isTemporary || _chatRoom.value.privacyModeLocked
+        val scope = designWorkspaceScope(key)
+        val oldPreferences = designPreferences[scope] ?: dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences()
+        val preferences = when {
+            ephemeral || scope.isBlank() -> oldPreferences
+            previous?.learnPreferences != state.learnPreferences && !state.learnPreferences ->
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences()
+            state.learnPreferences && (oldPreferences.enabled || previous?.learnPreferences == false) -> {
+                val choices = state.design.features.associate { feature ->
+                    "${state.design.id}:${feature.id}" to (feature.id in state.selected)
+                }
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignPreferences(true, (oldPreferences.choices + choices).entries.toList().takeLast(1000).associate { it.toPair() })
+            }
+            else -> oldPreferences
+        }
+        designPreferences[scope] = preferences
+        val normalized = state.copy(learnPreferences = preferences.enabled && !ephemeral)
+        _gitHubDesignStates.value = _gitHubDesignStates.value.mapValues { (otherKey, other) ->
+            if (designWorkspaceScope(otherKey) == scope) other.copy(learnPreferences = normalized.learnPreferences) else other
+        } + (key to normalized)
+        if (ephemeral) return
         viewModelScope.launch {
             designWriteMutex.lock()
             try {
                 val store = designDraftStore ?: error("Design storage unavailable")
-                // A later edit may have arrived while an earlier write was waiting.
                 val latest = _gitHubDesignStates.value[key] ?: return@launch
                 store.write("github-design:$key", dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.encode(latest))
+                if (scope.isNotBlank()) {
+                    store.write("github-design-preferences:$scope", dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.encodePreferences(designPreferences.getValue(scope)))
+                }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {

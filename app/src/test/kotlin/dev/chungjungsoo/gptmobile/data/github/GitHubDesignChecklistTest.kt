@@ -82,4 +82,15 @@ class GitHubDesignChecklistTest {
         assertEquals("", GitHubDesignChecklist.instruction("Implement everything"))
         assertEquals("", GitHubDesignChecklist.instruction("What is the time?"))
     }
+    @Test fun preferencesAreAppliedOnlyWithConsentAndWithinTheSameDesign() {
+        val choices = mapOf("dashboard:chart" to false, "other:export" to true)
+        assertTrue("chart" in GitHubDesignChecklist.applyPreferences(design, GitHubDesignPreferences(false, choices)).selected)
+        val learned = GitHubDesignChecklist.applyPreferences(design, GitHubDesignPreferences(true, choices))
+        assertFalse("chart" in learned.selected)
+        assertFalse("export" in learned.selected)
+        assertTrue(learned.learnPreferences)
+        val saved = GitHubDesignPreferences(true, choices)
+        assertEquals(saved, GitHubDesignChecklist.decodePreferences(GitHubDesignChecklist.encodePreferences(saved)))
+    }
+
 }

@@ -26,6 +26,10 @@ status when the corresponding user turn and run are available. Individual
 feature verification remains pending until the workflow supplies feature-bound
 proof. A run status alone does not establish acceptance.
 
+An optional workspace preference setting remembers choices for matching design
+and feature identifiers. Turning it off clears the stored preferences. Revision
+comparison shows added, removed and changed features.
+
 The workflow button remains visible during generation and allows a follow-up
 when the composer is available. Recorded-check tables are unchanged.
 

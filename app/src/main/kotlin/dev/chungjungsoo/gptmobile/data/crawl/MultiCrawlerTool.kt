@@ -341,7 +341,7 @@ internal class MultiCrawlerTool(
                             throw cancel
                         } catch (error: Exception) {
                             failure = "${engine.name}: ${error.message.orEmpty().take(200)}"
-                            val stop = error is CrawlerPolicyDenied || error is CrawlerContentRefused || failure.contains("BUDGET_EXHAUSTED") || failure.contains("permission", true) || Regex("(?i)HTTP (401|403|429)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(failure)
+                            val stop = crawlerStopsFallback(error)
                             store.update(job.id) { previous ->
                                 val value = requireNotNull(previous)
                                 val observed = requireNotNull(value.readerHealth[engine.id])

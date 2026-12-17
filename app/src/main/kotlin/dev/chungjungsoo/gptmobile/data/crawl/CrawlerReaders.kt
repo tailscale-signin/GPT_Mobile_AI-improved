@@ -69,6 +69,9 @@ internal class CrawlerReaderFailure(
     detail: String
 ) : IllegalStateException("${code.orEmpty()} ${detail.take(240)}")
 
+/** A pre-dispatch adapter incompatibility is not a source failure or permission grant. */
+internal class CrawlerAdapterContractRejected(detail: String) : IllegalStateException("CRAWLER_POLICY_UNVERIFIED: $detail")
+
 internal fun crawlerStopsFallback(error: Exception): Boolean {
     if (error is CrawlerPolicyDenied || error is CrawlerContentRefused) return true
     if (error is CrawlerReaderFailure) {
@@ -104,8 +107,10 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
         check(allowed()) { "Crawler engine permission changed" }
         CrawlerOriginCooldown.requireAvailable(url)
         val requestPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
-        if (id != "native") check(CrawlerRemotePolicy.supports(tool.definition)) { "CRAWLER_POLICY_UNVERIFIED: this reader does not declare complete robots, redirect, public-destination and source-cooldown enforcement" }
-        val arguments = requireNotNull(crawlerArguments(tool.definition, url)) { "Reader has no compatible URL schema" }
+        if (id != "native" && !CrawlerRemotePolicy.supports(tool.definition)) {
+            throw CrawlerAdapterContractRejected("this reader does not declare complete robots, redirect, public-destination and source-cooldown enforcement")
+        }
+        val arguments = crawlerArguments(tool.definition, url) ?: throw CrawlerAdapterContractRejected("Reader has no compatible URL schema")
         val properties = tool.definition.inputSchema["properties"] as? JsonObject
         val bounded = JsonObject(arguments + if (properties?.containsKey("includeLinks") == true) mapOf("includeLinks" to JsonPrimitive(true)) else emptyMap())
         val scoped = if (properties?.containsKey("includeDomains") == true) JsonObject(bounded + ("includeDomains" to JsonArray(listOf(JsonPrimitive(if (id == "native") java.net.URI(url).host.removePrefix("www.") else java.net.URI(url).host))))) else bounded

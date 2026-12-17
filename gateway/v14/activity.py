@@ -3,6 +3,7 @@ from collections import OrderedDict
 import contextvars
 import functools
 import json
+import math
 from pathlib import Path
 import threading
 import time
@@ -33,6 +34,10 @@ class ActivityTracker:
         self.now = now
         self.started = now()
         self.lock = threading.RLock()
+        self.resource_lock = threading.Lock()
+        self.resource_sample = None
+        self.resource_clock = None
+        self.resource_cpu = None
         self.devices = OrderedDict()
         self.activities = OrderedDict()
         self.requests = self.errors = self.received = self.sent = 0
@@ -257,6 +262,36 @@ def desktop_snapshot(runtime, service, tracker, principal=None, ownership=None, 
     return result
 
 
+def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_time):
+    """Installation metadata only; never identify another job, user or device."""
+    from v14.inference_resources import host_memory, integer
+    with tracker.resource_lock:
+        now, cpu = clock(), cpu_clock()
+        previous = tracker.resource_clock
+        if tracker.resource_sample is not None and previous is not None and 0 <= now - previous < 5:
+            return dict(tracker.resource_sample, sampleAgeMs=int((now - previous) * 1000))
+        percent = None
+        if previous is not None and tracker.resource_cpu is not None:
+            interval = now - previous
+            delta = cpu - tracker.resource_cpu
+            if 0 < interval <= 30 and delta >= 0:
+                measured = delta / interval * 100
+                if math.isfinite(measured):
+                    percent = measured
+        memory = host_memory()
+        host = None
+        if isinstance(memory, dict) and memory.get('origin') == 'MEASURED':
+            total, available = memory.get('total_bytes'), memory.get('available_bytes')
+            source = memory.get('source')
+            if (source in {'WINDOWS_GLOBAL_MEMORY_STATUS', 'PROC_MEMINFO', 'CGROUP_V2_LIMIT'}
+                    and integer(total) and total > 0 and integer(available) and available <= total):
+                host = {'source': source, 'totalBytes': total, 'availableBytes': available}
+        tracker.resource_clock, tracker.resource_cpu = now, cpu
+        tracker.resource_sample = {'schemaVersion': 1, 'scope': 'this_installation',
+                                   'processCpuPercent': percent, 'hostMemory': host}
+        return dict(tracker.resource_sample, sampleAgeMs=0)
+
+
 def client_snapshot(runtime, service, tracker, principal, ownership, *, inventory_preview=False):
     """Same measured dashboard contract, with device/activity/history scoped to the admitted caller."""
     include_inventory = 'tools' in principal.scopes
@@ -268,4 +303,10 @@ def client_snapshot(runtime, service, tracker, principal, ownership, *, inventor
                                 'usage': bool(result['usage'].get('available')),
                                 'openJobs': result['openJobs'] is not None,
                                 'history': result['historyError'] is None and bool(runtime.GATEWAY_DURABLE_JOBS and runtime.durable_job_initialized)})
+    if principal.engineering_allowed:
+        try:
+            result['resources'] = resource_snapshot(tracker)
+        except Exception:
+            # Optional measurements must not interrupt an otherwise valid dashboard.
+            pass
     return result

@@ -391,6 +391,30 @@ class MobileDashboardTests(unittest.TestCase):
             self.assertNotIn('hidden model', json.dumps(snapshot))
             self.assertFalse(snapshot['availability']['usage'])
 
+    def test_resources_are_scoped_and_measured_without_exposing_private_fields(self):
+        from v14.activity import resource_snapshot
+        tracker = ActivityTracker()
+        memory = {'origin': 'MEASURED', 'source': 'PROC_MEMINFO', 'total_bytes': 100,
+                  'available_bytes': 25, 'private': 'never publish'}
+        with patch('v14.inference_resources.host_memory', return_value=memory) as reader:
+            initial = resource_snapshot(tracker, clock=lambda: 10, cpu_clock=lambda: 1)
+            cached = resource_snapshot(tracker, clock=lambda: 12, cpu_clock=lambda: 2)
+            measured = resource_snapshot(tracker, clock=lambda: 15, cpu_clock=lambda: 11)
+            self.assertIsNone(initial['processCpuPercent'])
+            self.assertEqual(2000, cached['sampleAgeMs'])
+            self.assertEqual(200, measured['processCpuPercent'])
+            self.assertEqual({'source': 'PROC_MEMINFO', 'totalBytes': 100, 'availableBytes': 25}, measured['hostMemory'])
+            self.assertEqual(2, reader.call_count)
+            self.assertNotIn('private', json.dumps(measured))
+        runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=False, durable_job_initialized=False)
+        service = SimpleNamespace(instance_id='a' * 32, snapshot=lambda: {'activeWorkers': 0})
+        with patch('v14.activity.resource_snapshot', return_value=measured) as observe:
+            ordinary = client_snapshot(runtime, service, tracker, Principal('reader', frozenset({'chat'})), None)
+            self.assertNotIn('resources', ordinary)
+            observe.assert_not_called()
+            engineering = client_snapshot(runtime, service, tracker, Principal('engineer', frozenset({'chat', 'engineering'})), None)
+            self.assertEqual(measured, engineering['resources'])
+
     def test_unavailable_inventory_never_becomes_a_zero_job_measurement(self):
         runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=False, durable_job_initialized=False)
         service = SimpleNamespace(instance_id='a' * 32, snapshot=lambda: {'activeWorkers': 0})

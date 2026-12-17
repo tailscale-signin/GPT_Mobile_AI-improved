@@ -55,6 +55,23 @@ class GatewayDashboardModelsTest {
         assertFalse(snapshot.toString().contains("private text"))
     }
 
+    @Test fun resourceMeasurementsRequireFreshInstallationScopeAndValidMemory() {
+        val resources = JsonObject(mapOf(
+            "schemaVersion" to JsonPrimitive(1),
+            "scope" to JsonPrimitive("this_installation"),
+            "sampleAgeMs" to JsonPrimitive(100),
+            "processCpuPercent" to JsonPrimitive(200),
+            "hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(25)))
+        ))
+        fun parse(row: JsonObject) = parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to row))).resources
+        assertEquals(200.0, parse(resources)?.processCpuPercent)
+        assertEquals(25L, parse(resources)?.hostMemory?.availableBytes)
+        assertNull(parse(JsonObject(resources + ("scope" to JsonPrimitive("other_installation")))))
+        assertNull(parse(JsonObject(resources + ("sampleAgeMs" to JsonPrimitive(20_000)))))
+        assertNull(parse(JsonObject(resources + ("hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(101))))))?.hostMemory)
+        assertNull(parseGatewayDashboard(dashboardFixture()).resources)
+    }
+
     @Test fun unsupportedIdentityOrScopeFailsClosed() {
         val source = dashboardFixture()
         listOf("schema" to JsonPrimitive("other"), "instanceId" to JsonPrimitive(""), "scope" to JsonPrimitive("all_accounts")).forEach { entry ->

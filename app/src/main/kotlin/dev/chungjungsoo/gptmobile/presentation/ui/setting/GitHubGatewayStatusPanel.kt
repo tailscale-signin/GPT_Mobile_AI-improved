@@ -200,6 +200,25 @@ internal fun GitHubGatewayStatusContent(state: GatewayDashboardState, now: Long,
                 if (snapshot.activeWorkers != null && fresh) Text("${snapshot.activeWorkers}${snapshot.maxWorkers?.let { "/$it" }.orEmpty()} workers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!fresh) Text("Saved measurements", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val resources = snapshot.resources?.takeIf {
+                fresh && now - (state.observation?.receivedAtMillis ?: now) + it.sampleAgeMs in 0L..15_000L
+            }
+            Text("Gateway installation resources", style = MaterialTheme.typography.titleSmall)
+            if (resources == null) {
+                Text("Resource measurements unavailable or stale", style = MaterialTheme.typography.bodySmall)
+            } else {
+                val cpu = resources.processCpuPercent?.let { String.format(locale, "%.1f%%", it) } ?: "Not measured yet"
+                Text("Gateway process CPU · $cpu of one logical core")
+                resources.hostMemory?.let { memory ->
+                    val scope = if (memory.source == "CGROUP_V2_LIMIT") "Gateway container RAM" else "Gateway host RAM"
+                    Text("$scope available · ${memory.availableBytes / 1048576} / ${memory.totalBytes / 1048576} MiB")
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { (memory.totalBytes - memory.availableBytes).toDouble().div(memory.totalBytes).toFloat() },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } ?: Text("Gateway RAM · Not measured")
+            }
+            Text("Total host CPU and GPU utilization · Not measured", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Devices", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(state.recentDevices(now)?.let { "$it recent" } ?: "Not measured", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -31,6 +31,14 @@ internal data class GatewayDashboardActivity(
     val branch: String
 )
 
+internal data class GatewayDashboardResources(
+    val processCpuPercent: Double?,
+    val hostMemory: GatewayDashboardHostMemory?,
+    val sampleAgeMs: Long
+)
+
+internal data class GatewayDashboardHostMemory(val source: String, val totalBytes: Long, val availableBytes: Long)
+
 internal data class GatewayDashboardSnapshot(
     val instanceId: String,
     val capturedAt: Double?,
@@ -50,7 +58,8 @@ internal data class GatewayDashboardSnapshot(
     val requests: Long?,
     val errors: Long?,
     val receivedBytes: Long?,
-    val sentBytes: Long?
+    val sentBytes: Long?,
+    val resources: GatewayDashboardResources? = null
 )
 
 internal data class GatewayDashboardObservation(val snapshot: GatewayDashboardSnapshot, val receivedAtMillis: Long)
@@ -186,8 +195,25 @@ internal fun parseGatewayDashboard(value: JsonObject): GatewayDashboardSnapshot 
         value.count("requests"),
         value.count("errors"),
         value.count("receivedBytes"),
-        value.count("sentBytes")
+        value.count("sentBytes"),
+        (value["resources"] as? JsonObject)?.let(::parseDashboardResources)
     )
+}
+
+private fun parseDashboardResources(value: JsonObject): GatewayDashboardResources? {
+    if ((value["schemaVersion"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != 1 || value.text("scope") != "this_installation") return null
+    val age = value.count("sampleAgeMs")?.takeIf { it <= 10_000 } ?: return null
+    val memory = (value["hostMemory"] as? JsonObject)?.let { row ->
+        val source = row.text("source")
+        val total = row.count("totalBytes")
+        val available = row.count("availableBytes")
+        if (source in setOf("WINDOWS_GLOBAL_MEMORY_STATUS", "PROC_MEMINFO", "CGROUP_V2_LIMIT") && total != null && total > 0 && available != null && available <= total) {
+            GatewayDashboardHostMemory(source, total, available)
+        } else {
+            null
+        }
+    }
+    return GatewayDashboardResources(value.number("processCpuPercent"), memory, age)
 }
 
 private fun JsonObject.objects(key: String, maximum: Int) = (this[key] as? JsonArray).orEmpty().take(maximum).filterIsInstance<JsonObject>()

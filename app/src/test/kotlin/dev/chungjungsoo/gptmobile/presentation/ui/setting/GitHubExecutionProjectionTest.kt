@@ -148,6 +148,23 @@ class GitHubExecutionProjectionTest {
         assertFalse(original == original.copy(request = 3L))
     }
 
+    @Test fun resourceCpuUsesProcessTimeWithoutSingleCoreClamping() {
+        assertEquals(50.0, dashboardProcessCpuPercent(100L, 600L, 2000L, 3000L))
+        assertEquals(200.0, dashboardProcessCpuPercent(100L, 2100L, 2000L, 3000L))
+        assertEquals(0.0, dashboardProcessCpuPercent(100L, 100L, 2000L, 3000L))
+        assertNull(dashboardProcessCpuPercent(100L, 99L, 2000L, 3000L))
+        assertNull(dashboardProcessCpuPercent(100L, 600L, 2000L, 2000L))
+    }
+
+    @Test fun resourceMemoryRejectsMissingAndImpossibleMeasurements() {
+        assertEquals(.75f, dashboardMemoryUsedFraction(100L, 25L))
+        assertEquals(0f, dashboardMemoryUsedFraction(100L, 100L))
+        assertEquals(1f, dashboardMemoryUsedFraction(100L, 0L))
+        assertNull(dashboardMemoryUsedFraction(0L, 0L))
+        assertNull(dashboardMemoryUsedFraction(100L, 101L))
+        assertNull(dashboardMemoryUsedFraction(100L, -1L))
+    }
+
     @Test fun headMovementMarksEvidenceStale() {
         val state = GitHubProgrammerState(chatId = 1, context = context)
         assertTrue(projectExecutionDashboard(state, null, "b".repeat(40)).stale)

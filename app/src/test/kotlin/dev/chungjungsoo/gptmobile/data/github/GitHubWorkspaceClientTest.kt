@@ -30,6 +30,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubWorkspaceClientTest {
+    @Test fun unexpectedNotModifiedWithoutCachedBodyRecoversByUnconditionalRead() = runTest {
+        var requests = 0
+        val http = HttpClient(
+            MockEngine { request ->
+                assertEquals("/repos/o/r/tags", request.url.encodedPath)
+                assertEquals(null, request.headers["If-None-Match"])
+                requests++
+                if (requests == 1) {
+                    respond("", HttpStatusCode.NotModified)
+                } else {
+                    respond("""[{"name":"recovered"}]""")
+                }
+            }
+        )
+        try {
+            val args = buildJsonObject {
+                put("owner", "o")
+                put("repo", "r")
+            }
+            val result = GitHubWorkspaceClient("fixture-token", http, responseCache = GitHubResponseCache()).execute("list_tags", args).jsonObject
+            assertEquals("recovered", result.getValue("items").jsonArray.single().jsonObject.getValue("name").jsonPrimitive.content)
+            assertEquals(2, requests)
+        } finally {
+            http.close()
+        }
+    }
+
     @Test fun defaultChecksDispatchOneHundredRowsToBothIndependentFeeds() = runTest {
         val head = "a".repeat(40)
         var feeds = 0

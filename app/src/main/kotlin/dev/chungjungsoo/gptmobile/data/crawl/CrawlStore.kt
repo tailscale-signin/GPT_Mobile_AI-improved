@@ -82,7 +82,8 @@ data class CrawlJob(
     val requestKey: String = "",
     val readerHealth: Map<String, CrawlerReaderHealth> = emptyMap(),
     val recoveredReads: Int = 0,
-    val partialSourceIds: Set<String> = emptySet()
+    val partialSourceIds: Set<String> = emptySet(),
+    val missingSourceIds: Set<String> = emptySet()
 )
 
 /** Job-local observations, not a grant of authority or proof of physical HTTP requests. */
@@ -156,6 +157,8 @@ class CrawlStore(private val root: File, private val maximumBytes: Long = 128L *
         val sourceId = text("sourceId")
         require(sourceId == null || sourceId == id) { "Stored crawler source identity changed" }
         val contentHash = crawlHash(content)
+        // Legacy records may omit a hash, but an explicit mismatched hash is corruption.
+        require("contentHash" !in fields || text("contentHash") == contentHash) { "Stored crawler content hash mismatch" }
         val captureId = text("captureId") ?: sourceId
         val completeIdentity = retrievedAt != null && sourceId == id && text("contentHash") == contentHash && captureId?.matches(Regex("[a-f0-9]{64}")) == true
         // Older codecs omitted dynamic defaults. Keep the known record identity without inventing a new capture age.

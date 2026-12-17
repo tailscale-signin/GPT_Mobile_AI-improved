@@ -2156,6 +2156,10 @@ class AgentRunner(
                 }
             )
             put("reconciliation_tracked_signature_count", unknownSignatureCount.coerceAtMost(1024))
+            put("recovery_action", "RECONCILE_OUTCOME")
+            put("request_replay_allowed", false)
+            put("retryable", false)
+            put("resume_allowed", false)
         }
         if (GatewayOutcomeRecovery.requiresReconciliation(roundFailure, round.errorCode)) {
             // Even a tool-free repair can reach a gateway with server tools enabled.
@@ -2185,11 +2189,11 @@ class AgentRunner(
             emit(
                 AgentRunEvent.Provider(
                     ProviderEvent.Failed(
-                        "RECONCILIATION_REQUIRED: A saved remote operation has an uncertain outcome. Check that operation before continuing; the failed model request did not authorize repeating it.",
+                        "RECONCILIATION_REQUIRED: Saved remote operations have uncertain outcomes ($unknownSignatureCount tracked). Inspect their receipts and remote state before continuing; the failed model request did not authorize repeating them.",
                         errorCode = "RECONCILIATION_REQUIRED",
                         taskOutcome = "PARTIAL",
                         failureDetails = JsonObject(
-                            round.failureDetails.orEmpty() + unresolvedToolEvidence() + kotlinx.serialization.json.buildJsonObject {
+                            round.failureDetails.orEmpty() - "dispatched" + unresolvedToolEvidence() + kotlinx.serialization.json.buildJsonObject {
                                 put("failed_stage", "tool_dispatch")
                                 put("interrupted_provider_code", round.errorCode.orEmpty())
                                 put("requires_reconciliation", true)

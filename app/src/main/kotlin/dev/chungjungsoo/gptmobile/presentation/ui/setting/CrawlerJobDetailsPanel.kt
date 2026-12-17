@@ -129,6 +129,9 @@ internal fun CrawlerDiagnosticsDialog(job: CrawlJob, onDismiss: () -> Unit) {
         add("Complete reads recovered by fallback: ${job.recoveredReads}")
         add("Partial sources retained: ${job.partialSourceIds.size} · avoided incompatible reader attempts: ${job.readerHealth.values.sumOf { it.contractSkips }}")
         add("Missing or corrupt sources recorded at last reconciliation: ${job.missingSourceIds.size}")
+        val now = System.currentTimeMillis()
+        val openCircuits = job.readerCircuits.values.filter { maxOf(it.retryAtMillis, it.probeUntilMillis) > now }
+        add("Transient reader failures: ${job.readerHealth.values.sumOf { it.transientFailures }} · circuit skips: ${job.readerHealth.values.sumOf { it.circuitSkips }} · active cooldowns/probes: ${openCircuits.size}")
         job.readerHealth.entries.take(8).forEach { (id, health) ->
             add("Reader ${id.take(24)}: ${health.complete} complete · ${health.partial} partial · ${health.failed} failed · ${health.contractRejections} incompatible contracts · ${health.policyStops} source/policy stops · ${(health.attempts - health.settledCount).coerceAtLeast(0)} unsettled")
         }

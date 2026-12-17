@@ -987,7 +987,14 @@ class ProgressiveToolCatalogTest {
 
     @Test fun inventoryContinuationRejectsAChangedCatalogAndCarriesContractFingerprints() = runTest {
         val added = AgentToolDefinition("aaa_new", "New tool", JsonObject(emptyMap()))
-        val catalog = ProgressiveToolCatalog(tools.take(20), "tools", acquireCold = { query, _ -> if (query == "aaa_new") listOf(added) else emptyList() })
+        val secondAdded = AgentToolDefinition("aab_new", "Another new tool", JsonObject(emptyMap()))
+        val catalog = ProgressiveToolCatalog(tools.take(20), "tools", acquireCold = { query, _ ->
+            when (query) {
+                "aaa_new" -> listOf(added)
+                "aab_new" -> listOf(secondAdded)
+                else -> emptyList()
+            }
+        })
         val first = (catalog.execute("inventory", JsonObject(emptyMap())).content as ToolResultContent.Json).value.jsonObject
         assertEquals("1", first.getValue("contract_version").jsonPrimitive.content)
         val continuation = first.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
@@ -1004,6 +1011,13 @@ class ProgressiveToolCatalogTest {
         val restarted = catalog.execute("restart", JsonObject(emptyMap()))
         assertFalse(restarted.isError)
         assertFalse(DiscoveryArgumentProgress.stalled(restarted))
+        val restartedPage = (restarted.content as ToolResultContent.Json).value.jsonObject
+        val nextRevision = restartedPage.getValue("continuation_call").jsonObject.getValue("arguments").jsonObject
+        catalog.execute("add-second", JsonObject(mapOf("query" to JsonPrimitive("aab_new"))))
+        val staleAgain = catalog.execute("stale-again", nextRevision)
+        assertEquals("STALE_INVENTORY", staleAgain.errorCode)
+        assertFalse(DiscoveryArgumentProgress.stalled(staleAgain))
+        assertTrue(DiscoveryArgumentProgress.stalled(catalog.execute("repeat-stale", nextRevision)))
     }
 
     @Test fun explicitPrAliasMemoryAndStagingDiscoveryLoadAuthorizedSchemas() = runTest {

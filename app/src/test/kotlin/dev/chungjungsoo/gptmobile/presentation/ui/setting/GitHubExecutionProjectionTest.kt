@@ -57,6 +57,26 @@ class GitHubExecutionProjectionTest {
         assertNull(result.inputTokens)
     }
 
+    @Test fun dashboardLayoutsPrioritizeRelevantEvidence() {
+        val visible = DashboardSection.entries.toSet()
+        fun sections(layout: DashboardLayout, failed: Boolean = false, operations: Boolean = false, job: Boolean = false) =
+            dashboardSectionOrder(layout, visible, failed, operations, job)
+
+        assertEquals(DashboardSection.CI, sections(DashboardLayout.ADAPTIVE, failed = true, job = true).first())
+        assertEquals(DashboardSection.GATEWAY, sections(DashboardLayout.ADAPTIVE, job = true).first())
+        assertEquals(DashboardSection.TIMELINE, sections(DashboardLayout.ADAPTIVE, operations = true).first())
+        assertEquals(DashboardSection.MISSION, sections(DashboardLayout.MISSION_CONTROL, failed = true).first())
+        assertEquals(DashboardSection.TIMELINE, sections(DashboardLayout.TIMELINE).first())
+        assertTrue(sections(DashboardLayout.COMPACT).isEmpty())
+        assertEquals(
+            listOf(DashboardSection.FINDINGS),
+            dashboardSectionOrder(DashboardLayout.ADAPTIVE, setOf(DashboardSection.FINDINGS), true, true, true)
+        )
+        val ordered = sections(DashboardLayout.ADAPTIVE, failed = true)
+        assertEquals(ordered.size, ordered.distinct().size)
+        assertFalse(DashboardSection.OVERVIEW in ordered)
+    }
+
     @Test fun headMovementMarksEvidenceStale() {
         val state = GitHubProgrammerState(chatId = 1, context = context)
         assertTrue(projectExecutionDashboard(state, null, "b".repeat(40)).stale)

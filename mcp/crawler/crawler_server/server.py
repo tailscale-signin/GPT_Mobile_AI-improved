@@ -156,6 +156,7 @@ class Server:
 def main():
     parser = argparse.ArgumentParser(description="GPT Mobile Crawler MCP stdio companion")
     parser.add_argument("--enable-ocr", action="store_true", help="Enable bounded offline English OCR with installed Tesseract data")
+    parser.add_argument("--enable-crawl4ai-markdown", action="store_true", help="Enable optional pinned Crawl4AI captured-HTML conversion without browser acquisition")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--grant-key-file", type=Path, required=True)
     parser.add_argument("--http-host", help="Optional numeric bind address; remote listeners require TLS")
@@ -190,7 +191,7 @@ def main():
             require(os.name != 'posix' or args.gateway_token_file.stat().st_mode & 0o077 == 0, "Gateway token file must be private to its owner.")
             token = args.gateway_token_file.read_text().strip()
         gateway = GatewayEvidenceAdapter(args.gateway_url, token)
-    coordinator = Coordinator(store, extractor=Extractor(enable_ocr=args.enable_ocr), inference=gateway)
+    coordinator = Coordinator(store, extractor=Extractor(enable_ocr=args.enable_ocr, enable_crawl4ai_markdown=args.enable_crawl4ai_markdown), inference=gateway)
     server = Server(coordinator, key)
     if args.http_host:
         from .http_transport import CrawlerHttpServer

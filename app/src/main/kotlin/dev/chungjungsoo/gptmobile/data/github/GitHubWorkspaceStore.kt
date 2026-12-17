@@ -40,10 +40,20 @@ class GitHubWorkspaceStore @Inject constructor(@ApplicationContext context: Cont
         }
     }
 
+    suspend fun lastConnectionUid(): String? = withContext(Dispatchers.IO) {
+        mutex.withLock { preferences.getString("last_selected_connection", null) }
+    }
+
     suspend fun set(connectionUid: String, selection: GitHubRepositoryContext?) = withContext(Dispatchers.IO) {
         mutex.withLock {
             preferences.edit().apply {
-                if (selection == null) remove(connectionUid) else putString(connectionUid, json.encodeToString(selection))
+                if (selection == null) {
+                    remove(connectionUid)
+                    if (preferences.getString("last_selected_connection", null) == connectionUid) remove("last_selected_connection")
+                } else {
+                    putString(connectionUid, json.encodeToString(selection))
+                    putString("last_selected_connection", connectionUid)
+                }
             }.apply()
         }
     }

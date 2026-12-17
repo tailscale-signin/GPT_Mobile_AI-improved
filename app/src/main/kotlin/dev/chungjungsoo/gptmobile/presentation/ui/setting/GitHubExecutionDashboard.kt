@@ -155,19 +155,13 @@ internal fun GitHubExecutionDashboard(
         gatewayDashboardStatus(it.state, it.controls.status == GatewayEngineeringControlPolicy.Status.PAUSED)
     } ?: projection.status
     val animationsEnabled = motion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && android.animation.ValueAnimator.areAnimatorsEnabled()
-    val currentChecks = live.rows.filter { it.parentId == null && headSha.isNotBlank() && it.headSha.equals(headSha, true) }
-    val failedChecks = currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
-    val activeCalls = projection.operations.count { it.state == ExecutionState.RUNNING }
-    val now by produceState(System.currentTimeMillis(), displayStatus, lifecycle, boundJob?.id) {
-        if (boundJob == null && (displayStatus == ExecutionState.RUNNING || displayStatus == ExecutionState.WAITING)) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    value = System.currentTimeMillis()
-                    delay(1000)
-                }
-            }
-        }
+    val currentChecks = remember(live.rows, headSha) {
+        live.rows.filter { it.parentId == null && headSha.isNotBlank() && it.headSha.equals(headSha, true) }
     }
+    val failedChecks = remember(currentChecks) {
+        currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
+    }
+    val activeCalls = remember(projection.operations) { projection.operations.count { it.state == ExecutionState.RUNNING } }
     val critical = displayStatus in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
     val objective = projection.runs.firstOrNull()?.let { run -> state.messages.firstOrNull { it.id == run.userMessageId }?.content }
     val hasFailures = projection.failedCalls > 0 || failedChecks > 0
@@ -248,14 +242,13 @@ internal fun GitHubExecutionDashboard(
                 Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
                 val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
                 val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
-                val elapsedEnd = if (displayStatus == ExecutionState.RUNNING || displayStatus == ExecutionState.WAITING) now / 1000 else end
                 if (boundJob != null) {
                     val jobEnd = boundJob.finishedAt ?: boundJob.serverNow
                     if (jobEnd != null && jobEnd.isFinite() && boundJob.createdAt.isFinite() && jobEnd >= boundJob.createdAt) {
                         Text("Reported job elapsed · ${(jobEnd - boundJob.createdAt).toLong()} s")
                     }
-                } else if (start != null && elapsedEnd != null) {
-                    Text("Elapsed · ${(elapsedEnd - start).coerceAtLeast(0)} s")
+                } else if (start != null) {
+                    DashboardElapsedTime(start, end, displayStatus == ExecutionState.RUNNING || displayStatus == ExecutionState.WAITING)
                 }
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
@@ -383,7 +376,8 @@ internal fun GitHubExecutionDashboard(
                         DashboardSection.FLOW -> if (projection.runs.isNotEmpty() || boundJob?.acceptance?.any { it.dependsOn.isNotEmpty() } == true) {
                             DashboardCard(section.label) {
                                 if (projection.runs.isNotEmpty()) {
-                                    ExecutionDependencyGraph("Recorded run ownership and delegation", executionNodes(projection, state))
+                                    val nodes = remember(projection, state.messages, state.chatId) { executionNodes(projection, state) }
+                                    ExecutionDependencyGraph("Recorded run ownership and delegation", nodes)
                                 }
                                 if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
                                     ExecutionDependencyGraph(
@@ -541,25 +535,42 @@ internal fun GitHubExecutionDashboard(
                             }
                         }
                         DashboardSection.LOGS -> DashboardCard(section.label) {
-                            var query by rememberSaveable { mutableStateOf("") }
-                            var failuresOnly by rememberSaveable { mutableStateOf(false) }
+                            val taskId = projection.runs.firstOrNull()?.userMessageId
+                            var query by rememberSaveable(state.chatId, taskId) { mutableStateOf("") }
+                            var failuresOnly by rememberSaveable(state.chatId, taskId) { mutableStateOf(false) }
+                            var receiptLimit by rememberSaveable(state.chatId, taskId, query, failuresOnly) { mutableStateOf(50) }
                             OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search receipts") }, singleLine = true)
                             FilterChip(selected = failuresOnly, onClick = { failuresOnly = !failuresOnly }, label = { Text("Failures only") })
-                            val records = projection.operations.filter { (!failuresOnly || it.error) && ("${it.title} ${it.evidenceId} ${it.state}").contains(query, true) }
-                            val report = records.takeLast(100).joinToString("\n") { redactLogMessage("${it.evidenceId} · ${it.title} · ${it.state}") }
-                            records.takeLast(50).forEach { operation ->
-                                var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
-                                TextButton(onClick = { expanded = !expanded }) { Text("${operation.title} · ${operation.state.label()}") }
-                                if (expanded) {
-                                    val event = state.events.firstOrNull { it.eventId == operation.evidenceId && it.runId == operation.runId }
-                                    Text(redactLogMessage("${operation.evidenceId} · sequence ${operation.sequence}"), style = MaterialTheme.typography.bodySmall)
-                                    event?.error?.let { Text(redactLogMessage(it.take(4000)), style = MaterialTheme.typography.bodySmall) }
+                            val records = remember(projection.operations, query, failuresOnly) {
+                                projection.operations.filter { (!failuresOnly || it.error) && ("${it.title} ${it.evidenceId} ${it.state}").contains(query, true) }
+                            }
+                            val eventsByReceipt = remember(state.events, projection.runs) {
+                                val runIds = projection.runs.mapTo(hashSetOf()) { it.runId }
+                                state.events.filter { it.runId in runIds }.associateBy { it.runId to it.eventId }
+                            }
+                            Text("Showing ${minOf(receiptLimit, records.size)} of ${records.size} matching receipts", style = MaterialTheme.typography.labelMedium)
+                            records.takeLast(receiptLimit).forEach { operation ->
+                                androidx.compose.runtime.key(operation.id) {
+                                    var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
+                                    TextButton(onClick = { expanded = !expanded }) { Text("${redactLogMessage(operation.title)} · ${operation.state.label()}") }
+                                    if (expanded) {
+                                        val event = eventsByReceipt[operation.runId to operation.evidenceId]
+                                        Text(redactLogMessage("${operation.evidenceId} · sequence ${operation.sequence}"), style = MaterialTheme.typography.bodySmall)
+                                        event?.error?.let { Text(redactLogMessage(it.take(4000)), style = MaterialTheme.typography.bodySmall) }
+                                    }
                                 }
                             }
+                            if (records.size > receiptLimit) {
+                                TextButton(onClick = { receiptLimit += 50 }) { Text("Show more matching receipts") }
+                            }
+                            val exportCount = minOf(100, records.size)
                             TextButton(onClick = {
+                                val report = records.takeLast(exportCount).joinToString("\n") {
+                                    redactLogMessage("${it.evidenceId} · ${it.title} · ${it.state}")
+                                }
                                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
                                 context.startActivity(Intent.createChooser(intent, "Share redacted receipts"))
-                            }, enabled = report.isNotBlank()) { Text("Export receipts") }
+                            }, enabled = exportCount > 0) { Text("Export $exportCount latest matching receipts") }
                         }
                         DashboardSection.RECOVERY -> if (critical) {
                             DashboardCard(section.label) {
@@ -620,6 +631,24 @@ internal fun GitHubExecutionDashboard(
         }
         if (details && DashboardSection.CI in visible) repositoryDetails()
     }
+}
+
+/** Keep clock invalidations inside this small composable, not the entire dashboard. */
+@Composable
+private fun DashboardElapsedTime(start: Long, end: Long?, running: Boolean) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(System.currentTimeMillis() / 1000, start, running, lifecycle) {
+        if (running) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    value = System.currentTimeMillis() / 1000
+                    delay(1000)
+                }
+            }
+        }
+    }
+    val observedEnd = if (running) now else end
+    if (observedEnd != null) Text("Elapsed · ${(observedEnd - start).coerceAtLeast(0)} s")
 }
 
 private fun JsonObject.dashboardField(key: String): String? =

@@ -635,7 +635,7 @@ internal fun GitHubExecutionDashboard(
 
 /** Keep clock invalidations inside this small composable, not the entire dashboard. */
 @Composable
-private fun DashboardElapsedTime(start: Long, end: Long?, running: Boolean) {
+internal fun DashboardElapsedTime(start: Long, end: Long?, running: Boolean) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now by produceState(System.currentTimeMillis() / 1000, start, running, lifecycle) {
         if (running) {

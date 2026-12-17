@@ -164,6 +164,31 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                             val modelStatus by model.modelStatus.collectAsStateWithLifecycle()
                             modelStatus[it.uid]?.let { status -> Text(status, style = MaterialTheme.typography.bodySmall) }
                         }
+                        val exclusiveConnections by model.exclusiveConnections.collectAsStateWithLifecycle()
+                        val exclusiveKey = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(it.uid, it.apiUrl)
+                        val exclusive = exclusiveKey in exclusiveConnections
+                        var confirmExclusive by remember(it.uid, it.apiUrl) { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Gateway Exclusive Mode", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Switch(checked = exclusive, onCheckedChange = { enabled ->
+                                if (enabled) confirmExclusive = true else model.setExclusive(it, false)
+                            }, enabled = !busy)
+                        }
+                        Text("Experimental text-only Gateway chats. Tools, attachments and Combined workflows require hybrid mode. Existing exclusive chats retain their route. Start a new Gateway chat to change modes.", style = MaterialTheme.typography.bodySmall)
+                        if (confirmExclusive) {
+                            AlertDialog(
+                                onDismissRequest = { confirmExclusive = false },
+                                title = { Text("Enable exclusive execution?") },
+                                text = { Text("Saved Gateway chats for this connection will require the exclusive text contract. Unsupported servers and workflows will stop before dispatch.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmExclusive = false
+                                        model.setExclusive(it, true)
+                                    }) { Text("Enable") }
+                                },
+                                dismissButton = { TextButton(onClick = { confirmExclusive = false }) { Text("Cancel") } }
+                            )
+                        }
                         val direct by model.direct.collectAsStateWithLifecycle()
                         val overviews by model.networkOverview.collectAsStateWithLifecycle()
                         val overview = overviews[it.uid to it.apiUrl]?.takeIf { _ -> initialPairingLink == null && states[it.uid]?.phase == GatewayControlPhase.UNPAIRED }

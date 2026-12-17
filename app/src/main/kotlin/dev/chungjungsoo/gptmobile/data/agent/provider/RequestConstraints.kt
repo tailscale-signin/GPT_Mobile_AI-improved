@@ -40,6 +40,7 @@ data class RequestConstraints(
     val onGatewayCommandNotDispatched: (suspend (String) -> Unit)? = null,
     val onGatewayCommandDispatching: (suspend (String) -> Unit)? = null,
     val requireGatewayConversation: Boolean = false,
+    val gatewayExclusiveLevel: String? = null,
     val freshResponse: Boolean = false,
     val contextCeiling: Int? = null,
     val plannedContextCapacity: dev.chungjungsoo.gptmobile.data.context.PlannedContextCapacity? = null,

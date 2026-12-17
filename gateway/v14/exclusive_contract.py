@@ -1,0 +1,138 @@
+"""Versioned, server-owned admission contract for qualified text-only execution.
+
+The initial capability excludes tools and provider substitution. Broader execution
+must negotiate a new capability after its dispatch boundaries are qualified.
+"""
+import hashlib
+import json
+import uuid
+from contextvars import ContextVar
+
+from v14.execution_binding import ExecutionBindingError
+
+LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro'})
+CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
+OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
+          'verification', 'recovery', 'finalization')
+
+
+def digest(value):
+    encoded = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+    return 'sha256:' + hashlib.sha256(encoded.encode('utf-8')).hexdigest()
+
+
+def reject(code, message, status=400):
+    raise ExecutionBindingError(code, message, status)
+
+
+def admit(payload, principal, installation, *, durable, can_chat):
+    """Validate untrusted intent and replace it with a server-owned snapshot."""
+    metadata = payload.get('gateway') or {}
+    intent = metadata.get('exclusive_execution')
+    if intent is None:
+        return None
+    if not durable:
+        reject('EXCLUSIVE_STORAGE_UNAVAILABLE', 'Exclusive execution requires durable storage.', 503)
+    if not can_chat or principal == 'network:shared' or not principal or not installation:
+        reject('EXCLUSIVE_IDENTITY_REQUIRED', 'Exclusive execution requires a verified installation and principal.', 403)
+    if not isinstance(intent, dict) or set(intent) != {'version', 'level'} or type(intent['version']) is not int or intent['version'] != 2 or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
+        reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported exclusive execution contract.')
+    if metadata.get('store_conversation') is not True or not all(metadata.get(k) for k in ('command_id', 'client_conversation_id', 'profile_id')):
+        reject('EXCLUSIVE_DURABILITY_REQUIRED', 'Exclusive execution requires a persistent command and profile.')
+    # Client-provided tool definitions and continuations would transfer execution
+    # ownership to the phone. Reject them even when a client requests tool_choice=none.
+    if any(key.startswith('_') for key in payload) or any(
+            not isinstance(m, dict) or not isinstance(m.get('content'), str)
+            for m in payload.get('messages', [])):
+        reject('EXCLUSIVE_TEXT_REQUIRED', 'Exclusive text execution requires plain text messages.')
+    if payload.get('tools') or payload.get('functions') or any(
+            m.get('role') in {'tool', 'function'} or m.get('tool_calls') or m.get('function_call')
+            for m in payload.get('messages', []) if isinstance(m, dict)):
+        reject('EXCLUSIVE_CLIENT_TOOLS_FORBIDDEN', 'This exclusive capability accepts text conversations only.')
+    if payload.get('tool_choice') not in (None, 'none', 'auto') or payload.get('function_call') not in (None, 'none', 'auto'):
+        reject('EXCLUSIVE_CLIENT_TOOLS_FORBIDDEN', 'Client tool dispatch is unavailable in this capability.')
+    model = payload.get('model')
+    if not isinstance(model, str) or not model.strip() or len(model) > 256:
+        reject('EXCLUSIVE_MODEL_INVALID', 'Select an explicit Gateway model.')
+    contract = {
+        'version': 2, 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
+        'principal': principal, 'command_id': metadata['command_id'],
+        'profile_id': metadata['profile_id'], 'model': model, 'level': intent['level'],
+        'owners': {name: 'GATEWAY' for name in OWNERS},
+        'permissions': {'tools': []}, 'fallback': False,
+        'budget': metadata.get('budget') or {},
+    }
+    contract['hash'] = digest(contract)
+    # No caller-controlled flag can re-enable local tools during execution.
+    payload.pop('tools', None)
+    payload.pop('functions', None)
+    payload.pop('function_call', None)
+    payload['tool_choice'] = 'none'
+    metadata['exclusive_execution'] = contract
+    payload['gateway'] = metadata
+    return contract
+
+
+def verify(contract, *, principal, installation, model):
+    if not isinstance(contract, dict):
+        reject('EXCLUSIVE_CONTRACT_MISSING', 'The saved execution contract is missing.', 409)
+    unsigned = {k: v for k, v in contract.items() if k != 'hash'}
+    if (contract.get('version') != 2 or contract.get('mode') != 'GATEWAY_EXCLUSIVE'
+            or contract.get('hash') != digest(unsigned) or contract.get('principal') != principal
+            or contract.get('installation') != installation or contract.get('model') != model
+            or contract.get('fallback') is not False or contract.get('permissions') != {'tools': []}
+            or contract.get('owners') != {name: 'GATEWAY' for name in OWNERS}):
+        reject('EXCLUSIVE_CONTRACT_CHANGED', 'The saved execution contract no longer matches its owner or route.', 409)
+    return contract
+
+
+def receipt(contract):
+    return {'execution_mode': contract['mode'], 'execution_owner': 'GATEWAY',
+            'policy_hash': contract['hash'], 'requested_intelligence': contract['level'],
+            'client_connection_required': False, 'execution_contract': contract}
+
+
+# Bound only inside the physical worker. The callback persists each observation
+# in the canonical job journal before the worker proceeds.
+physical_observer = ContextVar('exclusive_physical_observer', default=None)
+
+
+def before_dispatch(url, payload):
+    observer = physical_observer.get()
+    if observer is None:
+        return
+    contract, persist = observer
+    if (not isinstance(payload, dict) or payload.get('model') != contract['model']
+            or payload.get('tools') or payload.get('functions') or payload.get('function_call')
+            or payload.get('tool_choice') not in (None, 'none')):
+        reject('EXCLUSIVE_DISPATCH_MISMATCH', 'The physical request differs from the accepted exclusive contract.', 409)
+    # The shared runtime may remove tool_choice when its tool list is empty.
+    # Reassert the accepted restriction at the physical provider boundary.
+    payload['tool_choice'] = 'none'
+    record = {'invocation_id': 'inv_' + uuid.uuid4().hex, 'state': 'DISPATCH_RESERVED',
+              'requested_model': contract['model'], 'reported_model': None,
+              'endpoint_digest': hashlib.sha256(url.encode('utf-8')).hexdigest(),
+              'input_tokens': None, 'output_tokens': None, 'reasoning_tokens': None}
+    persist('begin', record)
+
+
+def observe_response(data, response):
+    observer = physical_observer.get()
+    if observer is None or not isinstance(data, dict):
+        return
+    _, persist = observer
+    usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+    details = usage.get('completion_tokens_details')
+    details = details if isinstance(details, dict) else {}
+    def count(value):
+        return value if type(value) is int and 0 <= value <= 16777216 else None
+    model = data.get('model')
+    contract, _ = observer
+    if isinstance(model, str) and model != contract['model']:
+        persist('response', {'state': 'MODEL_IDENTITY_MISMATCH', 'reported_model': model[:256]})
+        reject('EXCLUSIVE_MODEL_MISMATCH', 'The backend reported a different model.', 502)
+    persist('response', {'state': 'RESPONSE_OBSERVED',
+                         'reported_model': model if isinstance(model, str) and len(model) <= 256 else None,
+                         'input_tokens': count(usage.get('prompt_tokens')),
+                         'output_tokens': count(usage.get('completion_tokens')),
+                         'reasoning_tokens': count(details.get('reasoning_tokens'))})

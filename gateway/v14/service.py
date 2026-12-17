@@ -187,7 +187,28 @@ class ServiceState:
                     remaining = deadline.require_time()
             except (ValueError, DeadlineExceeded):
                 return 400, {'error': {'code': 'invalid_request', 'message': 'Invalid gateway run deadline'}}
+            exclusive = None
             if isinstance(payload, dict):
+                exclusive = (payload.get('gateway') or {}).get('exclusive_execution')
+                if exclusive is not None:
+                    from v14.exclusive_contract import verify
+                    try:
+                        if not durable:
+                            raise ValueError('Exclusive execution requires durable admission')
+                        verify(exclusive, principal=durable['principal'],
+                               installation=journal.gateway_id(), model=payload.get('model'))
+                        metadata = payload['gateway']
+                        with runtime.job_registry_lock:
+                            retained = runtime.job_registry.get(job_id) or {}
+                            if (exclusive.get('command_id') != metadata.get('command_id')
+                                    or exclusive.get('profile_id') != metadata.get('profile_id')
+                                    or exclusive.get('budget') != (metadata.get('budget') or {})
+                                    or retained.get('policy_hash') != exclusive.get('hash')):
+                                raise ValueError('Exclusive execution no longer matches its durable admission')
+                        if payload.get('tools') or payload.get('functions') or payload.get('tool_choice') != 'none':
+                            raise ValueError('Exclusive execution cannot dispatch client tools')
+                    except ValueError as error:
+                        return 409, {'error': {'code': 'exclusive_contract_invalid', 'message': str(error)}}
                 payload.pop('gateway', None)
             expires = time.monotonic() + remaining
             with self.capacity:
@@ -252,7 +273,45 @@ class ServiceState:
                             job.update(prior)
                             raise
                 timer.start()
-                return original(payload, cancel_event, progress_callback, hard_cancel_event)
+                if exclusive is None:
+                    return original(payload, cancel_event, progress_callback, hard_cancel_event)
+                from v14.exclusive_contract import physical_observer
+                def persist_observation(kind, observation):
+                    if not self.authorized(durable['principal']):
+                        raise PermissionError('Exclusive execution authority was revoked')
+                    with runtime.job_registry_lock:
+                        current = runtime.job_registry.get(job_id)
+                        if not current or current.get('generation') != admitted_generation:
+                            raise ValueError('Exclusive execution generation changed')
+                        previous = current.get('model_invocations', [])
+                        records = [dict(item) for item in previous]
+                        if kind == 'begin':
+                            if len(records) >= 128:
+                                raise ValueError('Exclusive invocation budget exhausted')
+                            records.append(observation)
+                        else:
+                            if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
+                                raise ValueError('No matching exclusive invocation')
+                            records[-1].update(observation)
+                        current['model_invocations'] = records
+                        try:
+                            runtime.durable_persist_job(job_id)
+                        except Exception:
+                            current['model_invocations'] = previous
+                            raise
+                marker = physical_observer.set((exclusive, persist_observation))
+                try:
+                    status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
+                    if status == 200:
+                        with runtime.job_registry_lock:
+                            records = (runtime.job_registry.get(job_id) or {}).get('model_invocations') or []
+                            observed = any(item.get('state') == 'RESPONSE_OBSERVED' for item in records)
+                        if not observed:
+                            return 502, {'error': {'code': 'EXCLUSIVE_INFERENCE_UNVERIFIED',
+                                                   'message': 'No physical model response was recorded.'}}
+                    return status, result
+                finally:
+                    physical_observer.reset(marker)
             finally:
                 timer.cancel()
                 if expired.is_set():

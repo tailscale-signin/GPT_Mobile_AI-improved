@@ -91,6 +91,10 @@ data class AppFeatureSettings(
     val githubCopilotConversations: Map<Int, dev.chungjungsoo.gptmobile.data.github.GitHubCopilotConversationPreference> = emptyMap(),
     val githubCopilotDefaultsVersion: Int = 0,
     val conversationGateway: Map<Int, dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection> = emptyMap(),
+    /** Opt-in text-only exclusive execution, scoped to the saved Gateway connection. */
+    val gatewayExclusiveConnections: Set<String> = emptySet(),
+    /** A saved exclusive conversation retains its original connection after settings change. */
+    val gatewayExclusiveChats: Map<Int, String> = emptyMap(),
     val githubMainProfiles: Map<String, String> = emptyMap(),
     val githubDefaultProfileUid: String? = null,
     val githubProfileOverrides: Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride> = emptyMap(),

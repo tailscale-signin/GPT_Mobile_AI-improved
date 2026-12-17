@@ -44,6 +44,24 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class GatewayControlViewModel @Inject constructor(private val settings: SettingRepository, private val repository: GatewayControlRepository, private val engineering: GatewayEngineeringClient, private val preparation: GatewayModelPreparationRepository, private val connections: ToolConnectionRepository, private val vault: SecretVault) : ViewModel() {
     val profiles = settings.observePlatformV2s().map { list -> list.filter(GitHubAutonomousEngineeringPolicy::supportsSavedJobs) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val exclusiveConnections = settings.observeFeatureSettings().map { it.gatewayExclusiveConnections }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setExclusive(profile: PlatformV2, enabled: Boolean) {
+        viewModelScope.launch {
+            val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+            try {
+                settings.mutateFeatureSettings { current ->
+                    current.copy(gatewayExclusiveConnections = if (enabled) current.gatewayExclusiveConnections + key else current.gatewayExclusiveConnections - key)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableError.value = "Could not save the Gateway execution setting."
+            }
+        }
+    }
+
     val states = repository.states
     private val mutableBusy = MutableStateFlow(false)
     val busy = mutableBusy.asStateFlow()

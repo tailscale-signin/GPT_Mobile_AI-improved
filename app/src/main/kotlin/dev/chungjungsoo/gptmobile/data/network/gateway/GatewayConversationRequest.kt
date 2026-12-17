@@ -48,6 +48,9 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     check(!config.requireGatewayConversation || config.gatewayConversationSync && gatewayStoresVisibleTurn(config) && config.onGatewayCommandPrepared != null && config.onGatewayCommandDispatching != null) {
         "GATEWAY_QUEUE_DURABILITY_REQUIRED: The original Gateway did not confirm saved conversation support. The queued turn was not dispatched."
     }
+    check(config.gatewayExclusiveLevel == null || config.requireGatewayConversation && config.gatewayConversationSync) {
+        "GATEWAY_EXCLUSIVE_UNSUPPORTED: Exclusive execution requires a verified durable Gateway conversation."
+    }
     if (!config.gatewayConversationSync) return GatewayConversationRequest(serialized)
     val payload = Json.parseToJsonElement(serialized) as? JsonObject
     check(payload != null || !config.requireGatewayConversation) { "GATEWAY_QUEUE_DURABILITY_REQUIRED: The queued request could not retain its command identity." }
@@ -56,9 +59,20 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
     val persistent = gatewayStoresVisibleTurn(config)
     // A changed tool-stage payload gets its own command; transport retries of
     // the same accepted payload retain the exact command identity.
-    val commandId = if (persistent) researchHash("${config.queueScope}|${config.requestRole}|$serialized") else null
+    val commandId = if (persistent) {
+        val exclusive = config.gatewayExclusiveLevel?.let { "|$it" }.orEmpty()
+        researchHash("${config.queueScope}|${config.requestRole}$exclusive|$serialized")
+    } else null
     val metadata = buildJsonObject {
         put("store_conversation", persistent)
+        config.gatewayExclusiveLevel?.let { level ->
+            check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro"))
+            check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
+            put("exclusive_execution", buildJsonObject {
+                put("version", 2)
+                put("level", level)
+            })
+        }
         config.profileUid?.let { put("profile_id", it) }
         if (persistent) {
             put("client_conversation_id", requireNotNull(key))

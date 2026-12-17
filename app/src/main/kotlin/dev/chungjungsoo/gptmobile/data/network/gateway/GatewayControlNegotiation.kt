@@ -47,7 +47,7 @@ internal class GatewayControlNegotiation(
         val knownGateway = GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved"
         val discoverLocalHistory = config.providerType in setOf("LLAMA", "OLLAMA")
         // A gateway remains a gateway when diagnostics and optional request controls are disabled.
-        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory && resume == null) return permitted
+        if (requested.isEmpty() && !knownGateway && !discoverLocalHistory && resume == null && config.gatewayExclusiveLevel == null) return permitted
         val route = GatewayClientDiagnostics.routeIdentity(config)
         // Rechecking the same running Gateway must supersede a cached timeout or
         // withdrawn control set, even when another API instance owns that check.
@@ -66,12 +66,20 @@ internal class GatewayControlNegotiation(
             attempt?.capabilities
         } catch (failure: GatewayCapabilityDiscoveryException) {
             // Optional debug metadata must not introduce a new availability gate for an ordinary inference route.
-            if (resume != null || discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
+            if (config.gatewayExclusiveLevel != null || resume != null || discoverLocalHistory || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved" || requested.keys.any { !it.equals(GatewayClientDiagnostics.CLIENT_HEADER, true) }) throw failure
             return permitted.copy(extraHeaders = permittedHeaders - requested.keys)
         }
         // Discovery can observe gateway identity even when its capability endpoint rejects the request.
-        if (capability == null && (resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
+        if (capability == null && (config.gatewayExclusiveLevel != null || resume != null || knownGateway || GatewayClientDiagnostics.runtimeEpoch(config) != "unobserved")) {
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
+        }
+        if (config.gatewayExclusiveLevel != null &&
+            (capability?.supportsContract("exclusiveText", GATEWAY_EXCLUSIVE_TEXT_CONTRACT) != true ||
+                capability?.supportsFeature("conversation_sync_v1") != true)
+        ) {
+            throw GatewayCapabilityDiscoveryException(
+                "GATEWAY_EXCLUSIVE_UNSUPPORTED: This Gateway cannot accept exclusive text tasks. Update the original Gateway or disable exclusive mode."
+            )
         }
         resume?.observedFresh(config, networkEpoch)
         val isolation = requested.filterKeys {

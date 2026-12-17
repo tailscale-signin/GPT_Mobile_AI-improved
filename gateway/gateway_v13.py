@@ -14032,6 +14032,16 @@ def _process_chat_payload_core(
     runtime_perf.setdefault("client_thinking_budget_tokens", incoming_payload.get("thinking_budget_tokens", incoming_payload.get("reasoning_budget_tokens")))
     runtime_perf.setdefault("client_tool_choice", incoming_payload.get("tool_choice"))
 
+    # Exclusive text tasks must bypass the shared tool-discovery and execution
+    # loop even if request headers suggest a different workflow.
+    from v14.exclusive_contract import physical_observer
+    if physical_observer.get() is not None:
+        return v12_delegate_model_round(
+            incoming_payload,
+            {"request_role": "primary", "client_tool_choice": "none"},
+            progress_callback, cancel_event, hard_cancel_event,
+        )
+
     # Fixtures/text workers own an isolated tool cycle. Repository workers may
     # explicitly opt into the user's configured gateway-local MCP capabilities.
     if v12_isolated_delegate(runtime_perf):

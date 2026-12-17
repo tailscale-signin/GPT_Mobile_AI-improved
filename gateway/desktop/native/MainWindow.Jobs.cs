@@ -334,7 +334,12 @@ public partial class MainWindow
                 tabs.Children.Add(Ui.Button(tab,()=>{inspectorTab=tab;Inspect();},inspectorTab==tab));
             inspector.Children.Add(tabs);
             if(inspectorTab=="Compare") foreach(var job in choices) inspector.Children.Add(Ui.Text($"{job.Title} · {job.State} · {job.Next}",13));
-            else if(inspectorTab=="Summary") inspector.Children.Add(Ui.Text($"{row.Stage} · {row.Elapsed}\n{row.Next}",14));
+            else if(inspectorTab=="Summary")
+            {
+                inspector.Children.Add(Ui.Text($"{row.Stage} · {row.Elapsed}\n{row.Next}",14));
+                if(row.Data.Text("execution_mode","")=="GATEWAY_EXCLUSIVE")
+                    inspector.Children.Add(Ui.Text($"Gateway exclusive · {row.Data.Text("requested_intelligence","Unknown")}\nPolicy {row.Data.Text("policy_hash","Unavailable")}",12,"MutedBrush"));
+            }
             else if(inspectorTab=="Activity")
             {
                 foreach(var a in snapshot.Array("activities").Where(a=>a.Text("job")==row.Id)) inspector.Children.Add(Ui.Text(a.Text("title")+" · "+a.Text("status"),13));

@@ -419,6 +419,8 @@ class Conversations:
                 raise ConversationConflict('The original repository context variant changed')
             if kind == 'engineering' and saved_binding.get('next_action_policy', 'LEGACY') != binding.get('next_action_policy', 'LEGACY'):
                 raise ConversationConflict('The original next action policy changed')
+            if saved_binding.get('execution_mode', 'HYBRID') != binding.get('execution_mode', 'HYBRID') and kind == 'generation':
+                raise ConversationConflict('The original exclusive execution contract changed')
             expected = request.get('expected_revision')
             if expected is not None and (type(expected) is not int or expected != row['revision']):
                 raise ConversationConflict('Conversation revision changed; refresh before sending')
@@ -483,6 +485,9 @@ class Conversations:
             presentation = context.get('profile') or {}
             binding = {'profile_id': metadata.get('profile_id') or presentation.get('profile_id'), 'profile_name': presentation.get('profile_name'),
                        'model': public.get('model'), 'repository': None, 'branch': None, 'base': None}
+            exclusive = metadata.get('exclusive_execution')
+            if exclusive is not None:
+                binding['execution_mode'] = 'GATEWAY_EXCLUSIVE'
             visible = self.runtime.get_effective_user_text(request.get('messages', []))
             receipt = self.admission(db, context['principal'], command, 'generation', public['job_id'],
                                      generation_command_request(request), binding, visible,
@@ -493,6 +498,9 @@ class Conversations:
             db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?,?,?)', (public['job_id'], context['principal'], json.dumps(request), 'queued', receipt['accepted_at'], receipt['accepted_at'] + seconds, route_fingerprint))
             fields = {k: receipt[k] for k in ('conversation_id', 'command_id', 'gateway_id', 'principal_id', 'accepted_at', 'detach_safe', 'profile_id', 'profile_name')}
             fields.update(status='queued', stage='queued', queued_at=receipt['accepted_at'], started_at=None, title=short_title(visible), queue_reason='worker_capacity')
+            if exclusive is not None:
+                from v14.exclusive_contract import receipt as exclusive_receipt
+                fields.update(exclusive_receipt(exclusive))
             job.update(fields)
             public.update(fields)
         if context and job.pop('_admission_pending', False) and public.get('conversation_id'):

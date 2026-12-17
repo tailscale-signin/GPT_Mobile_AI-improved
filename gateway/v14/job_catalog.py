@@ -39,6 +39,9 @@ def generation_summary(public, now):
             'allowed_actions': ['open'] + (['cancel'] if state in {'running', 'queued', 'needs_attention'} else []),
             'transcript_available': bool(public.get('conversation_id')), 'cancellation_requested': bool(public.get('cancellation_requested')),
             'conversation_retention': public.get('conversation_retention'),
+            'execution_mode': public.get('execution_mode', 'HYBRID'),
+            'policy_hash': public.get('policy_hash'),
+            'requested_intelligence': public.get('requested_intelligence'),
             'original_profile_known': bool(public.get('profile_id')), 'original_profile_limitation': None if public.get('profile_id') else 'unknown_original_profile'}
 
 

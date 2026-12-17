@@ -32,6 +32,8 @@ from gateway_v13_runtime import GatewayContractError, normalize_backend_messages
 def before_physical_dispatch(url, payload):
     from v14.retrieval_local import verify_local_dispatch
     verify_local_dispatch(url, payload)
+    from v14.exclusive_contract import before_dispatch as exclusive_before_dispatch
+    exclusive_before_dispatch(url, payload)
     invocation = bound_invocation.get()
     if invocation is not None:
         invocation.before_dispatch(url, payload)
@@ -44,6 +46,8 @@ def before_physical_dispatch(url, payload):
 
 
 def observe_physical_response(data, response):
+    from v14.exclusive_contract import observe_response
+    observe_response(data, response)
     invocation = bound_invocation.get()
     if invocation is not None:
         invocation.observe_response(data, response)

@@ -62,6 +62,16 @@ internal class ProviderSessionDispatcher(
         localOptions: suspend () -> LocalProviderSessionOptions = { LocalProviderSessionOptions() }
     ): AgentProviderSession {
         val context = currentCoroutineContext()
+        val exclusive = context[dev.chungjungsoo.gptmobile.data.network.gateway.GatewayExclusiveTurn]
+        if (exclusive != null) {
+            check(constraints.gatewayExclusiveLevel == exclusive.level &&
+                constraints.requireGatewayConversation && !constraints.allowTools &&
+                !constraints.allowGatewayLocalTools && constraints.combined == null &&
+                dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform)
+            ) {
+                "GATEWAY_EXCLUSIVE_DISPATCH_BLOCKED: This provider session is outside the exclusive Gateway."
+            }
+        }
         val objective = taskObjective ?: context[TaskObjectiveScope]
         // These child roles retain accepted-turn metadata for request receipts.
         // Their existing role-specific reasoning policy still owns wire controls.

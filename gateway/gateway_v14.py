@@ -248,6 +248,12 @@ async def chat(request: Request):
         except ValueError:
             return JSONResponse({"error": {"code": "invalid_v14_request", "failureCode": "invalid_request",
                                              "message": "The gateway run-control fields are unsupported or invalid.", "retryable": False}}, status_code=400)
+        if (payload.get('gateway') or {}).get('exclusive_execution') is not None:
+            from v14.exclusive_contract import admit as exclusive_admit
+            exclusive_admit(payload, request.state.principal.id,
+                            runtime.gateway_conversations.gateway_id() if runtime.GATEWAY_DURABLE_JOBS else None,
+                            durable=bool(runtime.GATEWAY_DURABLE_JOBS and runtime.durable_job_initialized),
+                            can_chat=principal_can_chat(config, request.state.principal.id, device_store))
         stage = "recall_preparation"
         request._json = apply_client_recall(payload, runtime.LLAMA_BASE)
         stage = "job_admission"
@@ -285,8 +291,11 @@ async def chat(request: Request):
                 response.headers['X-Gateway-Principal-ID'] = job['principal_id']
                 response.headers['X-Gateway-Conversation-ID'] = job['conversation_id']
                 response.headers['X-Gateway-Command-ID'] = command_id
-            response.headers['X-Gateway-Detach-Safe'] = 'true' if job.get('_durable_background_admitted') and not job.get('_ephemeral') else 'false'
-        response.headers['Access-Control-Expose-Headers'] = response.headers.get('Access-Control-Expose-Headers', '') + ', X-Gateway-ID, X-Gateway-Principal-ID, X-Gateway-Conversation-ID, X-Gateway-Command-ID, X-Gateway-Detach-Safe'
+            if job.get('detach_safe') is True and job.get('execution_mode') == 'GATEWAY_EXCLUSIVE':
+                response.headers['X-Gateway-Execution-Mode'] = 'GATEWAY_EXCLUSIVE'
+                response.headers['X-Gateway-Policy-Hash'] = job['policy_hash']
+            response.headers['X-Gateway-Detach-Safe'] = 'true' if (job.get('_durable_background_admitted') or job.get('execution_mode') == 'GATEWAY_EXCLUSIVE' and job.get('detach_safe') is True) and not job.get('_ephemeral') else 'false'
+        response.headers['Access-Control-Expose-Headers'] = response.headers.get('Access-Control-Expose-Headers', '') + ', X-Gateway-ID, X-Gateway-Principal-ID, X-Gateway-Conversation-ID, X-Gateway-Command-ID, X-Gateway-Detach-Safe, X-Gateway-Execution-Mode, X-Gateway-Policy-Hash'
         return response
     except ExecutionBindingError as error:
         response = rejected(error.code, str(error), error.status)
@@ -408,6 +417,8 @@ def capabilities(model=""):
     result['contracts']['modelPreparation'] = ['gptmobile.gateway.model-preparation.v1']
     result['contracts']['conversationMetadata'] = ['gptmobile.gateway.conversation-metadata.v1']
     result['contracts']['benchmarks'] = ['gateway.benchmark.v1']
+    # This capability deliberately excludes tools, agents and unattended-service qualification.
+    result['contracts']['exclusiveText'] = ['gptmobile.gateway.exclusive-text.v2'] if gateway_id and config.mode != 'open_network' else []
     # Phone controls have a separate authenticated TLS listener. Publishing its
     # existence never gives the legacy/shared-network principal an owner grant.
     try:

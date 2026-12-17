@@ -446,6 +446,7 @@ class OpenAIAPIImpl @Inject constructor(
                     diagnosticHeaders.forEach { (key, value) -> header(key, value) }
                     if (LocalEndpointConnectionPolicy.freshConnection(endpoint)) header(HttpHeaders.Connection, "close")
                 }.execute { response ->
+                    dev.chungjungsoo.gptmobile.data.network.gateway.requireGatewayExclusiveReceipt(config, response.status.value) { response.headers[it] }
                     readChatResponse(response, admittedPayload, reasoningControlReceipt, responseObserver, usageReceipt, gatewayRequest.commandId)
                 }
             } catch (error: Exception) {
@@ -1107,6 +1108,7 @@ class OpenAIAPIImpl @Inject constructor(
                             effectiveConfig.token?.let { bearerAuth(it) }
                             diagnosticHeaders.forEach { (key, value) -> header(key, value) }
                         }.execute { response ->
+                            dev.chungjungsoo.gptmobile.data.network.gateway.requireGatewayExclusiveReceipt(effectiveConfig, response.status.value) { response.headers[it] }
                             readResponse(response, admittedPayload, responseObserver, gatewayRequest.commandId, reasoningControl, admittedOutputTokens)
                         }
                     }

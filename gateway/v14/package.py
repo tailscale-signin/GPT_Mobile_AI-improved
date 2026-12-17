@@ -10,6 +10,7 @@ REQUIRED.update({'v14/evidence.py', 'v14/engineering_diagnostics.py', 'v14/accep
 REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py', 'v14/code_graph/jvm_origin.py'})
 REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
 REQUIRED.add('v14/agent_execution_qualification.py')
+REQUIRED.add('v14/exclusive_contract.py')
 REQUIRED.add('v14/queue_observation.py')
 REQUIRED.add('v14/github_origins.py')
 REQUIRED.add('v14/windows_resources.py')

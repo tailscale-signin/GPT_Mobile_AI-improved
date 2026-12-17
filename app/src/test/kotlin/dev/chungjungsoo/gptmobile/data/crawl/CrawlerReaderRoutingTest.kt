@@ -77,6 +77,24 @@ class CrawlerReaderRoutingTest {
     }
 
     @Test
+    fun companionFailureCodesPreserveSourceRefusalAndUncertainAccounting() {
+        for ((code, expected) in listOf(
+            "LOGIN_REQUIRED" to "LOGIN_REQUIRED",
+            "ROBOTS_DISALLOWED" to "ROBOTS_DISALLOWED",
+            "NETWORK_ERROR" to "ACCOUNTING_UNAVAILABLE",
+            "NETWORK_TIMEOUT" to "ACCOUNTING_UNAVAILABLE",
+            "SOURCE_PAYMENT_REQUIRED" to "SOURCE_PAYMENT_REQUIRED"
+        )) {
+            val payload = Json.parseToJsonElement("""{"structuredContent":{"schemaVersion":1,"operation":"fetch","error":{"code":"$code"}}}""")
+            assertEquals(expected, crawlerCompanionFailureCode(payload))
+            val refusal = CrawlerContentRefusal.fromCode(expected)
+            val failure = if (refusal != null) CrawlerContentRefused(refusal) else CrawlerReaderFailure(expected, null, "Acquisition failed")
+            assertTrue(crawlerStopsFallback(failure))
+        }
+        assertEquals(null, crawlerCompanionFailureCode(Json.parseToJsonElement("""{"schemaVersion":1,"operation":"status","error":{"code":"LOGIN_REQUIRED"}}""")))
+    }
+
+    @Test
     fun unknownReadersDoNotGainSelectionAuthority() {
         val health = mapOf("unselected" to CrawlerReaderHealth(attempts = 5, complete = 5))
         assertEquals(listOf("native", "selected"), rankCrawlerReaders(listOf("selected", "native"), health))

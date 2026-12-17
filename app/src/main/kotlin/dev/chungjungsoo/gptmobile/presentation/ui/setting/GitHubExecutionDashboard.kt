@@ -247,4 +247,152 @@ internal fun GitHubExecutionDashboard(
                             Text("Tests reported · ${boundJob.tests.size}")
                         }
                         DashboardSection.INTELLIGENCE -> DashboardCard(section.label) {
-                            Text("
+                            Text("Model · ${projection.runs.map { it.modelSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
+                            Text("Provider · ${projection.runs.map { it.providerSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
+                            Text("Recorded runs · ${projection.runs.size}")
+                            Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
+                            Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
+                            Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
+                        }
+                        DashboardSection.GATEWAY -> if (boundJob != null) DashboardCard(section.label) {
+                            Text("Job · ${boundJob.id}")
+                            Text("State · ${boundJob.state}")
+                            Text("Revision · ${boundJob.revision}")
+                            Text("Recovery attempts · ${boundJob.repairAttempts}")
+                        }
+                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true) DashboardCard(section.label) {
+                            val before = boundJob.sourceSha
+                            val after = boundJob.headSha
+                            if (before != null && after != null) {
+                                TextButton(onClick = { open(links?.compare(before, after)) }) { Text("View revision diff") }
+                            }
+                            boundJob.changedFiles.take(100).forEach { path ->
+                                TextButton(onClick = { open(links?.source(path, boundJob.headSha ?: headSha)) }) { Text(path) }
+                            }
+                        }
+                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0) DashboardCard(section.label) {
+                            Text("Symptom · ${projection.failedCalls} failed operations")
+                            Text("Cause · Unverified")
+                            Text("Inspect the technical evidence and CI logs before assigning a cause.")
+                        }
+                        DashboardSection.LOGS -> DashboardCard(section.label) {
+                            var query by rememberSaveable { mutableStateOf("") }
+                            var failuresOnly by rememberSaveable { mutableStateOf(false) }
+                            OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search receipts") }, singleLine = true)
+                            FilterChip(selected = failuresOnly, onClick = { failuresOnly = !failuresOnly }, label = { Text("Failures only") })
+                            val records = projection.operations.filter { (!failuresOnly || it.error) && ("${it.title} ${it.evidenceId} ${it.state}").contains(query, true) }
+                            val report = records.takeLast(100).joinToString("\n") { redactLogMessage("${it.evidenceId} · ${it.title} · ${it.state}") }
+                            records.takeLast(50).forEach { operation ->
+                                var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
+                                TextButton(onClick = { expanded = !expanded }) { Text("${operation.title} · ${operation.state.label()}") }
+                                if (expanded) {
+                                    val event = state.events.firstOrNull { it.eventId == operation.evidenceId && it.runId == operation.runId }
+                                    Text(redactLogMessage("${operation.evidenceId} · sequence ${operation.sequence}"), style = MaterialTheme.typography.bodySmall)
+                                    event?.error?.let { Text(redactLogMessage(it.take(4000)), style = MaterialTheme.typography.bodySmall) }
+                                }
+                            }
+                            TextButton(onClick = {
+                                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                                context.startActivity(Intent.createChooser(intent, "Share redacted receipts"))
+                            }, enabled = report.isNotBlank()) { Text("Export receipts") }
+                        }
+                        DashboardSection.RECOVERY -> if (critical) DashboardCard(section.label) {
+                            Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
+                            Text("Interruption · ${projection.status.label()}")
+                            recoveryDetails()
+                        }
+                        DashboardSection.REPORT -> if (projection.status in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) DashboardCard(section.label) {
+                            Text("Outcome · ${projection.status.label()}")
+                            Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
+                            Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
+                        }
+                        DashboardSection.OVERVIEW -> Unit
+                    }
+                    Unit
+                }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        sections.filterIndexed { index, _ -> index % 2 == 0 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        sections.filterIndexed { index, _ -> index % 2 == 1 }.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    sections.forEach { androidx.compose.runtime.key(it) { content(it) } }
+                }
+            }
+        }
+        if (details && DashboardSection.CI in visible) repositoryDetails()
+    }
+}
+
+@Composable
+private fun DashboardCard(title: String, content: @Composable () -> Unit) {
+    Surface(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) {},
+        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .24f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            content()
+        }
+    }
+}
+
+/** Displays only dependencies explicitly supplied by the Gateway acceptance contract. */
+@Composable
+private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
+    val nodes = job.acceptance
+    val indices = remember(nodes) { nodes.mapIndexed { index, node -> node.id to index }.toMap() }
+    val accent = MaterialTheme.colorScheme.primary
+    var zoom by remember(job.id) { mutableStateOf(1f) }
+    var pan by remember(job.id) { mutableStateOf(Offset.Zero) }
+    var selected by rememberSaveable(job.id) { mutableStateOf<String?>(null) }
+    Text("Requirement dependencies · pinch to zoom and pan", style = MaterialTheme.typography.bodySmall)
+    Box(
+        Modifier.fillMaxWidth().height(320.dp).clipToBounds().pointerInput(job.id) {
+            detectTransformGestures { _, delta, scale, _ ->
+                zoom = (zoom * scale).coerceIn(.5f, 2f)
+                pan = Offset((pan.x + delta.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
+                    (pan.y + delta.y).coerceIn(-nodes.size * 56.dp.toPx() * zoom, size.height.toFloat()))
+            }
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = zoom
+                scaleY = zoom
+                translationX = pan.x
+                translationY = pan.y
+            }.drawBehind {
+                val rowHeight = 56.dp.toPx()
+                val nodeX = 32.dp.toPx()
+                nodes.forEachIndexed { index, node ->
+                    node.dependsOn.forEach { parent ->
+                        val parentIndex = indices[parent] ?: return@forEach
+                        val lane = 6.dp.toPx() + (parentIndex % 4) * 5.dp.toPx()
+                        val path = Path().apply {
+                            moveTo(nodeX, (parentIndex + .5f) * rowHeight)
+                            lineTo(lane, (parentIndex + .5f) * rowHeight)
+                            lineTo(lane, (index + .5f) * rowHeight)
+                            lineTo(nodeX, (index + .5f) * rowHeight)
+                        }
+                        drawPath(path, accent.copy(alpha = .55f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                    }
+                    drawCircle(accent, radius = 4.dp.toPx(), center = Offset(nodeX, (index + .5f) * rowHeight))
+                }
+            }
+        ) {
+            nodes.forEach { node ->
+                TextButton(onClick = { selected = if (selected == node.id) null else node.id },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 36.dp)) {
+                    Text(node.id, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+    nodes.firstOrNull { it.id == selected }?.let { node ->
+        Text(node.checks.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+    }
+}

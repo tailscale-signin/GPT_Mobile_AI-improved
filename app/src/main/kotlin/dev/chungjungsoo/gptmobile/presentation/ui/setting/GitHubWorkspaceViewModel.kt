@@ -227,7 +227,9 @@ class GitHubWorkspaceViewModel @Inject constructor(
             require(requested == null || recovered?.dirty != true || recovered.selection == requested) {
                 "Saved edits belong to another branch. Open GitHub mode from the main menu to save or discard them before opening this chat."
             }
-            val previousSelection = requested ?: recovered?.selection ?: cached?.repository ?: store.get(connection.connectionUid)
+            // Clean historical drafts and observation caches are not user preferences.
+            // Dirty drafts retain priority so changing the default cannot discard edits.
+            val previousSelection = requested ?: recovered?.takeIf { it.dirty }?.selection ?: store.get(connection.connectionUid) ?: cached?.repository ?: recovered?.selection
             val cachedDraft = recovered?.takeIf { it.selection == previousSelection }
             updateState {
                 it.copy(
@@ -277,7 +279,7 @@ class GitHubWorkspaceViewModel @Inject constructor(
         val current = _state.value
         if (current.busy || current.composerReadiness != dev.chungjungsoo.gptmobile.data.github.GitHubComposerReadiness.READY || current.selection == null || current.headSha.isBlank()) return
         work {
-            current.connection?.let { store.set(it.connectionUid, current.selection) }
+            rememberSelectedWorkspace()
             updateState { it.copy(setupRequired = false) }
         }
     }
@@ -425,6 +427,16 @@ class GitHubWorkspaceViewModel @Inject constructor(
     fun selectRepository(owner: String, repo: String) = work {
         require(_state.value.staged.isEmpty() && _state.value.editorDrafts.isEmpty() && _state.value.patchStage == null) { "Commit or discard staged edits before switching repositories." }
         selectRepositoryInternal(owner, repo)
+        rememberSelectedWorkspace()
+    }
+
+    private suspend fun rememberSelectedWorkspace() {
+        checkSession()
+        val current = _state.value
+        val selection = requireNotNull(current.selection)
+        val connection = requireNotNull(current.connection)
+        check(current.headSha.matches(Regex("[a-fA-F0-9]{40}"))) { "Validate the selected branch before saving it." }
+        store.set(connection.connectionUid, selection)
     }
 
     private suspend fun selectRepositoryInternal(owner: String, repo: String, preferredRef: String? = null, restoring: Boolean = false) {
@@ -490,6 +502,7 @@ class GitHubWorkspaceViewModel @Inject constructor(
         require(_state.value.staged.isEmpty() && _state.value.editorDrafts.isEmpty() && _state.value.patchStage == null) { "Commit or discard staged edits before switching branches." }
         updateState { it.copy(selection = it.selection?.copy(ref = branch), directory = "", file = null, entries = emptyList(), headSha = "", commits = emptyList(), commitDetail = null, activityUpdatedAt = null, snapshot = null, indexStatus = null, searchResult = null, ciDigest = null, changedFiles = null, activityLoaded = false, directoryLoaded = false, pullPackage = null) }
         loadHeadAndDirectory()
+        rememberSelectedWorkspace()
         syncProgrammerBranch(programmerChatId)
     }
 
@@ -675,6 +688,7 @@ class GitHubWorkspaceViewModel @Inject constructor(
         updateState { it.copy(selection = it.selection?.copy(ref = name.trim()), notice = "Working branch created.", directory = "") }
         loadBranches(1)
         loadHeadAndDirectory()
+        rememberSelectedWorkspace()
         syncProgrammerBranch(programmerChatId)
     }
 

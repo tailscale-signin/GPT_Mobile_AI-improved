@@ -130,6 +130,40 @@ internal fun crawlerContentRefusal(text: String): CrawlerContentRefusal? {
     }
 }
 
+/** Explicit dated replay identity only. No archive lookup or live-site fallback. */
+internal fun crawlerArchiveProvenance(requestedUrl: String, resolvedUrl: String): JsonObject? {
+    fun archivePath(url: String): Boolean = java.net.URI(url).let { it.host.equals("web.archive.org", true) && it.rawPath.startsWith("/web/") }
+    if (!archivePath(requestedUrl) && !archivePath(resolvedUrl)) return null
+    fun parse(url: String): Triple<String, Boolean, String>? {
+        if (!archivePath(url)) return null
+        val uri = java.net.URI(url)
+        val match = Regex("/web/([0-9]{1,14})(id_)?/(https?://.+)").matchEntire(uri.rawPath) ?: return null
+        val original = runCatching { CrawlPolicy.url(match.groupValues[3] + (uri.rawQuery?.let { "?$it" } ?: "")) }.getOrNull() ?: return null
+        return Triple(match.groupValues[1], match.groupValues[2] == "id_", original)
+    }
+    fun changed(): Nothing = throw CrawlerReaderFailure("SOURCE_CHANGED", null, "Archive replay identity could not be verified")
+    val requested = parse(requestedUrl) ?: changed()
+    val resolved = parse(resolvedUrl) ?: changed()
+    if (resolved.first.length != 14 || requested.third != resolved.third) changed()
+    val capture = runCatching {
+        java.time.LocalDateTime.parse(resolved.first, java.time.format.DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(java.time.format.ResolverStyle.STRICT))
+            .atOffset(java.time.ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+    }.getOrElse { changed() }
+    return buildJsonObject {
+        put("kind", "archive")
+        put("provider", "internet_archive_wayback")
+        put("originalUrl", resolved.third)
+        put("requestedReplayUrl", requestedUrl)
+        put("resolvedReplayUrl", resolvedUrl)
+        put("requestedTimestamp", requested.first)
+        put("resolvedTimestamp", resolved.first)
+        put("captureTime", capture)
+        put("captureTimeBasis", "resolved_replay_url")
+        put("rawReplayRequested", resolved.second)
+        put("liveContentVerified", false)
+    }
+}
+
 internal data class CrawlEngine(val id: String, val name: String, val tool: AgentTool, val allowed: suspend () -> Boolean = { true }, val cacheEnabled: Boolean = true) {
     /** Always recheck the live declaration; a repaired schema must not stay quarantined. */
     fun checkedArguments(url: String): JsonObject {
@@ -197,11 +231,13 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
         val hosts = requestPolicy?.hosts ?: setOf(java.net.URI(url).host)
         check(CrawlPolicy.inScope(finalUrl, hosts) != null) { "Crawler final URL is outside allowed domain scope" }
         val assurance = if (id == "native") buildJsonObject { put("assurance", "NATIVE_ENFORCED") } else CrawlerRemotePolicy.verify(objectValue, url, finalUrl, hosts)
-        val metadata = JsonObject((objectValue?.get("citationMetadata") as? JsonObject).orEmpty() + (CrawlerRemotePolicy.RECEIPT_KEY to assurance))
+        val archive = crawlerArchiveProvenance(url, finalUrl)
+        val citationFields = (objectValue?.get("citationMetadata") as? JsonObject).orEmpty() - setOf("sourceKind", "archiveProvenance")
+        val metadata = JsonObject(citationFields + (CrawlerRemotePolicy.RECEIPT_KEY to assurance) + if (archive != null) mapOf("sourceKind" to JsonPrimitive("archive"), "archiveProvenance" to archive) else emptyMap())
         val links = (objectValue?.get("links") as? JsonArray).orEmpty().mapNotNull { link ->
             (link as? JsonPrimitive)?.contentOrNull ?: ((link as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
         }
-        return CrawlPage(url, finalUrl, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = metadata, retrievedAt = (objectValue?.get("retrievedAt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = objectValue?.get("httpCache") as? JsonObject)
+        return CrawlPage(url, finalUrl, (objectValue?.get("title") as? JsonPrimitive)?.contentOrNull.orEmpty(), body, if (archive != null) emptyList() else links.take(100), id, body != text || (objectValue?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true, metadata = metadata, retrievedAt = (objectValue?.get("retrievedAt") as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: System.currentTimeMillis(), httpCache = objectValue?.get("httpCache") as? JsonObject)
     }
 }
 

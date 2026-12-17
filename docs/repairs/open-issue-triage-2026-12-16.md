@@ -26,3 +26,15 @@ Target: draft PR #2651, `feature/windows-native-benchmark-kit`. Starting revisio
 New Kotlin source and regression changes were written directly to the current PR branch. Tests were added but not executed by this connector session. Existing test source was inspected, not run. No claims of Android compilation, CI success, production release, live provider connectivity, or resolved remote mutations. Main remains unchanged.
 
 Reports closed after source action or verified existing mitigation should refer to this ledger and distinguish report disposition from incident recovery. Reports requiring the original unknown operation or missing evidence remain open until those prerequisites are resolved, unless separately documented as administratively dispositioned by the maintainer.
+
+
+## Follow-up: remaining six reports
+
+Starting head `0cc139c06233`. Subsequent source changes and regression tests:
+
+- #3874 and #3866: typed acceptance diagnostics identify missing workflow/job, repository input, operation identity and continuation prerequisites; prioritize concrete acquisition blockers over generic evidence producer planning (`aeea290b`, `840f313e`) and show a specific prerequisite in incomplete-task responses (`14704575`, `2e5c9393`). No fabricated acceptance or new authorization.
+- #3873 and #3856: unsupported observed-outcome records cannot settle operations; completion preserves explicit reconciliation action and false replay/retry/resume flags (`23aae50c`, `53e5c35e`). The original remote operations remain unresolved; do not replay them.
+- #3865: zero eligible CI receipts with missing claims select targeted read-only CI proof acquisition at the accepted revision and latest attempt, without workflow rerun (`7e3f34cd`, `e5485625`). Approval gates still take precedence.
+- #3869: one additional bounded 2.5-second focus settling interval on the normal route only, with stale terminal-denial guard; five attempts maximum on this route, no playback without Android focus grant (`8660ecb9`, `d0559971`). Actual device audio focus remains unverified.
+
+All six have source action and regression coverage changes. Under the requested action-taken policy, incident reports may be closed administratively, without claiming original outcomes settled, CI passed, or a device release shipped. New tests not executed in this session; hosted exact-head qualification remains required.

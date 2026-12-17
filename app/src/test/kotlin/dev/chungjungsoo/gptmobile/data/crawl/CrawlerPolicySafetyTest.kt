@@ -270,6 +270,37 @@ class CrawlerPolicySafetyTest {
         }
     }
 
+    @Test fun incompatibleAdapterDoesNotDispatchAndAnotherQualifiedReaderCanRecover() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-contract-isolation").toFile()
+        try {
+            val store = CrawlStore(directory)
+            var incompatibleCalls = 0
+            val native = reader { callId, url -> evidence(callId, url, text = "") }
+            val incompatible = reader(qualified = false) { _, _ ->
+                incompatibleCalls++
+                error("Incompatible reader must never dispatch")
+            }
+            val qualified = reader { callId, url -> evidence(callId, url) }
+            val accepted = scope("contract-isolation")
+            val engines = listOf(
+                CrawlEngine("native", "Native", native),
+                CrawlEngine("incompatible", "Incompatible", incompatible),
+                CrawlEngine("qualified", "Qualified", qualified)
+            )
+            MultiCrawlerTool(store, accepted, engines, robots(), 1, 0, { true }, budgetBound = true)
+                .execute("contract-isolation", buildJsonObject { put("url", "https://contract-isolation.example/page") })
+            val job = store.list(accepted).single()
+            assertEquals(0, incompatibleCalls)
+            assertEquals(3, job.readerAttempts)
+            assertEquals(1, job.readerHealth.getValue("incompatible").contractRejections)
+            assertEquals(0, job.readerHealth.getValue("incompatible").failed)
+            assertEquals(1, job.recoveredReads)
+            assertEquals("qualified", requireNotNull(store.page(accepted, job.pageIds.single())).engine)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun ordinaryEmptyEvidenceStillUsesAnAuthorizedExtractionFallback() = runBlocking {
         val directory = Files.createTempDirectory("crawler-empty-extraction").toFile()
         try {

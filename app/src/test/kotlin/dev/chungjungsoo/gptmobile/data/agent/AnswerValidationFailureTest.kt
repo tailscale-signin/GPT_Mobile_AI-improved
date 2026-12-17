@@ -42,6 +42,20 @@ class AnswerValidationFailureTest {
         assertFalse(events.contains(ProviderEvent.Completed))
     }
 
+    @Test fun oversizedAnswerRetainsBoundedDraftAndTypedFailure() = runBlocking {
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val events = AnswerValidationSession(
+            session(ProviderEvent.TextDelta("123"), ProviderEvent.TextDelta("456"), ProviderEvent.Completed),
+            request,
+            maximumCharacters = 5,
+            save = { text, complete -> saved += text to complete }
+        ) { _, _, _ -> error("Capacity failure must not rewrite") }.streamRound(emptyList(), emptyList()).toList()
+        assertEquals("123" to false, saved.last())
+        assertEquals("123", events.filterIsInstance<ProviderEvent.TextDelta>().single().text)
+        assertEquals("ANSWER_VALIDATION_CAPACITY", (events.last() as ProviderEvent.Failed).errorCode)
+        assertFalse(events.contains(ProviderEvent.Completed))
+    }
+
     @Test fun interruptedPrivateRewriteWithoutTerminalPreservesOriginalDraft() = runBlocking {
         val events = AnswerValidationSession(session(ProviderEvent.TextDelta(original), ProviderEvent.Completed), request) { _, _, _ ->
             session(ProviderEvent.TextDelta("1"))

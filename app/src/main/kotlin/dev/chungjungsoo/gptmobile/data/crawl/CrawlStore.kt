@@ -83,7 +83,8 @@ data class CrawlJob(
     val readerHealth: Map<String, CrawlerReaderHealth> = emptyMap(),
     val recoveredReads: Int = 0,
     val partialSourceIds: Set<String> = emptySet(),
-    val missingSourceIds: Set<String> = emptySet()
+    val missingSourceIds: Set<String> = emptySet(),
+    val readerCircuits: Map<String, CrawlerReaderCircuit> = emptyMap()
 )
 
 /** Job-local observations, not a grant of authority or proof of physical HTTP requests. */
@@ -95,12 +96,43 @@ data class CrawlerReaderHealth(
     val failed: Int = 0,
     val policyStops: Int = 0,
     val contractRejections: Int = 0,
-    val contractSkips: Int = 0
+    val contractSkips: Int = 0,
+    val transientFailures: Int = 0,
+    val circuitSkips: Int = 0
 ) {
     val settledCount: Int get() = complete + partial + failed + policyStops + contractRejections
 
     // Site restrictions and interrupted attempts do not imply a reader outage.
     internal val preference: Double get() = (1.0 + complete + partial * 0.25) / (2.0 + complete + partial + failed + contractRejections)
+}
+
+/** Origin- and job-scoped retry gate; never overrides the source's Retry-After policy. */
+@Serializable
+data class CrawlerReaderCircuit(
+    val consecutiveFailures: Int = 0,
+    val retryAtMillis: Long = 0,
+    val probeUntilMillis: Long = 0
+) {
+    internal fun blocked(now: Long): Boolean = maxOf(retryAtMillis, probeUntilMillis) > now
+
+    internal fun admit(now: Long): CrawlerReaderCircuit =
+        if (consecutiveFailures >= 2) copy(probeUntilMillis = now + 90_000L) else this
+
+    internal fun failed(now: Long): CrawlerReaderCircuit {
+        val count = (consecutiveFailures.coerceIn(0, 8) + 1).coerceAtMost(8)
+        val delay = if (count < 2) 0L else (15_000L shl (count - 2)).coerceAtMost(120_000L)
+        return CrawlerReaderCircuit(count, if (delay == 0L) 0L else now + delay)
+    }
+
+    internal fun neutral(): CrawlerReaderCircuit = copy(probeUntilMillis = 0)
+}
+
+internal fun crawlerCircuitKey(readerId: String, url: String): String {
+    val uri = java.net.URI(url)
+    val scheme = uri.scheme.lowercase(java.util.Locale.ROOT)
+    val host = requireNotNull(uri.host).lowercase(java.util.Locale.ROOT)
+    val port = if (uri.port >= 0) uri.port else if (scheme == "https") 443 else 80
+    return crawlHash("crawler-circuit:v1:$readerId:$scheme:$host:$port")
 }
 
 internal fun rankCrawlerReaders(ids: List<String>, health: Map<String, CrawlerReaderHealth>): List<String> =

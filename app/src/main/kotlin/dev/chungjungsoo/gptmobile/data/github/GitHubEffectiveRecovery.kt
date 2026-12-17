@@ -122,6 +122,11 @@ internal object GitHubEffectiveRecovery {
         val blockedGitHubAdmission = report.text("task_outcome") == "BLOCKED" &&
             action == "RETRY_AFTER_CONFIGURATION_CHANGE" &&
             (original.text("failed_stage").ifBlank { report.text("failed_stage") }) in setOf("tool_readiness", "tool_admission")
+        val admissionCode = if (code == "GITHUB_TASK_INCOMPLETE" && report.text("task_outcome") == "BLOCKED") {
+            report.text("current_failure_code").ifBlank { report.text("failure_code") }
+        } else {
+            code
+        }
         return when {
             (ledger?.get("unresolved_remote_outcomes") as? JsonPrimitive)?.longOrNull?.let { it > 0 } == true ||
                 anyTrue("requires_reconciliation") ||
@@ -145,14 +150,6 @@ internal object GitHubEffectiveRecovery {
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })
             capacityBlocked -> inspection("CHANGE_CONTEXT_PLAN")
-            // A typed prerequisite must survive generic incomplete-task wrapping.
-            // These are user-action decisions, not a grant to replay a provider request.
-            !verifiedCompletion && codeCandidates.any { it == "PRIVACY_CONFIGURATION" } ->
-                Decision(Kind.INSPECT_FAILURE, "RETRY_AFTER_CONFIGURATION_CHANGE", "Review the selected provider's privacy configuration")
-            !verifiedCompletion && codeCandidates.any { it == "REPOSITORY_TARGET_UNVERIFIED" } ->
-                Decision(Kind.INSPECT_FAILURE, "CHANGE_REPOSITORY", "Verify the authorized repository and branch")
-            !verifiedCompletion && codeCandidates.any { it == "CONTEXT_CAPACITY_EXCEEDED" } ->
-                Decision(Kind.INSPECT_FAILURE, "CHANGE_CONTEXT_PLAN", "Review the request context budget")
             // An immutable suite cannot resume against a new revision. A generic
             // original acceptance failure must not override its cleanup/restart
             // boundary or promote saved observations into current qualification.
@@ -160,6 +157,14 @@ internal object GitHubEffectiveRecovery {
             // Durable completion supersedes a retained provider cooldown. Current
             // authority, approval and uncertain-outcome blockers above still win.
             verifiedCompletion -> Decision(Kind.NONE, "NONE", "Completed")
+            // Use the current blocked failure, not arbitrary older verification
+            // failures. Typed prerequisites never grant provider replay.
+            admissionCode == "PRIVACY_CONFIGURATION" ->
+                Decision(Kind.INSPECT_FAILURE, "RETRY_AFTER_CONFIGURATION_CHANGE", "Review the selected provider's privacy configuration")
+            admissionCode == "REPOSITORY_TARGET_UNVERIFIED" ->
+                Decision(Kind.INSPECT_FAILURE, "CHANGE_REPOSITORY", "Verify the authorized repository and branch")
+            admissionCode == "CONTEXT_CAPACITY_EXCEEDED" ->
+                Decision(Kind.INSPECT_FAILURE, "CHANGE_CONTEXT_PLAN", "Review the request context budget")
             // Host failure classifications describe retained work; they cannot
             // grant a fresh dispatch, time window, model fallback or mutation replay.
             gatewayTaskAction != null -> inspection(gatewayTaskAction)

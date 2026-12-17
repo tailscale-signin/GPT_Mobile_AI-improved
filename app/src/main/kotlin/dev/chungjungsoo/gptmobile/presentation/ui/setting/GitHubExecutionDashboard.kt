@@ -137,7 +137,8 @@ internal fun GitHubExecutionDashboard(
     fun open(url: String?) {
         if (url != null && links?.accepts(url) == true) runCatching { uri.openUri(url) }
     }
-    val live by statusModel.state.collectAsStateWithLifecycle()
+    val observedLive by statusModel.state.collectAsStateWithLifecycle()
+    val live = statusModel.statusFor(connection, selection, observedLive)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestPulls by androidx.compose.runtime.rememberUpdatedState(pulls)
     val latestRefresh by androidx.compose.runtime.rememberUpdatedState(refreshPulls)

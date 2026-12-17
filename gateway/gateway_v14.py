@@ -445,7 +445,14 @@ def capabilities(model=""):
 async def v14_capabilities(request: Request, model: str = ""):
     if len(model) > 512 or model != model.strip() or any(ord(c) < 32 for c in model):
         return JSONResponse({'error': {'code': 'invalid_model_identifier'}}, status_code=400)
-    result = await state_to_thread(service, capabilities, model)
+    # Capability preflight must remain responsive while unrelated state work
+    # occupies the default asyncio executor. A timed-out observer cannot retire
+    # a still-running physical read or free its lane permit.
+    try:
+        result = await asyncio.wait_for(service.capability_reads.call_state(service, capabilities, model), timeout=2.0)
+    except asyncio.TimeoutError:
+        return JSONResponse({"error": {"code": "capability_read_busy", "retryable": True}},
+                            status_code=503, headers={"Retry-After": "5"})
     result["principal_id"] = request.state.principal.id
     return result
 

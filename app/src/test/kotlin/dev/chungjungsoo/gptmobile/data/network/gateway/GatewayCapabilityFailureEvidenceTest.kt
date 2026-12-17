@@ -17,6 +17,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayCapabilityFailureEvidenceTest {
+    @Test fun onlyServiceUnavailableHttpRejectionCanWait() {
+        assertTrue(GatewayCapabilityFailureEvidence.eligibleForWait(GatewayCapabilityDiscoveryException("busy", httpStatus = 503)))
+        assertFalse(GatewayCapabilityFailureEvidence.eligibleForWait(GatewayCapabilityDiscoveryException("denied", httpStatus = 403)))
+        assertFalse(GatewayCapabilityFailureEvidence.eligibleForWait(GatewayCapabilityDiscoveryException("invalid", decodeReason = "MALFORMED_JSON")))
+        assertFalse(GatewayCapabilityFailureEvidence.eligibleForWait(GatewayCapabilityDiscoveryException("isolation", code = "GATEWAY_ISOLATION_UNAVAILABLE", httpStatus = 503)))
+    }
+
     @Test fun nestedConnectTimeoutRetainsItsTypedCauseWithoutConnectionDetails() {
         val error = GatewayCapabilityDiscoveryException("PRIVATE_ENDPOINT", ConnectTimeoutException("PRIVATE_HOST", SocketTimeoutException("PRIVATE_SECRET")))
         val details = GatewayCapabilityFailureEvidence.failureDetails(error, partialOutput = false)

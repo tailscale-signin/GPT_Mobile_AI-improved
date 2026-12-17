@@ -80,7 +80,9 @@ internal object GatewayCapabilityFailureEvidence {
     }
 
     fun eligibleForWait(error: GatewayCapabilityDiscoveryException): Boolean =
-        error.code == "GATEWAY_CAPABILITY_UNAVAILABLE" && kind(error) in setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "CONNECTION", "CONNECTION_CLOSED")
+        error.code == "GATEWAY_CAPABILITY_UNAVAILABLE" &&
+            (kind(error) in setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "CONNECTION", "CONNECTION_CLOSED") ||
+                kind(error) == "HTTP_REJECTED" && error.httpStatus == 503)
 
     private fun kind(error: GatewayCapabilityDiscoveryException): String {
         if (error.code == "GATEWAY_ISOLATION_UNAVAILABLE") return "ISOLATION_UNVERIFIED"

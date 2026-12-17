@@ -31,6 +31,7 @@ class ServiceState:
         self.recovering_jobs = set()
         self.recovery_lane = ExecutionLane(max_workers, 'gateway-recovery')
         self.recovery_controls = ExecutionLane(1, 'gateway-recovery-control')
+        self.capability_reads = ExecutionLane(2, 'gateway-capabilities')
         self.draining = False
         self.workers = {}
         self.active_requests = 0
@@ -61,7 +62,7 @@ class ServiceState:
                 return True
         finally:
             self.lock.release()
-        if not controls.idle() or not self.recovery_lane.idle() or not self.recovery_controls.idle():
+        if not controls.idle() or not self.recovery_lane.idle() or not self.recovery_controls.idle() or not self.capability_reads.idle():
             return True
         engineering = getattr(runtime, 'gateway_engineering', None)
         preparation = getattr(runtime, 'gateway_model_preparation', None)

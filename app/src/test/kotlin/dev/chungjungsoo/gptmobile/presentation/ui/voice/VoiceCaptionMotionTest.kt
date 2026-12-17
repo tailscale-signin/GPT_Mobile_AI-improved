@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCaptionMotionTest {
+    @Test fun adjacentLinesRetargetContinuouslyWhenSpeechOutpacesTheTransition() {
+        for (direction in listOf(-1f, 1f)) {
+            val motion = VoiceCaptionMotion(2f, fixedTransition = true)
+            motion.retarget(2f + direction, 0, animate = true)
+            val now = 30_000_000L
+            val before = motion.sample(now).position
+            motion.retarget(2f + 2 * direction, now, animate = true)
+            assertEquals(before, motion.sample(now).position, .0001f)
+            assertTrue(motion.moving(now))
+            assertEquals(2f + 2 * direction, motion.sample(now + 140_000_000L).position, .0001f)
+        }
+    }
+
     @Test fun syncLineTransitionAlwaysTakes140MillisecondsRegardlessOfWordDeadline() {
         for (wordMs in listOf(1, 60, 100, 320, 420, 10_000)) {
             val motion = VoiceCaptionMotion(2f, fixedTransition = true)

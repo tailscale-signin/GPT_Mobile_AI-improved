@@ -174,7 +174,11 @@ private fun VoiceCaptionText(caption: VoiceCaption, spokenRange: IntRange?, spea
         }
 
         val scrolling = rememberScrollableState(::move)
-        LaunchedEffect(lines, target, active, speaking, animate, reader.following, returningToLive, timing, captionSync) {
+        // Pocket Sync supplies discrete word/phrase ownership. Clock refreshes
+        // within the same line must not cancel its in-flight frame animation.
+        val highlightOwner = active.takeUnless { reply }
+        val motionTiming = timing.takeUnless { captionSync }
+        LaunchedEffect(lines, target, highlightOwner, speaking, animate, reader.following, returningToLive, motionTiming, captionSync) {
             var now = withFrameNanos { it }
             val manualMotion = !reader.following || returningToLive
             val playbackMoving = when {

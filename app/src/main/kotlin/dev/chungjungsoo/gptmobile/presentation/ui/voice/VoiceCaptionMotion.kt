@@ -91,7 +91,9 @@ internal class VoiceCaptionMotion(position: Float, private val fixedTransition: 
         }
         if (position == target) return
         val current = sample(nowNanos)
-        if (fixedTransition && abs(position - current.position) > 1f) {
+        // A new adjacent line may arrive before the previous transition settles.
+        // Only skip when the source target itself skipped lines.
+        if (fixedTransition && abs(position - target) > 1f) {
             seek(position, nowNanos)
             return
         }

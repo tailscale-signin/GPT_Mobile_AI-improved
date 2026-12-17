@@ -96,7 +96,7 @@ internal fun dashboardSectionOrder(layout: DashboardLayout, visible: Set<Dashboa
             hasOperations -> listOf(DashboardSection.TIMELINE, DashboardSection.FINDINGS, DashboardSection.MISSION)
             else -> listOf(DashboardSection.MISSION, DashboardSection.REPOSITORY, DashboardSection.CI)
         }
-        DashboardLayout.COMPACT -> emptyList()
+        DashboardLayout.COMPACT -> return emptyList()
     }
     return (preferred + DashboardSection.entries).distinct().filter { it != DashboardSection.OVERVIEW && it in visible }
 }
@@ -242,7 +242,7 @@ internal fun GitHubExecutionDashboard(
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible) {
+        if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible || (critical && DashboardSection.RECOVERY !in visible)) {
             if (hasFailures || projection.stale || critical) {
                 DashboardCard("Attention required") {
                     if (projection.failedCalls > 0) Text("Observed failed operations · ${projection.failedCalls}", color = MaterialTheme.colorScheme.error)

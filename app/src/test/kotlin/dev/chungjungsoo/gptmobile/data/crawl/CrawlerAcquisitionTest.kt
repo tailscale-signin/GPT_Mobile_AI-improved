@@ -57,11 +57,14 @@ class CrawlerAcquisitionTest {
             val noNetwork = reader { error("Retained results must never fetch") }
             val crawler = MultiCrawlerTool(store, scope, listOf(CrawlEngine("native", "Native", noNetwork)), robots, 6, 0, { true }, budgetBound = true)
             suspend fun resultAt(cursor: Int): JsonObject {
-                val result = crawler.execute("cursor-$cursor", buildJsonObject {
-                    put("action", "results")
-                    put("jobId", id)
-                    put("cursor", cursor)
-                })
+                val result = crawler.execute(
+                    "cursor-$cursor",
+                    buildJsonObject {
+                        put("action", "results")
+                        put("jobId", id)
+                        put("cursor", cursor)
+                    }
+                )
                 assertFalse(result.isError)
                 return (result.content as ToolResultContent.Json).value as JsonObject
             }
@@ -89,10 +92,13 @@ class CrawlerAcquisitionTest {
             store.commitPage(id, page) { it.copy(pageIds = listOf(page.sourceId), state = "COMPLETED") }
             val engine = CrawlEngine("native", "Native", reader { error("Must not fetch") }, allowed = { false })
             val crawler = MultiCrawlerTool(store, scope, listOf(engine), robots, 1, 0, { true }, budgetBound = true)
-            val result = crawler.execute("revoked-results", buildJsonObject {
-                put("action", "results")
-                put("jobId", id)
-            })
+            val result = crawler.execute(
+                "revoked-results",
+                buildJsonObject {
+                    put("action", "results")
+                    put("jobId", id)
+                }
+            )
             assertTrue(result.isError)
             assertFalse(result.content.toString().contains("Protected evidence"))
         } finally {

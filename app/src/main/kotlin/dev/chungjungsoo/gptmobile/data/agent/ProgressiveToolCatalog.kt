@@ -249,7 +249,8 @@ class ProgressiveToolCatalog(
     private val issuedInventoryOffsets = mutableSetOf<Int>()
     private var lastSelection: String? = null
     private var unchangedSelections = 0
-    private var inventoryRestartIssued = false
+    // One correction per distinct live inventory, with a hard run-wide ceiling.
+    private val inventoryRestartVersions = linkedSetOf<String>()
 
     @Volatile private var acquisitionCode: String? = if (acquireCold == null) null else "ACQUISITION_PENDING"
 
@@ -350,7 +351,7 @@ class ProgressiveToolCatalog(
             put("schema", "tools.discovery-coverage.v1")
             put("scope", "current_run_authorized_contracts")
             put("authorized_tools", candidates.size)
-            put("inventory_entries_listed", listedInventory.size)
+            put("inventory_entries_listed", if (listedInventoryVersion == inventoryVersion(candidates.values.sortedBy { it.name })) listedInventory.size else 0)
             put("schemas_ever_advertised", candidates.values.count { "${it.name}:${contractFingerprint(it)}" in advertisedContracts })
             put("schemas_selected_for_next_round", active.size)
             put("distinct_tools_dispatched", current.size)
@@ -1241,15 +1242,14 @@ class ProgressiveToolCatalog(
             val version = inventoryVersion(inventory)
             val expectedVersion = (arguments["inventory_version"] as? JsonPrimitive)?.content
             if ((cursor > 0 && expectedVersion == null) || (expectedVersion != null && expectedVersion != version)) {
-                val offerRestart = !inventoryRestartIssued
-                inventoryRestartIssued = true
+                val offerRestart = inventoryRestartVersions.size < 3 && inventoryRestartVersions.add(version)
                 return@synchronized AgentToolResult(
                     callId,
                     ToolResultContent.Json(
                         buildJsonObject {
                             put("schema", "tools.inventory-restart.v1")
                             put("error_code", "STALE_INVENTORY")
-                            put("message", if (offerRestart) "The inventory version is missing or stale. Use the exact correction_call once to restart this read." else "Inventory restart was already offered for this run. Stop repeating stale arguments and retain the partial catalog coverage.")
+                            put("message", if (offerRestart) "The inventory version is missing or stale. Use the exact correction_call once to restart this read." else "Inventory restart was already offered for this version or the run-wide correction limit was reached. Stop repeating stale arguments and retain partial catalog coverage.")
                             put("permissions_changed", false)
                             put("restart_offered", offerRestart)
                             if (offerRestart) {

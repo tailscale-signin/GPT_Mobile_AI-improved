@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "397f551bb54c741d7b6ac25dc1d0c9a68b26fb4aa4f4fd1014380414fa478104",
+  "source_digest": "97d51c3d1713743f610cbfc28477aa63246b6b2de0961845ccd38cccd7d6d32f",
   "file_count": 4118,
-  "indexed_line_count": 733288,
+  "indexed_line_count": 733304,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 762,
-      "indexed_line_count": 132977
+      "indexed_line_count": 132991
     },
     {
       "id": "accessibility_and_localization",
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 169,
-      "indexed_line_count": 22697
+      "indexed_line_count": 22699
     },
     {
       "id": "memory_and_rag",
@@ -16176,8 +16176,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ScopedSearchEvidenceStore.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "26b25677765430caf46cbead2982ea4dbdb0f1ab21665bcf33216b92e5f9f4c0",
-      "indexed_lines": 96
+      "sha256": "eb24bedec82908ba92f59469200f2e22b7f43ccda28d1878ba2f1b83e4890640",
+      "indexed_lines": 98
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/SharedResearchSources.kt",
@@ -22406,8 +22406,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IntelligenceStatusPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "51fea60caaaee58e8d29fd2250ade531f12974f2d2fde325dd657437c3430c04",
-      "indexed_lines": 102
+      "sha256": "0eb76843be6551c68e4c46a59ca56ac4a5d6a98e729854ee8748e57882ecc446",
+      "indexed_lines": 116
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportHost.kt",

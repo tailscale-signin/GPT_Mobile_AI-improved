@@ -57,6 +57,7 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
                     vault.put(reference(chatId), encoded)
                     if (!allowed()) vault.delete(reference(chatId))
                 }
+                Unit
             } finally {
                 encoded.fill(0)
             }
@@ -75,6 +76,7 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
                     bytes.fill(0)
                 }
             }
+            Unit
         }
     }
 

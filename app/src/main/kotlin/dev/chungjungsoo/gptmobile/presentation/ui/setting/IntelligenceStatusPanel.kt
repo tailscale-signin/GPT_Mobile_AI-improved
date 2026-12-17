@@ -62,9 +62,23 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Intelligence control center", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = filter == null, onClick = { filter = null; selected = 0 }, label = { Text("All") })
+            FilterChip(
+                selected = filter == null,
+                onClick = {
+                    filter = null
+                    selected = 0
+                },
+                label = { Text("All") }
+            )
             IntelligenceEffort.entries.forEach { effort ->
-                FilterChip(selected = filter == effort, onClick = { filter = effort; selected = 0 }, label = { Text(effort.title) })
+                FilterChip(
+                    selected = filter == effort,
+                    onClick = {
+                        filter = effort
+                        selected = 0
+                    },
+                    label = { Text(effort.title) }
+                )
             }
         }
         val sample = filtered.getOrNull(index)

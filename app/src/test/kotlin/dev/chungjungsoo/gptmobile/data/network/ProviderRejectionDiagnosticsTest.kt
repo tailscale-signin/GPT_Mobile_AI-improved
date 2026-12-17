@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProviderRejectionDiagnosticsTest {
+    @Test fun httpCredentialRefusalCannotBeMadeReplayableByProviderBody() {
+        for (status in listOf(401, 403)) {
+            val result = requireNotNull(structuredProviderFailure("""{"error":{"code":"invalid_api_key","retryable":true}}""", status))
+            assertEquals(JsonPrimitive("invalid_api_key"), result["code"])
+            assertEquals(JsonPrimitive(status), result["http_status"])
+            assertEquals(JsonPrimitive(false), result["retryable"])
+            assertEquals(JsonPrimitive(false), result["request_replay_allowed"])
+        }
+    }
+
     @Test fun explicitUnavailableModelRequiresConfigurationRepairForEitherTypedField() {
         for (field in listOf("code", "type")) {
             for (code in listOf("model_not_found", "model_unavailable")) {

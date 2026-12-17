@@ -51,9 +51,12 @@ class GatewayKnownProfileStore @Inject constructor(
         if (!GatewayChatProfilePolicy.configured(profile)) return null
         if (remembered(profile)) return profile
         return profiles.filter {
-            it.uid != profile.uid && it.compatibleType == profile.compatibleType &&
+            it.uid != profile.uid &&
+                it.compatibleType == profile.compatibleType &&
                 it.apiUrl.trimEnd('/') == profile.apiUrl.trimEnd('/') &&
-                it.token == profile.token && (it.secretRef == profile.secretRef || !profile.token.isNullOrBlank()) && it.enabled
+                it.token == profile.token &&
+                (it.secretRef == profile.secretRef || !profile.token.isNullOrBlank()) &&
+                it.enabled
         }.firstOrNull { remembered(it) }
     }
 

@@ -69,9 +69,11 @@ class GatewayQueueStore @Inject constructor(
         if (selection.gatewayId == null && selection.principalId == null && selection.instanceId == null) return
         val route = jobs.originalRoute(selection.profileUid, selection.endpoint)
         val identity = client.identity(route.config)
-        check((selection.gatewayId == null || selection.gatewayId == identity.gatewayId) &&
-            (selection.principalId == null || selection.principalId == identity.principalId) &&
-            (selection.gatewayId != null || selection.instanceId == null || selection.instanceId == identity.instanceId)) {
+        check(
+            (selection.gatewayId == null || selection.gatewayId == identity.gatewayId) &&
+                (selection.principalId == null || selection.principalId == identity.principalId) &&
+                (selection.gatewayId != null || selection.instanceId == null || selection.instanceId == identity.instanceId)
+        ) {
             "The original Gateway installation or account changed. Your message remains saved."
         }
     }

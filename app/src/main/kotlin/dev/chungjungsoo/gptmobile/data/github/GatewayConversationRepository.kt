@@ -371,8 +371,12 @@ class GatewayConversationRepository @Inject constructor(
         val selection = settings.getFeatureSettings().conversationGateway[chatId]
         if (selection?.gatewayId != null || selection?.principalId != null) {
             val bound = requireNotNull(selection)
-            check(bound.profileUid == profileUid && bound.endpoint == endpoint.trimEnd('/') &&
-                bound.gatewayId == scope.gatewayId && bound.principalId == scope.principalId) {
+            check(
+                bound.profileUid == profileUid &&
+                    bound.endpoint == endpoint.trimEnd('/') &&
+                    bound.gatewayId == scope.gatewayId &&
+                    bound.principalId == scope.principalId
+            ) {
                 "The original Gateway installation or account changed. Your queued message remains saved."
             }
         }

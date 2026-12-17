@@ -1648,7 +1648,11 @@ class ChatViewModel @Inject constructor(
                             val originalRoute = routes.getValue(profile.uid)
                             val scope = knownGatewayProfiles.verifiedScope(originalRoute)
                             val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(
-                                profile, model, scope?.gatewayId, scope?.principalId, knownGatewayProfiles.rememberedInstance(originalRoute)
+                                profile,
+                                model,
+                                scope?.gatewayId,
+                                scope?.principalId,
+                                knownGatewayProfiles.rememberedInstance(originalRoute)
                             )
                             val db = requireNotNull(database) { "Gateway storage is unavailable. Your draft is kept." }
                             settingRepository.mutateFeatureSettings { current ->

@@ -106,7 +106,6 @@ class GatewayQueueStoreTest {
         assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
     }
 
-
     private data class Prepared(val prompt: PendingPrompt, val request: PersistAgentTurnRequest)
 
     private suspend fun prepare(text: String = "Saved Gateway prompt", profile: PlatformV2 = this.profile): Prepared {

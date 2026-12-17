@@ -420,6 +420,7 @@ check_instrumentation(folder / 'combined-finalization-instrumentation.txt', 'dev
 for test in ('savedAcceptanceStatesRemainDistinctFromSuccessfulOperations', 'recoverableReadRoutesResumeAndRetryToSavedRun', 'unavailableSavedReadOffersDetailsWithoutRepeatingTheExpiredView', 'unknownMutationOffersReconciliationAndIncidentDetailsWithoutRetry', 'unknownGatewayOutcomeKeepsDetailsWithoutResumeOrRetry', 'authorizationBlockKeepsDetailsWithoutRecovery', 'submittingRequestDisablesRecoveryButPreservesDetails'):
     check_instrumentation(folder / 'github-workflow-execution-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubWorkflowExecutionInstrumentedTest', test)
 check_instrumentation(folder / 'github-execution-dashboard-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubExecutionDashboardInstrumentedTest', 'failedOperationCanExpandWithMotionDisabled')
+check_instrumentation(folder / 'github-execution-dashboard-instrumentation.txt', 'dev.chungjungsoo.gptmobile.presentation.ui.setting.GitHubExecutionDashboardInstrumentedTest', 'metricPreservesUnknownInsteadOfInventingZero')
 for test in ('boundReadUsesExactRepositoryAndRetainsRuntimeRevision', 'ownedDeletionReconcilesExactRefAbsenceWithoutRepeatingMutation'):
     check_instrumentation(folder / 'github-bound-transport-instrumentation.txt', 'dev.chungjungsoo.gptmobile.data.github.GitHubBoundTransportInstrumentedTest', test)
 expected_revision = os.environ.get('GITHUB_SHA') or subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()

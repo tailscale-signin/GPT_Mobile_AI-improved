@@ -345,7 +345,11 @@ internal class MultiCrawlerTool(
                             store.update(job.id) { previous ->
                                 val value = requireNotNull(previous)
                                 val observed = requireNotNull(value.readerHealth[engine.id])
-                                val settled = if (stop) observed.copy(policyStops = observed.policyStops + 1) else observed.copy(failed = observed.failed + 1)
+                                val settled = when {
+                                    stop -> observed.copy(policyStops = observed.policyStops + 1)
+                                    error is CrawlerAdapterContractRejected -> observed.copy(contractRejections = observed.contractRejections + 1)
+                                    else -> observed.copy(failed = observed.failed + 1)
+                                }
                                 value.copy(readerHealth = value.readerHealth + (engine.id to settled))
                             }
                             if (stop) break

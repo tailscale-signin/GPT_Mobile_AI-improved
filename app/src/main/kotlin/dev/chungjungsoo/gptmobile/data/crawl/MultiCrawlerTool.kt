@@ -349,6 +349,8 @@ internal class MultiCrawlerTool(
     private fun allowedSnapshot(job: CrawlJob): Boolean = job.engineIds == engines.map { it.id }
     private suspend fun acquire(job: CrawlJob, target: CrawlTarget, callId: String, cancelled: AtomicBoolean) {
         var failure = "No selected crawler returned usable evidence"
+        var deferredByCircuit = false
+        var terminalStop = false
         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
         val reuse = caching && dev.chungjungsoo.gptmobile.data.agent.researchCaptureCachingAllowed() && intelligence?.settings?.caching != false
         val reusableEngines = if (reuse) engines.filter { it.cacheEnabled && it.allowed() }.mapTo(mutableSetOf()) { it.id } else emptySet()
@@ -383,13 +385,31 @@ internal class MultiCrawlerTool(
                             failedBeforeRead = true
                             continue
                         }
+                        val circuitKey = crawlerCircuitKey(engine.id, target.url)
+                        var skipped = false
+                        var probeClaimed = false
                         store.update(job.id) { previous ->
                             val value = requireNotNull(previous)
                             val observed = value.readerHealth[engine.id] ?: CrawlerReaderHealth()
-                            value.copy(
-                                readerAttempts = value.readerAttempts + 1,
-                                readerHealth = value.readerHealth + (engine.id to observed.copy(attempts = observed.attempts + 1))
-                            )
+                            val circuit = value.readerCircuits[circuitKey]
+                            val now = System.currentTimeMillis()
+                            if (circuit?.blocked(now) == true) {
+                                skipped = true
+                                value.copy(readerHealth = value.readerHealth + (engine.id to observed.copy(circuitSkips = observed.circuitSkips + 1)))
+                            } else {
+                                probeClaimed = circuit != null && circuit.consecutiveFailures >= 2
+                                value.copy(
+                                    readerAttempts = value.readerAttempts + 1,
+                                    readerHealth = value.readerHealth + (engine.id to observed.copy(attempts = observed.attempts + 1)),
+                                    readerCircuits = if (probeClaimed && circuit != null) value.readerCircuits + (circuitKey to circuit.admit(now)) else value.readerCircuits
+                                )
+                            }
+                        }
+                        if (skipped) {
+                            deferredByCircuit = true
+                            failedBeforeRead = true
+                            failure = "${engine.name}: transient reader circuit cooling down"
+                            continue
                         }
                         val retrieved = try {
                             engine.read("$callId:${engine.id.take(32)}", target.url)
@@ -398,17 +418,27 @@ internal class MultiCrawlerTool(
                         } catch (error: Exception) {
                             failure = "${engine.name}: ${error.message.orEmpty().take(200)}"
                             val stop = crawlerStopsFallback(error)
+                            val transient = crawlerTransientFailure(error)
                             store.update(job.id) { previous ->
                                 val value = requireNotNull(previous)
                                 val observed = requireNotNull(value.readerHealth[engine.id])
                                 val settled = when {
                                     stop -> observed.copy(policyStops = observed.policyStops + 1)
                                     error is CrawlerAdapterContractRejected -> observed.copy(contractRejections = observed.contractRejections + 1)
-                                    else -> observed.copy(failed = observed.failed + 1)
+                                    else -> observed.copy(failed = observed.failed + 1, transientFailures = observed.transientFailures + if (transient) 1 else 0)
                                 }
-                                value.copy(readerHealth = value.readerHealth + (engine.id to settled))
+                                val circuit = value.readerCircuits[circuitKey]
+                                val circuits = when {
+                                    transient -> value.readerCircuits + (circuitKey to (circuit ?: CrawlerReaderCircuit()).failed(System.currentTimeMillis()))
+                                    probeClaimed && circuit != null -> value.readerCircuits + (circuitKey to circuit.neutral())
+                                    else -> value.readerCircuits
+                                }
+                                value.copy(readerHealth = value.readerHealth + (engine.id to settled), readerCircuits = circuits)
                             }
-                            if (stop) break
+                            if (stop) {
+                                terminalStop = true
+                                break
+                            }
                             failedBeforeRead = true
                             continue
                         }
@@ -418,7 +448,8 @@ internal class MultiCrawlerTool(
                             val settled = if (retrieved.truncated) observed.copy(partial = observed.partial + 1) else observed.copy(complete = observed.complete + 1)
                             value.copy(
                                 readerHealth = value.readerHealth + (engine.id to settled),
-                                recoveredReads = value.recoveredReads + if (failedBeforeRead && !retrieved.truncated) 1 else 0
+                                recoveredReads = value.recoveredReads + if (failedBeforeRead && !retrieved.truncated) 1 else 0,
+                                readerCircuits = value.readerCircuits - circuitKey
                             )
                         }
                         page = retrieved
@@ -442,6 +473,8 @@ internal class MultiCrawlerTool(
                     previous
                 } else if (captured == null && failure.contains("BUDGET_EXHAUSTED")) {
                     previous.copy(state = "PAUSED", inFlight = previous.inFlight - target.url, notice = "Reader budget exhausted; committed evidence retained")
+                } else if (captured == null && deferredByCircuit && !terminalStop) {
+                    previous.copy(state = "PAUSED", inFlight = previous.inFlight - target.url, notice = "Transient reader circuit cooling down; resume after its retry window. Committed evidence retained.")
                 } else {
                     val capturedHosts = previous.hosts + listOfNotNull(captured?.finalUrl?.let { URI(it).host })
                     val links = if (previous.mode == "deep" && target.depth < previous.maxDepth) captured?.links.orEmpty().mapNotNull { CrawlPolicy.inScope(it, capturedHosts) }.filter { it !in previous.visited }.map { CrawlTarget(it, target.depth + 1) } else emptyList()
@@ -558,6 +591,12 @@ internal class MultiCrawlerTool(
         put("missingSources", job.missingSourceIds.size)
         if (full) put("missingSourceIds", JsonArray(job.missingSourceIds.map(::JsonPrimitive)))
         put("contractSkips", job.readerHealth.values.sumOf { it.contractSkips })
+        put("circuitSkips", job.readerHealth.values.sumOf { it.circuitSkips })
+        put("transientFailures", job.readerHealth.values.sumOf { it.transientFailures })
+        val now = System.currentTimeMillis()
+        val deadlines = job.readerCircuits.values.map { maxOf(it.retryAtMillis, it.probeUntilMillis) }.filter { it > now }
+        put("openReaderCircuits", deadlines.size)
+        deadlines.minOrNull()?.let { put("nextReaderRetryAtMillis", it) }
         if (full) put("readerHealth", Json.parseToJsonElement(Json.encodeToString(job.readerHealth)))
         put("cacheHits", job.cacheHits)
         put("retainedBytes", job.retainedBytes)

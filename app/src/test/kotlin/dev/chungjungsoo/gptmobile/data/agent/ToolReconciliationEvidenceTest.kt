@@ -13,6 +13,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReconciliationEvidenceTest {
+    @Test fun unsupportedOutcomeCannotSettleAReadAndCompletionRetainsExplicitRecovery() {
+        val result = ToolResultEnvelope.error("read", "SOURCE_UNAVAILABLE", "Source unavailable", dispatched = true)
+            .copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, "unsupported") })
+        assertTrue(ToolReconciliationEvidence.requiresReconciliation(result, replayableRead = true))
+        val failure = requireNotNull(ToolReconciliationEvidence.completionFailure(true, listOf(original()), true, true))
+        assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+        val details = requireNotNull(failure.failureDetails)
+        assertEquals(JsonPrimitive("RECONCILE_OUTCOME"), details["recovery_action"])
+        assertEquals(JsonPrimitive(false), details["request_replay_allowed"])
+        assertEquals(JsonPrimitive(false), details["retryable"])
+        assertEquals(JsonPrimitive(false), details["resume_allowed"])
+        assertEquals(JsonPrimitive(true), details["partial_output_preserved"])
+    }
+
     private val arguments = buildJsonObject { put("private-path", "private-user-content") }
 
     private fun original(id: String = "original-call"): JsonObject {

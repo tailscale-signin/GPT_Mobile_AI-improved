@@ -86,6 +86,21 @@ internal enum class DashboardSection(val label: String) {
     REPORT("Final execution report")
 }
 
+internal fun dashboardSectionOrder(layout: DashboardLayout, visible: Set<DashboardSection>, hasFailures: Boolean, hasOperations: Boolean, hasJob: Boolean): List<DashboardSection> {
+    val preferred = when (layout) {
+        DashboardLayout.MISSION_CONTROL -> listOf(DashboardSection.MISSION, DashboardSection.IMPLEMENTATION, DashboardSection.CI, DashboardSection.REPOSITORY)
+        DashboardLayout.TIMELINE -> listOf(DashboardSection.TIMELINE, DashboardSection.FLOW, DashboardSection.FINDINGS)
+        DashboardLayout.ADAPTIVE -> when {
+            hasFailures -> listOf(DashboardSection.CI, DashboardSection.ROOT_CAUSE, DashboardSection.FINDINGS, DashboardSection.TIMELINE)
+            hasJob -> listOf(DashboardSection.GATEWAY, DashboardSection.IMPLEMENTATION, DashboardSection.TIMELINE)
+            hasOperations -> listOf(DashboardSection.TIMELINE, DashboardSection.FINDINGS, DashboardSection.MISSION)
+            else -> listOf(DashboardSection.MISSION, DashboardSection.REPOSITORY, DashboardSection.CI)
+        }
+        DashboardLayout.COMPACT -> emptyList()
+    }
+    return (preferred + DashboardSection.entries).distinct().filter { it != DashboardSection.OVERVIEW && it in visible }
+}
+
 private fun ExecutionState.label() = name.lowercase().replaceFirstChar { it.uppercase() }
 
 @Composable
@@ -148,6 +163,10 @@ internal fun GitHubExecutionDashboard(
     }
     val critical = projection.status in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
     val objective = projection.runs.firstOrNull()?.let { run -> state.messages.firstOrNull { it.id == run.userMessageId }?.content }
+    val hasFailures = projection.failedCalls > 0 || failedChecks > 0
+    val sections = remember(layout, visible, hasFailures, projection.operations.isNotEmpty(), boundJob != null) {
+        dashboardSectionOrder(layout, visible, hasFailures, projection.operations.isNotEmpty(), boundJob != null)
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
@@ -223,12 +242,24 @@ internal fun GitHubExecutionDashboard(
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
+        if (layout == DashboardLayout.COMPACT || DashboardSection.OVERVIEW !in visible) {
+            if (hasFailures || projection.stale || critical) {
+                DashboardCard("Attention required") {
+                    if (projection.failedCalls > 0) Text("Observed failed operations · ${projection.failedCalls}", color = MaterialTheme.colorScheme.error)
+                    if (failedChecks > 0) Text("Observed failed CI runs · $failedChecks", color = MaterialTheme.colorScheme.error)
+                    if (projection.stale) Text("Evidence belongs to an earlier revision.", color = MaterialTheme.colorScheme.error)
+                    if (critical) {
+                        Text("Execution · ${projection.status.label()}")
+                        if (layout == DashboardLayout.COMPACT || DashboardSection.RECOVERY !in visible) recoveryDetails()
+                    }
+                }
+            }
+        }
         if (layout == DashboardLayout.COMPACT) {
             Text("${selection.fullName} · ${selection.ref} · ${projection.completedCalls} completed calls")
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= 840.dp && layout != DashboardLayout.TIMELINE
-                val sections = DashboardSection.entries.filter { it != DashboardSection.OVERVIEW && it in visible }
                 val content: @Composable (DashboardSection) -> Unit = { section ->
                     when (section) {
                         DashboardSection.MISSION -> DashboardCard(section.label) {
@@ -262,7 +293,16 @@ internal fun GitHubExecutionDashboard(
                         DashboardSection.CI -> DashboardCard(section.label) {
                             val current = currentChecks
                             Text("Observed failed runs · ${if (current.isEmpty()) "Unknown" else failedChecks.toString()}")
-                            if (live.checkedAt == null) Text("Checks not yet observed")
+                            val observedAt = live.checkedAt
+                            if (observedAt == null) {
+                                Text("Checks not yet observed")
+                            } else {
+                                Text("Last observation · ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(observedAt))}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (live.error != null) Text("Retained results may be stale.", color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { statusModel.refresh() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                Text("Refresh checks")
+                            }
                             current.take(8).forEach { row ->
                                 var expanded by rememberSaveable(row.id) { mutableStateOf(false) }
                                 TextButton(onClick = { expanded = !expanded }) { Text("${row.title} · ${row.status}") }
@@ -276,9 +316,9 @@ internal fun GitHubExecutionDashboard(
                                 Text(if (details) "Hide live checks and repair controls" else "Inspect live checks and repair controls")
                             }
                         }
-                        DashboardSection.FLOW -> if (projection.operations.isNotEmpty() || boundJob?.acceptance?.any { it.dependsOn.isNotEmpty() } == true) {
+                        DashboardSection.FLOW -> if (projection.runs.isNotEmpty() || boundJob?.acceptance?.any { it.dependsOn.isNotEmpty() } == true) {
                             DashboardCard(section.label) {
-                                if (projection.operations.isNotEmpty()) {
+                                if (projection.runs.isNotEmpty()) {
                                     ExecutionDependencyGraph("Recorded run ownership and delegation", executionNodes(projection, state))
                                 }
                                 if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
@@ -344,7 +384,15 @@ internal fun GitHubExecutionDashboard(
                                     DashboardMetric("Repair attempts", boundJob.repairAttempts.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                                     DashboardMetric("Worker records", boundJob.workspaceWorkers.size.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                                 }
-                                Text("Durable detach · ${if (boundJob.detachSafe) "Supported for job" else "Not confirmed"}")
+                                Text("Durable detach · ${if (boundJob.detachSafe && boundJob.acceptedAt != null) "Reported accepted" else "Not confirmed"}")
+                                if (boundJob.milestonesTotal > 0 && boundJob.milestonesCompleted in 0..boundJob.milestonesTotal) {
+                                    Text("Reported milestones · ${boundJob.milestonesCompleted}/${boundJob.milestonesTotal}", style = MaterialTheme.typography.labelLarge)
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { boundJob.milestonesCompleted.toFloat() / boundJob.milestonesTotal },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text("Milestones are not verified requirements.", style = MaterialTheme.typography.bodySmall)
+                                }
                                 boundJob.executionMode?.let { Text("Reported execution mode · ${redactLogMessage(it)}") }
                                 boundJob.workspaceNextAction?.let {
                                     Text("Reported next action · ${redactLogMessage(it.take(400))}")

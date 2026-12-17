@@ -91,12 +91,13 @@ data class CrawlerReaderHealth(
     val complete: Int = 0,
     val partial: Int = 0,
     val failed: Int = 0,
-    val policyStops: Int = 0
+    val policyStops: Int = 0,
+    val contractRejections: Int = 0
 ) {
-    val settledCount: Int get() = complete + partial + failed + policyStops
+    val settledCount: Int get() = complete + partial + failed + policyStops + contractRejections
 
     // Site restrictions and interrupted attempts do not imply a reader outage.
-    internal val preference: Double get() = (1.0 + complete + partial * 0.25) / (2.0 + complete + partial + failed)
+    internal val preference: Double get() = (1.0 + complete + partial * 0.25) / (2.0 + complete + partial + failed + contractRejections)
 }
 
 internal fun rankCrawlerReaders(ids: List<String>, health: Map<String, CrawlerReaderHealth>): List<String> =
@@ -104,7 +105,6 @@ internal fun rankCrawlerReaders(ids: List<String>, health: Map<String, CrawlerRe
         compareBy<String> { if (it == "native") 0 else 1 }
             .thenByDescending { health[it]?.preference ?: 0.5 }
     )
-
 
 /** Per-object commits on IO. A committed page is durable before its job receipt references it. */
 class CrawlStore(private val root: File, private val maximumBytes: Long = 128L * 1024 * 1024) {

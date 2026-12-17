@@ -777,9 +777,15 @@ internal object GitHubExecutionContinuation {
         val stop = report["stop_reason"] as? JsonObject
         val detail = (stop?.get("detail") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
         val failures = receipts.values.filter { it["success"] == JsonPrimitive(false) }.takeLast(8)
-        val missing = GitHubAcceptanceWork.outstanding(report).firstOrNull { row ->
+        val outstanding = GitHubAcceptanceWork.outstanding(report)
+        val missing = outstanding.firstOrNull { row ->
+            !GitHubAcceptanceWork.deferred(row) && GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
+        } ?: outstanding.firstOrNull { row ->
             row["blocker_code"] == JsonPrimitive("MATCHING_EVIDENCE_MISSING") || row["state"] == JsonPrimitive("NOT_TESTED")
         }
+        val prerequisite = missing?.takeIf { row ->
+            GitHubCriterionBlocker.from((row["blocker_code"] as? JsonPrimitive)?.content.orEmpty()) != null
+        }?.let { GitHubAcceptanceWork.step(it)?.action }
         val criterion = listOf("criterion", "requirement", "id").firstNotNullOfOrNull { key ->
             (missing?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
         }
@@ -788,6 +794,7 @@ internal object GitHubExecutionContinuation {
             recovery.kind == GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME -> "Check the saved remote operation before continuing; its outcome is still unconfirmed."
             recovery.action == "AUTHORIZE_NEW_TIME_WINDOW" -> "The accepted execution window has ended. Authorize a new window to continue the saved work; completed actions do not need to be repeated."
             detail != null -> detail
+            prerequisite != null -> prerequisite
             failures.isNotEmpty() -> GitHubVerificationRecovery.advice(failures)
             criterion != null -> ""
             else -> "Some required checks still need evidence. Review the remaining requirements before continuing; completed actions are saved."

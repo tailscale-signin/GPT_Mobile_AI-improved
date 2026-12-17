@@ -1,6 +1,18 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -115,27 +127,49 @@ internal fun AnswerBars(data: AnswerDataset, indices: List<Int>) {
 internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
     val values = remember(data) { data.rows.map { requireNotNull(AnswerDataset.number(it[1])) } }
     val total = remember(data) { values.fold(BigDecimal.ZERO, BigDecimal::add) }
-    val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.outline)
+    var selection by rememberSaveable(data) { mutableIntStateOf(-1) }
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val colors = (if (dark) listOf(0xFF60A5FA, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFF22D3EE, 0xFFF472B6, 0xFF818CF8, 0xFFA3E635, 0xFFFB923C, 0xFF2DD4BF, 0xFFFCA5A5)
+        else listOf(0xFF1D61B7, 0xFF7043BB, 0xFF087F5B, 0xFF9A5800, 0xFFB72D54, 0xFF087C92, 0xFFAB397D, 0xFF514EB2, 0xFF597B15, 0xFFAD5109, 0xFF087D74, 0xFFAC3A3A)).map { Color(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (total.signum() == 0) "All listed values are zero." else "Share of listed values", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (total.signum() > 0) {
-            Canvas(Modifier.fillMaxWidth().height(12.dp).clearAndSetSemantics {}) {
-                var offset = 0f
-                indices.forEach { index ->
-                    val width = (values[index].toDouble() / total.toDouble()).toFloat() * size.width
-                    drawRect(colors[index % colors.size], topLeft = Offset(offset, 0f), size = Size(width, size.height))
-                    offset += width
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(188.dp).clearAndSetSemantics {}) {
+                    val stroke = 24.dp.toPx()
+                    val inset = stroke / 2
+                    var angle = -90f
+                    indices.forEach { index ->
+                        val sweep = (values[index].toDouble() / total.toDouble() * 360.0).toFloat()
+                        drawArc(colors[index].copy(alpha = if (selection < 0 || selection == index) 1f else 0.28f),
+                            startAngle = angle, sweepAngle = sweep, useCenter = false,
+                            topLeft = Offset(inset, inset), size = Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(stroke))
+                        angle += sweep
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (selection in indices) shareLabel(values[selection], total) else "Total", style = MaterialTheme.typography.titleLarge)
+                    if (selection !in indices) Text(total.stripTrailingZeros().toPlainString(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
             }
         }
         indices.forEach { index ->
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text("${data.rows[index][0]} · ${data.displayedValue(index)}", style = MaterialTheme.typography.bodySmall)
-                DatasetRowNote(data, index)
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { selection = if (selection == index) -1 else index }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(12.dp).clearAndSetSemantics {}) { drawCircle(colors[index]) }
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                    Text("${data.rows[index][0]} · ${data.displayedValue(index)}", style = MaterialTheme.typography.bodySmall)
+                    DatasetRowNote(data, index)
+                }
+                if (total.signum() > 0) Text(shareLabel(values[index], total), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
 }
+
+private fun shareLabel(value: BigDecimal, total: BigDecimal): String =
+    value.multiply(BigDecimal(100)).divide(total, 1, java.math.RoundingMode.HALF_UP).toPlainString() + "%"
 
 @Composable
 internal fun DatasetRowNote(data: AnswerDataset, index: Int) {

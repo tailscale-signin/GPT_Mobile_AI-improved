@@ -145,6 +145,14 @@ internal object GitHubEffectiveRecovery {
             currentRecoveryCode != null && !completedClaimExtractionRepair ->
                 if (currentRecoveryCode == "PROVIDER_WAIT_OUTCOME_UNKNOWN") Decision(Kind.RECONCILE_REMOTE_OUTCOME, "RECONCILE_REMOTE_OUTCOME", "Review uncertain write") else inspection(recoveryAttempt.text("next_action").ifBlank { "REVIEW_SAVED_RECOVERY" })
             capacityBlocked -> inspection("CHANGE_CONTEXT_PLAN")
+            // A typed prerequisite must survive generic incomplete-task wrapping.
+            // These are user-action decisions, not a grant to replay a provider request.
+            !verifiedCompletion && codeCandidates.any { it == "PRIVACY_CONFIGURATION" } ->
+                Decision(Kind.INSPECT_FAILURE, "RETRY_AFTER_CONFIGURATION_CHANGE", "Review the selected provider's privacy configuration")
+            !verifiedCompletion && codeCandidates.any { it == "REPOSITORY_TARGET_UNVERIFIED" } ->
+                Decision(Kind.INSPECT_FAILURE, "CHANGE_REPOSITORY", "Verify the authorized repository and branch")
+            !verifiedCompletion && codeCandidates.any { it == "CONTEXT_CAPACITY_EXCEEDED" } ->
+                Decision(Kind.INSPECT_FAILURE, "CHANGE_CONTEXT_PLAN", "Review the request context budget")
             // An immutable suite cannot resume against a new revision. A generic
             // original acceptance failure must not override its cleanup/restart
             // boundary or promote saved observations into current qualification.
@@ -354,7 +362,14 @@ internal object GitHubEffectiveRecovery {
             "", "NONE", "RESUME_UNFINISHED_WORK", "CONTINUE_FROM_THE_FIRST_UNVERIFIED_CRITERION" -> "INSPECT_EXECUTION_FAILURE"
             else -> action
         },
-        "Review recovery details"
+        when (action) {
+            "RESOLVE_CAPABILITY_PREREQUISITE" -> "Resolve missing execution capability"
+            "RESTORE_REVIEW_COMPARISON_EVIDENCE" -> "Restore the revision-bound review comparison"
+            "RETRY_AFTER_CONFIGURATION_CHANGE" -> "Review the required configuration"
+            "CHANGE_CONTEXT_PLAN", "REPLAN_REQUEST_BUDGET" -> "Review the request context budget"
+            "CHANGE_REPOSITORY" -> "Verify the authorized repository and branch"
+            else -> "Review recovery details"
+        }
     )
 
     private val verificationCodes = setOf(

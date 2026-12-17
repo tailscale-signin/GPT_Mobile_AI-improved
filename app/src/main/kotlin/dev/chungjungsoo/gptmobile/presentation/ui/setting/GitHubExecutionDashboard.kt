@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
 import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
+import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringControlPolicy
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
 import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
@@ -147,12 +149,16 @@ internal fun GitHubExecutionDashboard(
             }
         }
     }
-    val animationsEnabled = motion && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    val displayStatus = boundJob?.let {
+        gatewayDashboardStatus(it.state, it.controls.status == GatewayEngineeringControlPolicy.Status.PAUSED)
+    } ?: projection.status
+    val animationsEnabled = motion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && android.animation.ValueAnimator.areAnimatorsEnabled()
     val currentChecks = live.rows.filter { it.parentId == null && headSha.isNotBlank() && it.headSha.equals(headSha, true) }
     val failedChecks = currentChecks.count { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
     val activeCalls = projection.operations.count { it.state == ExecutionState.RUNNING }
-    val now by produceState(System.currentTimeMillis(), projection.status, lifecycle) {
-        if (projection.status == ExecutionState.RUNNING || projection.status == ExecutionState.WAITING) {
+    val now by produceState(System.currentTimeMillis(), displayStatus, lifecycle, boundJob?.id) {
+        if (boundJob == null && (displayStatus == ExecutionState.RUNNING || displayStatus == ExecutionState.WAITING)) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     value = System.currentTimeMillis()
@@ -161,7 +167,7 @@ internal fun GitHubExecutionDashboard(
             }
         }
     }
-    val critical = projection.status in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
+    val critical = displayStatus in setOf(ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.WAITING, ExecutionState.CANCELLED)
     val objective = projection.runs.firstOrNull()?.let { run -> state.messages.firstOrNull { it.id == run.userMessageId }?.content }
     val hasFailures = projection.failedCalls > 0 || failedChecks > 0
     val sections = remember(layout, visible, hasFailures, projection.operations.isNotEmpty(), boundJob != null) {
@@ -199,7 +205,7 @@ internal fun GitHubExecutionDashboard(
         if (critical || DashboardSection.OVERVIEW in visible) {
             DashboardCard("Execution overview") {
                 Text(
-                    boundJob?.state ?: projection.status.label(),
+                    displayStatus.label(),
                     style = MaterialTheme.typography.headlineSmall,
                     color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
@@ -211,7 +217,7 @@ internal fun GitHubExecutionDashboard(
                             CircularProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.size(42.dp))
                             Text("$done/$total requirements verified")
                         }
-                        projection.status == ExecutionState.RUNNING && animationsEnabled -> {
+                        displayStatus == ExecutionState.RUNNING && animationsEnabled -> {
                             CircularProgressIndicator(modifier = Modifier.size(42.dp))
                             Text("Measuring progress")
                         }
@@ -233,12 +239,23 @@ internal fun GitHubExecutionDashboard(
                 }
                 Text("Intelligence · ${state.profileSettings.intelligenceLevel.name.lowercase().replace('_', ' ')}")
                 Text("Profile · ${profileName ?: "Not selected"}")
-                Text("Execution · ${if (boundJob != null) "Gateway" else "Local or hybrid"}")
+                Text("Execution · ${if (boundJob != null) "Gateway job observed" else "Route not confirmed here"}")
+                boundJob?.let {
+                    Text("Reported Gateway phase · ${it.state}")
+                    it.controls.progressLabel?.let { label -> Text(label, style = MaterialTheme.typography.bodySmall) }
+                }
                 Text("Current operation · ${projection.operations.lastOrNull { it.state == ExecutionState.RUNNING }?.title ?: "None recorded"}")
                 val start = projection.runs.minOfOrNull { it.startedAt ?: it.createdAt }
                 val end = projection.runs.mapNotNull { it.completedAt }.maxOrNull()
-                val elapsedEnd = if (projection.status == ExecutionState.RUNNING || projection.status == ExecutionState.WAITING) now / 1000 else end
-                if (start != null && elapsedEnd != null) Text("Elapsed · ${(elapsedEnd - start).coerceAtLeast(0)} s")
+                val elapsedEnd = if (displayStatus == ExecutionState.RUNNING || displayStatus == ExecutionState.WAITING) now / 1000 else end
+                if (boundJob != null) {
+                    val jobEnd = boundJob.finishedAt ?: boundJob.serverNow
+                    if (jobEnd != null && jobEnd.isFinite() && boundJob.createdAt.isFinite() && jobEnd >= boundJob.createdAt) {
+                        Text("Reported job elapsed · ${(jobEnd - boundJob.createdAt).toLong()} s")
+                    }
+                } else if (start != null && elapsedEnd != null) {
+                    Text("Elapsed · ${(elapsedEnd - start).coerceAtLeast(0)} s")
+                }
                 if (projection.stale) Text("Earlier evidence belongs to ${state.context?.commitSha?.take(8)}", color = MaterialTheme.colorScheme.error)
             }
         }
@@ -249,7 +266,7 @@ internal fun GitHubExecutionDashboard(
                     if (failedChecks > 0) Text("Observed failed CI runs · $failedChecks", color = MaterialTheme.colorScheme.error)
                     if (projection.stale) Text("Evidence belongs to an earlier revision.", color = MaterialTheme.colorScheme.error)
                     if (critical) {
-                        Text("Execution · ${projection.status.label()}")
+                        Text("Execution · ${displayStatus.label()}")
                         if (layout == DashboardLayout.COMPACT || DashboardSection.RECOVERY !in visible) recoveryDetails()
                     }
                 }
@@ -266,7 +283,7 @@ internal fun GitHubExecutionDashboard(
                             Text(objective?.take(2000) ?: "No task selected")
                             Text("${selection.fullName} · ${selection.ref}")
                             Text("Head · ${headSha.take(12).ifBlank { "Not observed" }}")
-                            Text("Phase · ${projection.status.label()}")
+                            Text("Phase · ${displayStatus.label()}")
                         }
                         DashboardSection.TIMELINE -> DashboardCard(section.label) {
                             if (projection.operations.isEmpty()) Text("No recorded operations")
@@ -428,13 +445,13 @@ internal fun GitHubExecutionDashboard(
                                 }
                             }
                         }
-                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0 || live.rows.any { it.status == "failure" && it.headSha.equals(headSha, true) }) {
+                        DashboardSection.ROOT_CAUSE -> if (hasFailures) {
                             DashboardCard(section.label) {
                                 Text("Symptom · ${projection.failedCalls} failed operations")
                                 projection.operations.filter { it.error }.takeLast(5).forEach { operation ->
                                     Text("Evidence · ${operation.title} · ${operation.evidenceId}")
                                 }
-                                live.rows.filter { it.status == "failure" && it.headSha.equals(headSha, true) }.take(5).forEach { row ->
+                                currentChecks.filter { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }.take(5).forEach { row ->
                                     TextButton(onClick = { open(row.url) }) { Text("${row.title} · attempt ${row.attempt}") }
                                 }
                                 Text("Verified cause · Unavailable", color = MaterialTheme.colorScheme.tertiary)
@@ -469,13 +486,13 @@ internal fun GitHubExecutionDashboard(
                         DashboardSection.RECOVERY -> if (critical) {
                             DashboardCard(section.label) {
                                 Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
-                                Text("Interruption · ${projection.status.label()}")
+                                Text("Interruption · ${displayStatus.label()}")
                                 recoveryDetails()
                             }
                         }
-                        DashboardSection.REPORT -> if (projection.status in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) {
+                        DashboardSection.REPORT -> if (displayStatus in setOf(ExecutionState.COMPLETED, ExecutionState.FAILED, ExecutionState.BLOCKED, ExecutionState.CANCELLED)) {
                             DashboardCard(section.label) {
-                                Text("Outcome · ${projection.status.label()}")
+                                Text("Outcome · ${displayStatus.label()}")
                                 Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
                                 Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
                                 Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
@@ -594,6 +611,25 @@ private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) 
     var pan by remember(title) { mutableStateOf(Offset.Zero) }
     var selected by rememberSaveable(title) { mutableStateOf<String?>(null) }
     Text("$title · pinch to zoom and pan", style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { zoom = (zoom / 1.25f).coerceAtLeast(.5f) }, enabled = zoom > .5f) { Text("Zoom out") }
+        TextButton(onClick = { zoom = (zoom * 1.25f).coerceAtMost(2f) }, enabled = zoom < 2f) { Text("Zoom in") }
+        TextButton(onClick = {
+            zoom = 1f
+            pan = Offset.Zero
+        }) { Text("Reset") }
+    }
+    var showNodeList by rememberSaveable(title) { mutableStateOf(false) }
+    TextButton(onClick = { showNodeList = !showNodeList }) { Text(if (showNodeList) "Hide node list" else "Show accessible node list") }
+    if (showNodeList) {
+        nodes.forEach { node ->
+            androidx.compose.runtime.key(node.id) {
+                TextButton(onClick = { selected = node.id }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(node.label + (node.state?.let { " · ${it.label()}" } ?: ""))
+                }
+            }
+        }
+    }
     Box(
         Modifier.fillMaxWidth().height(320.dp).clipToBounds().pointerInput(nodes.size) {
             detectTransformGestures { _, delta, scale, _ ->

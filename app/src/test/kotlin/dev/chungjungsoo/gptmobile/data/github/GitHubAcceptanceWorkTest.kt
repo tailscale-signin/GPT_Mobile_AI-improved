@@ -12,6 +12,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun explicitPrerequisitesOverrideGenericProducerWithoutGrantingMutation() {
+        fun blocked(code: String) = JsonObject(row("criterion", producer = "REVISION_AND_TESTS") + ("blocker_code" to JsonPrimitive(code)))
+        assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(blocked("WORKFLOW_RUN_OR_JOB_REQUIRED"))?.tools)
+        assertEquals(listOf("github_issue"), GitHubAcceptanceWork.step(blocked("MILESTONE_ID_REQUIRED"))?.tools)
+        assertEquals(listOf("github_pr"), GitHubAcceptanceWork.step(blocked("PULL_REQUEST_ID_REQUIRED"))?.tools)
+        assertEquals(listOf("github_context", "github_read"), GitHubAcceptanceWork.step(blocked("REPOSITORY_INPUT_REQUIRED"))?.tools)
+        for (code in listOf("APPROVAL_REQUIRED", "OPERATION_FAILED", "CONTINUATION_REQUIRED", "LIVE_EVIDENCE_REQUIRED", "OPERATION_IDENTITY_REQUIRED")) {
+            assertTrue(code, GitHubAcceptanceWork.step(blocked(code))?.tools?.isEmpty() == true)
+        }
+    }
+
     private fun row(id: String, state: String = "BLOCKED", producer: String = "VALIDATION_JOBS") = buildJsonObject {
         put("id", id)
         put("state", state)

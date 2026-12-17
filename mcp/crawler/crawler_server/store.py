@@ -221,6 +221,9 @@ class Store(IntelligenceStore):
 
     def cached_fetch(self, url, mode, grant, versions, max_age=86400):
         """Reuse one completed single-page acquisition only within its exact access/render scope."""
+        # A replay URL can resolve to a different historical capture on another request.
+        if urlsplit(url).hostname == "web.archive.org":
+            return None
         with self.lock:
             rows = self.db.execute(
                 "SELECT j.id,j.grant_json,d.metadata FROM jobs j JOIN documents d ON d.job_id=j.id "

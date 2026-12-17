@@ -41,7 +41,7 @@ class OpenRouterTurnReasoningTest {
         assertNull(OpenRouterTurnReasoning.request(false, selected, null, false))
         assertNull(OpenRouterTurnReasoning.request(false, selected, advertised, true))
         assertNull(OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningControlAdvertised = false), false))
-        assertEquals("medium", OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningEfforts = setOf("medium")), false)?.effort)
+        assertNull(OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningEfforts = setOf("medium")), false))
         assertEquals("max", OpenRouterTurnReasoning.request(false, selected, advertised.copy(reasoningEfforts = setOf("max", "high")), false)?.effort)
         val binary = advertised.copy(reasoningObjectAdvertised = true, reasoningEfforts = emptySet())
         assertEquals(true, OpenRouterTurnReasoning.request(false, selected, binary, false)?.enabled)

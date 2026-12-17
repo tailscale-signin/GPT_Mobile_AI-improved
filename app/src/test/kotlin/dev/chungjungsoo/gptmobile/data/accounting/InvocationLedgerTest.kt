@@ -476,7 +476,7 @@ class InvocationLedgerTest {
             var reserved: ModelInvocation? = null
             val dao = mockk<InvocationDao>()
             every { dao.recent() } returns flowOf(emptyList())
-            coEvery { dao.reserve(any(), any()) } answers { reserved = firstArg() }
+            coEvery { dao.reserve(any(), any(), any()) } answers { reserved = firstArg() }
             coEvery { dao.save(any()) } answers {
                 saved.add(firstArg())
                 Unit

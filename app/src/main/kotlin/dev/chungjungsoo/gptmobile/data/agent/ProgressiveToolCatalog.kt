@@ -71,7 +71,8 @@ class ProgressiveToolCatalog(
     // Per-session, per-authorized-contract schema proof. It contains no execution
     // evidence or permission grant and is invalidated by live admission changes.
     private val acquiredActions = linkedSetOf<ActionContract>()
-    private var acquiredActionsEpoch: String? = acquisitionState?.invoke()?.revision
+    // Catalog construction must not query unrelated connection readiness.
+    private var acquiredActionsEpoch: String? = null
     private val requirementActions = mutableMapOf<String, Pair<String, String>>()
     private val explicitSelections = linkedSetOf<String>()
     private data class PendingDiscovery(val name: String, val contract: String, val action: String?)

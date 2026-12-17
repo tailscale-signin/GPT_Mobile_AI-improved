@@ -287,7 +287,7 @@ class ToolBatchJournalTest {
                 val write = ProviderEvent.ToolCall("write", "github_write", JsonObject(emptyMap()))
                 assertEquals("TOOL_OUTCOME_UNKNOWN", checkpoint.execute(write) { error("Unknown legacy mutations cannot repeat") }.errorCode)
                 checkpoint.finish()
-                assertEquals(JsonPrimitive(3), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
+                assertEquals(JsonPrimitive(4), Json.parseToJsonElement(file.readText()).jsonObject["schemaVersion"])
                 val reopened = ToolBatchCheckpoint(file, "legacy")
                 assertEquals(1, reopened.recoverySnapshot().unknownCount)
                 assertEquals("TOOL_OUTCOME_UNKNOWN", reopened.execute(write) { error("Migration cannot grant dispatch") }.errorCode)

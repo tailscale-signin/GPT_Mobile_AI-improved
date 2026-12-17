@@ -614,10 +614,14 @@ class MultiEngineSearchTool(
         val recoveredAttempts = mutableMapOf<Int, Response>()
         // Retry only an admitted read member, within the same deadline and child
         // budget. Successful siblings and the original failed receipt remain.
-        if (policy.recoverTransientReadMembers && !focused && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
+        val focusedEvidenceReady = focused && AuthoritativeSearchEvidence.sufficient(
+            query, initial.filterNot { it.result.isError }.flatMap { resultSources(it.result) }
+        )
+        if (policy.recoverTransientReadMembers && !focusedEvidenceReady && operationEffect == ToolOperationEffect.READ_ONLY && initial.none { SearchFailureRecovery.requiresReconciliation(it.result) }) {
             for (index in selected.indices) {
                 val prior = initial[index]
                 if (index in previousEngines || !prior.result.isError || prior.result.errorCode !in setOf("DNS_FAILED", "DNS_RECOVERY", "CONNECTION_FAILED", "STREAM_INTERRUPTED", "TIMEOUT", "UNAVAILABLE", "READ_DEADLINE", "DNS_RESOLUTION_FAILED", "NETWORK_TIMEOUT", "NETWORK_DISCONNECTED", "CONNECTION_ABORTED", "TRANSPORT_EOF", "SERVICE_UNAVAILABLE")) continue
+                if (effort != null && effort.usedSearches >= effort.dispatches) break
                 if (SearchFailureRecovery.blocked(prior.result)) continue
                 if (prior.result.outputBudgetExhausted || prior.result.toolCallBudgetExhausted || prior.result.combinedWorkBudgetExhausted || prior.result.executionReceipt?.get("failed_stage") == JsonPrimitive("search_precheck")) continue
                 if (remainingMillis() <= 0 || !canExecute() || remainingBytes() < 1024) break

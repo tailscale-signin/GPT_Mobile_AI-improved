@@ -53,9 +53,10 @@ class OpenRouterTurnReasoningTest {
         val selected = RequestConstraints(intelligenceEffort = IntelligenceEffort.PRO, profileReasoningPreference = ProfileReasoningPreference(ReasoningMode.OFF, ReasoningPreferenceOrigin.USER))
         assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, selected.copy(maximizeReasoning = true), advertised, false))
         val on = selected.copy(reasoningModeOverride = ReasoningMode.ON)
-        for (role in listOf("intelligence-plan", "intelligence-review")) {
-            assertEquals("low", OpenRouterTurnReasoning.request(false, on.forRole(role), advertised, false)?.effort)
-        }
+        assertEquals("low", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-plan"), advertised, false)?.effort)
+        assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-review"), advertised, false)?.effort)
+        assertEquals("high", OpenRouterTurnReasoning.request(false, on.copy(intelligenceEffort = IntelligenceEffort.DEEP).forRole("intelligence-review"), advertised, false)?.effort)
+        assertEquals(OpenRouterReasoning(enabled = false), OpenRouterTurnReasoning.request(true, selected.forRole("intelligence-review"), advertised, false))
         assertEquals("xhigh", OpenRouterTurnReasoning.request(false, on.forRole("intelligence-repair"), advertised, false)?.effort)
     }
 

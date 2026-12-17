@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "e64f645ab1223713dfcf504f34e5da2f78c6acde8541b53e43c2ab72c4ee7d07",
+  "source_digest": "50b649360535b0e17525474d048f551394489a24742296e6169798dbaf51826d",
   "file_count": 4091,
-  "indexed_line_count": 726847,
+  "indexed_line_count": 726912,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 356,
-      "indexed_line_count": 69903
+      "indexed_line_count": 69940
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 125,
-      "indexed_line_count": 30706
+      "indexed_line_count": 30710
     },
     {
       "id": "mcp_plugins",
@@ -79,7 +79,7 @@
       "id": "model_providers",
       "label": "Model providers and adapters",
       "file_count": 80,
-      "indexed_line_count": 11486
+      "indexed_line_count": 11493
     },
     {
       "id": "models_and_profiles",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 389,
-      "indexed_line_count": 138950
+      "indexed_line_count": 138967
     },
     {
       "id": "authentication_service",
@@ -2071,8 +2071,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "5c40ea1a01d35931f59484cb52fd0e2d3b0828479fc0cfccb9ac5898a1d05aa3",
-      "indexed_lines": 252
+      "sha256": "1d8203355cd48c777ea860aa81d62ef186f5429997209cb861ae961fbd221d9c",
+      "indexed_lines": 264
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceIntent.kt",
@@ -3289,8 +3289,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/RequestConstraints.kt",
       "area_id": "model_providers",
       "kind": "source",
-      "sha256": "a0970780cfc45aea2cdf348978b8fd63abab5a7d34800a76386ba6cee41a8b7b",
-      "indexed_lines": 162
+      "sha256": "5af2bfcc895bdc7dd06d70e2ae24d5ec31d7b2103484761a0a8c10d01f077c21",
+      "indexed_lines": 169
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/provider/ToolRoundInstructions.kt",
@@ -3975,8 +3975,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "29f080f8991bc3ebee43724702cce115f3308b96c9ed837567f394a45b84da15",
-      "indexed_lines": 983
+      "sha256": "8e0d1ccbf33ed83028d9f96106eb0f0f4e0763891dc8062aeb086eb238e9a848",
+      "indexed_lines": 987
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceRecoveryAccess.kt",
@@ -15469,8 +15469,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/ChatRepositoryImpl.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "6aa9d6f6c9b3d1e54da0a1ef80155da04dd9716f3cd9b561deba458c7bfba79b",
-      "indexed_lines": 11486
+      "sha256": "faa97f66e276c5e5c4e7e954825a8dfdf6821bf42940699fe4e7e1e50c075fb6",
+      "indexed_lines": 11511
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/CombinedSettingsSaveJournal.kt",
@@ -27194,8 +27194,8 @@
       "path": "gateway/v14/engineering_backend.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "64a9023a04c8a751e4db7028157234bca18787bfba9dbb4501958caa1d3b4372",
-      "indexed_lines": 2125
+      "sha256": "9981f515d2b3a0dfe44ab1ba459b7329532c833946fee94d9ffcc15913857fa4",
+      "indexed_lines": 2133
     },
     {
       "path": "gateway/v14/engineering_backup.py",
@@ -27278,8 +27278,8 @@
       "path": "gateway/v14/engineering_defaults.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "d65368df4a273d26cfb51f6c4e3e4c4f6597d17395056bffda353d34bb13be9d",
-      "indexed_lines": 48
+      "sha256": "bd4f60bbc4a86d32723a6d89da642fc8b63763f1074aad274eec5dffd452e1e7",
+      "indexed_lines": 57
     },
     {
       "path": "gateway/v14/engineering_diagnostics.py",

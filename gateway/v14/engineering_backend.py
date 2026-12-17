@@ -35,6 +35,7 @@ from v14.evidence import verification_only
 from v14.execution_binding import ExecutionBindingError
 from v14.graph_context import graph_receipt, stage_selection
 from v14.prefix_cache import ENGINEERING_SYSTEM_PREFIX
+from v14.engineering_defaults import review_requirement_index
 
 from v14.engineering_check_inventory import collect as collect_checks, require_current_draft
 from v14 import github_collection, engineering_ci_failure
@@ -924,7 +925,12 @@ class GitHubEngineeringBackend:
                        '"query":"literal text","paths":["exact files"],"path":"exact file","start_line":1,"line_count":80}}. '
                        'At most three calls are available. If synthesis_requested or format_repair is true, return findings and paths using the observations you have. You cannot edit, run commands, approve or publish changes.')
         elif role in {'independent reviewer', 'selected-model reviewer'}:
-            system += 'Perform a separate review pass using the selected model. Inspect the proposed diff and objective for correctness, missing tests, regressions and security issues. Return {"approved":boolean,"issues":[strings]}. This is supplemental same-model review only, never merge authorization or independent model validation.'
+            system += ('Review the proposed diff against the objective and acceptance requirements. '
+                       'Trace changed behavior, relevant callers, error paths and permission boundaries. '
+                       'Match each material finding to a path or retained evidence; distinguish unrun checks from passing checks. '
+                       'Use the requirement index for coverage, and treat missing details as unknown. '
+                       'Return {"approved":boolean,"issues":[strings]}. This is supplemental same-model review only, '
+                       'never merge authorization or independent model validation.')
         else:
             system += ('Return {"changes":[{"path":"...","expected_blob_sha":"exact sha or null for new file",'
                        '"edits":[{"old":"unique exact anchor","new":"replacement"}]}],"summary":"..."}. '
@@ -1033,6 +1039,8 @@ class GitHubEngineeringBackend:
                        **({'inherited_constraints': inherited_constraints, 'recovery_context': recovery_context} if inherited_constraints is not None else {}),
                        'acceptance_window': {'total': len(job['request'].get('acceptance', [])), 'next_offset': 4 if len(job['request'].get('acceptance', [])) > 4 else None},
                        'remaining_requirements': remaining or [],
+                       **({'review_requirement_index': review_requirement_index(requirements)}
+                          if role == 'selected-model reviewer' else {}),
                        'repository_instructions': active_rules, 'user_instructions': job['data'].get('user_instructions', []), 'evidence': evidence, 'historical_memory': historical,
                        'conversation_context': None if scoped_worker else job.get('conversation_context'), 'task_tools': discovery, 'delegated_agents': delegated,
                        **({'task_context': task_context} if task_context is not None and task_context['variant'] != 'CURRENT' else {}),

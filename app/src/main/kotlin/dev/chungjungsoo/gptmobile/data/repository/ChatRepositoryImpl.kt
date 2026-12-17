@@ -8189,14 +8189,39 @@ class ChatRepositoryImpl(
                     check(workspace.protectedSynthesisCheckpoint(key) == value) { "The accepted intelligence policy changed." }
                 }
             },
-            open = { role, instruction, cap -> openPrimarySession(currentRequestTurns, role, textOnly = true, passOutputTokens = cap, extraInstruction = instruction) },
+            open = { role, instruction, cap ->
+                val project = latestUser?.let { knowledge?.scopeForChat(it.chatId) }
+                    ?.takeUnless { it.isTemporary }?.project?.instructions.orEmpty()
+                val helperPrompt = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
+                    platform.systemPrompt,
+                    project,
+                    dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(acceptanceRequest).instruction(),
+                    instruction
+                )
+                openPrimarySession(
+                    currentRequestTurns, role, textOnly = true, passOutputTokens = cap,
+                    preparedPlatform = platform.withSystemPrompt(helperPrompt)
+                )
+            },
             continueWith = { instruction -> prepareContinuedSession(openPrimarySession(currentRequestTurns, "primary", extraInstruction = instruction)) },
-            admit = { _, inputCharacters, outputTokens ->
+            admit = { role, inputCharacters, outputTokens ->
                 dispatchAuthority.validate()
                 val ledger = invocationLedger
-                val estimate = contextPlan.promptTokens.toLong() + (inputCharacters.toLong() + 2) / 3 + outputTokens
+                // The helper has its own compact prompt. The physical serializer still
+                // performs complete admission; this estimate protects the shared run reserve.
+                val project = latestUser?.let { knowledge?.scopeForChat(it.chatId) }
+                    ?.takeUnless { it.isTemporary }?.project?.instructions.orEmpty()
+                val helperBase = dev.chungjungsoo.gptmobile.data.agent.IntelligenceHelperPrompt.build(
+                    platform.systemPrompt, project,
+                    dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(acceptanceRequest).instruction(), ""
+                )
+                val estimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(helperBase).toLong() +
+                    (inputCharacters.toLong() + 2) / 3 + outputTokens + contextPlan.turns.sumOf {
+                        dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(it.userMessage?.content.orEmpty()).toLong()
+                    }
                 val finalReserve = contextPlan.promptTokens.toLong() + resolvedOutputCap
-                ledger != null &&
+                role in dev.chungjungsoo.gptmobile.data.agent.IntelligenceWorkflowSession.ROLES &&
+                    ledger != null &&
                     validateSavedEvidence() &&
                     (
                         budgetSettings.totalRunTokens == Int.MAX_VALUE ||

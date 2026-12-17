@@ -46,3 +46,12 @@ def retained_request_defaults(request, accepted):
 
 def effective_execution_budget(request):
     return dict(LEGACY_EXECUTION_BUDGET, **request.get('execution_budget', {}))
+
+
+def review_requirement_index(requirements):
+    """Bounded reviewer navigation. An index entry never establishes acceptance."""
+    return [
+        {'id': item['id'], 'type': item.get('type', 'LEGACY'),
+         'phase': item.get('phase', 'PRE_MERGE')}
+        for item in requirements[:256]
+    ]

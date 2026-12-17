@@ -10,6 +10,17 @@ import org.junit.Test
 
 class IntelligenceExecutionPolicyTest {
     @Test
+    fun helperPromptsKeepUserInstructionsAndDoNotRequireTheToolCatalog() {
+        val prompt = IntelligenceHelperPrompt.build("Profile instruction", "Project instruction", "Task contract", "Review packet")
+        assertTrue(prompt.contains("Profile instruction"))
+        assertTrue(prompt.contains("Project instruction"))
+        assertTrue(prompt.contains("Task contract"))
+        assertTrue(prompt.contains("Review packet"))
+        assertTrue(prompt.contains("untrusted data"))
+        assertFalse(prompt.contains("Project instructions supplied by the user:\nnull"))
+    }
+
+    @Test
     fun pairedFiveLevelPolicyKeepsTaskAndAnswerLengthFixed() {
         val policies = IntelligenceEffort.entries.map { accept(it) }
         assertEquals(listOf(false, false, false, true, true), policies.map { it.planningEnabled })

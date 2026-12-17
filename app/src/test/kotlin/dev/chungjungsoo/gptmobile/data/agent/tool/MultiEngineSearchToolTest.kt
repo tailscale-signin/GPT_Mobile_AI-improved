@@ -34,6 +34,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {
+        var calls = 0
+        val reader = engine("focused-recovery") { id, _ ->
+            if (++calls == 1) {
+                AgentToolResult(id, ToolResultContent.Text("Temporary DNS failure"), true, errorCode = "DNS_FAILED", dispatched = false)
+            } else {
+                AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."), false)
+            }
+        }.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY)
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) {
+            MultiEngineSearchTool(listOf(reader)).execute("focused-retry", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertFalse(result.isError)
+        assertEquals(2, calls)
+        assertTrue(policy.usedSearches <= policy.dispatches)
+    }
+
     @Test fun aggregateRetainsReadApprovalOnlyForEveryApprovedChildAndEnrichment() {
         fun reader(name: String, approved: Boolean) = engine(name) { id, _ ->
             AgentToolResult(id, ToolResultContent.Text("unused"), false)

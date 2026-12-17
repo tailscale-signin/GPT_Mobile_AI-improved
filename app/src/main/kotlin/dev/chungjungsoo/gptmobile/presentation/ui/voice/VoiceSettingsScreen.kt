@@ -98,7 +98,8 @@ internal data class VoiceSettingsUiState(
     val benchmarkRunning: Boolean = false,
     val speechBackend: VoiceSpeechBackend = VoiceSpeechBackend.DEFAULT,
     val quickReplies: Boolean = true,
-    val translationTextSize: Int = 36
+    val translationTextSize: Int = 36,
+    val bilingualTranslation: Boolean = true
 )
 
 internal class VoiceSettingsActions(
@@ -116,6 +117,7 @@ internal class VoiceSettingsActions(
     val changeCaptions: (Boolean) -> Unit,
     val changeQuickReplies: (Boolean) -> Unit = {},
     val changeTranslationTextSize: (Int) -> Unit = {},
+    val changeBilingualTranslation: (Boolean) -> Unit = {},
     val changeSpokenReplies: (Boolean) -> Unit,
     val changeButtonSounds: (Boolean) -> Unit,
     val selectKokoroThreads: (Int) -> Unit,
@@ -196,7 +198,8 @@ internal fun VoiceSettingsScreen(
                 }
                 VoiceSettingsTab.LANGUAGES -> {
                     VoiceSettingsCard("Reply & translation") { languageContent() }
-                    VoiceSettingsCard("Translation text size") {
+                    VoiceSettingsCard("Translation display") {
+                        VoiceSettingSwitch("Show original speech", state.bilingualTranslation, actions.changeBilingualTranslation)
                         listOf(22, 28, 36, 48).forEach { size ->
                             TextButton(onClick = { actions.changeTranslationTextSize(size) }) { Text("${size} sp" + if (state.translationTextSize == size) " ✓" else "") }
                         }

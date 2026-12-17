@@ -63,7 +63,9 @@ internal interface LocalVoiceRecognitionInput : VoiceRecognitionInput {
     var captureBatchMs: Int
     var translationSensitivity: Boolean
         get() = false
-        set(value) = Unit
+        set(value) {
+            // Platform-owned recognizers do not expose PCM processing.
+        }
     var automaticLanguages: List<String>
         get() = emptyList()
         set(value) {

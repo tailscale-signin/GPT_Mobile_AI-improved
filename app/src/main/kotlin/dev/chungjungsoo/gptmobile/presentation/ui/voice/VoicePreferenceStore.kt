@@ -93,6 +93,7 @@ internal class VoicePreferenceStore internal constructor(
                     .putString("language", value.language).putBoolean("online", value.online)
                     .putBoolean("captions", value.captions).putBoolean("review", value.review)
                     .putBoolean("quick_replies", value.quickReplies).putInt("translation_text_size", value.translationTextSize)
+                    .putBoolean("bilingual_translation", value.bilingualTranslation)
                     .putBoolean("automatic", value.automatic).putFloat("rate", value.rate)
                     .putString("voice", value.voice).putString("recognition_backend", value.recognitionBackend.name)
                     .putString("recognition_model", value.recognitionModel.id).putString("recognition_compute", value.recognitionCompute.name)
@@ -283,6 +284,7 @@ internal fun readVoicePreferences(
         captions = saved["captions"] as? Boolean ?: defaults.captions,
         quickReplies = saved["quick_replies"] as? Boolean ?: defaults.quickReplies,
         translationTextSize = (saved["translation_text_size"] as? Int)?.takeIf { it in setOf(22, 28, 36, 48) } ?: defaults.translationTextSize,
+        bilingualTranslation = saved["bilingual_translation"] as? Boolean ?: defaults.bilingualTranslation,
         review = saved["review"] as? Boolean ?: defaults.review,
         automatic = saved["automatic"] as? Boolean ?: defaults.automatic,
         rate = (saved["rate"] as? Float)?.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: defaults.rate,

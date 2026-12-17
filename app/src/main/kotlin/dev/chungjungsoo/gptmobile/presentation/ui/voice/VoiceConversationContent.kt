@@ -143,6 +143,7 @@ internal data class VoiceConversationUiState(
     val portugueseReplayReady: Boolean = false,
     val quickReplies: Boolean = true,
     val translationTextSize: Int = 36,
+    val bilingualTranslation: Boolean = true,
     val portugueseSetupRequired: Boolean = false
 )
 
@@ -207,7 +208,7 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                     val sourceHeight = maxOf(maxHeight * .30f, firstSourceLine.coerceAtMost(maxHeight))
                     val replyHeight = maxHeight * .48f
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
+                        VoiceTranslationSource(state.session.translationPrompt.takeIf { state.translationMode && state.bilingualTranslation }, state.session.recognitionTranscript, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = sourceHeight))
                         VoiceConversationStatus(state, actions, compact, Modifier.weight(1f).fillMaxWidth())
                         if (state.translationMode || state.textOnlyReply) {
                             VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
@@ -271,8 +272,26 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
     if (!visible) return
     val display = current.takeIf { it.reply.isNotBlank() } ?: previous ?: return
     if (state.translationMode) {
+        var fullScreen by remember { mutableStateOf(false) }
+        if (fullScreen) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { fullScreen = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                        TextButton(onClick = { fullScreen = false }) { Text("Close") }
+                        if (state.bilingualTranslation) state.session.translationPrompt?.text?.let {
+                            Text(it, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp))
+                    }
+                }
+            }
+        }
         Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text("Translation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = { fullScreen = true }) { Text("Full screen") }
             Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp), color = MaterialTheme.colorScheme.onSurface)
         }
     } else {

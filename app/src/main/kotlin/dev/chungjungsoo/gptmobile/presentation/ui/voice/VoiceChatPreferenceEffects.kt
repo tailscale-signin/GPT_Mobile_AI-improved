@@ -103,6 +103,7 @@ internal fun VoiceChatRestorePreferencesEffect(
                 captions = saved.captions
                 savedState.quickReplies.value = saved.quickReplies
                 savedState.translationTextSize.intValue = saved.translationTextSize
+                savedState.bilingualTranslation.value = saved.bilingualTranslation
                 editBeforeSend = saved.review
                 spokenReplies = saved.spokenReplies
                 buttonSounds = saved.buttonSounds

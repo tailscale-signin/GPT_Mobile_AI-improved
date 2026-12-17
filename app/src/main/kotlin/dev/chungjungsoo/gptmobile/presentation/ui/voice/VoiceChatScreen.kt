@@ -201,6 +201,7 @@ internal class VoiceChatSessionSavedState(
     val captions: MutableState<Boolean>,
     val quickReplies: MutableState<Boolean>,
     val translationTextSize: MutableIntState,
+    val bilingualTranslation: MutableState<Boolean>,
     val settingsOpen: MutableState<Boolean>,
     val draft: MutableState<String>,
     val language: MutableState<String>,
@@ -244,6 +245,7 @@ private fun rememberVoiceChatSessionState(initialChatView: Boolean, stores: Voic
     captions = rememberSaveable { mutableStateOf(true) },
     quickReplies = rememberSaveable { mutableStateOf(true) },
     translationTextSize = rememberSaveable { mutableIntStateOf(36) },
+    bilingualTranslation = rememberSaveable { mutableStateOf(true) },
     settingsOpen = rememberSaveable { mutableStateOf(false) },
     draft = rememberSaveable { mutableStateOf("") },
     language = rememberSaveable { mutableStateOf(SpeechLanguages.recognitionDefault()) },
@@ -458,6 +460,7 @@ private fun VoiceChatSessionScreen(
     var captions by savedState.captions
     var quickReplies by savedState.quickReplies
     var translationTextSize by savedState.translationTextSize
+    var bilingualTranslation by savedState.bilingualTranslation
     var settingsOpen by savedState.settingsOpen
     var draft by savedState.draft
     var language by savedState.language
@@ -773,7 +776,7 @@ private fun VoiceChatSessionScreen(
         }
     }
     fun savePreferences() {
-        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
+        voiceSettings.save((voiceSettings.preferences.value ?: VoicePreferences()).copy(language = language, recognitionBackend = recognitionBackend, recognitionModel = recognitionModel, recognitionCompute = recognitionCompute, recognitionComputeAutomatic = recognitionComputeAutomatic, recognitionThreads = recognitionThreads, synthesis = synthesis, replyLanguage = replyLanguage, replyOutput = replyOutput, replyLanguageExplicit = true, portugueseProfile = portugueseProfile, translationMode = translationMode, translationPair = translationPair, captions = captions, quickReplies = quickReplies, translationTextSize = translationTextSize, bilingualTranslation = bilingualTranslation, review = editBeforeSend, rate = rate, kokoroVoice = kokoroVoice, spokenReplies = spokenReplies, kokoroThreads = kokoroThreads, buttonSounds = buttonSounds, pause = pause, performance = performance, speakWhileGenerating = speakWhileGenerating, kokoroBucket = kokoroBucket, incrementalSpeech = incrementalSpeech, nativeModelVariant = nativeModelVariant, tuning = tuning))
     }
     fun useLocalTranslationRecognition() {
         if (!preferencesApplied || !translationMode) return
@@ -1184,6 +1187,7 @@ private fun VoiceChatSessionScreen(
                     captions = captions,
                     quickReplies = quickReplies,
                     translationTextSize = translationTextSize,
+                    bilingualTranslation = bilingualTranslation,
                     spokenReplies = spokenReplies,
                     buttonSounds = buttonSounds,
                     kokoroModel = kokoroModel,
@@ -1261,6 +1265,7 @@ private fun VoiceChatSessionScreen(
                     changeCaptions = ::changeAssistantCaptions,
                     changeQuickReplies = { quickReplies = it; savePreferences() },
                     changeTranslationTextSize = { translationTextSize = it; savePreferences() },
+                    changeBilingualTranslation = { bilingualTranslation = it; savePreferences() },
                     changeSpokenReplies = ::setSpokenReplies,
                     changeButtonSounds = {
                         buttonSounds = it
@@ -1636,6 +1641,7 @@ private fun VoiceChatSessionScreen(
                     captions = captions,
                     quickReplies = quickReplies,
                     translationTextSize = translationTextSize,
+                    bilingualTranslation = bilingualTranslation,
                     session = state,
                     status = status,
                     remaining = remaining,

@@ -49,6 +49,7 @@ internal data class VoicePreferences(
     val captions: Boolean = true,
     val quickReplies: Boolean = true,
     val translationTextSize: Int = 36,
+    val bilingualTranslation: Boolean = true,
     val review: Boolean = false,
     val automatic: Boolean = true,
     val rate: Float = STANDARD_SPEECH_RATE,

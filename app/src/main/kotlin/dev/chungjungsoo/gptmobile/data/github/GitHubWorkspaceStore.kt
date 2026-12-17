@@ -46,7 +46,7 @@ class GitHubWorkspaceStore @Inject constructor(@ApplicationContext context: Cont
 
     suspend fun set(connectionUid: String, selection: GitHubRepositoryContext?) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            preferences.edit().apply {
+            val persisted = preferences.edit().apply {
                 if (selection == null) {
                     remove(connectionUid)
                     if (preferences.getString("last_selected_connection", null) == connectionUid) remove("last_selected_connection")
@@ -54,7 +54,8 @@ class GitHubWorkspaceStore @Inject constructor(@ApplicationContext context: Cont
                     putString(connectionUid, json.encodeToString(selection))
                     putString("last_selected_connection", connectionUid)
                 }
-            }.apply()
+            }.commit()
+            check(persisted) { "Could not persist the selected GitHub workspace." }
         }
     }
 }

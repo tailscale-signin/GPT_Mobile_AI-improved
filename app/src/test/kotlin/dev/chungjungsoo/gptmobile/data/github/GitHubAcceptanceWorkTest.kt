@@ -12,6 +12,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun incompleteMessageNamesBlockedWorkflowPrerequisiteInsteadOfGenericFailure() {
+        val blocked = JsonObject(row("ci") + ("blocker_code" to JsonPrimitive("WORKFLOW_RUN_OR_JOB_REQUIRED")))
+        val report = buildJsonObject {
+            put("task_outcome", "BLOCKED")
+            put("requirements", JsonArray(listOf(blocked)))
+        }
+        val message = GitHubExecutionContinuation.incompleteMessage(report, emptyMap())
+        assertTrue(message.contains("workflow run and executed job"))
+        val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
+        assertTrue(GitHubExecutionContinuation.incompleteMessage(uncertain, emptyMap()).contains("saved remote operation"))
+    }
+
     @Test fun explicitPrerequisitesOverrideGenericProducerWithoutGrantingMutation() {
         fun blocked(code: String) = JsonObject(row("criterion", producer = "REVISION_AND_TESTS") + ("blocker_code" to JsonPrimitive(code)))
         assertEquals(listOf("github_ci"), GitHubAcceptanceWork.step(blocked("WORKFLOW_RUN_OR_JOB_REQUIRED"))?.tools)

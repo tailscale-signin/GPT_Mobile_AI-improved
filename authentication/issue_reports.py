@@ -9,6 +9,7 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -683,6 +684,52 @@ def issue_from_report(values):
     return report_id, {"title": title, "body": f"{body}\n\n{marker(report_id)}"}
 
 
+def report_group_key(values):
+    """Conservative, versioned topic identity; never retain raw titles in the group index."""
+    if values["source"] == "manual":
+        aliases = {"crashes": "crash", "crashed": "crash", "crashing": "crash",
+                   "fails": "fail", "failed": "fail", "failing": "fail", "failure": "fail",
+                   "stopped": "stop", "stops": "stop", "stopping": "stop",
+                   "requests": "request", "errors": "error"}
+        stop = {"a", "an", "the", "please", "my", "this", "some"}
+        def words(text):
+            return [aliases.get(word, word) for word in re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())
+                    if word not in stop]
+        title = words(values["title"])
+        if not title:
+            return None
+        informative = set(title) - {"app", "bug", "issue", "problem", "error", "fail", "crash", "request", "feature", "fix", "add"}
+        identity = ["manual", title]
+        # Generic or very short subjects are not enough to join unrelated reports.
+        if len(informative) < 3:
+            description = words(values["description"])
+            if len(description) < 3:
+                return None
+            identity.append(description)
+    elif values["source"] == "debug":
+        context = values.get("context") or {}
+        diagnostics = (context.get("diagnostics") or {}).get("values") or {}
+        discriminators = {key: diagnostics[key] for key in (
+            "gateway_capability_failure_kind", "read_handle_kind", "acceptance_mismatch",
+            "review_comparison_state", "pending_tool_receipt_state", "tool_budget_kind",
+            "tool_protocol_recovery_outcome", "catalog_selector_state", "tool_reason_code", "incident_phase"
+        ) if key in diagnostics}
+        cause = context.get("originalFailureCode")
+        frames = [frame.rsplit(":", 1)[0] for frame in values.get("frames", [])[:3]]
+        if values["errorCode"] in {"APP_ERROR", "CHAT_FAILED", "TOOL_PRECHECK_FAILED"} and not (cause or frames or discriminators or context.get("exceptionFingerprint")):
+            return None
+        identity = ["debug", values["feature"], values["errorCode"], cause,
+                    values.get("errorType"), context.get("exceptionFingerprint"), frames, discriminators]
+    else:
+        # A mixed reviewed batch is already grouped and must remain intact.
+        return None
+    return hashlib.sha256(json.dumps(["report-group-v1", identity], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+class GroupTargetUnavailable(Exception):
+    """The canonical issue is confirmed closed; no comment was dispatched."""
+
+
 class GitHubRequestError(Exception):
     def __init__(self, status=0, retry_after=0):
         self.status, self.retry_after = status, retry_after
@@ -785,6 +832,52 @@ class GitHubIssuePublisher:
             raise GitHubRequestError()
         return number
 
+    def append(self, number, issue, owner_id):
+        token = self._installation_token()
+        target = self._request(f"/repos/{REPOSITORY}/issues/{number}", token)
+        if not isinstance(target, dict) or target.get("number") != number or "pull_request" in target:
+            raise GitHubRequestError()
+        author, body = target.get("user"), target.get("body")
+        if not isinstance(author, dict) or author.get("login") != self.bot_login or not isinstance(body, str) or not body.rstrip().endswith("\n" + marker(owner_id)):
+            raise GitHubRequestError()
+        if target.get("state") == "closed":
+            raise GroupTargetUnavailable()
+        if target.get("state") != "open":
+            raise GitHubRequestError()
+        try:
+            result = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments", token, {"body": issue["body"]})
+        except GitHubRequestError as error:
+            if error.status in (401, 403, 404, 410, 429):
+                raise ReportError(503, "GITHUB_UNAVAILABLE", max(60, error.retry_after)) from None
+            if error.status == 422:
+                raise ReportError(422, "GITHUB_REJECTED") from None
+            raise
+        if not isinstance(result, dict) or not self._comment_matches(result, number, issue["body"]):
+            raise GitHubRequestError()
+        return number
+
+    def _comment_matches(self, comment, number, body=None, report_id=None):
+        user = comment.get("user")
+        content = comment.get("body")
+        return (isinstance(user, dict) and user.get("login") == self.bot_login
+                and comment.get("issue_url") == f"https://api.github.com/repos/{REPOSITORY}/issues/{number}"
+                and isinstance(content, str)
+                and (content == body if body is not None else content.rstrip().endswith("\n" + marker(report_id))))
+
+    def find_comment(self, report_id, created, number):
+        token = self._installation_token()
+        since = datetime.fromtimestamp(created - 300, timezone.utc).isoformat()
+        for page in range(1, 4):
+            query = urllib.parse.urlencode({"since": since, "per_page": 100, "page": page})
+            comments = self._request(f"/repos/{REPOSITORY}/issues/{number}/comments?{query}", token)
+            if not isinstance(comments, list):
+                raise GitHubRequestError()
+            if any(isinstance(comment, dict) and self._comment_matches(comment, number, report_id=report_id) for comment in comments):
+                return number
+            if len(comments) < 100:
+                break
+        return None
+
     def find(self, report_id, created):
         since = datetime.fromtimestamp(created - 300, timezone.utc).isoformat()
         token = self._installation_token()
@@ -815,6 +908,8 @@ class IssueReporter:
             db.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, digest TEXT, phase TEXT, created INTEGER, retry_at INTEGER, number INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS report_admission (client TEXT, created INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS github_cooldown (id INTEGER PRIMARY KEY, retry_at INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS report_groups (group_key TEXT PRIMARY KEY, owner_id TEXT NOT NULL, number INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS report_group_targets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, number INTEGER NOT NULL)")
         path.chmod(0o600)
 
     @contextmanager
@@ -826,6 +921,7 @@ class IssueReporter:
         report_id, issue = issue_from_report(values)
         digest = hashlib.sha256(json.dumps(issue, sort_keys=True).encode()).hexdigest()
         now = int(self.clock())
+        group_key = report_group_key(values) if callable(getattr(self.publisher, "append", None)) and callable(getattr(self.publisher, "find_comment", None)) else None
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT digest, phase, created, retry_at, number FROM reports WHERE id = ?", (report_id,)).fetchone()
@@ -848,19 +944,46 @@ class IssueReporter:
             wait = max(retry_at, upstream[0] if upstream else 0) - now
             if wait > 0:
                 raise ReportError(503, "RETRY_LATER", wait)
+            target = db.execute("SELECT owner_id, number FROM report_group_targets WHERE id = ?", (report_id,)).fetchone()
+            if phase == "ready" and target is None and group_key:
+                group = db.execute("SELECT owner_id, number FROM report_groups WHERE group_key = ?", (group_key,)).fetchone()
+                if group is None:
+                    db.execute("INSERT INTO report_groups VALUES (?, ?, NULL)", (group_key, report_id))
+                elif group[0] != report_id:
+                    if group[1] is None:
+                        # Another report owns the first create. Do not race it.
+                        raise ReportError(503, "RETRY_LATER", RETRY_LEASE)
+                    target = group
+                    db.execute("INSERT INTO report_group_targets VALUES (?, ?, ?)", (report_id, *target))
             # Commit the dispatch lease before making a network call. Expired or
             # ambiguous leases can only reconcile the original write.
             lease = now + RETRY_LEASE
             db.execute("UPDATE reports SET phase = 'dispatching', retry_at = ? WHERE id = ?", (lease, report_id))
 
         try:
-            number = self.publisher.create(issue) if phase == "ready" else self.publisher.find(report_id, created)
+            if target is not None:
+                number = (self.publisher.append(target[1], issue, target[0]) if phase == "ready"
+                          else self.publisher.find_comment(report_id, created, target[1]))
+            else:
+                number = self.publisher.create(issue) if phase == "ready" else self.publisher.find(report_id, created)
+        except GroupTargetUnavailable:
+            # The GET established that the old issue is closed before a comment was
+            # sent. Rotate the group without reusing an uncertain write.
+            with self._db() as db:
+                changed = db.execute("UPDATE reports SET phase = 'ready', retry_at = 0 WHERE id = ? AND phase = 'dispatching' AND retry_at = ?",
+                                     (report_id, lease)).rowcount
+                if changed:
+                    db.execute("DELETE FROM report_group_targets WHERE id = ?", (report_id,))
+                    db.execute("DELETE FROM report_groups WHERE owner_id = ? AND number = ?", target)
+            raise ReportError(503, "RETRY_LATER", 1) from None
         except ReportError as error:
             retry = int(self.clock()) + error.retry_after
             with self._db() as db:
                 next_phase = phase if error.status != 422 else "rejected"
                 db.execute("UPDATE reports SET phase = ?, retry_at = ? WHERE id = ? AND phase = 'dispatching' AND retry_at = ?",
                            (next_phase, retry, report_id, lease))
+                if error.status == 422:
+                    db.execute("DELETE FROM report_groups WHERE owner_id = ? AND number IS NULL", (report_id,))
                 if error.retry_after:
                     self._cooldown(db, retry)
             raise
@@ -874,6 +997,7 @@ class IssueReporter:
             raise ReportError(503, "AWAITING_GITHUB_RECEIPT", RETRY_LEASE)
         with self._db() as db:
             db.execute("UPDATE reports SET phase = 'done', number = ?, retry_at = 0 WHERE id = ? AND phase != 'done'", (number, report_id))
+            db.execute("UPDATE report_groups SET number = ? WHERE owner_id = ? AND number IS NULL", (number, report_id))
         return number
 
     @staticmethod

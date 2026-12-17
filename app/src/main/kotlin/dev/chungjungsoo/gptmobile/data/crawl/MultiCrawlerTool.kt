@@ -145,12 +145,34 @@ internal class MultiCrawlerTool(
             val cursor = (arguments["cursor"] as? JsonPrimitive)?.intOrNull ?: 0
             require(cursor in 0..state.pageIds.size) { "Invalid results cursor" }
             check(allowed()) { "Crawler permission changed; retained evidence is unavailable in this scope" }
-            val pages = if (action in setOf("status", "pause", "cancel")) emptyList() else state.pageIds.drop(cursor).take(5).mapNotNull { store.page(scope, it) }
-            if (created?.reuse != null) check(pages.all { page -> engines.firstOrNull { it.id == page.engine }?.allowed() == true }) { "Crawler source permission changed before replay" }
+            val includePages = action !in setOf("status", "pause", "cancel")
+            // Inspect the bounded manifest, not only the requested display window. An old
+            // COMPLETED receipt cannot certify deleted, corrupt or truncated source records.
+            val missing = mutableSetOf<String>()
+            val partial = mutableSetOf<String>()
+            val pages = mutableListOf<CrawlPage>()
+            val windowEnd = minOf(cursor + 5, state.pageIds.size)
+            for ((index, sourceId) in state.pageIds.withIndex()) {
+                val page = store.page(scope, sourceId)
+                if (page == null) {
+                    missing += sourceId
+                } else {
+                    if (page.truncated) partial += sourceId
+                    if (includePages && index in cursor until windowEnd) pages += page
+                }
+            }
+            check(pages.all { page -> engines.firstOrNull { it.id == page.engine }?.allowed() == true }) { "Crawler source permission changed before retained evidence delivery" }
             check(allowed()) { "Crawler permission changed before retained evidence delivery" }
+            val observed = state.copy(
+                missingSourceIds = missing,
+                partialSourceIds = partial,
+                state = if (state.state == "COMPLETED" && (missing.isNotEmpty() || partial.isNotEmpty())) "PARTIAL" else state.state,
+                notice = if (missing.isNotEmpty()) "Some committed source records are missing or corrupt; complete retrieval cannot be verified." else state.notice
+            )
             val cacheObservation = mapOf("cacheHitsDuringInvocation" to JsonPrimitive((state.cacheHits - job.cacheHits).coerceAtLeast(0)), "jobReuse" to JsonPrimitive(reuse ?: "NONE"))
-            val payload = JsonObject(result(state, pages, cursor, false) + cacheObservation)
-            return AgentToolResult(callId, ToolResultContent.Json(payload), false, retainedContent = ToolResultContent.Json(JsonObject(result(state, pages, cursor, true) + cacheObservation)), sharedResult = reuse != null || action in setOf("status", "results"), dispatched = reuse == null && action !in setOf("status", "results"))
+            val nextCursor = (if (includePages) windowEnd else cursor).takeIf { it < state.pageIds.size }
+            val payload = JsonObject(result(observed, pages, nextCursor, false) + cacheObservation)
+            return AgentToolResult(callId, ToolResultContent.Json(payload), false, retainedContent = ToolResultContent.Json(JsonObject(result(observed, pages, nextCursor, true) + cacheObservation)), sharedResult = reuse != null || action in setOf("status", "results"), dispatched = reuse == null && action !in setOf("status", "results"))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -232,7 +254,14 @@ internal class MultiCrawlerTool(
                         if (job.pendingAnalysis.isNotEmpty() && intelligence != null) {
                             for (sourceId in job.pendingAnalysis) {
                                 check(allowed()) { "Crawler permission changed" }
-                                val saved = store.page(scope, sourceId) ?: continue
+                                val saved = store.page(scope, sourceId)
+                                if (saved == null) {
+                                    store.update(job.id) { previous ->
+                                        val current = requireNotNull(previous)
+                                        current.copy(pendingAnalysis = current.pendingAnalysis - sourceId, missingSourceIds = current.missingSourceIds + sourceId)
+                                    }
+                                    continue
+                                }
                                 finishAnalysis(job, intelligence.process(saved, job.query), cancelled)
                             }
                             if (requireNotNull(store.read(job.id)).pendingAnalysis.isNotEmpty()) break
@@ -260,20 +289,26 @@ internal class MultiCrawlerTool(
             }
             refreshProgress(original.id)
             val saved = requireNotNull(store.read(original.id))
-            val knownPartial = saved.pageIds.mapNotNull { store.page(scope, it)?.takeIf(CrawlPage::truncated)?.sourceId }.toSet()
+            val knownPartial = mutableSetOf<String>()
+            val knownMissing = mutableSetOf<String>()
+            for (sourceId in saved.pageIds) {
+                val page = store.page(scope, sourceId)
+                if (page == null) knownMissing += sourceId else if (page.truncated) knownPartial += sourceId
+            }
             return store.update(original.id) { current ->
                 val job = requireNotNull(current)
                 val terminal = job.frontier.none { it.url !in job.visited } || job.visited.size >= job.maxPages
                 val partialSources = job.partialSourceIds + knownPartial
                 job.copy(
                     partialSourceIds = partialSources,
+                    missingSourceIds = knownMissing,
                     state = when {
                         cancelled.get() || job.state == "CANCELLED" -> "CANCELLED"
                         original.id in pauses -> "PAUSED"
                         job.pendingAnalysis.isNotEmpty() -> "PAUSED"
-                        job.state == "COMPLETED" && partialSources.isEmpty() && job.failures.isEmpty() -> "COMPLETED"
+                        job.state == "COMPLETED" && partialSources.isEmpty() && knownMissing.isEmpty() && job.failures.isEmpty() -> "COMPLETED"
                         job.state == "COMPLETED" -> "PARTIAL"
-                        terminal && job.failures.isEmpty() && partialSources.isEmpty() -> "COMPLETED"
+                        terminal && job.failures.isEmpty() && partialSources.isEmpty() && knownMissing.isEmpty() -> "COMPLETED"
                         terminal -> "PARTIAL"
                         else -> "PAUSED"
                     },
@@ -284,6 +319,7 @@ internal class MultiCrawlerTool(
                         job.pendingAnalysis.isNotEmpty() -> "Gateway inference is awaiting reconciliation; resume checks the original operations"
                         !finished -> "Time slice finished; resume to continue from committed pages"
                         !allowedSnapshot(job) -> "Permission or selection changed"
+                        knownMissing.isNotEmpty() && terminal -> "Some committed source records are missing or corrupt; complete retrieval cannot be verified."
                         partialSources.isNotEmpty() && terminal -> "Some sources contain partial text; retained evidence does not establish complete retrieval."
                         else -> job.notice
                     }
@@ -505,7 +541,7 @@ internal class MultiCrawlerTool(
         }
         return policy.allows(url)
     }
-    private fun result(job: CrawlJob, pages: List<CrawlPage>, cursor: Int, full: Boolean): JsonObject = buildJsonObject {
+    private fun result(job: CrawlJob, pages: List<CrawlPage>, nextCursor: Int?, full: Boolean): JsonObject = buildJsonObject {
         put("jobId", job.id)
         put("state", job.state)
         put("visitedPages", job.visited.size)
@@ -515,6 +551,8 @@ internal class MultiCrawlerTool(
         put("readerAttempts", job.readerAttempts)
         put("recoveredReads", job.recoveredReads)
         put("partialSources", job.partialSourceIds.size)
+        put("missingSources", job.missingSourceIds.size)
+        if (full) put("missingSourceIds", JsonArray(job.missingSourceIds.map(::JsonPrimitive)))
         put("contractSkips", job.readerHealth.values.sumOf { it.contractSkips })
         if (full) put("readerHealth", Json.parseToJsonElement(Json.encodeToString(job.readerHealth)))
         put("cacheHits", job.cacheHits)
@@ -554,7 +592,7 @@ internal class MultiCrawlerTool(
             )
         )
         put("failures", Json.parseToJsonElement(Json.encodeToString(job.failures)))
-        if (cursor + pages.size < job.pageIds.size) put("nextCursor", cursor + pages.size)
+        nextCursor?.let { put("nextCursor", it) }
         put("evidenceOutcome", if (job.state == "COMPLETED") "SUCCESS" else "PARTIAL")
     }
     companion object {

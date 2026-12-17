@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 
 /** A durable pointer to canonical evidence. It contains no source body or execution authority. */
 @Serializable
-internal data class SharedEvidenceReference(
+data class SharedEvidenceReference(
     val id: String,
     val domain: String,
     val sourceId: String,

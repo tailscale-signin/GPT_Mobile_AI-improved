@@ -7,18 +7,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +34,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun StatisticalAnswerChart(data: AnswerDataset) {
     val scatter = data.type == "scatter"
+    val band = data.type == "band"
+    var showBand by rememberSaveable(data) { mutableStateOf(true) }
     val xScale = remember(data) { if (scatter) data.statisticalScale(listOf(0)) else null }
     val yScale = remember(data) { data.statisticalScale(if (scatter) listOf(1) else listOf(1, 2, 3)) }
     val points = remember(data, xScale, yScale) {
@@ -48,6 +53,7 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!scatter) Text(data.intervalLabel, style = MaterialTheme.typography.labelMedium)
+        if (band) FilterChip(selected = showBand, onClick = { showBand = !showBand }, label = { Text("Show uncertainty") })
         Text("${data.columns[1]}: ${yScale.minimum.stripTrailingZeros().toPlainString()} to ${yScale.maximum.stripTrailingZeros().toPlainString()} ${data.valueUnit}".trimEnd(),
             style = MaterialTheme.typography.labelSmall)
         Canvas(Modifier.fillMaxWidth().height(210.dp)
@@ -74,10 +80,27 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
                 drawLine(grid, Offset(px(0f), py(f)), Offset(px(1f), py(f)))
                 if (scatter) drawLine(grid, Offset(px(f), py(0f)), Offset(px(f), py(1f)))
             }
+            if (band) {
+                fun bound(i: Int, column: Int): Float =
+                    py(1f - yScale.position(requireNotNull(AnswerDataset.number(data.rows[i][column]))))
+                if (showBand) {
+                    val region = Path().apply {
+                        moveTo(px(points.first().x), bound(0, 3))
+                        for (i in 1 until points.size) lineTo(px(points[i].x), bound(i, 3))
+                        for (i in points.indices.reversed()) lineTo(px(points[i].x), bound(i, 2))
+                        close()
+                    }
+                    drawPath(region, color.copy(alpha = 0.22f))
+                }
+                for (i in 1 until points.size) {
+                    drawLine(color, Offset(px(points[i - 1].x), py(points[i - 1].y)),
+                        Offset(px(points[i].x), py(points[i].y)), strokeWidth = 2.5.dp.toPx())
+                }
+            }
             points.forEachIndexed { i, point ->
                 val tint = if (i == index) highlight else color
                 val x = px(point.x)
-                if (!scatter) {
+                if (!scatter && !band) {
                     val row = data.rows[i]
                     val low = py(1f - yScale.position(requireNotNull(AnswerDataset.number(row[2]))))
                     val high = py(1f - yScale.position(requireNotNull(AnswerDataset.number(row[3]))))

@@ -49,9 +49,17 @@ internal class VoiceCaptionDeliveryMailbox<T : Any> {
     fun take(): T? = pending.getAndSet(null)
 }
 
-/** One final settling opportunity on the normal audio route; never bypass platform focus. */
+/** Bounded settling opportunities on the normal audio route; never bypass platform focus. */
 internal fun voiceReplyFocusRetryDelay(attempt: Int, mode: Int?): Long? =
-    kokoroFocusRetryDelay(attempt, mode) ?: 1_500L.takeIf { attempt == 3 && mode == AudioManager.MODE_NORMAL }
+    kokoroFocusRetryDelay(attempt, mode) ?: if (mode == AudioManager.MODE_NORMAL) {
+        when (attempt) {
+            3 -> 1_500L
+            4 -> 2_500L
+            else -> null
+        }
+    } else {
+        null
+    }
 
 internal fun createKokoroVoiceOutput(
     context: Context,
@@ -1104,7 +1112,11 @@ internal class KokoroVoiceOutput(
                         } else {
                             "Android audio focus is unavailable. Reopen Voice to replay this reply."
                         }
-                        main.post { fail(playback, "audio_focus_denied", message, canFallback = false, cause = focusRequest.exceptionOrNull()) }
+                        main.post {
+                            if (active === playback && !synthesisStarted) {
+                                fail(playback, "audio_focus_denied", message, canFallback = false, cause = focusRequest.exceptionOrNull())
+                            }
+                        }
                     }
                 }
             }

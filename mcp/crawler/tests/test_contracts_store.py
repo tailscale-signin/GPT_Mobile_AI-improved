@@ -24,14 +24,14 @@ class DurableCrawlerTest(unittest.TestCase):
         args = {"seeds": ["https://example.org/guide"], "idempotencyKey": key, **changes}
         return self.store.start(request("start", args), self.grant)
 
-    def publish(self, job, text="A legitimate short page.", links=()):
+    def publish(self, job, text="A legitimate short page.", links=(), retrieval_status="readable"):
         claim = self.store.claim(job, self.grant)
         attempt = self.store.reserve_request(job, self.grant, claim["generation"], claim["url"])
         self.store.record_bytes(attempt, len(text.encode()), len(text.encode()))
         self.store.finish_attempt(attempt)
         revision = digest(claim["url"] + text)
         document = {"sourceId": digest(claim["url"]), "documentRevision": revision, "contentHash": digest(text), "text": text,
-                    "requestedUrl": claim["url"], "coverage": {"fullText": None, "abstractOnly": None}}
+                    "requestedUrl": claim["url"], "retrievalStatus": retrieval_status, "coverage": {"fullText": None, "abstractOnly": None}}
         self.store.publish(claim, self.grant, document, text.encode(), links)
         return claim
 
@@ -39,6 +39,19 @@ class DurableCrawlerTest(unittest.TestCase):
         with self.assertRaises(CrawlerError) as caught:
             callback()
         self.assertEqual(code, caught.exception.code)
+
+    def test_partial_and_unknown_captures_do_not_satisfy_source_goal(self):
+        for key, retrieval_status, expected in (("partial", "partial", "partial"),
+                                                ("unknown", None, "partial"),
+                                                ("readable", "readable", "complete")):
+            job = self.start(key=key, sourceGoal=1)
+            self.publish(job, retrieval_status=retrieval_status)
+            self.store.finish(job, self.grant, "frontier_exhausted")
+            status = self.store.status(job, self.grant)
+            self.assertEqual(expected, status["outcome"])
+            self.assertEqual(1, status["progress"]["newDocuments"])
+            self.assertEqual(int(retrieval_status == "readable"), status["progress"]["readableNewDocuments"])
+            self.assertEqual(int(retrieval_status != "readable"), status["progress"]["partialOrUnknownNewDocuments"])
 
     def test_resume_references_content_and_parent_deletion_keeps_child_evidence(self):
         job = self.start()

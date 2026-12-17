@@ -43,6 +43,44 @@ class CapturedExtractionTest(unittest.TestCase):
                 Extractor().extract(self.response(body, "application/problem+json"), "scope", threading.Event())
             self.assertEqual("PARSE_FAILED", caught.exception.code)
 
+    def test_captured_tables_and_markdown_preserve_text(self):
+        for body, mime, method in (
+            (b'name,value\n"A, B",42', "text/csv", "structured_table"),
+            (b'name\tvalue\nA\t42', "text/tab-separated-values", "structured_table"),
+            (b'# Source\n\nRetained paragraph.', "text/markdown", "markdown"),
+        ):
+            document, links = Extractor().extract(self.response(body, mime), "scope", threading.Event())
+            self.assertEqual(body.decode(), document["text"])
+            self.assertEqual(method, document["method"])
+            self.assertEqual([], links)
+            self.assertFalse(document["coverage"]["discoveryOnly"])
+
+    def test_delimited_table_invalid_suffix_is_rejected(self):
+        with self.assertRaises(CrawlerError) as caught:
+            Extractor().extract(self.response(b'name,value\nA,42\n"unclosed', "text/csv"), "scope", threading.Event())
+        self.assertEqual("PARSE_FAILED", caught.exception.code)
+
+    def test_feed_and_sitemap_links_are_bounded_discovery_not_article_evidence(self):
+        for body, mime, method, links in (
+            (b'<rss><channel><item><link>https://example.org/news</link></item></channel></rss>', "application/rss+xml", "rss_index", ["https://example.org/news"]),
+            (b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="/story"/><link rel="self" href="/entry"/></entry></feed>', "application/atom+xml", "atom_index", ["https://example.org/story"]),
+            (b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.org/guide</loc></url></urlset>', "application/xml", "sitemap_index", ["https://example.org/guide"]),
+        ):
+            document, actual = Extractor().extract(self.response(body, mime), "scope", threading.Event())
+            self.assertEqual(method, document["method"])
+            self.assertTrue(document["coverage"]["discoveryOnly"])
+            self.assertEqual(links, actual)
+            self.assertEqual(body.decode(), document["text"])
+        xml = ("<urlset>" + "".join(f"<url><loc>https://example.org/{i}</loc></url>" for i in range(1005)) + "</urlset>").encode()
+        _, actual = Extractor().extract(self.response(xml, "text/xml"), "scope", threading.Event())
+        self.assertEqual(1000, len(actual))
+
+    def test_xml_entity_declarations_are_rejected_without_external_access(self):
+        body = b'<!DOCTYPE rss [<!ENTITY external SYSTEM "file:///etc/passwd">]><rss>&external;</rss>'
+        with self.assertRaises(CrawlerError) as caught:
+            Extractor().extract(self.response(body, "application/rss+xml"), "scope", threading.Event())
+        self.assertEqual("PARSE_FAILED", caught.exception.code)
+
     def test_payment_required_is_a_typed_source_refusal(self):
         response = CapturedResponse("https://example.org/article", "https://example.org/article", 402,
                                     {"content-type": "text/plain"}, b"Payment required", ("attempt",))

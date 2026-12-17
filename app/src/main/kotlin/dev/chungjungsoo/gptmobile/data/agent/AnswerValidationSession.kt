@@ -94,7 +94,7 @@ internal class AnswerValidationSession(
                 }.collect { event ->
                     when (event) {
                         is ProviderEvent.TextDelta -> {
-                            check(text.length.toLong() + event.text.length <= (maximumCharacters.takeIf { it > 0 }?.toLong() ?: 1_048_576L)) { "Answer exceeds the safe validation buffer." }
+                            if (text.length.toLong() + event.text.length > (maximumCharacters.takeIf { it > 0 }?.toLong() ?: 1_048_576L)) throw AnswerValidationCapacityExceeded()
                             text.append(event.text)
                             if (candidateLineage == null) {
                                 candidateLineage = event.lineage
@@ -135,6 +135,8 @@ internal class AnswerValidationSession(
             } catch (cancelled: CancellationException) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { save(if (attempt == 0) text.toString().ifBlank { retained } else retained, false) }
                 throw cancelled
+            } catch (_: AnswerValidationCapacityExceeded) {
+                failure = validationFailure("ANSWER_VALIDATION_CAPACITY", "The answer exceeded its bounded validation buffer. The existing draft is retained without claiming completion.", invocationId = candidateLineage?.takeUnless { mixedLineage }?.invocationId)
             }
             val internalStructuredToolRound = toolRound && attempt == 0 && structuredMapping && active.handlesToolsInternally
             if (toolRound && attempt == 0 && !internalStructuredToolRound) {
@@ -237,6 +239,8 @@ internal class AnswerValidationSession(
             }
         }
     }
+
+    private class AnswerValidationCapacityExceeded : IllegalStateException("ANSWER_VALIDATION_CAPACITY")
 
     private class AnswerRevisionOwnerChanged : IllegalStateException("ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved.")
 

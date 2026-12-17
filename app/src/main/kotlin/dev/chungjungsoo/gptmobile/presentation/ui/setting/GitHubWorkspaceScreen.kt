@@ -706,19 +706,42 @@ fun GitHubWorkspaceScreen(
                                             )
                                         }
                                     }
-                                    GitHubRepositoryStatusPanel(
-                                        connection,
-                                        selection,
-                                        state.pullRequests,
-                                        viewModel::loadPullRequests,
-                                        chatId = visibleProgrammer.chatId,
-                                        profile = statusProfile,
-                                        graphContext = mapContext.takeUnless { privateWorkspace },
-                                        allowGatewayInventory = !privateWorkspace,
-                                        model = statusModel,
-                                        graphProfile = repositoryGraphProfile,
-                                        onConfigureGateway = { tab = 5 },
-                                        actions = statusActions
+                                    val dashboardJob = engineering.bindings.lastOrNull {
+                                        it.chatId == visibleProgrammer.chatId &&
+                                            it.job?.repository.equals(selection.fullName, ignoreCase = true) &&
+                                            it.job?.branch == selection.ref
+                                    }?.job
+                                    GitHubExecutionDashboard(
+                                        state = visibleProgrammer,
+                                        selection = selection,
+                                        headSha = state.headSha,
+                                        job = dashboardJob,
+                                        endpoint = connection.endpointUrl,
+                                        profileName = statusProfile?.name,
+                                        connection = connection,
+                                        statusModel = statusModel,
+                                        pulls = state.pullRequests,
+                                        refreshPulls = viewModel::loadPullRequests,
+                                        repositoryDetails = {
+                                            GitHubRepositoryStatusPanel(
+                                                connection,
+                                                selection,
+                                                state.pullRequests,
+                                                viewModel::loadPullRequests,
+                                                chatId = visibleProgrammer.chatId,
+                                                profile = statusProfile,
+                                                graphContext = mapContext.takeUnless { privateWorkspace },
+                                                allowGatewayInventory = !privateWorkspace,
+                                                model = statusModel,
+                                                graphProfile = repositoryGraphProfile,
+                                                onConfigureGateway = { tab = 5 },
+                                                actions = statusActions,
+                                                observeLiveStatus = false
+                                            )
+                                        },
+                                        recoveryDetails = {
+                                            TextButton(onClick = { taskDetailsOpen = true }) { Text("Open task recovery controls") }
+                                        }
                                     )
                                     OutlinedButton(onClick = { taskDetailsOpen = !taskDetailsOpen }, modifier = Modifier.fillMaxWidth()) {
                                         Text(if (taskDetailsOpen) "Hide task details" else "Task details")

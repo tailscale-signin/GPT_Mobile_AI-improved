@@ -626,7 +626,7 @@
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubSourceDeliveryDetails.kt":"23a759db9fa8fced1abc8fa16ceea643ca935e72",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceConversationPresentation.kt":"62eb86848656f2a17ca044b5494f0bb847f54621",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspacePicker.kt":"0cbcba1c7775d0ba032f234dda901dfe24c16286",
-"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt":"35334478b515de9a0ef87018fa1a6274ea84b23a",
+"app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubWorkspaceScreen.kt":"8b7c1a2c38ca4bd8919ce501c7f0c16957eb1498",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/LocalRuntimeSettingsViewModel.kt":"5caea9122322afb8837433c9508ede22ddea336e",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PhoneOptimizationPanel.kt":"ebadbdf3d694a02dbf7e6767b5753dd160ec8fdd",
 "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/PhoneOptimizationPreview.kt":"b7a696181af4452e465c02da33f94b862160dc1a",

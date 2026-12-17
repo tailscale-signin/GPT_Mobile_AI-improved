@@ -82,7 +82,7 @@ internal fun rememberGitHubStatusActions(model: GitHubLiveStatusViewModel, conne
 }
 
 @Composable
-internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: GitHubRepositoryContext, pulls: List<JsonObject>, refreshPulls: () -> Unit, chatId: Int? = null, profile: PlatformV2? = null, graphContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, model: GitHubLiveStatusViewModel = hiltViewModel(), graphProfile: PlatformV2? = null, onConfigureGateway: (() -> Unit)? = null, actions: GitHubStatusActions? = null, allowGatewayInventory: Boolean = true, progressModel: GitHubProgressViewModel = hiltViewModel()) {
+internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: GitHubRepositoryContext, pulls: List<JsonObject>, refreshPulls: () -> Unit, chatId: Int? = null, profile: PlatformV2? = null, graphContext: dev.chungjungsoo.gptmobile.data.github.GitHubConversationContext? = null, model: GitHubLiveStatusViewModel = hiltViewModel(), graphProfile: PlatformV2? = null, onConfigureGateway: (() -> Unit)? = null, actions: GitHubStatusActions? = null, allowGatewayInventory: Boolean = true, progressModel: GitHubProgressViewModel = hiltViewModel(), observeLiveStatus: Boolean = true) {
     val state by model.state.collectAsStateWithLifecycle()
     val progress by progressModel.state.collectAsStateWithLifecycle()
     val progressScope = GitHubProgressViewModel.scopeKey(connection, selection)
@@ -90,8 +90,8 @@ internal fun GitHubRepositoryStatusPanel(connection: ToolConnection, selection: 
     val currentPulls by androidx.compose.runtime.rememberUpdatedState(pulls)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(connection, selection, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe(connection, selection, refreshPulls) { currentPulls.mapNotNull { (it["head"] as? JsonObject)?.text("sha") }.filter { it.matches(Regex("[a-fA-F0-9]{40}")) }.toSet() } }
+    LaunchedEffect(connection, selection, lifecycle, observeLiveStatus) {
+        if (observeLiveStatus) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observe(connection, selection, refreshPulls) { currentPulls.mapNotNull { (it["head"] as? JsonObject)?.text("sha") }.filter { it.matches(Regex("[a-fA-F0-9]{40}")) }.toSet() } }
     }
     LaunchedEffect(connection, selection, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { progressModel.observe(connection, selection) }

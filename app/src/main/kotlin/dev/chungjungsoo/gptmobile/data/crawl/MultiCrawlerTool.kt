@@ -239,7 +239,7 @@ internal class MultiCrawlerTool(
                         }
                         val records = if (intelligence?.settings?.adaptiveEarlyStopping == true) job.pageIds.mapNotNull { store.page(scope, it) } else emptyList()
                         val findings = records.flatMap { it.analysis?.findings.orEmpty() }
-                        if (intelligence?.settings?.adaptiveEarlyStopping == true && records.none { page -> page.analysis?.comparisons.orEmpty().any { it.relation != "supports" } } && CrawlerEvidenceVerifier.conflicts(findings).isEmpty() && CrawlerEvidenceVerifier.enoughEvidence(job.query, findings, intelligence.settings.strategy)) {
+                        if (intelligence?.settings?.adaptiveEarlyStopping == true && job.failures.isEmpty() && records.size == job.pageIds.size && records.none { it.truncated } && records.none { page -> page.analysis?.comparisons.orEmpty().any { it.relation != "supports" } } && CrawlerEvidenceVerifier.conflicts(findings).isEmpty() && CrawlerEvidenceVerifier.enoughEvidence(job.query, findings, intelligence.settings.strategy)) {
                             store.update(job.id) { requireNotNull(it).copy(state = "COMPLETED", notice = "Source coverage goal reached; lexical coverage is not a truth assessment.") }
                             break
                         }
@@ -259,16 +259,21 @@ internal class MultiCrawlerTool(
                 if (!cancelled.get() && original.id !in pauses) throw cancelledError else false
             }
             refreshProgress(original.id)
+            val saved = requireNotNull(store.read(original.id))
+            val knownPartial = saved.pageIds.mapNotNull { store.page(scope, it)?.takeIf(CrawlPage::truncated)?.sourceId }.toSet()
             return store.update(original.id) { current ->
                 val job = requireNotNull(current)
                 val terminal = job.frontier.none { it.url !in job.visited } || job.visited.size >= job.maxPages
+                val partialSources = job.partialSourceIds + knownPartial
                 job.copy(
+                    partialSourceIds = partialSources,
                     state = when {
                         cancelled.get() || job.state == "CANCELLED" -> "CANCELLED"
                         original.id in pauses -> "PAUSED"
                         job.pendingAnalysis.isNotEmpty() -> "PAUSED"
-                        job.state == "COMPLETED" -> "COMPLETED"
-                        terminal && job.failures.isEmpty() -> "COMPLETED"
+                        job.state == "COMPLETED" && partialSources.isEmpty() && job.failures.isEmpty() -> "COMPLETED"
+                        job.state == "COMPLETED" -> "PARTIAL"
+                        terminal && job.failures.isEmpty() && partialSources.isEmpty() -> "COMPLETED"
                         terminal -> "PARTIAL"
                         else -> "PAUSED"
                     },
@@ -279,6 +284,7 @@ internal class MultiCrawlerTool(
                         job.pendingAnalysis.isNotEmpty() -> "Gateway inference is awaiting reconciliation; resume checks the original operations"
                         !finished -> "Time slice finished; resume to continue from committed pages"
                         !allowedSnapshot(job) -> "Permission or selection changed"
+                        partialSources.isNotEmpty() && terminal -> "Some sources contain partial text; retained evidence does not establish complete retrieval."
                         else -> job.notice
                     }
                 )
@@ -327,6 +333,16 @@ internal class MultiCrawlerTool(
                     for (engine in order) {
                         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
                         CrawlerOriginCooldown.requireAvailable(target.url)
+                        if ((health[engine.id]?.contractRejections ?: 0) > 0 && !engine.hasCompatibleContract(target.url)) {
+                            store.update(job.id) { previous ->
+                                val value = requireNotNull(previous)
+                                val observed = requireNotNull(value.readerHealth[engine.id])
+                                value.copy(readerHealth = value.readerHealth + (engine.id to observed.copy(contractSkips = observed.contractSkips + 1)))
+                            }
+                            failure = "${engine.name}: CRAWLER_POLICY_UNVERIFIED: selected adapter remains incompatible"
+                            failedBeforeRead = true
+                            continue
+                        }
                         store.update(job.id) { previous ->
                             val value = requireNotNull(previous)
                             val observed = value.readerHealth[engine.id] ?: CrawlerReaderHealth()
@@ -394,6 +410,7 @@ internal class MultiCrawlerTool(
                         visited = previous.visited + target.url,
                         inFlight = previous.inFlight - target.url,
                         pageIds = (previous.pageIds + listOfNotNull(captured?.sourceId)).distinct(),
+                        partialSourceIds = previous.partialSourceIds + listOfNotNull(captured?.takeIf(CrawlPage::truncated)?.sourceId),
                         failures = if (captured == null) (previous.failures + CrawlFailure(target.url, "selected readers", failure, CrawlerOriginCooldown.deadline(target.url))).takeLast(100) else previous.failures,
                         frontier = (previous.frontier + links).distinctBy { it.url }.take(500),
                         pendingAnalysis = if (captured != null && intelligence != null) previous.pendingAnalysis + captured.sourceId else previous.pendingAnalysis,
@@ -497,6 +514,8 @@ internal class MultiCrawlerTool(
         put("acquisitionWorkers", job.acquisitionWorkers)
         put("readerAttempts", job.readerAttempts)
         put("recoveredReads", job.recoveredReads)
+        put("partialSources", job.partialSourceIds.size)
+        put("contractSkips", job.readerHealth.values.sumOf { it.contractSkips })
         if (full) put("readerHealth", Json.parseToJsonElement(Json.encodeToString(job.readerHealth)))
         put("cacheHits", job.cacheHits)
         put("retainedBytes", job.retainedBytes)

@@ -286,6 +286,7 @@ class ServiceState:
                         previous = current.get('model_invocations', [])
                         previous_tools = current.get('exclusive_tool_receipts')
                         previous_reviews = current.get('exclusive_verifications')
+                        previous_agents = current.get('exclusive_agent_receipts')
                         records = [dict(item) for item in previous]
                         if kind == 'begin':
                             if len(records) >= 128:
@@ -311,6 +312,11 @@ class ServiceState:
                             if len(reviews) >= 2:
                                 raise ValueError('Exclusive verification budget exhausted')
                             current['exclusive_verifications'] = reviews + [observation]
+                        elif kind == 'agent':
+                            agents = list(current.get('exclusive_agent_receipts') or [])
+                            if len(agents) >= 2:
+                                raise ValueError('Exclusive specialist budget exhausted')
+                            current['exclusive_agent_receipts'] = agents + [observation]
                         else:
                             raise ValueError('Unknown exclusive receipt')
                         current['model_invocations'] = records
@@ -326,6 +332,10 @@ class ServiceState:
                                 current.pop('exclusive_verifications', None)
                             else:
                                 current['exclusive_verifications'] = previous_reviews
+                            if previous_agents is None:
+                                current.pop('exclusive_agent_receipts', None)
+                            else:
+                                current['exclusive_agent_receipts'] = previous_agents
                             raise
                 marker = physical_observer.set((exclusive, persist_observation))
                 try:

@@ -21,6 +21,9 @@ The intelligence levels use increasing tool and round ceilings. High through
 Pro review evidence-bearing answers in a separate, tool-free model context,
 with at most one revision. Review decisions and draft hashes are retained.
 This is a model assessment and does not establish independent factual proof.
+Extra High adds a scoped completeness specialist. Pro also adds an evidence
+specialist. These isolated, tool-free passes use the selected model and run
+sequentially before synthesis and final review. Their findings are advisory.
 
 Configure `GATEWAY_EXCLUSIVE_READ_TOOLS` in the Gateway process environment as
 a JSON array of exact names from its tool inventory. The default is empty.
@@ -46,7 +49,7 @@ A scoped Kotlin JVM rerun also refreshed previously stale delegation evidence.
 That run used extracted hash and role declarations and does not qualify Android.
 
 This increment supports read-only tools. Gateway-owned writes and approval,
-full GitHub engineering execution, explicit Combined and multi-agent workflows,
+full GitHub engineering execution, explicit Combined workflows and general-purpose agent scheduling,
 checkpoint recovery during inference, attachment workflows and complete
 adaptive intelligence qualification remain open. An interrupted physical
 inference is not automatically replayed. Physical Android, Windows service

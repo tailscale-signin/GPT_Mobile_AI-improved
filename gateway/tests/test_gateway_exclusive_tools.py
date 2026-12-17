@@ -41,6 +41,10 @@ class Runtime:
         if settings['request_role'] == 'exclusive-review':
             return 200, {'choices': [{'message': {'role': 'assistant',
                          'content': '{"verdict":"accept","reason":"Evidence supports the answer."}'}}]}
+        if settings['request_role'] == 'exclusive-specialist':
+            return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Evidence is sufficient.'}}]}
+        if settings['request_role'] == 'exclusive-synthesis':
+            return 200, {'choices': [{'message': {'role': 'assistant', 'content': 'Issue evidence verified'}}]}
         if self.rounds == 1:
             return 200, {'choices': [{'message': {'role': 'assistant', 'tool_calls': [
                 {'id': 'call1', 'type': 'function', 'function': {
@@ -87,7 +91,7 @@ class ExclusiveToolsTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('Issue evidence', result['choices'][0]['message']['content'])
         self.assertEqual([('github_get_issue', {'number': 1})], self.runtime.calls)
-        self.assertEqual(['tool_begin', 'tool_result', 'verification'], [kind for kind, _ in self.receipts])
+        self.assertEqual(['tool_begin', 'tool_result', 'agent', 'agent', 'verification'], [kind for kind, _ in self.receipts])
         self.assertNotIn('Issue evidence', json.dumps(self.receipts))
         self.assertIsNone(round_catalog.get())
 
@@ -122,6 +126,24 @@ class ExclusiveToolsTests(unittest.TestCase):
         with self.assertRaises(ExecutionBindingError):
             run(self.runtime, self.data, self.contract, lambda *args: None, lambda: False, None, None, None)
         self.assertEqual(0, self.runtime.rounds)
+
+    def test_specialist_count_follows_intelligence_level(self):
+        for level, expected in [('instant', 0), ('medium', 0), ('high', 0), ('extra_high', 1), ('pro', 2)]:
+            data = payload()
+            data['gateway']['exclusive_execution'].update(version=3, level=level)
+            contract = admit(data, 'local:single-user', 'gateway', durable=True, can_chat=True, runtime=self.runtime)
+            data.pop('gateway')
+            self.runtime.rounds = 0
+            receipts = []
+            token = physical_observer.set((contract, lambda *args: None))
+            try:
+                status, _ = run(self.runtime, data, contract, lambda kind, value: receipts.append(kind),
+                                lambda: True, None, None, None)
+            finally:
+                physical_observer.reset(token)
+            self.assertEqual(200, status)
+            self.assertEqual(expected, receipts.count('agent'), level)
+            self.assertEqual(int(level in {'high', 'extra_high', 'pro'}), receipts.count('verification'), level)
 
     def test_review_revises_once_and_rejects_unverified_answer(self):
         from v14.exclusive_tools import verify_answer
@@ -172,7 +194,13 @@ class ToolBackend(Backend):
         type(self).model_requests += 1
         has_result = any(m.get('role') == 'tool' for m in body.get('messages', []))
         is_review = any(str(m.get('content') or '').startswith('Review the draft against') for m in body.get('messages', []))
-        if is_review:
+        is_specialist = any(str(m.get('content') or '').startswith('Independent review.') for m in body.get('messages', []))
+        is_synthesis = any(str(m.get('content') or '').startswith('Synthesize the answer using') for m in body.get('messages', []))
+        if is_specialist:
+            delta, finish = {'role': 'assistant', 'content': 'Evidence is sufficient.'}, 'stop'
+        elif is_synthesis:
+            delta, finish = {'role': 'assistant', 'content': 'Issue verified'}, 'stop'
+        elif is_review:
             delta, finish = {'role': 'assistant', 'content': '{"verdict":"accept","reason":"Evidence supports the answer."}'}, 'stop'
         elif not has_result:
             names = [t['function']['name'] for t in body.get('tools', [])]
@@ -207,9 +235,10 @@ class ExclusiveToolsHttpTests(unittest.TestCase):
             response = requests.post(base + '/v1/chat/completions', json=data, timeout=30)
             self.assertEqual(200, response.status_code, response.text)
             saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5).json()
-            self.assertEqual(3, backend.model_requests)
+            self.assertEqual(6, backend.model_requests)
             self.assertEqual('RESULT_OBSERVED', saved['job']['exclusive_tool_receipts'][0]['state'])
-            self.assertEqual(3, len(saved['job']['model_invocations']))
+            self.assertEqual(6, len(saved['job']['model_invocations']))
+            self.assertEqual(2, len(saved['job']['exclusive_agent_receipts']))
             self.assertEqual('accept', saved['job']['exclusive_verifications'][0]['verdict'])
 
     def test_disconnected_stream_keeps_gateway_read_running(self):

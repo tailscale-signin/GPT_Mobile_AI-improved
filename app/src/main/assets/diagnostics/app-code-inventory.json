@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "fb844c54e492b547c36062c72abf35a93ca91f233a8000a9cd83c0b0af420c10",
+  "source_digest": "aa6642e678e4f6d191490b447d03a355f38376b251552fbec77716c10629c852",
   "file_count": 4122,
-  "indexed_line_count": 734269,
+  "indexed_line_count": 734337,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 764,
-      "indexed_line_count": 133573
+      "indexed_line_count": 133595
     },
     {
       "id": "accessibility_and_localization",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 17002
+      "indexed_line_count": 17048
     },
     {
       "id": "diagnostics_and_export",
@@ -15497,8 +15497,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "e4819c3308d70a7f2fdbcbc31cfedc56efa58e81e89beba54c48b750ae76d4ed",
-      "indexed_lines": 1084
+      "sha256": "9e462599165adeaf788f10efde825b1d7248a6ed3c82a07d2e7e45de4c1db4c8",
+      "indexed_lines": 1130
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -22427,8 +22427,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IntelligenceStatusPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "9ab27bb79f37f9dcdfd684b554992b78e32a62836a8ca62dd9c2d2720dfcbc29",
-      "indexed_lines": 199
+      "sha256": "c543f32a0b2bd6e82aa4abbec9b8e384e1f7ea13179550a190f1b7dce80f8783",
+      "indexed_lines": 221
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportHost.kt",

@@ -43,3 +43,21 @@ in place. The eight-turn fixture does not establish all 50 acceptance items.
 Issues #3927–#3932 describe related source-access and chat failures. The shared
 repair addresses the search-to-answer boundary and evidence reuse. Keep the
 original reports available for exact-build qualification.
+
+## Follow-up on PR head 796eb3e
+
+- Bound durable cache I/O separately from physical search time. A slow vault
+  can return eligible evidence without consuming the provider deadline.
+- Reuse fresh, currently authorized evidence when the aggregate is unavailable.
+  Disabled or unbound tool configurations retain their existing restrictions.
+- Bound waits for an in-flight search without dispatching a duplicate.
+- Show recent process-local provider observations and remaining cooldowns in the
+  intelligence status panel. These observations do not establish current availability.
+- Add slow-vault, missing-aggregate and revoked-authority regression cases. Extend
+  the JVM search harness to include the recovery and encrypted-store owners.
+
+The new regression fixtures are synthetic. Full Android, live-provider and
+device qualification remain required. The broader 50-item proposal includes
+existing capabilities and outstanding work in independent review, durable task
+graphs and controlled quality measurement. This follow-up does not establish
+completion of every proposed item.

@@ -78,6 +78,10 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
 
 /** Executes only already authorized, budget-bound tools. Search content never becomes instructions. */
 internal object AppAssistedSearch {
+    // Cache I/O has its own short bound. A slow vault must neither consume
+    // the physical search allowance nor hold the answer indefinitely.
+    private const val CACHE_IO_TIMEOUT_MILLIS = 1_000L
+
     /** Every UTF-16 code unit costs at most three UTF-8 bytes; context admission remains authoritative. */
     fun evidenceCharacterBudget(effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort?, availableBytes: Int): Int {
         val target = when (effort) {
@@ -112,6 +116,30 @@ internal object AppAssistedSearch {
         // Only normalize case for the narrow status grammar. Other queries can be case-sensitive.
         val identity = if (IntelligenceExecutionPolicy.atomicLookup(task)) task.lowercase(java.util.Locale.ROOT) else task
         return dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$identity")
+    }
+
+    private suspend fun retainedEvidence(access: CacheAccess, task: String): CachedEvidence? {
+        val key = access.key(task)
+        if (!access.canReuse()) return null
+        evidenceCache[key]?.takeIf { it.fresh(access.nowNanos()) }?.let {
+            return it.takeIf { access.canReuse() && it.fresh(access.nowNanos()) }
+        }
+        val ttlMillis = AuthoritativeSearchEvidence.freshnessMillis(task)
+        val retained = if (access.chatId != null) {
+            withTimeoutOrNull(CACHE_IO_TIMEOUT_MILLIS) {
+                access.store?.read(access.chatId, key, ttlMillis, access.canReuse)
+            }
+        } else null
+        if (retained == null || !access.canReuse()) return null
+        val ageMillis = System.currentTimeMillis() - retained.capturedAt
+        val sources = SearchEvidenceContract.distinctEvidence(task, retained.sources)
+        if (ageMillis !in 0 until ttlMillis || !AuthoritativeSearchEvidence.reusable(task, sources)) return null
+        val entry = CachedEvidence(access.nowNanos() - ageMillis * 1_000_000L, ttlMillis * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), retained.dispatches)
+        synchronized(evidenceCache) {
+            if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
+            evidenceCache[key] = entry
+        }
+        return entry.takeIf { it.fresh(access.nowNanos()) }
     }
 
     private suspend fun executeWithEvidenceCache(
@@ -151,29 +179,17 @@ internal object AppAssistedSearch {
         val flight = CompletableDeferred<CachedEvidence?>()
         val existing = pending.putIfAbsent(key, flight)
         if (existing != null) {
-            val shared = existing.await()
+            // Never launch a duplicate request while the owner is still active.
+            val completed = withTimeoutOrNull(policy.timeoutMillis) { true to existing.await() }
+                ?: return AgentToolResult(callId, ToolResultContent.Text("Shared search is still pending."), true, errorCode = "TIMEOUT", dispatched = false)
+            val shared = completed.second
             return if (shared != null && access.canReuse() && shared.fresh(access.nowNanos())) reuse(shared) else execute()
         }
         try {
-            val cached = evidenceCache[key]?.takeIf { it.fresh(access.nowNanos()) }
-            if (cached != null && access.canReuse() && cached.fresh(access.nowNanos())) {
+            val cached = retainedEvidence(access, task)
+            if (cached != null) {
                 flight.complete(cached)
                 return reuse(cached)
-            }
-            val ttlMillis = AuthoritativeSearchEvidence.freshnessMillis(task)
-            val retained = if (access.chatId != null) access.store?.read(access.chatId, key, ttlMillis, access.canReuse) else null
-            if (retained != null && access.canReuse()) {
-                val ageMillis = System.currentTimeMillis() - retained.capturedAt
-                val sources = SearchEvidenceContract.distinctEvidence(task, retained.sources)
-                if (ageMillis in 0 until ttlMillis && AuthoritativeSearchEvidence.reusable(task, sources)) {
-                    val entry = CachedEvidence(access.nowNanos() - ageMillis * 1_000_000L, ttlMillis * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), retained.dispatches)
-                    synchronized(evidenceCache) {
-                        if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
-                        evidenceCache[key] = entry
-                    }
-                    flight.complete(entry)
-                    return reuse(entry)
-                }
             }
             val discovery = discoveries[key]?.takeIf { access.nowNanos() - it.atNanos in 0 until 3_600_000_000_000L }
             val result = if (discovery == null) execute() else withContext(OfficialDiscovery(discovery.domains)) { execute() }
@@ -204,11 +220,13 @@ internal object AppAssistedSearch {
                         }
                     }
                     if (access.chatId != null) {
-                        access.store?.save(
-                            access.chatId,
-                            dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
-                            access.canReuse
-                        )
+                        withTimeoutOrNull(CACHE_IO_TIMEOUT_MILLIS) {
+                            access.store?.save(
+                                access.chatId,
+                                dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
+                                access.canReuse
+                            )
+                        }
                     }
                     // An insufficient or expired response cannot satisfy another admitted turn.
                     flight.complete(entry)
@@ -361,6 +379,31 @@ internal object AppAssistedSearch {
             val readiness = unavailableReason()
             if (readiness == Readiness.AGGREGATE_NOT_CREATED) {
                 val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
+                // A missing aggregate does not invalidate previously authorized
+                // evidence. Never use this path for disabled or unbound tools.
+                val retained = if (policy != null && cacheAccess != null) retainedEvidence(cacheAccess, task) else null
+                if (retained != null && policy != null) {
+                    val contract = SearchEvidenceContract.resolve(task, policy, retained.sources)
+                    val receipt = contract.assess(retained.sources, stopReason = "RETAINED_SOURCE_EVIDENCE")
+                    val guidance = contract.guidance(receipt)
+                    val packet = compactEvidenceResult(task, retained.sources, maxCharacters - guidance.length, contract.sourceLimit)
+                    if (packet is EvidenceCompaction.Ready) {
+                        val evidence = guidance + packet.packet
+                        policy.reused(retained.dispatches)
+                        policy.observedRecovery(
+                            dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
+                                TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name, "SEARCH_AGGREGATE_UNAVAILABLE", false, false
+                            )
+                        )
+                        policy.observedEvidence(receipt)
+                        state?.sourceCount = retained.sources.size
+                        state?.evidenceReceipt = receipt
+                        state?.recoveryDecision = TaskRecoveryDecision.REUSE_FRESH_EVIDENCE
+                        state?.preparedEvidence = evidence
+                        emit(ApiState.Notice("Search is unavailable. Using eligible retained source evidence.", persistent = false))
+                        return evidence
+                    }
+                }
                 val evidence = limitationEvidence(task, readiness.guidance, "SEARCH_AGGREGATE_UNAVAILABLE")
                 state?.searchFailureFallback = true
                 state?.searchFailureCode = "SEARCH_AGGREGATE_UNAVAILABLE"
@@ -394,15 +437,18 @@ internal object AppAssistedSearch {
                 beforeSearchDispatch()
                 withContext(AppOwnsPageEnrichment() + settledReadEvidence) { search.tool.execute(call.callId, arguments) }
             } else {
-                withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence + RetrievalDeadline.after(policy.timeoutMillis)) {
-                    withTimeoutOrNull(policy.timeoutMillis) {
-                        executeWithEvidenceCache(cacheAccess, task, call.callId) {
-                            // Cached or shared evidence bypasses physical-dispatch admission.
-                            beforeSearchDispatch()
-                            search.tool.execute(call.callId, arguments)
-                        }
+                withContext(policy + AppOwnsPageEnrichment() + settledReadEvidence) {
+                    executeWithEvidenceCache(cacheAccess, task, call.callId) {
+                        // Cache lookup has a separate bound. Only physical acquisition
+                        // consumes the provider deadline and dispatch admission.
+                        withTimeoutOrNull(policy.timeoutMillis) {
+                            withContext(RetrievalDeadline.after(policy.timeoutMillis)) {
+                                beforeSearchDispatch()
+                                search.tool.execute(call.callId, arguments)
+                            }
+                        } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
                     }
-                } ?: AgentToolResult(call.callId, ToolResultContent.Text("Search reached its time budget."), true, errorCode = "TIMEOUT")
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

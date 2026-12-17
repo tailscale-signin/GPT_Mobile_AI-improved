@@ -17,8 +17,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
@@ -50,8 +53,11 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
     var previewProvider by remember { mutableStateOf(true) }
     var previewEvidence by remember { mutableStateOf(true) }
+    val health by SearchServiceHealth.observations.collectAsState()
+    var observedNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(ids) {
         while (true) {
+            observedNow = System.currentTimeMillis()
             try {
                 val journal = RunDiagnostics.journal
                 val events = if (ids.isEmpty() || journal == null) emptyList() else journal.snapshot(ids, eventLimit = 512).events
@@ -90,6 +96,22 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     val index = selected.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Intelligence control center", style = MaterialTheme.typography.titleMedium)
+        Text("Search provider observations", style = MaterialTheme.typography.titleSmall)
+        val recent = health.values.sortedByDescending { it.observedAt }.take(8)
+        if (recent.isEmpty()) {
+            Text("No provider observations in this process.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            recent.forEach { observation ->
+                val cooldown = (observation.retryAt - observedNow).coerceAtLeast(0L)
+                val age = (observedNow - observation.observedAt).coerceAtLeast(0L) / 1000
+                Text(
+                    "${observation.engine} · ${observation.outcome} · observed ${age}s ago" +
+                        if (cooldown > 0) " · cooldown ${(cooldown + 999) / 1000}s" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (cooldown > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(
                 selected = filter == null,

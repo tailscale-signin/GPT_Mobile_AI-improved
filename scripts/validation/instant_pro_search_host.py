@@ -72,7 +72,7 @@ def main():
         return body
 
     owners = ['model/SearchSafeSearch.kt', 'agent/ToolOperationEffect.kt', 'agent/ObservedExecutionOutcome.kt', 'agent/IntelligenceEffort.kt', 'agent/SourceAcquisitionIntent.kt', 'retrieval/RetrievalDeadline.kt', 'context/ProfileReasoningPreference.kt', 'diagnostics/SearchEffortReceipt.kt', 'diagnostics/SearchEvidenceReceipt.kt',
-              'repository/AppAssistedSearch.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
+              'repository/AppAssistedSearch.kt', 'repository/SearchTaskRecovery.kt', 'research/ScopedSearchEvidenceStore.kt', 'agent/tool/AdaptiveWebSearch.kt', 'agent/tool/SearchEvidenceContract.kt',
               'agent/tool/MultiEngineSearchTool.kt', 'agent/tool/WebSearchEngineAdapter.kt', 'agent/tool/WebSearchResults.kt',
               'agent/tool/SearchResultMerger.kt', 'agent/tool/SearchMergePolicy.kt', 'agent/tool/SearchCandidate.kt',
               'agent/tool/SearchUrlIdentity.kt', 'agent/tool/SearchEvidenceOutcome.kt', 'agent/tool/SearchFailureReceipt.kt', 'agent/tool/SearchFailureRecovery.kt',
@@ -86,6 +86,11 @@ def main():
     if args.provider_transport:
         whole(testbase + 'agent/tool/WebSearchToolTest.kt')
     declarations = {
+        'IntelligenceLookup.kt': header('agent') + 'import kotlinx.serialization.json.Json\n' +
+            selected('agent/IntelligenceExecutionPolicy.kt', 'internal enum class IntelligenceTaskKind', '\n\n/**') + '\n' +
+            'internal object IntelligenceExecutionPolicy {\n' +
+            selected('agent/IntelligenceExecutionPolicy.kt', '        private val greeting', '        private fun complex') +
+            selected('agent/IntelligenceExecutionPolicy.kt', '        private fun atomicVitalStatusLookup', '        private fun desiredReviews') + '}\n',
         'ResearchCaching.kt': header('agent') + selected('agent/ResearchAcquisitionContext.kt', 'internal suspend fun researchCaptureCachingAllowed()', '/** Only physical adapters'),
         'AgentContracts.kt': header('agent') + selected('agent/AgentContracts.kt', 'data class AgentToolWorkflowLink(', 'data class AgentToolExchange('),
         'ToolResultEnvelope.kt': header('agent') + 'internal object ToolResultEnvelope {\n' +
@@ -111,6 +116,8 @@ interface ApprovedReadOnlyAgentTool { val approvedReadOnly: Boolean }
 object ToolExceptionEvidence { fun attach(result: AgentToolResult, error: Throwable, observedStage: String): AgentToolResult = result }
 
 ''',
+        'SecretVaultPort.kt': header('security') + 'interface SecretVault { suspend fun put(secretRef: String, secret: ByteArray); suspend fun read(secretRef: String): ByteArray?; suspend fun delete(secretRef: String) }\n',
+        'InjectPort.kt': 'package javax.inject\nannotation class Inject\nannotation class Singleton\n',
         'PersonalDataPort.kt': header('permissions') + 'class PersonalDataProvenance\n',
         'ToolPorts.kt': header('agent.tool') + '''
 import dev.chungjungsoo.gptmobile.data.agent.*
@@ -213,7 +220,7 @@ object LocalServiceHealth {
 '''
         for name, body in declarations.items():
             (source / name).write_text(body)
-    methods = re.findall(r'    (?:suspend )?fun ([A-Za-z0-9_]+)\(\)', (root / testbase / 'repository/AppSearchAcquisitionCases.kt').read_text())
+    methods = re.findall(r'^    (?:suspend )?fun ([A-Za-z0-9_]+)\(\)', (root / testbase / 'repository/AppSearchAcquisitionCases.kt').read_text(), re.MULTILINE)
     ports['AcquisitionHostTest.kt'] = header('repository') + 'import kotlinx.coroutines.runBlocking\nimport org.junit.Test\nclass AcquisitionHostTest {\n' + '\n'.join(
         '    @Test fun ' + method + '() = runBlocking { AppSearchAcquisitionCases { ToolTraceSession() }.' + method + '() }' for method in methods
     ) + '\n}\n'

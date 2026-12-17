@@ -10,8 +10,12 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.dto.ApiState
+import dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore
+import dev.chungjungsoo.gptmobile.data.research.researchHash
+import dev.chungjungsoo.gptmobile.data.security.SecretVault
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,6 +26,73 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IntelligenceSearchReplayTest {
+    @Test fun durableEvidenceLookupDoesNotConsumePhysicalSearchDeadline() = runBlocking {
+        val vault = object : SecretVault {
+            private val values = mutableMapOf<String, ByteArray>()
+            var readDelay = 0L
+            override suspend fun put(secretRef: String, secret: ByteArray) { values[secretRef] = secret.copyOf() }
+            override suspend fun read(secretRef: String): ByteArray? {
+                delay(readDelay)
+                return values[secretRef]?.copyOf()
+            }
+            override suspend fun delete(secretRef: String) { values.remove(secretRef) }
+        }
+        val scope = java.util.UUID.randomUUID().toString()
+        val query = "ceramic turbine manufacturing"
+        val sources = Json.parseToJsonElement(
+            """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://first.example/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
+        ) as JsonObject
+        val store = ScopedSearchEvidenceStore(vault)
+        store.save(7, ScopedSearchEvidenceStore.Entry(
+            researchHash("$scope\n$query"), System.currentTimeMillis(),
+            (sources.getValue("results") as kotlinx.serialization.json.JsonArray).map { it as JsonObject }, 1
+        )) { true }
+        vault.readDelay = 100
+        var dispatches = 0
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Fixture", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                return AgentToolResult(callId, ToolResultContent.Text("Cooldown"), true, errorCode = "PROVIDER_COOLDOWN", dispatched = false)
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        coEvery { trace.start(any()) } returns mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.finish(any(), any()) } returns null
+        val policy = AdaptiveWebSearch(IntelligenceEffort.INSTANT, 2, 1, 5, 30L)
+        val packet = withContext(policy + AppSearchContext()) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = query, platformType = null)),
+                listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
+                trace, "slow-vault", 8_000, {}, policy, AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { true }
+            )
+        }
+        assertTrue(requireNotNull(packet).contains("first.example"))
+        assertEquals(1, policy.cacheHits)
+        assertEquals(0, dispatches)
+
+        var authorized = true
+        val access = AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { authorized }
+        suspend fun withoutAggregate(): Pair<String?, AdaptiveWebSearch> {
+            val next = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+            val result = withContext(next + AppSearchContext()) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = query, platformType = null)),
+                    emptyList(), trace, "missing-aggregate", 8_000, {}, next, access
+                )
+            }
+            return result to next
+        }
+        val (recovered, reused) = withoutAggregate()
+        assertTrue(requireNotNull(recovered).contains("first.example"))
+        assertEquals(1, reused.cacheHits)
+        authorized = false
+        val (limited, rejected) = withoutAggregate()
+        assertTrue(requireNotNull(limited).contains("no usable source evidence"))
+        assertEquals(0, rejected.cacheHits)
+    }
+
     @Test fun retainedEvidenceSurvivesCooldownAcrossAllFiveLevels() = runBlocking {
         var dispatches = 0
         val engine = object : AgentTool {

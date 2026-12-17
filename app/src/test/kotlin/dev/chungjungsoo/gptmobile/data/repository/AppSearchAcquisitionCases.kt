@@ -15,6 +15,7 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
@@ -1398,6 +1399,50 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         assertEquals(1, warm.cacheHits)
         assertEquals(0, warm.usedSearches)
         assertEquals(2, seen.size)
+    }
+
+    suspend fun slowVaultDoesNotConsumeSearchDeadlineAndMissingAggregateCanReuse() {
+        val vault = object : dev.chungjungsoo.gptmobile.data.security.SecretVault {
+            private var bytes: ByteArray? = null
+            var readDelay = 0L
+            override suspend fun put(secretRef: String, secret: ByteArray) { bytes = secret.copyOf() }
+            override suspend fun read(secretRef: String): ByteArray? {
+                delay(readDelay)
+                return bytes?.copyOf()
+            }
+            override suspend fun delete(secretRef: String) { bytes = null }
+        }
+        val scope = java.util.UUID.randomUUID().toString()
+        val query = "ceramic turbine manufacturing"
+        val store = dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore(vault)
+        val sources = listOf("https://first.example/one", "https://second.example/two").mapIndexed { index, url ->
+            buildJsonObject {
+                put("url", url)
+                put("title", "Ceramic turbine manufacturing")
+                put("snippet", if (index == 0) "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes." else "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
+            }
+        }
+        store.save(7, dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(
+            dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$query"), System.currentTimeMillis(), sources, 1
+        )) { true }
+        vault.readDelay = 100
+        var authorized = true
+        val access = AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { authorized }
+        val engine = tool("slow-vault", "web_search") { _, _ -> error("Physical search must not start") }
+        val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine)), null, "Web", "web_search", "web_search")
+        val policy = AdaptiveWebSearch(IntelligenceEffort.INSTANT, 2, 1, 5, 30L)
+        suspend fun prepare(tools: List<ResolvedAgentTool>, effort: AdaptiveWebSearch): String? = withContext(effort + AppSearchContext()) {
+            AppAssistedSearch.prepare(listOf(MessageV2(content = query, platformType = null)), tools, trace(), "vault", 8_000, {}, effort, access)
+        }
+        assertTrue(requireNotNull(prepare(listOf(search), policy)).contains("first.example"))
+        assertEquals(1, policy.cacheHits)
+        val missing = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        assertTrue(requireNotNull(prepare(emptyList(), missing)).contains("first.example"))
+        assertEquals(1, missing.cacheHits)
+        authorized = false
+        val revoked = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        assertTrue(requireNotNull(prepare(emptyList(), revoked)).contains("no usable source evidence"))
+        assertEquals(0, revoked.cacheHits)
     }
 
     private fun aggregateSearch(name: String, sources: List<JsonObject>): ResolvedAgentTool {

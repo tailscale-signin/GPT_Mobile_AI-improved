@@ -50,9 +50,9 @@ internal enum class CrawlerContentRefusal(val code: String, val detail: String) 
 
     companion object {
         fun fromCode(code: String?): CrawlerContentRefusal? = entries.firstOrNull { it.code == code } ?: when (code) {
-            "CHALLENGE", "CAPTCHA" -> ACCESS_CHALLENGE
+            "CHALLENGE", "CAPTCHA", "BLOCKED" -> ACCESS_CHALLENGE
             "CONSENT_REQUIRED" -> CONSENT_REQUIRED
-            "AUTH_REQUIRED", "SOURCE_FORBIDDEN" -> ACCESS_BLOCKED
+            "AUTH_REQUIRED", "SOURCE_FORBIDDEN", "LOGIN_REQUIRED" -> ACCESS_BLOCKED
             "JAVASCRIPT_REQUIRED", "JS_REQUIRED" -> JAVASCRIPT_REQUIRED
             "SCRIPT_SHELL" -> SCRIPT_SHELL
             else -> null
@@ -79,6 +79,8 @@ internal fun crawlerStopsFallback(error: Exception): Boolean {
         if (error.code in setOf(
                 "PERMISSION_DENIED", "AUTH_REQUIRED", "SOURCE_FORBIDDEN", "SOURCE_ACCESS_BLOCKED",
                 "SOURCE_PAYMENT_REQUIRED", "SOURCE_SCOPE_BLOCKED", "ROBOTS_DENIED", "ROBOTS_POLICY_UNAVAILABLE",
+                "ROBOTS_DISALLOWED", "ROBOTS_UNAVAILABLE", "ACCOUNTING_UNAVAILABLE", "INFERENCE_OUTCOME_UNKNOWN",
+                "CRAWLER_PERMISSION_REVOKED", "NETWORK_TIMEOUT", "CANCELLED",
                 "RATE_LIMITED", "SOURCE_CHANGED", "INVALID_ARGUMENTS", "PAGE_EFFORT_EXHAUSTED",
                 "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED"
             )
@@ -90,6 +92,18 @@ internal fun crawlerStopsFallback(error: Exception): Boolean {
     return detail.contains("BUDGET_EXHAUSTED") ||
         detail.contains("permission", ignoreCase = true) ||
         Regex("(?i)HTTP (401|402|403|407|429|451)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|SOURCE_PAYMENT_REQUIRED|unsafe DNS|outside allowed domain").containsMatchIn(detail)
+}
+
+/** Only the versioned companion fetch envelope is interpreted, never page text. */
+internal fun crawlerCompanionFailureCode(value: kotlinx.serialization.json.JsonElement): String? {
+    val outer = value as? JsonObject ?: return null
+    val envelope = outer["structuredContent"] as? JsonObject ?: outer
+    if (envelope["schemaVersion"] != JsonPrimitive(1) || envelope["operation"] != JsonPrimitive("fetch")) return null
+    val error = envelope["error"] as? JsonObject ?: return null
+    val code = (error["code"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    // Companion transport errors may correspond to an unreconciled physical request.
+    if (code in setOf("NETWORK_ERROR", "NETWORK_TIMEOUT", "ACCOUNTING_UNAVAILABLE")) return "ACCOUNTING_UNAVAILABLE"
+    return code?.takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{0,63}")) } ?: "ACCOUNTING_UNAVAILABLE"
 }
 
 /** Only typed transient observations trip the circuit; refusal and unqualified schema never do. */
@@ -155,22 +169,25 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
                 CrawlerResourcePool.acquire(java.net.URI(url).host) { tool.execute(callId, scoped) }
             }
         }
+        val content = result.retainedContent ?: result.content
+        val rawPayload = content.researchPayload()
+        val companionCode = if (id != "native") crawlerCompanionFailureCode(rawPayload) else null
+        val failureCode = companionCode ?: result.errorCode
         val until = (result.executionReceipt?.get("retryAfterAtMillis") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-        if (result.errorCode == "RATE_LIMITED" || result.executionReceipt?.get("httpStatus") == JsonPrimitive(429) || until != null) {
+        if (failureCode == "RATE_LIMITED" || result.executionReceipt?.get("httpStatus") == JsonPrimitive(429) || until != null) {
             val seconds = until?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0) + 999) / 1000 }
             CrawlerOriginCooldown.defer(url, seconds?.toString())
             error("RATE_LIMITED: source cooldown applies to every selected reader")
         }
         check(allowed()) { "Crawler engine permission changed" }
-        check(result.errorCode !in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED")) { "BUDGET_EXHAUSTED:${result.errorCode}" }
+        check(failureCode !in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED", "CRAWLER_BUDGET_EXHAUSTED")) { "BUDGET_EXHAUSTED:${failureCode}" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
-        if (result.isError) CrawlerContentRefusal.fromCode(result.errorCode)?.let { throw CrawlerContentRefused(it) }
-        if (result.isError) {
+        if (result.isError || companionCode != null) CrawlerContentRefusal.fromCode(failureCode)?.let { throw CrawlerContentRefused(it) }
+        if (result.isError || companionCode != null) {
             val httpStatus = (result.executionReceipt?.get("httpStatus") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-            throw CrawlerReaderFailure(result.errorCode, httpStatus, result.content.toString())
+            throw CrawlerReaderFailure(failureCode, httpStatus, if (companionCode != null) "Companion acquisition failed; inspect the retained operation." else result.content.toString())
         }
-        val content = result.retainedContent ?: result.content
-        val payload = CrawlerCompanionEvidence.normalize(content.researchPayload(), url)
+        val payload = CrawlerCompanionEvidence.normalize(rawPayload, url)
         val text = pageText(payload).ifBlank { if (payload is JsonPrimitive && payload.isString) payload.content else "" }
         check(text.isNotBlank()) { "Reader returned no usable evidence" }
         crawlerContentRefusal(text)?.let { throw CrawlerContentRefused(it) }

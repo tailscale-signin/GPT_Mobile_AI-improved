@@ -21,6 +21,5 @@ class GitHubMechanicalStageBudgetTest {
         val draft = GitHubStageBudget.resolve(65536, 4096, GitHubStageBudget.CONTINUATION_ROLE, hasDraft = true)
         assertEquals(4096, draft.output)
         assertTrue(draft.input > 8192)
-
     }
 }

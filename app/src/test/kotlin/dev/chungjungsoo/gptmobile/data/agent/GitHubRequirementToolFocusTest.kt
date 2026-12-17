@@ -458,10 +458,16 @@ class GitHubRequirementToolFocusTest {
 
     @Test fun readyIssueRepairPrecedesFurtherIndependentInvestigation() {
         fun phase(id: String, stage: String) = JsonObject(
-            row(id) + ("issue_phases" to JsonArray(listOf(buildJsonObject {
-                put("stage", stage)
-                put("state", "NOT_TESTED")
-            })))
+            row(id) + (
+                "issue_phases" to JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("stage", stage)
+                            put("state", "NOT_TESTED")
+                        }
+                    )
+                )
+                )
         )
         val report = checkpoint(phase("issue-diagnosis", "DIAGNOSIS"), phase("issue-repair", "CHANGE"))
         val decision = GitHubNextActionPolicy.decide(report) { _, _ -> true }

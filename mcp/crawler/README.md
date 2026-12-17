@@ -28,6 +28,22 @@ Send authenticated JSON-RPC POST requests to `/mcp`. Initialization, discovery a
 - Upgrades check integrity and create a verified SQLite backup before migrating existing schema 1/2/3 databases. Rollback cannot open a newer schema. Cooldowns persist across process restart.
 - Result pagination is snapshot-stable and counts the full JSON-RPC envelope, including compatibility text. Too-small output budgets produce an error with a retained job reference rather than empty success.
 
+## Optional Crawl4AI Markdown extraction
+
+Install the existing pinned `.[browser]` extra and explicitly start the service
+with `--enable-crawl4ai-markdown` to add Crawl4AI's captured-HTML Markdown
+converter as the final local parser after Trafilatura and Scrapling. The
+converter receives only the bytes already acquired by the metered HTTP
+transport. Parser failures and empty output may select the next available
+pinned parser; cancellation and resource-limit errors do not.
+No browser is launched, no remote crawling service is called and generated
+link citations are disabled. Python-level network/process audit guards are
+defense in depth, not a substitute for a qualified OS egress sandbox.
+Health reports configured and installed status separately; the optional
+real-worker regression test requires the pinned package. Neither a package
+installation nor this flag qualifies browser acquisition: `browserReady`
+remains false.
+
 ## Captured structured data and discovery
 
 The same metered HTTP pipeline supports UTF-8 JSON, CSV, TSV, Markdown and XML.

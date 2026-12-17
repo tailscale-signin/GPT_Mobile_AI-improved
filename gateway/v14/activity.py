@@ -38,6 +38,9 @@ class ActivityTracker:
         self.resource_sample = None
         self.resource_clock = None
         self.resource_cpu = None
+        self.gpu_resource_identity = None
+        self.gpu_resource_at = None
+        self.gpu_resource_sample = None
         self.devices = OrderedDict()
         self.activities = OrderedDict()
         self.requests = self.errors = self.received = self.sent = 0
@@ -292,6 +295,34 @@ def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_t
         return dict(tracker.resource_sample, sampleAgeMs=0)
 
 
+def gpu_resource_snapshot(runtime, tracker, *, clock=time.monotonic):
+    """Independent, bounded dashboard observation; never reserve inference memory."""
+    from v14.inference_device_memory import observation_identity, device_memory_snapshot, nvidia_memory
+    from v14.inference_resources import integer
+    with tracker.resource_lock:
+        identity = observation_identity(runtime)
+        now = clock()
+        if identity is None:
+            tracker.gpu_resource_identity = tracker.gpu_resource_at = tracker.gpu_resource_sample = None
+            return None
+        if (identity == tracker.gpu_resource_identity and tracker.gpu_resource_at is not None
+                and 0 <= now - tracker.gpu_resource_at < 5):
+            sample = tracker.gpu_resource_sample
+            return None if sample is None else dict(sample, sampleAgeMs=int((now - tracker.gpu_resource_at) * 1000))
+        observed = device_memory_snapshot(runtime, clock=clock,
+                                          probe=lambda device: nvidia_memory(device, include_utilization=True))
+        sample = None
+        if (observed.get('origin') == 'MEASURED' and observed.get('source') == 'NVIDIA_SMI'
+                and observed.get('profile_digest') == identity and observation_identity(runtime) == identity):
+            total, available = observed.get('total_bytes'), observed.get('available_bytes')
+            if integer(total) and total > 0 and integer(available) and available <= total:
+                utilization = observed.get('utilization_percent')
+                sample = {'source': 'NVIDIA_SMI', 'totalBytes': total, 'availableBytes': available,
+                          'utilizationPercent': utilization if type(utilization) is int and 0 <= utilization <= 100 else None}
+        tracker.gpu_resource_identity, tracker.gpu_resource_at, tracker.gpu_resource_sample = identity, now, sample
+        return None if sample is None else dict(sample, sampleAgeMs=int((clock() - now) * 1000))
+
+
 def client_snapshot(runtime, service, tracker, principal, ownership, *, inventory_preview=False):
     """Same measured dashboard contract, with device/activity/history scoped to the admitted caller."""
     include_inventory = 'tools' in principal.scopes
@@ -306,6 +337,9 @@ def client_snapshot(runtime, service, tracker, principal, ownership, *, inventor
     if principal.engineering_allowed:
         try:
             result['resources'] = resource_snapshot(tracker)
+            gpu = gpu_resource_snapshot(runtime, tracker)
+            if gpu is not None:
+                result['resources'] = dict(result['resources'], gpu=gpu)
         except Exception:
             # Optional measurements must not interrupt an otherwise valid dashboard.
             pass

@@ -74,6 +74,30 @@ class GatewayDashboardModelsTest {
         assertNull(parseGatewayDashboard(dashboardFixture()).resources)
     }
 
+    @Test fun gpuMeasurementsRequireQualifiedSourceAndFreshDimensions() {
+        val gpu = JsonObject(
+            mapOf(
+                "source" to JsonPrimitive("NVIDIA_SMI"),
+                "totalBytes" to JsonPrimitive(100),
+                "availableBytes" to JsonPrimitive(25),
+                "utilizationPercent" to JsonPrimitive(42),
+                "sampleAgeMs" to JsonPrimitive(100)
+            )
+        )
+        fun parse(row: JsonObject): GatewayDashboardGpu? {
+            val resources = JsonObject(
+                mapOf("schemaVersion" to JsonPrimitive(1), "scope" to JsonPrimitive("this_installation"), "sampleAgeMs" to JsonPrimitive(0), "gpu" to row)
+            )
+            return parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to resources))).resources?.gpu
+        }
+        assertEquals(42.0, parse(gpu)?.utilizationPercent)
+        assertEquals(25L, parse(gpu)?.availableBytes)
+        assertNull(parse(JsonObject(gpu + ("utilizationPercent" to JsonPrimitive(101))))?.utilizationPercent)
+        assertNull(parse(JsonObject(gpu + ("source" to JsonPrimitive("HOST_RAM")))))
+        assertNull(parse(JsonObject(gpu + ("availableBytes" to JsonPrimitive(101)))))
+        assertNull(parse(JsonObject(gpu + ("sampleAgeMs" to JsonPrimitive(20_000)))))
+    }
+
     @Test fun unsupportedIdentityOrScopeFailsClosed() {
         val source = dashboardFixture()
         listOf("schema" to JsonPrimitive("other"), "instanceId" to JsonPrimitive(""), "scope" to JsonPrimitive("all_accounts")).forEach { entry ->

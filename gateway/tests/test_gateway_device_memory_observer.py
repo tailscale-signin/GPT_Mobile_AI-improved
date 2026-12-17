@@ -68,6 +68,34 @@ class DeviceMemoryObserverTests(unittest.TestCase):
         self.assertTrue(kwargs['raw_output'])
         self.assertLessEqual(set(kwargs['env']), {'PATH', 'LANG', 'LC_ALL', 'SystemRoot'})
 
+    def test_dashboard_gpu_observation_is_bounded_and_identity_fenced(self):
+        from v14.activity import ActivityTracker, gpu_resource_snapshot
+        tracker = ActivityTracker()
+        clock = [100.0]
+        raw = (DEVICE + ', 16384, 4096, 42\n').encode()
+        with patch('v14.inference_device_memory.shutil.which', return_value='/opt/driver/nvidia-smi'), \
+                patch('desktop.repository_validation.run', return_value=raw) as native:
+            observed = gpu_resource_snapshot(self.runtime, tracker, clock=lambda: clock[0])
+            self.assertEqual(42, observed['utilizationPercent'])
+            self.assertEqual(4096 * MIB, observed['availableBytes'])
+            self.assertNotIn(DEVICE, str(observed))
+            clock[0] += 2
+            self.assertEqual(2000, gpu_resource_snapshot(self.runtime, tracker, clock=lambda: clock[0])['sampleAgeMs'])
+            native.assert_called_once()
+            self.runtime.GATEWAY_INFERENCE_MEMORY_PROFILE['device_uuid'] = OTHER_DEVICE
+            self.assertIsNone(gpu_resource_snapshot(self.runtime, tracker, clock=lambda: clock[0]))
+            self.assertEqual(2, native.call_count)
+            self.runtime.LLAMA_BASE = 'http://10.0.0.4:8080'
+            self.assertIsNone(gpu_resource_snapshot(self.runtime, tracker, clock=lambda: clock[0]))
+            self.assertEqual(2, native.call_count)
+
+    def test_dashboard_missing_utilization_preserves_measured_vram(self):
+        raw = (DEVICE + ', 16384, 4096, N/A\n').encode()
+        with patch('v14.inference_device_memory.shutil.which', return_value='/opt/driver/nvidia-smi'), \
+                patch('desktop.repository_validation.run', return_value=raw):
+            self.assertEqual(dict(total_bytes=16384 * MIB, available_bytes=4096 * MIB),
+                             nvidia_memory(DEVICE, include_utilization=True))
+
     def test_missing_wrong_multiple_or_invalid_driver_observation_never_qualifies(self):
         rows = [b'', b'N/A', (OTHER_DEVICE + ', 100, 50').encode(),
                 (DEVICE + ', 100, 50\n' + OTHER_DEVICE + ', 100, 50').encode(),

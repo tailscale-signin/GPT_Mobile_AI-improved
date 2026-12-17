@@ -47,7 +47,7 @@ def observation_identity(runtime):
     return None if profile is None else profile['profile_digest']
 
 
-def nvidia_memory(device_uuid):
+def nvidia_memory(device_uuid, *, include_utilization=False):
     """One bounded native query, no shell, mutation, model input or secret env."""
     found = shutil.which('nvidia-smi')
     if found is None and os.name == 'nt':
@@ -59,8 +59,9 @@ def nvidia_memory(device_uuid):
     environment = {'PATH': os.defpath, 'LANG': 'C', 'LC_ALL': 'C'}
     if os.name == 'nt' and os.environ.get('SystemRoot'):
         environment['SystemRoot'] = os.environ['SystemRoot']
+    fields = 'uuid,memory.total,memory.free' + (',utilization.gpu' if include_utilization else '')
     raw = run([str(Path(found).resolve()), '--id=' + device_uuid,
-               '--query-gpu=uuid,memory.total,memory.free', '--format=csv,noheader,nounits'],
+               '--query-gpu=' + fields, '--format=csv,noheader,nounits'],
               env=environment, timeout=2, maximum=4096, raw_output=True, label='Observe GPU memory')
     if not isinstance(raw, bytes) or len(raw) > 4096:
         raise ValueError('Device memory response exceeds its bound')
@@ -68,13 +69,16 @@ def nvidia_memory(device_uuid):
     if len(rows) != 1:
         raise ValueError('Device memory response is ambiguous')
     columns = [part.strip() for part in rows[0].split(',')]
-    if (len(columns) != 3 or columns[0] != device_uuid
-            or any(re.fullmatch(r'[0-9]{1,12}', field) is None for field in columns[1:])):
+    if (len(columns) != (4 if include_utilization else 3) or columns[0] != device_uuid
+            or any(re.fullmatch(r'[0-9]{1,12}', field) is None for field in columns[1:3])):
         raise ValueError('Device memory identity or dimensions unavailable')
     total, available = int(columns[1]) * MIB, int(columns[2]) * MIB
     if not integer(total) or total == 0 or not integer(available) or available > total:
         raise ValueError('Device memory dimensions invalid')
-    return {'total_bytes': total, 'available_bytes': available}
+    result = {'total_bytes': total, 'available_bytes': available}
+    if include_utilization and re.fullmatch(r'[0-9]{1,3}', columns[3]) and int(columns[3]) <= 100:
+        result['utilization_percent'] = int(columns[3])
+    return result
 
 
 def device_memory_snapshot(runtime, *, clock=time.monotonic, probe=None):
@@ -96,12 +100,16 @@ def device_memory_snapshot(runtime, *, clock=time.monotonic, probe=None):
                 or observed['total_bytes'] == 0 or not integer(observed.get('available_bytes'))
                 or observed['available_bytes'] > observed['total_bytes']):
             return dict(unknown, reason='DEVICE_OBSERVATION_INVALID')
-        return {'origin': 'MEASURED', 'source': 'NVIDIA_SMI', 'observed_monotonic': started,
+        result = {'origin': 'MEASURED', 'source': 'NVIDIA_SMI', 'observed_monotonic': started,
                 'total_bytes': observed['total_bytes'], 'available_bytes': observed['available_bytes'],
                 'reserve_bytes': profile.get('device_reserve_bytes', 256 * MIB),
                 'backend_endpoint_identity': profile['backend_endpoint_identity'],
                 'requested_model_id': profile['requested_model_id'], 'profile_digest': profile['profile_digest'],
                 'device_identity': fingerprint(profile['device_uuid'])}
+        utilization = observed.get('utilization_percent')
+        if type(utilization) is int and 0 <= utilization <= 100:
+            result['utilization_percent'] = utilization
+        return result
     except Exception:
         # Never project executable paths, driver diagnostics, or raw output.
         return dict(unknown, reason='DEVICE_OBSERVER_UNAVAILABLE')

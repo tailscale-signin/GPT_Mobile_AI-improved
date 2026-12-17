@@ -1361,7 +1361,7 @@
 "gateway/tests/test_gateway_workspace_guidance.py":"570307abdfd9fe8ac3d8f990a1e01e220dd83c09",
 "gateway/tests/test_gateway_workspace_intelligence.py":"fb1dd30338852db8a99238ea773a6df5bc0f3ddc",
 "gateway/tests/test_qualification_capture.py":"886cf0012e63e7d6c58819cef500a8763ef7d46d",
-"gateway/v14/activity.py":"99a9312c5dfea44f9f67adbb08e6a0cb07e54c6b",
+"gateway/v14/activity.py":"5e8b16ebada6522a6c7092901c8dbcd630f50569",
 "gateway/v14/agent_runs.py":"df11f8e0a9ab2d10926dca1006e45e5a3637a6f6",
 "gateway/v14/capability_inventory.py":"13fd94f051c4a7a420ea945d10191ce68c725d1b",
 "gateway/v14/code_graph/engine.py":"c3347996e2d977c0aeb1c9098cf44fc6958e878e",

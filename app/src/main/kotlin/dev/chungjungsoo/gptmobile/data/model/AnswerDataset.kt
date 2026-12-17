@@ -103,6 +103,14 @@ internal data class AnswerDataset(
         private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
         private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|text[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don't\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?))\b""")
 
+        fun requiresGraph(task: String): Boolean {
+            val current = task.trim().take(4096)
+            if (textOnly.containsMatchIn(current)) return false
+            // Only direct deliverables, not requests to design, implement or explain chart code.
+            return Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current) &&
+                !Regex("""(?i)\b(?:code|implementation|design plan|how to|example code|chart library|renderer)\b""").containsMatchIn(current)
+        }
+
         fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()

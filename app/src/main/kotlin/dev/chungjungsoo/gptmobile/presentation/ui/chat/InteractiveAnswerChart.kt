@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 /** All interaction is local, on bounded immutable data; no model calls or executable payloads. */
 @Composable
 internal fun InteractiveAnswerChart(data: AnswerDataset) {
-    val modes = listOf("grouped-bar", "line", "area")
+    val modes = if (data.supportsSeriesChart && data.type in setOf("line", "area")) listOf("grouped-bar", "line", "area") else listOf("grouped-bar")
     var mode by rememberSaveable(data) { mutableStateOf(if (data.supportsSeriesChart) data.type else "grouped-bar") }
     var selected by rememberSaveable(data) { mutableIntStateOf(0) }
     var visibleMask by rememberSaveable(data) { mutableIntStateOf((1 shl (data.columns.size - 1)) - 1) }
@@ -162,6 +162,16 @@ internal fun InteractiveAnswerChart(data: AnswerDataset) {
             active.forEach { column ->
                 val value = if (data.supportsSeriesChart) data.seriesValue(selectedIndex, column) else data.displayedValue(selectedIndex)
                 Text("${data.columns[column]}: $value", style = MaterialTheme.typography.bodyMedium, color = colors[column - 1])
+            }
+            if (mode != "grouped-bar" && selectedIndex > 0) {
+                active.forEach { column ->
+                    val previous = AnswerDataset.number(data.rows[selectedIndex - 1][column])
+                    val current = AnswerDataset.number(data.rows[selectedIndex][column])
+                    if (previous != null && current != null) {
+                        val change = current.subtract(previous).stripTrailingZeros().toPlainString()
+                        Text("${data.columns[column]} change from ${data.rows[selectedIndex - 1][0]}: $change", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
             DatasetRowNote(data, selectedIndex)
         }

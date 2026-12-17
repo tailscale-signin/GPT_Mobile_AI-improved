@@ -217,6 +217,25 @@ class IntelligenceExecutionPolicyTest {
     }
 
     @Test
+    fun reviewAllocationScalesWithTaskAndEffortWithinAcceptedCeiling() {
+        val role = IntelligenceWorkflowSession.REVIEW_ROLE
+        fun policy(effort: IntelligenceEffort, task: String, ceiling: Int = 8_192) =
+            IntelligenceExecutionPolicy.accept(task, effort, IntelligenceExecutionOwner.ORDINARY, "pinned", 64, ceiling, 4, 1_000L)
+        val complex = "Implement bounded retry handling"
+        assertEquals(1_024, policy(IntelligenceEffort.BALANCED, complex).outputFor(role))
+        assertEquals(2_048, policy(IntelligenceEffort.DEEP, complex).outputFor(role))
+        assertEquals(4_096, policy(IntelligenceEffort.PRO, complex).outputFor(role))
+        assertEquals(1_536, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").outputFor(role))
+        assertEquals(600, policy(IntelligenceEffort.PRO, complex, 600).outputFor(role))
+        val accepted = policy(IntelligenceEffort.PRO, complex)
+        assertEquals(accepted.outputFor(role), IntelligenceExecutionPolicy.restore(accepted.receipt()).outputFor(role))
+        val oldReasons = kotlinx.serialization.json.JsonArray(accepted.limitReasons.filterNot { it == "ADAPTIVE_REVIEW_OUTPUT" }.map(::JsonPrimitive))
+        val oldPayload = JsonObject(accepted.receipt().filterKeys { it != "policyId" } + ("limitReasons" to oldReasons))
+        val oldReceipt = JsonObject(oldPayload + ("policyId" to JsonPrimitive(IntelligenceExecutionPolicy.digest(oldPayload.toString()))))
+        assertEquals(1_024, IntelligenceExecutionPolicy.restore(oldReceipt).outputFor(role))
+    }
+
+    @Test
     fun acceptedIdentityRestoresWithoutRenewingTimeOrAllowance() {
         val policy = accept()
         val restored = IntelligenceExecutionPolicy.restore(policy.receipt())

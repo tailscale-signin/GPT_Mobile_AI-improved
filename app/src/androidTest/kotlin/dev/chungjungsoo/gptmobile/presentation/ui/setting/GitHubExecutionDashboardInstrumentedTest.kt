@@ -21,6 +21,27 @@ class GitHubExecutionDashboardInstrumentedTest {
         compose.onNodeWithText("0").assertDoesNotExist()
     }
 
+    @Test fun completedElapsedTimeUsesRecordedEnd() {
+        compose.setContent {
+            MaterialTheme {
+                DashboardElapsedTime(start = 100L, end = 142L, running = false)
+            }
+        }
+        compose.onNodeWithText("Elapsed · 42 s").assertExists()
+    }
+
+    @Test fun conflictingRequirementDoesNotDisplayVerifiedStatus() {
+        compose.setContent {
+            MaterialTheme {
+                DashboardRequirementRow(
+                    DashboardRequirement("r1", listOf("Check evidence"), DashboardRequirementStatus.CONFLICTING)
+                )
+            }
+        }
+        compose.onNodeWithText("Conflicting evidence").assertExists()
+        compose.onNodeWithText("Verified").assertDoesNotExist()
+    }
+
     @Test fun failedOperationCanExpandWithMotionDisabled() {
         compose.setContent {
             MaterialTheme {

@@ -261,13 +261,15 @@ internal fun PublicActivitySummary(text: String, animateEntry: Boolean, lineIden
                 .testTag("github_activity_rich_summary")
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
         ) {
-            ChatMarkdown(
-                content = text,
-                contentIdentity = "github-rich-summary:$lineIdentity",
-                streaming = false,
-                animateStreaming = false,
-                modifier = Modifier.fillMaxWidth()
-            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalCompleteMarkdownContent provides true) {
+                ChatMarkdown(
+                    content = text,
+                    contentIdentity = "github-rich-summary:$lineIdentity",
+                    streaming = false,
+                    animateStreaming = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (sourceOwned) GitHubRichSummaryChart(text)
         }
     } else {

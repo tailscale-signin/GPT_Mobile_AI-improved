@@ -56,6 +56,21 @@ class GitHubLiveProgressTest {
     @get:Rule val compose = createComposeRule()
     private fun line(text: String, summary: Boolean = false) = AssistantTimelineItem(AssistantTimelineItemType.NOTICE, content = text, progressCheckpoint = true, statusSummary = summary)
 
+    @Test fun richActivitySummaryShowsVerificationDetailsWithoutDisclosureControls() {
+        val summary = "# GitHub verification report\n\nOverview of the checks.\n\n### Verification details\n\n" +
+            (1..40).joinToString("\n\n") { "Observed check $it with its complete result." } +
+            "\n\nFinal verification caveat."
+        compose.setContent {
+            MaterialTheme { PublicActivitySummary(summary, animateEntry = false, lineIdentity = "complete", sourceOwned = false) }
+        }
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithTag("github_activity_rich_summary").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithText("Final verification caveat.", substring = true).runCatching { fetchSemanticsNode() }.isSuccess
+        }
+        compose.onNodeWithText("Show receipts and verification details").assertDoesNotExist()
+        compose.onNodeWithText("Show more text", substring = true).assertDoesNotExist()
+    }
+
     @Test fun finishedActivityKeepsHistoryWithoutAnAnimatedLatestRow() {
         var active by mutableStateOf(true)
         val timeline = listOf(line("Reviewing the task", true), line("Reading source files."))

@@ -172,6 +172,8 @@ private fun contentDrawCallback(
     }
 }
 
+internal val LocalCompleteMarkdownContent = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun ChatMarkdown(
     content: String,
@@ -190,17 +192,10 @@ fun ChatMarkdown(
     onContentDrawn: (() -> Unit)? = null,
     adaptiveAnswerLength: Int? = null
 ) {
-    val split = remember(content) {
-        if (content.startsWith("# GitHub verification report") && "\n### Verification details\n" in content) content.indexOf("\n### Verification details\n") else -1
-    }
-    var showDetails by androidx.compose.runtime.saveable.rememberSaveable(contentIdentity.toString(), split >= 0) { mutableStateOf(false) }
-    val visible = if (split >= 0 && !showDetails && !streaming) content.take(split).trimEnd() else content
+    val visible = content
     GitHubLineDocument(contentIdentity, visible) {
         AdaptiveAnswerTypography(visible, adaptiveAnswerLength) {
             ChatMarkdownContent(content = visible, contentIdentity = contentIdentity, memoryValues = memoryValues, highlightSentence = highlightSentence, highlightProgress = highlightProgress, streaming = streaming, animateStreaming = animateStreaming && !(streaming && wording != null), proseColor = proseColor, provenance = provenance, wording = wording, outputTrace = outputTrace, modifier = modifier, minimumPendingHeight = minimumPendingHeight, onContentDrawn = onContentDrawn)
-        }
-        if (split >= 0 && !streaming) {
-            TextButton(onClick = { showDetails = !showDetails }) { Text(if (showDetails) "Hide verification details" else "Show receipts and verification details") }
         }
     }
 }
@@ -223,6 +218,7 @@ private fun ChatMarkdownContent(
     minimumPendingHeight: Dp = 0.dp,
     onContentDrawn: (() -> Unit)? = null
 ) {
+    val completeContent = LocalCompleteMarkdownContent.current
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val clipboardContext = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -523,6 +519,7 @@ private fun ChatMarkdownContent(
     }
     val plainTextAllowed = !privatePresentation && memoryRanges.isEmpty() && provenance == null && wording == null && highlightSentence.isNullOrBlank() && inlineMathByPlaceholder.isEmpty()
     val components = remember(
+        completeContent,
         streaming,
         isDarkTheme,
         copyCodeToClipboard,
@@ -559,7 +556,7 @@ private fun ChatMarkdownContent(
                 // Stable content keeps the page and layout inputs across progress updates.
                 val tableSource = model.content.substring(model.node.startOffset, model.node.endOffset)
                 val tableLines = remember(tableSource) { tableSource.lines() }
-                var visibleRows by remember(tableSource, model.node.startOffset) { mutableIntStateOf(12) }
+                var visibleRows by remember(tableSource, model.node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) tableLines.size else 12) }
                 val visibleEnd = remember(tableLines, visibleRows, model.node.startOffset) { model.node.startOffset + tableLines.take(visibleRows + 2).sumOf { it.length + 1 } }
                 val firstPageEnd = remember(tableLines, model.node.startOffset) { model.node.startOffset + tableLines.take(14).sumOf { it.length + 1 } }
                 val remainingRows = (tableLines.count { it.isNotBlank() } - 2 - visibleRows).coerceAtLeast(0)
@@ -768,9 +765,9 @@ private fun ChatMarkdownContent(
                     val fallbackContent = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
                     val fallbackSource = rememberPrivacyProtectedText(remember(fallbackContent) { AnnotatedString(fallbackContent) }, sourceText = fallbackContent)
                     val fallbackPages = remember(fallbackContent) { paragraphPageRanges(fallbackContent) }
-                    var visibleFallbackPages by remember(contentIdentity) { mutableIntStateOf(1) }
+                    var visibleFallbackPages by remember(contentIdentity, completeContent) { mutableIntStateOf(if (completeContent) fallbackPages.size else 1) }
                     Column(modifier) {
-                        fallbackPages.take(visibleFallbackPages).forEachIndexed { index, range ->
+                        fallbackPages.take(if (completeContent) fallbackPages.size else visibleFallbackPages).forEachIndexed { index, range ->
                             val page = remember(fallbackSource, range) { fallbackSource.subSequence(range.first, range.last + 1) }
                             // A fallback page only establishes drawing that exact page; it
                             // cannot acknowledge the whole report or an older prepared tree.
@@ -787,7 +784,7 @@ private fun ChatMarkdownContent(
                                 }
                             )
                         }
-                        if (visibleFallbackPages < fallbackPages.size) {
+                        if (!completeContent && visibleFallbackPages < fallbackPages.size) {
                             TextButton(onClick = { visibleFallbackPages++ }) { Text("Show more text · ${fallbackPages.size - visibleFallbackPages} sections remaining") }
                         }
                         Text("Formatting unavailable. Your response is preserved.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -1181,6 +1178,7 @@ private fun DefaultParagraph(
     lineOffset: Int = node.startOffset,
     plainTextAllowed: Boolean = false
 ) {
+    val completeContent = LocalCompleteMarkdownContent.current
     val linkStyle = LocalMarkdownTypography.current.textLink
     val inlineCodeStyle = LocalMarkdownTypography.current.inlineCode.toSpanStyle()
     val referenceHandler = LocalReferenceLinkHandler.current
@@ -1222,16 +1220,16 @@ private fun DefaultParagraph(
         // path intact; ordinary prose retains all inline annotations per page.
         if (containsImage) listOf(0 until protectedAnnotated.length) else paragraphPageRanges(protectedAnnotated)
     }
-    var visiblePages by remember(node.startOffset) { mutableIntStateOf(1) }
+    var visiblePages by remember(node.startOffset, completeContent) { mutableIntStateOf(if (completeContent) pages.size else 1) }
     Column {
-        pages.take(visiblePages).forEachIndexed { index, range ->
+        pages.take(if (completeContent) pages.size else visiblePages).forEachIndexed { index, range ->
             key(index) {
                 val page = remember(protectedAnnotated, range) { protectedAnnotated.subSequence(range.first, range.last + 1) }
                 val reportLayout = rememberGitHubTextLayout("source:$lineOffset:$index", lineOffset + range.first, firstAppearanceAddsLines = index == 0)
                 MarkdownText(page, node, Modifier, style, onTextLayout = { result, _ -> reportLayout(result) }, sourceContent = content)
             }
         }
-        if (visiblePages < pages.size) {
+        if (!completeContent && visiblePages < pages.size) {
             TextButton(onClick = { visiblePages++ }) {
                 Text("Show more text · ${pages.size - visiblePages} sections remaining")
             }

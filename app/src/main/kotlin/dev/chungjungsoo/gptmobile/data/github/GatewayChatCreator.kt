@@ -37,7 +37,10 @@ internal class GatewayChatCreator @Inject constructor(
             ?: error("The selected gateway profile is no longer available. Choose a profile again.")
         selection.validate(profile)?.let { error(it) }
         check(GatewayChatProfilePolicy.configured(profile)) { "Choose an enabled profile connected directly to a supported gateway." }
-        check(knownProfiles.remembered(profile)) { "This profile has not yet confirmed saved gateway conversation support. Check its gateway connection, then try again." }
+        val explicitlySelected = GatewayChatProfilePolicy.explicitlyExclusive(profile, settings.getFeatureSettings().gatewayExclusiveConnections)
+        check(explicitlySelected || knownProfiles.remembered(profile)) {
+            "Select this profile for Gateway use or confirm its saved conversation support before creating a chat."
+        }
         val room = chats.createDraftChat(
             profileUids = listOf(selection.profileUid),
             conversationMode = ConversationMode.GATEWAY,

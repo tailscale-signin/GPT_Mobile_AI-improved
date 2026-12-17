@@ -10,7 +10,6 @@ import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnectionType
 import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringClient
 import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
-import dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
@@ -42,7 +41,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 @HiltViewModel
 internal class GatewayControlViewModel @Inject constructor(private val settings: SettingRepository, private val repository: GatewayControlRepository, private val engineering: GatewayEngineeringClient, private val preparation: GatewayModelPreparationRepository, private val connections: ToolConnectionRepository, private val vault: SecretVault) : ViewModel() {
-    val profiles = settings.observePlatformV2s().map { list -> list.filter(GitHubAutonomousEngineeringPolicy::supportsSavedJobs) }
+    val profiles = settings.observePlatformV2s().map { list -> list.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::supportsConnection) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val exclusiveConnections = settings.observeFeatureSettings().map { it.gatewayExclusiveConnections }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
@@ -205,7 +204,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
             maxToolCalls = Int.MAX_VALUE,
             apiUrl = endpoint
         )
-        require(GitHubAutonomousEngineeringPolicy.supportsSavedJobs(profile))
+        require(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.supportsConnection(profile))
         val config = ProviderRequestConfig(endpoint, profile.token, profileUid = profile.uid)
         val admission = when {
             privateAddress != null -> {

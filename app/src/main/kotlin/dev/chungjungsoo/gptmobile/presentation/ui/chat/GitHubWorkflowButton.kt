@@ -45,6 +45,9 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
             title = { Text(workflow.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (!enabled) {
+                        Text("You can inspect these settings while a response is running. Run is available when the composer is ready.", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (workflow.id == "integration") {
                         Text("Execution", style = MaterialTheme.typography.titleSmall)
                         dev.chungjungsoo.gptmobile.data.github.GitHubIntegrationExecutionMode.entries.forEach { mode ->
@@ -119,13 +122,9 @@ internal fun GitHubWorkflowButton(workflows: List<GitHubQuickWorkflow>, enabled:
                 )
             }
             workflows.forEach { workflow ->
-                DropdownMenuItem(text = { Text(workflow.title) }, enabled = enabled, leadingIcon = { ThemeIcon(Icons.Rounded.AccountTree, null) }, onClick = {
+                DropdownMenuItem(text = { Text(workflow.title) }, leadingIcon = { ThemeIcon(Icons.Rounded.AccountTree, null) }, onClick = {
                     expanded = false
-                    if (dev.chungjungsoo.gptmobile.data.github.GitHubReviewComparison.matches(workflow.prompt) || workflow.id in setOf("integration", "improve")) {
-                        configured = workflow
-                    } else {
-                        onRun(workflow)
-                    }
+                    configured = workflow
                 })
             }
         }

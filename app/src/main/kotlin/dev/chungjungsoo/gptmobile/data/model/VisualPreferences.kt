@@ -29,8 +29,11 @@ internal object VisualPreferences {
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && !enabled(store, "automatic")) return ""
         val base = AnswerDataset.instruction(request, capacity)
-        val verification = if (enabled(store, "verification") && capacity >= 4096)
-            "\nRecalculate differences and percentages from the displayed values, state denominators and units, and preserve study populations and uncertainty. Label estimates and conflicts." else ""
+        val verification = if (enabled(store, "verification") && capacity >= 4096) {
+            "\nRecalculate differences and percentages from the displayed values, state denominators and units, and preserve study populations and uncertainty. Label estimates and conflicts."
+        } else {
+            ""
+        }
         if (explicit) return base + VisualIntentPlanner.instruction(request) + verification
         if (base.isBlank()) return base
         val frequency = store.getString("frequency", "Adaptive")

@@ -63,9 +63,11 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
                         Text(cells[0], Modifier.width(110.dp).padding(4.dp), style = MaterialTheme.typography.labelSmall)
                         values[row].forEachIndexed { col, value ->
                             val fraction = if (value == null || high == low) 0f else ((value - low) / (high - low)).toFloat().coerceIn(0f, 1f)
-                            Canvas(Modifier.width(90.dp).height(36.dp).semantics {
-                                contentDescription = "${cells[0]}, ${data.columns[col + 1]}: ${cells[col + 1].ifBlank { "Not available" }}"
-                            }.pointerInput(row, col) { detectTapGestures { selected = row * columns + col } }) {
+                            Canvas(
+                                Modifier.width(90.dp).height(36.dp).semantics {
+                                    contentDescription = "${cells[0]}, ${data.columns[col + 1]}: ${cells[col + 1].ifBlank { "Not available" }}"
+                                }.pointerInput(row, col) { detectTapGestures { selected = row * columns + col } }
+                            ) {
                                 drawRect(if (value == null) Color.Gray.copy(alpha = .2f) else colors[0].copy(alpha = .15f + .8f * fraction))
                                 if (selected == row * columns + col) drawRect(Color.White.copy(alpha = .45f), size = Size(size.width, 2.dp.toPx()))
                             }
@@ -79,17 +81,28 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
         } else {
             val totals = remember(values) {
                 var running = 0.0
-                values.map { row -> val before = running; val after = row[0]?.let { running += it; running }; before to after }
+                values.map { row ->
+                    val before = running
+                    val after = row[0]?.let {
+                        running += it
+                        running
+                    }
+                    before to after
+                }
             }
             val low = if (data.type == "waterfall") minOf(0.0, totals.flatMap { listOfNotNull(it.first, it.second) }.minOrNull() ?: 0.0) else 0.0
             val high = if (data.type == "waterfall") maxOf(0.0, totals.flatMap { listOfNotNull(it.first, it.second) }.maxOrNull() ?: 0.0) else max
-            Canvas(Modifier.fillMaxWidth().height(if (data.type == "radar") 240.dp else 190.dp)
-                .semantics { contentDescription = "${data.type} chart. Use observation controls for exact values." }
-                .pointerInput(data) {
-                    if (VisualPreferences.enabled(store, "gestures") && data.type != "radar") detectTapGestures {
-                        selected = (it.x / size.width * count).toInt().coerceIn(0, count - 1)
+            Canvas(
+                Modifier.fillMaxWidth().height(if (data.type == "radar") 240.dp else 190.dp)
+                    .semantics { contentDescription = "${data.type} chart. Use observation controls for exact values." }
+                    .pointerInput(data) {
+                        if (VisualPreferences.enabled(store, "gestures") && data.type != "radar") {
+                            detectTapGestures {
+                                selected = (it.x / size.width * count).toInt().coerceIn(0, count - 1)
+                            }
+                        }
                     }
-                }) {
+            ) {
                 if (data.type == "radar") {
                     val center = Offset(size.width / 2, size.height / 2)
                     val radius = minOf(size.width, size.height) * .42f
@@ -122,8 +135,11 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
                             val after = if (data.type == "waterfall") requireNotNull(totals[i].second) else value
                             val a = y(before)
                             val b = y(after)
-                            drawRect(colors[if (after < before) 4 else 0], Offset(i * cell + cell * .08f, minOf(a, b)),
-                                Size(cell * .84f, kotlin.math.abs(a - b)))
+                            drawRect(
+                                colors[if (after < before) 4 else 0],
+                                Offset(i * cell + cell * .08f, minOf(a, b)),
+                                Size(cell * .84f, kotlin.math.abs(a - b))
+                            )
                         }
                     }
                 }
@@ -134,6 +150,7 @@ internal fun AdvancedAnswerChart(data: AnswerDataset) {
             }
             Text(data.rows[selected][0], style = MaterialTheme.typography.titleSmall)
             for (col in 1..columns) Text("${data.columns[col]}: ${data.seriesValue(selected, col)}")
+            AskAboutChartPoint(data, selected)
             DatasetRowNote(data, selected)
         }
     }

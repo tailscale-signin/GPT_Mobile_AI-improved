@@ -56,6 +56,40 @@ class VisualIntelligenceTest {
         assertFalse(AnswerVisualCompletion.failures("Show a graph", "No reliable data is available.").contains("INVALID_OR_INCOMPLETE_VISUAL"))
     }
 
+    @Test fun validatesFinancialAndSurvivalData() {
+        val candle = """{"version":2,"type":"candlestick","title":"Price","columns":["Date","Open","High","Low","Close"],"rows":[["Day 1","10","15","8","12"]]}"""
+        assertNotNull(AnswerDataset.parse(candle))
+        assertNull(AnswerDataset.parse(candle.replace("15", "9")))
+        val bullet = """{"version":2,"type":"bullet","title":"Target","columns":["Name","Actual","Target","Min","Max"],"rows":[["A","60","75","0","100"]]}"""
+        assertNotNull(AnswerDataset.parse(bullet))
+        assertNull(AnswerDataset.parse(bullet.replace("60", "120")))
+        val survival = """{"version":2,"type":"survival","title":"Survival","columns":["Time","Probability"],"rows":[["A","1"],["B","0.8"]]}"""
+        assertNotNull(AnswerDataset.parse(survival))
+        assertNull(AnswerDataset.parse(survival.replace("0.8", "1.2")))
+        assertNull(AnswerDataset.parse(survival.replace("0.8", "0.9").replace("1", "0.7")))
+    }
+
+    @Test fun relativeAndLogViewsRespectMissingAndZeroValues() {
+        val original = AnswerDataset(
+            2,
+            "line",
+            "Trend",
+            listOf("Date", "A"),
+            listOf(
+                listOf("Jan", "10"),
+                listOf("Feb", ""),
+                listOf("Mar", "15")
+            )
+        )
+        val relative = ChartTransforms.relativeToFirst(original)!!
+        assertEquals(listOf("0", "", "50"), relative.rows.map { it[1] })
+        assertEquals("10", original.rows.first()[1])
+        assertTrue(ChartTransforms.supportsLog(original))
+        val zero = original.copy(rows = listOf(listOf("Jan", "0")) + original.rows.drop(1))
+        assertNull(ChartTransforms.relativeToFirst(zero))
+        assertFalse(ChartTransforms.supportsLog(zero))
+    }
+
     @Test fun verifiesExplicitRateChanges() {
         assertEquals("INCONSISTENT_RATE_DIFFERENCE", NumericalClaimCheck.failure("From 3.6 to 6.4 per 10,000, an increase of 6.9 per 10,000"))
         assertNull(NumericalClaimCheck.failure("From 3.6 to 6.4 per 10,000, an increase of 2.8 per 10,000"))

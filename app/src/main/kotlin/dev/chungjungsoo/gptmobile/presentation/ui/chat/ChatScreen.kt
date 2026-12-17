@@ -213,7 +213,18 @@ fun ChatScreen(
     onNewChat: (() -> Unit)? = null
 ) {
     val mediaPreview = rememberChatMediaPreview(chatViewModel.chatRoom, chatViewModel::addSelectedFile, chatViewModel::notifyAttachmentCopyFailed)
-    CompositionLocalProvider(LocalUniversalProgressInHeader provides false, LocalChatMediaPreview provides mediaPreview, LocalConversationSearchTarget provides chatViewModel.searchTarget) {
+    val chartDraft: (String) -> Unit = { prompt ->
+        chatViewModel.question.edit {
+            if (length in 1..7997) append("\n\n")
+            if (length < 8000) append(prompt.take(8000 - length))
+        }
+    }
+    CompositionLocalProvider(
+        LocalUniversalProgressInHeader provides false,
+        LocalChatMediaPreview provides mediaPreview,
+        LocalConversationSearchTarget provides chatViewModel.searchTarget,
+        LocalChartQuestion provides chartDraft
+    ) {
         ConversationViewport { viewportWidth, viewportHeight ->
             ChatScreenContent(
                 chatViewModel = chatViewModel,
@@ -1466,7 +1477,9 @@ private fun ChatScreenContent(
                     ChatInputBox(
                         workflowInspectionRuns = if (chatToolConfig.github != null) {
                             activeAgentRuns.values.filter { it.chatId == chatRoom.id }.mapNotNull { agentRunsById[it.runId] }
-                        } else emptyList(),
+                        } else {
+                            emptyList()
+                        },
                         onInspectWorkflow = { inspectedWorkflow = it },
                         integrationBudgetSummary = integrationBudget?.summary,
                         integrationEffectiveCalls = integrationBudget?.effective,

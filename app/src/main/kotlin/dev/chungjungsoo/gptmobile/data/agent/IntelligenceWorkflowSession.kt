@@ -80,7 +80,15 @@ internal class IntelligenceWorkflowSession(
     private val correctionsApplied = linkedSetOf<String>()
     private val finalOutputContract = RequestedFinalOutput.fromRequest(task)
     private val scalarCodeOnly = RequestedFinalOutput.scalarCodeRequested(task)
-    private val outputDescription = JsonObject(finalOutputContract.json() + ("scalarCodeFormatOnly" to JsonPrimitive(scalarCodeOnly)))
+    private val graphRequired = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.requiresGraph(task)
+    private val outputDescription = JsonObject(
+        finalOutputContract.json() + ("scalarCodeFormatOnly" to JsonPrimitive(scalarCodeOnly)) +
+            if (graphRequired && finalOutputContract.kind == "FREE_FORM") {
+                mapOf("nativeGraphRequired" to JsonPrimitive(true))
+            } else {
+                emptyMap()
+            }
+    )
 
     init {
         require(policy.taskDigest == IntelligenceExecutionPolicy.digest(task)) { "The accepted intelligence task changed." }
@@ -461,7 +469,15 @@ internal class IntelligenceWorkflowSession(
         val toolLimit = if (observations.isEmpty()) 0 else characterLimit * 2 / 3
         val toolText = StringBuilder()
         // Identical replayed receipts add no evidence; preserve distinct outcomes.
-        val latest = observations.asReversed().distinct().take(12).asReversed()
+        val latest = observations.asReversed().distinctBy { (call, result) ->
+            // Deduplicate only identical successful observations without receipt evidence.
+            // Distinct failures and execution receipts remain visible to the reviewer.
+            if (call != null && result.dispatched && !result.isError && result.executionReceipt == null) {
+                listOf("content", call.name, call.arguments, result.content)
+            } else {
+                listOf("receipt", result.callId, result)
+            }
+        }.take(12).asReversed()
         var included = 0
         for ((call, result) in latest.asReversed()) {
             val remaining = toolLimit - toolText.length

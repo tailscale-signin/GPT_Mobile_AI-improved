@@ -14,10 +14,16 @@ internal object VisualNumericalValidation {
         val right = value(calculation.right) ?: return false
         val expected = when (calculation.operation) {
             "difference" -> right - left
-            "relative-change" -> if (left.signum() == 0) return false else
+            "relative-change" -> if (left.signum() == 0) {
+                return false
+            } else {
                 (right - left).multiply(BigDecimal(100)).divide(left.abs(), calculation.decimals, RoundingMode.HALF_UP)
-            "percent-of" -> if (right.signum() <= 0) return false else
+            }
+            "percent-of" -> if (right.signum() <= 0) {
+                return false
+            } else {
                 left.multiply(BigDecimal(100)).divide(right, calculation.decimals, RoundingMode.HALF_UP)
+            }
             else -> return false
         }
         return actual.compareTo(expected.setScale(calculation.decimals, RoundingMode.HALF_UP)) == 0

@@ -38,24 +38,42 @@ internal fun SpecializedAnswerChart(data: AnswerDataset) {
     val palette = ChartAppearance.colors(store.getString("theme", "Adaptive").orEmpty(), dark)
     val bubble = data.type == "bubble"
     val forest = data.type == "forest"
-    val xScale = remember(data) { data.statisticalScale(if (bubble) listOf(0) else if (forest) listOf(1, 2, 3) else (1..5).toList()) }
+    val xScale = remember(data) {
+        data.statisticalScale(
+            if (bubble) {
+                listOf(0)
+            } else if (forest) {
+                listOf(1, 2, 3)
+            } else {
+                (1..5).toList()
+            }
+        )
+    }
     val yScale = remember(data) { if (bubble) data.statisticalScale(listOf(1)) else null }
     val maxSize = if (bubble) values.maxOf { requireNotNull(it[2]) } else 1.0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (forest) Text(data.intervalLabel, style = MaterialTheme.typography.labelMedium)
-        Canvas(Modifier.fillMaxWidth().height(220.dp)
-            .semantics { contentDescription = "${data.type} plot. Select a row with the observation slider." }
-            .pointerInput(data) {
-                if (VisualPreferences.enabled(store, "gestures")) detectTapGestures { tap ->
-                    selected = if (bubble) values.indices.minByOrNull { index ->
-                        val x = xScale.position(requireNotNull(AnswerDataset.number(data.rows[index][0]))) * size.width
-                        val y = (1f - requireNotNull(yScale).position(requireNotNull(AnswerDataset.number(data.rows[index][1])))) * size.height
-                        val dx = x - tap.x
-                        val dy = y - tap.y
-                        dx * dx + dy * dy
-                    } ?: 0 else (tap.y / size.height * values.size).toInt().coerceIn(values.indices)
+        Canvas(
+            Modifier.fillMaxWidth().height(220.dp)
+                .semantics { contentDescription = "${data.type} plot. Select a row with the observation slider." }
+                .pointerInput(data) {
+                    if (VisualPreferences.enabled(store, "gestures")) {
+                        detectTapGestures { tap ->
+                            selected = if (bubble) {
+                                values.indices.minByOrNull { index ->
+                                    val x = xScale.position(requireNotNull(AnswerDataset.number(data.rows[index][0]))) * size.width
+                                    val y = (1f - requireNotNull(yScale).position(requireNotNull(AnswerDataset.number(data.rows[index][1])))) * size.height
+                                    val dx = x - tap.x
+                                    val dy = y - tap.y
+                                    dx * dx + dy * dy
+                                } ?: 0
+                            } else {
+                                (tap.y / size.height * values.size).toInt().coerceIn(values.indices)
+                            }
+                        }
+                    }
                 }
-            }) {
+        ) {
             fun x(value: String) = xScale.position(requireNotNull(AnswerDataset.number(value))) * size.width
             if (bubble) {
                 values.forEachIndexed { i, row ->
@@ -84,6 +102,7 @@ internal fun SpecializedAnswerChart(data: AnswerDataset) {
         if (values.size > 1) Slider(selected.toFloat(), { selected = it.roundToInt() }, valueRange = 0f..values.lastIndex.toFloat(), steps = (values.size - 2).coerceAtLeast(0))
         Text("Observation ${selected + 1} of ${values.size}", style = MaterialTheme.typography.titleSmall)
         data.columns.forEachIndexed { index, label -> Text("$label: ${data.rows[selected][index]}") }
+        AskAboutChartPoint(data, selected)
         DatasetRowNote(data, selected)
     }
 }

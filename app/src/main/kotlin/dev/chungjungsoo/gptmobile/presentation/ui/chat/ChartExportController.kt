@@ -6,64 +6,63 @@ import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import dev.chungjungsoo.gptmobile.data.github.GitHubSummaryWorkbook
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Chart exports are independent of GitHub's recorded-check table. */
 @Composable
 internal fun ChartExportController(data: AnswerDataset, mode: String) {
-    val context = LocalContext.current
-    var format by rememberSaveable { mutableStateOf("") }
-    val mime = when (format) {
-        "PNG" -> "image/png"
-        "SVG" -> "image/svg+xml"
-        else -> GitHubSummaryWorkbook.MIME_TYPE
+    val png = rememberChartExport("PNG", "image/png", data, mode)
+    val svg = rememberChartExport("SVG", "image/svg+xml", data, mode)
+    val xlsx = rememberChartExport("XLSX", GitHubSummaryWorkbook.MIME_TYPE, data, mode)
+    Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton(onClick = png) { Text("Save PNG") }
+        TextButton(onClick = svg) { Text("Save SVG") }
+        TextButton(onClick = xlsx) { Text("Save XLSX") }
     }
+}
+
+@Composable
+private fun rememberChartExport(format: String, mime: String, data: AnswerDataset, mode: String): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
         if (uri != null) {
-            val result = runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-                    when (format) {
-                        "XLSX" -> GitHubSummaryWorkbook.writeRows(output, data.columns, data.rows, "Chart data")
-                        "SVG" -> output.write(ChartExport.svg(data, mode).toByteArray(Charsets.UTF_8))
-                        "PNG" -> output.write(ChartExport.png(data, mode))
-                        else -> error("Unsupported chart format")
-                    }
-                } ?: error("Document unavailable")
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                            when (format) {
+                                "XLSX" -> GitHubSummaryWorkbook.writeRows(output, data.columns, data.rows, "Chart data")
+                                "SVG" -> output.write(ChartExport.svg(data, mode).toByteArray(Charsets.UTF_8))
+                                "PNG" -> output.write(ChartExport.png(data, mode))
+                                else -> error("Unsupported chart format")
+                            }
+                        } ?: error("Document unavailable")
+                    }.isSuccess
+                }
+                Toast.makeText(context, if (saved) "Chart saved" else "Could not save chart", Toast.LENGTH_SHORT).show()
             }
-            Toast.makeText(context, if (result.isSuccess) "Chart saved" else "Could not save chart", Toast.LENGTH_SHORT).show()
-        }
-        format = ""
-    }
-    Row(androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState())) {
-        listOf("PNG", "SVG", "XLSX").forEach { option ->
-            TextButton(onClick = {
-                format = option
-                // The contract's MIME is selected by format on the next composition.
-            }) { Text("Save $option") }
         }
     }
-    androidx.compose.runtime.LaunchedEffect(format) {
-        if (format.isNotEmpty()) {
-            try {
-                launcher.launch("chart.${format.lowercase()}")
-            } catch (_: android.content.ActivityNotFoundException) {
-                format = ""
-                Toast.makeText(context, "No document picker available", Toast.LENGTH_SHORT).show()
-            }
+    return {
+        try {
+            launcher.launch("chart.${format.lowercase()}")
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(context, "No document picker available", Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -91,8 +90,9 @@ internal object ChartExport {
             var previous: Pair<Float, Float>? = null
             data.rows.forEachIndexed { index, row ->
                 val value = AnswerDataset.number(row[col])
-                if (value == null) previous = null
-                else {
+                if (value == null) {
+                    previous = null
+                } else {
                     val px = x(index)
                     val py = y(scale.position(value))
                     if (mode == "grouped-bar") {
@@ -105,7 +105,9 @@ internal object ChartExport {
                             if (mode == "step") {
                                 add(Mark("line", oldX, oldY, px, oldY, color))
                                 add(Mark("line", px, oldY, px, py, color))
-                            } else if (mode != "lollipop") add(Mark("line", oldX, oldY, px, py, color))
+                            } else if (mode != "lollipop") {
+                                add(Mark("line", oldX, oldY, px, py, color))
+                            }
                         }
                         add(Mark("circle", px, py, 4f, 0f, color))
                     }
@@ -146,7 +148,10 @@ internal object ChartExport {
                     "line" -> canvas.drawLine(m.x, m.y, m.a, m.b, paint)
                     "rect" -> canvas.drawRect(m.x, m.y, m.x + m.a, m.y + m.b, paint)
                     "circle" -> canvas.drawCircle(m.x, m.y, m.a, paint)
-                    "text" -> { paint.textSize = 24f; canvas.drawText(m.text, m.x, m.y, paint) }
+                    "text" -> {
+                        paint.textSize = 24f
+                        canvas.drawText(m.text, m.x, m.y, paint)
+                    }
                 }
             }
             return ByteArrayOutputStream().use { output ->

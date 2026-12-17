@@ -42,8 +42,11 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
     val yScale = remember(data) { data.statisticalScale(if (scatter) listOf(1) else listOf(1, 2, 3)) }
     val points = remember(data, xScale, yScale) {
         data.rows.mapIndexed { index, row ->
-            val x = if (scatter) requireNotNull(xScale).position(requireNotNull(AnswerDataset.number(row[0])))
-            else (index + 0.5f) / data.rows.size
+            val x = if (scatter) {
+                requireNotNull(xScale).position(requireNotNull(AnswerDataset.number(row[0])))
+            } else {
+                (index + 0.5f) / data.rows.size
+            }
             Offset(x, 1f - yScale.position(requireNotNull(AnswerDataset.number(row[1]))))
         }
     }
@@ -56,22 +59,26 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!scatter) Text(data.intervalLabel, style = MaterialTheme.typography.labelMedium)
         if (band) FilterChip(selected = showBand, onClick = { showBand = !showBand }, label = { Text("Show uncertainty") })
-        Text("${data.columns[1]}: ${yScale.minimum.stripTrailingZeros().toPlainString()} to ${yScale.maximum.stripTrailingZeros().toPlainString()} ${data.valueUnit}".trimEnd(),
-            style = MaterialTheme.typography.labelSmall)
-        Canvas(Modifier.fillMaxWidth().height(210.dp)
-            .semantics { contentDescription = if (scatter) "Scatter plot. Select observations with the slider." else "Interval plot. Select observations with the slider." }
-            .pointerInput(points) {
-                detectTapGestures { touch ->
-                    val inset = 12.dp.toPx()
-                    val width = (size.width - 2 * inset).coerceAtLeast(1f)
-                    val height = (size.height - 2 * inset).coerceAtLeast(1f)
-                    selected = points.indices.minByOrNull { i ->
-                        val dx = inset + points[i].x * width - touch.x
-                        val dy = inset + points[i].y * height - touch.y
-                        dx * dx + if (scatter) dy * dy else 0f
-                    } ?: 0
+        Text(
+            "${data.columns[1]}: ${yScale.minimum.stripTrailingZeros().toPlainString()} to ${yScale.maximum.stripTrailingZeros().toPlainString()} ${data.valueUnit}".trimEnd(),
+            style = MaterialTheme.typography.labelSmall
+        )
+        Canvas(
+            Modifier.fillMaxWidth().height(210.dp)
+                .semantics { contentDescription = if (scatter) "Scatter plot. Select observations with the slider." else "Interval plot. Select observations with the slider." }
+                .pointerInput(points) {
+                    detectTapGestures { touch ->
+                        val inset = 12.dp.toPx()
+                        val width = (size.width - 2 * inset).coerceAtLeast(1f)
+                        val height = (size.height - 2 * inset).coerceAtLeast(1f)
+                        selected = points.indices.minByOrNull { i ->
+                            val dx = inset + points[i].x * width - touch.x
+                            val dy = inset + points[i].y * height - touch.y
+                            dx * dx + if (scatter) dy * dy else 0f
+                        } ?: 0
+                    }
                 }
-            }) {
+        ) {
             val inset = 12.dp.toPx()
             val width = (size.width - 2 * inset).coerceAtLeast(1f)
             val height = (size.height - 2 * inset).coerceAtLeast(1f)
@@ -95,8 +102,12 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
                     drawPath(region, color.copy(alpha = 0.22f))
                 }
                 for (i in 1 until points.size) {
-                    drawLine(color, Offset(px(points[i - 1].x), py(points[i - 1].y)),
-                        Offset(px(points[i].x), py(points[i].y)), strokeWidth = 2.5.dp.toPx())
+                    drawLine(
+                        color,
+                        Offset(px(points[i - 1].x), py(points[i - 1].y)),
+                        Offset(px(points[i].x), py(points[i].y)),
+                        strokeWidth = 2.5.dp.toPx()
+                    )
                 }
             }
             points.forEachIndexed { i, point ->
@@ -119,13 +130,20 @@ internal fun StatisticalAnswerChart(data: AnswerDataset) {
             Text(if (scatter) requireNotNull(xScale).maximum.stripTrailingZeros().toPlainString() else data.rows.last()[0], Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, maxLines = 2)
         }
         if (scatter) Text("${data.columns[0]} ${data.xUnit}".trimEnd(), style = MaterialTheme.typography.labelSmall)
-        if (data.rows.size > 1) Slider(value = index.toFloat(), onValueChange = { selected = it.roundToInt() },
-            valueRange = 0f..data.rows.lastIndex.toFloat(), steps = (data.rows.size - 2).coerceAtLeast(0),
-            modifier = Modifier.semantics { contentDescription = "Select statistical observation" })
+        if (data.rows.size > 1) {
+            Slider(
+                value = index.toFloat(),
+                onValueChange = { selected = it.roundToInt() },
+                valueRange = 0f..data.rows.lastIndex.toFloat(),
+                steps = (data.rows.size - 2).coerceAtLeast(0),
+                modifier = Modifier.semantics { contentDescription = "Select statistical observation" }
+            )
+        }
         Text("Observation ${index + 1} of ${data.rows.size}", style = MaterialTheme.typography.titleSmall)
         data.columns.forEachIndexed { column, label ->
             Text("$label: ${data.statisticalValue(index, column)}", style = MaterialTheme.typography.bodyMedium)
         }
+        AskAboutChartPoint(data, index)
         DatasetRowNote(data, index)
     }
 }

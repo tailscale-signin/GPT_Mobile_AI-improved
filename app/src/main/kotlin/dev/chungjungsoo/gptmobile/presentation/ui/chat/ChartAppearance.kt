@@ -38,12 +38,21 @@ internal object ChartAppearance {
         "Adaptive" to listOf("60A5FA", "A78BFA", "34D399", "FBBF24", "FB7185", "22D3EE", "818CF8")
     )
     fun colors(theme: String, dark: Boolean): List<Color> {
-        val palette = if (theme == "Adaptive" && !dark) listOf("1D61B7", "7043BB", "087F5B", "9A5800", "B72D54", "087C92", "AB397D")
-            else palettes[theme] ?: palettes.getValue("Adaptive")
+        val palette = if (theme == "Adaptive" && !dark) {
+            listOf("1D61B7", "7043BB", "087F5B", "9A5800", "B72D54", "087C92", "AB397D")
+        } else {
+            palettes[theme] ?: palettes.getValue("Adaptive")
+        }
         return palette.map { Color(("FF" + it).toLong(16)) }
     }
     fun readable(color: Color, dark: Boolean): Color =
-        if (dark && color.luminance() < 0.12f) Color.White else if (!dark && color.luminance() > 0.75f) Color(0xFF334155) else color
+        if (dark && color.luminance() < 0.12f) {
+            Color.White
+        } else if (!dark && color.luminance() > 0.75f) {
+            Color(0xFF334155)
+        } else {
+            color
+        }
 
     fun animationsEnabled(store: SharedPreferences): Boolean =
         VisualPreferences.enabled(store, "animations") && ValueAnimator.areAnimatorsEnabled()

@@ -36,8 +36,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AnswerDatasetCard(data: AnswerDataset) {
+internal fun AnswerDatasetCard(original: AnswerDataset) {
     val store = chartPreferences()
+    val labelKey = remember(original) { ChartLabelStore.key(original) }
+    var data by remember(original, labelKey) { mutableStateOf(ChartLabelStore.read(store, labelKey, original)) }
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
@@ -76,6 +78,8 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                 AnswerRelationshipDiagram(data)
             } else if (visual && data.type in setOf("heatmap", "radar", "histogram", "waterfall")) {
                 AdvancedAnswerChart(data)
+            } else if (visual && data.type in setOf("candlestick", "bullet")) {
+                FinancialAnswerChart(data)
             } else if (visual && data.type in setOf("box", "bubble", "forest")) {
                 SpecializedAnswerChart(data)
             } else if (visual && data.supportsStatisticalChart) {
@@ -106,7 +110,18 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                         HorizontalDivider()
                         Row {
                             data.rows[index].forEachIndexed { cell, value ->
-                                Text(if (data.supportsStatisticalChart) data.statisticalValue(index, cell) else if (cell > 0 && data.supportsSeriesChart) data.seriesValue(index, cell) else if (cell == 1 && data.units.isNotEmpty()) data.displayedValue(index) else value.ifBlank { "Not available" }, Modifier.width(136.dp).padding(6.dp))
+                                Text(
+                                    if (data.supportsStatisticalChart) {
+                                        data.statisticalValue(index, cell)
+                                    } else if (cell > 0 && data.supportsSeriesChart) {
+                                        data.seriesValue(index, cell)
+                                    } else if (cell == 1 && data.units.isNotEmpty()) {
+                                        data.displayedValue(index)
+                                    } else {
+                                        value.ifBlank { "Not available" }
+                                    },
+                                    Modifier.width(136.dp).padding(6.dp)
+                                )
                             }
                         }
                         DatasetRowNote(data, index)
@@ -132,6 +147,17 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                                 "View chart"
                             }
                         )
+                    }
+                }
+                if (data.supportsSeriesChart || data.supportsStatisticalChart || data.supportsBarChart) {
+                    EditChartLabels(data) { labels ->
+                        if (labels == null) {
+                            store.edit().remove(labelKey).apply()
+                            data = original
+                        } else {
+                            ChartLabelStore.save(store, labelKey, labels)
+                            data = original.copy(title = labels.title, columns = labels.columns)
+                        }
                     }
                 }
                 val csv = remember(data, indices) { data.csvWithDetails(indices) }

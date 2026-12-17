@@ -45,7 +45,7 @@ internal data class VisualSpecV2(
     )
 
     companion object {
-        private val types = setOf("line", "area", "step", "sparkline", "grouped-bar", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall")
+        private val types = setOf("line", "area", "step", "sparkline", "grouped-bar", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall", "survival")
 
         fun normalize(raw: String): String? {
             val obj = try {
@@ -61,19 +61,38 @@ internal data class VisualSpecV2(
             } catch (_: SerializationException) {
                 return null
             }
-            if (spec.version != 2 || spec.type !in types || spec.categories.size !in 1..64 ||
-                spec.series.size !in 1..7 || spec.series.map { it.id }.distinct().size != spec.series.size ||
+            if (spec.version != 2 ||
+                spec.type !in types ||
+                spec.categories.size !in 1..64 ||
+                spec.series.size !in 1..7 ||
+                spec.series.map { it.id }.distinct().size != spec.series.size ||
                 spec.series.any { it.id.isBlank() || it.id.length > 80 || it.values.size != spec.categories.size } ||
-                spec.xAxis.type !in setOf("", "category", "time") || spec.yAxis.type !in setOf("", "number", "linear") ||
-                spec.xAxis.min != null || spec.xAxis.max != null ||
-                spec.yAxis.min?.isFinite() == false || spec.yAxis.max?.isFinite() == false ||
-                spec.yAxis.min != null && spec.yAxis.max != null && spec.yAxis.min >= spec.yAxis.max) return null
-            val colors = if (spec.series.all { it.color.isNotEmpty() }) spec.series.map { it.color } else {
+                spec.xAxis.type !in setOf("", "category", "time") ||
+                spec.yAxis.type !in setOf("", "number", "linear") ||
+                spec.xAxis.min != null ||
+                spec.xAxis.max != null ||
+                spec.yAxis.min?.isFinite() == false ||
+                spec.yAxis.max?.isFinite() == false ||
+                spec.yAxis.min != null &&
+                spec.yAxis.max != null &&
+                spec.yAxis.min >= spec.yAxis.max
+            ) {
+                return null
+            }
+            val colors = if (spec.series.all { it.color.isNotEmpty() }) {
+                spec.series.map { it.color }
+            } else {
                 if (spec.series.any { it.color.isNotEmpty() }) return null
                 emptyList()
             }
-            if (spec.rowSources.isNotEmpty() && (spec.rowSources.size != spec.categories.size ||
-                spec.rowSources.any { refs -> refs.size > 4 || refs.distinct().size != refs.size || refs.any { it !in spec.sources.indices } })) return null
+            if (spec.rowSources.isNotEmpty() &&
+                (
+                    spec.rowSources.size != spec.categories.size ||
+                        spec.rowSources.any { refs -> refs.size > 4 || refs.distinct().size != refs.size || refs.any { it !in spec.sources.indices } }
+                    )
+            ) {
+                return null
+            }
             if (spec.calculations.size > 64) return null
             val data = AnswerDataset(
                 version = 2, type = spec.type, title = spec.title,

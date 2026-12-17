@@ -61,6 +61,25 @@ class CrawlCacheIsolationTest {
         }
     }
 
+    @Test fun explicitlyMismatchedStoredHashIsRejectedRatherThanRewritten() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-corrupt-hash").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val page = CrawlPage("https://hash-corruption.example/source", content = "Original capture", engine = "native")
+            val jobId = crawlHash("hash-corruption-job")
+            store.update(jobId) { CrawlJob(jobId, scope, listOf("native"), "quick", 1, 0, setOf("hash-corruption.example"), emptyList()) }
+            store.commitPage(jobId, page) { it.copy(pageIds = listOf(page.sourceId)) }
+            val path = File(directory, "pages/${crawlHash("${scope.evidenceScope}:${page.sourceId}")}.json")
+            val original = Json.parseToJsonElement(path.readText()) as JsonObject
+            path.writeText(JsonObject(original + ("content" to JsonPrimitive("Altered source text"))).toString())
+            val restored = CrawlStore(directory)
+            assertNull(restored.page(scope, page.sourceId))
+            assertNull(restored.cached(scope, page.url))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun cachedJobsKeepEarlierFindingsAndOriginalCaptureTimes() = runBlocking {
         val directory = Files.createTempDirectory("crawler-job-findings").toFile()
         try {

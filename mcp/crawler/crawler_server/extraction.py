@@ -42,6 +42,8 @@ def archive_provenance(requested_url, resolved_url):
 
     requested, resolved = replay(requested_url), replay(resolved_url)
     if not requested and not resolved:
+        require(not any(urlsplit(url).hostname == "web.archive.org" and urlsplit(url).path.startswith("/web/") for url in (requested_url, resolved_url)),
+                "Archive index or unsupported replay URL is not dated source evidence.", "SOURCE_CHANGED")
         return None
     require(requested is not None and resolved is not None, "Archive replay identity could not be retained.", "SOURCE_CHANGED")
     timestamp, modifier, original = resolved

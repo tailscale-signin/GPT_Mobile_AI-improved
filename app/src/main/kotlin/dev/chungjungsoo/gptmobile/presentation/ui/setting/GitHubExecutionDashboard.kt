@@ -225,15 +225,7 @@ internal fun GitHubExecutionDashboard(
                             var pageSize by rememberSaveable(state.chatId) { mutableStateOf(50) }
                             projection.operations.takeLast(pageSize).forEach { operation ->
                                 androidx.compose.runtime.key(operation.id) {
-                                    var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
-                                    ExecutionTimelineRow(operation, animationsEnabled, expanded) { expanded = !expanded }
-                                    if (animationsEnabled) {
-                                        AnimatedVisibility(visible = expanded) {
-                                            Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    } else if (expanded) {
-                                        Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
-                                    }
+                                    ExecutionTimelineEntry(operation, animationsEnabled)
                                 }
                             }
                             if (projection.operations.size > pageSize) {
@@ -530,7 +522,23 @@ private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) 
 }
 
 @Composable
-internal fun ExecutionTimelineRow(operation: ExecutionOperation, motion: Boolean, expanded: Boolean, onClick: () -> Unit) {
+internal fun ExecutionTimelineEntry(operation: ExecutionOperation, motion: Boolean) {
+    var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
+    Column {
+        ExecutionTimelineRow(operation, motion, expanded) { expanded = !expanded }
+        val receipt: @Composable () -> Unit = {
+            Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
+        }
+        if (motion) {
+            AnimatedVisibility(visible = expanded) { receipt() }
+        } else if (expanded) {
+            receipt()
+        }
+    }
+}
+
+@Composable
+private fun ExecutionTimelineRow(operation: ExecutionOperation, motion: Boolean, expanded: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val color = when (operation.state) {
         ExecutionState.RUNNING -> scheme.primary

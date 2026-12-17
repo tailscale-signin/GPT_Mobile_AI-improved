@@ -68,6 +68,7 @@ class IntelligenceWorkflowSessionTest {
         val events = session.streamRound(emptyList(), emptyList()).toList()
         assertEquals("CONSISTENT", session.receipt().reviewStatus)
         assertTrue("SOURCE_ACQUISITION_GAPS" in session.receipt().unresolvedReasons)
+        assertEquals("EVIDENCE_GAPS_REMAIN", session.receipt().stopReason)
         assertTrue(events.filterIsInstance<ProviderEvent.Notice>().any { it.persistent && "limitations" in it.message })
     }
 

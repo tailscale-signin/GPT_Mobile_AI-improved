@@ -18,8 +18,41 @@ internal data class AnswerDataset(
     val notes: List<String> = emptyList(),
     val sources: List<AnswerDatasetSource> = emptyList(),
     val valueUnit: String = "",
-    val dataStatus: String = ""
+    val dataStatus: String = "",
+    val xUnit: String = "",
+    val intervalLabel: String = ""
 ) {
+    val supportsStatisticalChart: Boolean
+        get() = version == 2 && rows.isNotEmpty() && when (type) {
+            "scatter" -> columns.size == 2 && rows.all { row -> row.size == 2 && row.all { number(it) != null } }
+            "interval" -> columns.size == 4 && rows.map { it.firstOrNull() }.distinct().size == rows.size &&
+                intervalLabel.isNotBlank() && rows.all { row ->
+                    if (row.size != 4 || row[0].isBlank()) false
+                    else {
+                        val estimate = number(row[1])
+                        val lower = number(row[2])
+                        val upper = number(row[3])
+                        estimate != null && lower != null && upper != null && lower <= estimate && estimate <= upper
+                    }
+                }
+            else -> false
+        }
+
+    fun statisticalScale(columnIndices: List<Int>): AnswerBarScale {
+        val values = rows.flatMap { row -> columnIndices.mapNotNull { number(row[it]) } }
+        val min = values.minOrNull() ?: BigDecimal.ZERO
+        val max = values.maxOrNull() ?: BigDecimal.ZERO
+        if (min != max) return AnswerBarScale(min, max)
+        val padding = min.abs().multiply(BigDecimal("0.05")).max(BigDecimal("0.000000000001"))
+        return AnswerBarScale(min.subtract(padding), max.add(padding))
+    }
+
+    fun statisticalValue(row: Int, column: Int): String {
+        val unit = if (type == "scatter" && column == 0) xUnit else if (column > 0) valueUnit else ""
+        val raw = rows[row][column]
+        return if (unit.isBlank()) raw else "$raw $unit"
+    }
+
     val supportsSeriesChart: Boolean
         get() = version == 2 && type in seriesTypes && columns.size in 2..8 && rows.isNotEmpty() &&
             rows.all { it.size == columns.size && it.first().isNotBlank() && it.drop(1).all { cell -> cell.isBlank() || number(cell) != null } } &&
@@ -77,7 +110,10 @@ internal data class AnswerDataset(
         return csvRows(listOf(header) + records)
     }
 
-    private fun exportColumns(): List<String> = if (valueUnit.isBlank()) columns else columns.mapIndexed { index, name -> if (index == 0) name else "$name ($valueUnit)" }
+    private fun exportColumns(): List<String> = columns.mapIndexed { index, name ->
+        val unit = if (index == 0) xUnit else valueUnit
+        if (unit.isBlank()) name else "$name ($unit)"
+    }
 
     fun csv(orderedRows: List<List<String>>): String = csvRows(listOf(exportColumns()) + orderedRows)
 
@@ -85,6 +121,7 @@ internal data class AnswerDataset(
         append("**").append(markdownCell(title)).append("**\n\n")
         if (caption.isNotEmpty()) append(markdownCell(caption)).append("\n\n")
         if (dataStatus.isNotBlank()) append("Data status: ").append(markdownCell(dataStatus)).append("\n\n")
+        if (intervalLabel.isNotBlank()) append("Interval: ").append(markdownCell(intervalLabel)).append("\n\n")
         val header = exportColumns() + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
         append("| ").append(header.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
         append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
@@ -125,9 +162,12 @@ internal data class AnswerDataset(
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
             val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram")
             val series = data.version == 2 && data.type in seriesTypes
-            if ((!legacy && !series) || !label(data.title, 120)) return null
+            val statistical = data.version == 2 && data.type in setOf("scatter", "interval")
+            if ((!legacy && !series && !statistical) || !label(data.title, 120)) return null
             if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || data.dataStatus !in setOf("", "observed", "calculated", "estimated", "illustrative", "target")) return null
             if (legacy && (data.valueUnit.isNotEmpty() || data.dataStatus.isNotEmpty())) return null
+            if (data.xUnit.isNotEmpty() && (data.type != "scatter" || !label(data.xUnit, 24))) return null
+            if (data.intervalLabel.isNotEmpty() && (data.type != "interval" || !label(data.intervalLabel, 80))) return null
             if (data.columns.size !in 1..8 || data.columns.any { !label(it, 80) } || data.columns.distinct().size != data.columns.size) return null
             if (data.rows.size !in 1..64 || data.rows.any { row -> row.size != data.columns.size || row.any { it.length > 256 || it.any(Char::isISOControl) } }) return null
             if (data.caption.length > 400 || data.caption.any(Char::isISOControl)) return null
@@ -135,6 +175,7 @@ internal data class AnswerDataset(
             if (data.notes.isNotEmpty() && (data.notes.size != data.rows.size || data.notes.any { it.length > 200 || it.any(Char::isISOControl) })) return null
             if (data.sources.size > 4 || data.sources.any { !label(it.title, 80) || it.url.length > 2048 || sourceHost(it.url) == null }) return null
             if (series && (!data.supportsSeriesChart || data.units.isNotEmpty())) return null
+            if (statistical && (!data.supportsStatisticalChart || data.units.isNotEmpty())) return null
             if (data.type == "bars" && !data.supportsBarChart) return null
             if (data.type == "metrics" &&
                 (
@@ -192,7 +233,7 @@ internal data class AnswerDataset(
             if (textOnly.containsMatchIn(currentTask)) return ""
             if (explicitGraph.containsMatchIn(currentTask) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                 """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
-                "Types: line or area for ordered trends; grouped-bar for comparisons. All series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
+                "Types: line or area for ordered trends; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; interval uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI). Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
             if (capacity < 4096) return ""
             if (!request.containsMatchIn(currentTask)) {
                 if (capacity < 16384 || currentTask.trim().length < 32) return ""

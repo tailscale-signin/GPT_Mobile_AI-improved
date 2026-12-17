@@ -31,7 +31,7 @@ internal object AnswerVisualCompletion {
                 if (visual) {
                     val data = if (payload.length <= 32768) AnswerDataset.parse(payload.toString()) else null
                     if (data == null) invalid = true
-                    else if (data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") graphs++
+                    else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") graphs++
                 }
                 fence = ""
                 visual = false

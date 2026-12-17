@@ -39,7 +39,7 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
-    val hasVisual = data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "distribution", "places")
+    val hasVisual = data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "metrics", "overview", "distribution", "places")
     var visual by rememberSaveable(data) { mutableStateOf(hasVisual && data.type != "table") }
     val indices = remember(data, column, descending) { data.orderedIndices(column, descending) }
     val ordered = remember(data, indices) { indices.map(data.rows::get) }
@@ -72,6 +72,8 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                 AnswerDistribution(data, indices)
             } else if (visual && data.type == "diagram") {
                 AnswerRelationshipDiagram(data)
+            } else if (visual && data.supportsStatisticalChart) {
+                StatisticalAnswerChart(data)
             } else if (visual && (data.supportsSeriesChart || data.supportsBarChart)) {
                 InteractiveAnswerChart(data)
             } else if (visual) {
@@ -98,14 +100,14 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                         HorizontalDivider()
                         Row {
                             data.rows[index].forEachIndexed { cell, value ->
-                                Text(if (cell > 0 && data.supportsSeriesChart) data.seriesValue(index, cell) else if (cell == 1 && data.units.isNotEmpty()) data.displayedValue(index) else value.ifBlank { "Not available" }, Modifier.width(136.dp).padding(6.dp))
+                                Text(if (data.supportsStatisticalChart) data.statisticalValue(index, cell) else if (cell > 0 && data.supportsSeriesChart) data.seriesValue(index, cell) else if (cell == 1 && data.units.isNotEmpty()) data.displayedValue(index) else value.ifBlank { "Not available" }, Modifier.width(136.dp).padding(6.dp))
                             }
                         }
                         DatasetRowNote(data, index)
                     }
                 }
             }
-            if (limit < ordered.size && !(visual && (data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
+            if (limit < ordered.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 if (hasVisual) {
                     TextButton(onClick = { visual = !visual }) {

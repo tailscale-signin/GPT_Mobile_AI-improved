@@ -68,6 +68,9 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
             ?.takeUnless { selected?.closeWhenSent == true && it.state == IssueReportOutbox.State.SENT }
     }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val success = combine(mutableReports, selectedReport) { reports, selected ->
+        reports.firstOrNull { selected != null && it.reportId == selected.reportId && selected.closeWhenSent && it.state == IssueReportOutbox.State.SENT }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     internal val receipts = combine(mutableReports, selectedReport, announced) { reports, selected, seen ->
         reports.filter { it.reportId != selected?.reportId && it.state in setOf(IssueReportOutbox.State.SENT, IssueReportOutbox.State.FAILED) && it.receiptKey !in seen }
     }
@@ -101,22 +104,6 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
                     mutableError.value = Notice.SaveFailed
                 }
             }
-        }
-        viewModelScope.launch {
-            combine(mutableReports, selectedReport) { reports, selected -> selected to reports.firstOrNull { it.reportId == selected?.reportId } }
-                .collect { (selected, report) ->
-                    if (selected?.closeWhenSent == true &&
-                        report?.state == IssueReportOutbox.State.SENT &&
-                        selected.generation == modalGeneration &&
-                        selectedReport.value == selected
-                    ) {
-                        // Only a delivery this UI was following closes automatically.
-                        // A deliberate inspection of an already-sent receipt stays open.
-                        modalGeneration++
-                        selectedReport.value = null
-                        mutableError.value = null
-                    }
-                }
         }
         viewModelScope.launch {
             combine(LocalDiagnosticsPolicy.state, IssueReportIncidents.privateSession) { debug, isPrivate -> debug && !isPrivate }
@@ -251,6 +238,12 @@ class IssueReportViewModel @Inject constructor(@ApplicationContext private val c
 
     internal fun completeSetup() {
         if (setupInProgress.compareAndSet(expect = true, update = false)) refreshAvailability()
+    }
+
+    internal fun finishSuccess(reportId: String) {
+        val selected = selectedReport.value
+        if (selected == null || selected.reportId != reportId || !selected.closeWhenSent || success.value?.reportId != reportId) return
+        closeSubmission()
     }
 
     internal fun closeSubmission() {

@@ -52,8 +52,11 @@ def install_web_intelligence(app, runtime, transaction, authorized):
             return JSONResponse({"error": {"code": "PERMISSION_DENIED"}}, status_code=403)
         return {"schemaVersion": 1, "operations": list(OPERATIONS), "backends": [
             {"id": "http", "capabilities": ["read", "crawl", "extract"], "available": True},
-            {"id": "gateway_mcp_search", "capabilities": ["search"], "availability": "discovered_on_request"}],
-            "environment": "gateway", "ownership": "gateway"}
+            {"id": "gateway_mcp_search", "capabilities": ["search"], "availability": "discovered_on_request"},
+            {"id": "crawl4ai_offline", "capabilities": ["render"],
+             "available": bool(getattr(getattr(engine.reader, "renderer", None), "available", False))},
+            {"id": "firecrawl", "capabilities": ["render"], "available": engine.remote.available}],
+            "health": engine.registry.snapshot(principal.id), "environment": "gateway", "ownership": "gateway"}
 
     @app.post("/gateway/web-intelligence/execute")
     @app.post("/v1/gateway/web-intelligence/execute")

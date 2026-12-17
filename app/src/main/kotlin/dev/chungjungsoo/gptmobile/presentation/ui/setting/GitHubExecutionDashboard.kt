@@ -449,6 +449,18 @@ internal fun GitHubExecutionDashboard(
                             Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
                             Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
                             Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
+                            val webCalls = projection.operations.filter {
+                                it.title in setOf("web_search", "web_read", "web_crawl", "web_extract", "web_research", "web_verify", "web_evidence", "web_job_status", "crawler", "read_url")
+                            }
+                            if (webCalls.isNotEmpty()) {
+                                Text("Web Intelligence", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DashboardMetric("Web calls", webCalls.size.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    DashboardMetric("Completed", webCalls.count { it.state == ExecutionState.COMPLETED || it.state == ExecutionState.VERIFIED }.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                                    DashboardMetric("Failed", webCalls.count { it.error }.toString(), MaterialTheme.colorScheme.error, Modifier.weight(1f))
+                                }
+                                Text("Retained tool activity · source verification is reported in the tool receipts.", style = MaterialTheme.typography.bodySmall)
+                            }
                             DashboardDeviceResources()
                         }
                         DashboardSection.GATEWAY -> if (boundJob != null) {

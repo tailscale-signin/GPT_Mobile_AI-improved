@@ -400,16 +400,88 @@ class PublicReader:
             if re.search(r"subscribe to (?:continue|read the full)|sign in to (?:continue reading|read the full)|this (?:article|content) is (?:for subscribers|behind a paywall)", text[:2000], re.I):
                 raise WebError("ACCESS_RESTRICTED")
             if kind in ("text/html", "application/xhtml+xml") and len(text.strip()) < 80 and "<script" in body[:65536].decode("utf-8", "replace").lower():
-                if self.renderer.available:
-                    text = self.renderer.render(body.decode("utf-8", "replace"), deadline, cancelled)
-                    backend = "crawl4ai_offline"
-                else:
-                    raise WebError("JAVASCRIPT_REQUIRED")
+                error = WebError("JAVASCRIPT_REQUIRED")
+                # Raw source stays in memory and never enters diagnostics or evidence.
+                error.render_input = body.decode("utf-8", "replace")
+                error.render_page = {"finalUrl": url, "title": title, "links": links, "contentType": kind}
+                raise error
             if not text.strip():
                 raise WebError("EMPTY_CONTENT")
-            return {"backend": backend, "finalUrl": url, "title": title, "text": text[:60000], "links": links,
+            cache_control = headers.get("cache-control", "").lower()
+            age = re.search(r"(?:^|,)\s*max-age=(\d+)", cache_control)
+            cache_seconds = min(300, int(age.group(1))) if age and not any(
+                marker in cache_control for marker in ("no-store", "private", "no-cache")) and not headers.get("set-cookie") and not headers.get("vary") else 0
+            return {"backend": backend, "cacheSeconds": cache_seconds, "finalUrl": url, "title": title, "text": text[:60000], "links": links,
                     "complete": len(text) <= 60000, "contentType": kind}
         raise WebError("REDIRECT_LIMIT")
+
+
+class BackendRegistry:
+    """Admission precedes scoring. Domain observations never disable other domains."""
+    WEIGHTS = (0.25, 0.25, 0.20, 0.10, 0.10, 0.05, 0.05)
+
+    def __init__(self, now=time.monotonic):
+        self.now = now
+        self.lock = threading.Lock()
+        self.observations = {}
+
+    def observe(self, backend, host, *, success, elapsed, quality=1.0, transient=False):
+        with self.lock:
+            key = (backend, host)
+            old = self.observations.get(key, {})
+            failures = 0 if success else old.get("failures", 0) + int(transient)
+            self.observations[key] = {
+                "samples": min(1000, old.get("samples", 0) + 1),
+                "success": .75 * old.get("success", .5) + .25 * int(success),
+                "quality": .75 * old.get("quality", .5) + .25 * max(0, min(1, quality)),
+                "latency": .75 * old.get("latency", 1) + .25 * max(0, elapsed),
+                "failures": failures,
+                "retryAt": self.now() + min(120, 15 * failures) if failures >= 2 else 0}
+            if len(self.observations) > 2048:
+                self.observations.pop(next(iter(self.observations)))
+
+    def rank(self, backend, host, *, capability=1, cost=0, memory=0, freshness=1, admitted=True):
+        if not admitted:
+            return None
+        with self.lock:
+            item = dict(self.observations.get((backend, host), {}))
+        if item.get("retryAt", 0) > self.now():
+            return None
+        values = (item.get("quality", .5), max(0, min(1, capability)),
+                  item.get("success", .5), 1 / (1 + item.get("latency", 1)),
+                  1 / (1 + max(0, cost)), 1 / (1 + max(0, memory)), max(0, min(1, freshness)))
+        return sum(weight * value for weight, value in zip(self.WEIGHTS, values))
+
+    def snapshot(self, owner=None):
+        # Public diagnostics aggregate by backend and omit visited hostnames.
+        with self.lock:
+            result = {}
+            for (backend, host), value in self.observations.items():
+                if owner is not None and (not isinstance(host, tuple) or host[0] != owner):
+                    continue
+                entry = result.setdefault(backend, {"domainsObserved": 0, "samples": 0, "openCircuits": 0})
+                entry["domainsObserved"] += 1
+                entry["samples"] += value["samples"]
+                entry["openCircuits"] += int(value["retryAt"] > self.now())
+            return result
+
+
+def similar_content(left, right):
+    """Bounded lexical similarity for duplicate candidates, never independent verification."""
+    a = set(re.findall(r"\w+", left[:12000].casefold()))
+    b = set(re.findall(r"\w+", right[:12000].casefold()))
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def archive_identity(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.hostname != "web.archive.org":
+        return None
+    match = re.fullmatch(r"/web/(\d{14})(?:id_)?/(https?://.+)", parsed.path)
+    if not match:
+        return None
+    return {"provider": "internet_archive_wayback", "captureTimestamp": match.group(1),
+            "originalUrl": match.group(2) + (("?" + parsed.query) if parsed.query else "")}
 
 
 class WebIntelligence:
@@ -418,6 +490,7 @@ class WebIntelligence:
         self.transaction, self.reader = transaction, reader or PublicReader()
         self.search = search
         self.remote = FirecrawlAdapter()
+        self.registry = BackendRegistry()
         self.lock = threading.RLock()
         self.health = {}
         self.active = {}
@@ -446,20 +519,65 @@ class WebIntelligence:
 
     def read(self, owner, url, deadline, cancelled):
         # Provider-wide and origin-specific health are separate. Only transient errors affect the circuit.
-        origin = urllib.parse.urlsplit(url).hostname
+        origin = (owner, urllib.parse.urlsplit(url).hostname)
         with self.lock:
             failures, until = self.health.get(origin, (0, 0))
         if until > time.monotonic():
             raise WebError("CIRCUIT_OPEN")
+        if getattr(cancelled, "allow_cache", False):
+            cache_id = digest(url)
+            try:
+                cached = self.load(owner, cache_id, "cache")
+                if cached["expiresAt"] > int(time.time() * 1000):
+                    evidence = self.load(owner, cached["evidenceId"], "evidence")
+                    if digest(evidence["text"]) == evidence["contentHash"]:
+                        # Recheck current public destination and robots before reuse.
+                        for address in dict.fromkeys((url, evidence["finalUrl"])):
+                            self.reader.destination(address)
+                            self.reader._policy(address, deadline, cancelled)
+                        return dict(evidence, cacheHit=True)
+            except WebError as error:
+                if error.code != "NOT_FOUND":
+                    raise
         for attempt in range(2):
             if not self.permits.acquire(timeout=max(0, min(1, deadline - time.monotonic()))):
                 raise WebError("RESOURCE_BUSY")
+            started = time.monotonic()
             try:
                 page = self.reader.read(url, deadline, cancelled)
+                self.registry.observe(page.get("backend", "http"), origin, success=True,
+                                      elapsed=time.monotonic() - started, quality=float(page.get("complete", False)))
                 break
             except WebError as error:
-                if error.code == "JAVASCRIPT_REQUIRED" and self.remote.available:
-                    page = self.remote.read(url, deadline, cancelled, self.reader)
+                self.registry.observe("http", origin, success=False, elapsed=time.monotonic() - started,
+                                      quality=0, transient=error.retryable)
+                if error.code == "JAVASCRIPT_REQUIRED":
+                    candidates = []
+                    renderer = getattr(self.reader, "renderer", None)
+                    if renderer and renderer.available and hasattr(error, "render_input"):
+                        candidates.append(("crawl4ai_offline", self.registry.rank("crawl4ai_offline", origin, memory=1)))
+                    if self.remote.available:
+                        candidates.append(("firecrawl", self.registry.rank("firecrawl", origin, cost=1, memory=.5,
+                            admitted=getattr(cancelled, "allow_remote", False) and getattr(cancelled, "allow_paid", False))))
+                    admitted = sorted(((score, name) for name, score in candidates if score is not None), reverse=True)
+                    for _, backend in admitted:
+                        remote_start = time.monotonic()
+                        try:
+                            if backend == "crawl4ai_offline":
+                                text = renderer.render(error.render_input, deadline, cancelled)
+                                page = dict(error.render_page, backend=backend, text=text, complete=len(text) < 60000)
+                            else:
+                                page = self.remote.read(url, deadline, cancelled, self.reader)
+                            self.registry.observe(backend, origin, success=True, elapsed=time.monotonic() - remote_start)
+                            break
+                        except WebError as backend_error:
+                            self.registry.observe(backend, origin, success=False, elapsed=time.monotonic() - remote_start,
+                                                  quality=0, transient=backend_error.retryable)
+                            # A paid dispatch with an uncertain outcome must never be repeated.
+                            if backend == "firecrawl" or backend_error.code == "CANCELLED":
+                                raise
+                    else:
+                        raise error
                     break
                 if not error.retryable:
                     raise
@@ -482,7 +600,13 @@ class WebIntelligence:
                         retrievedAt=now, parserVersion=1, sourceType="live",
                         accessClassification="public", attempts=attempt + 1, trust="untrusted_source")
         evidence.setdefault("backend", "http")
+        archive = archive_identity(page["finalUrl"])
+        if archive:
+            evidence.update(sourceType="archive", archiveProvenance=archive)
         self.save(owner, ident, "evidence", evidence)
+        ttl = page.get("cacheSeconds", 0)
+        if getattr(cancelled, "allow_cache", False) and type(ttl) is int and ttl > 0 and page.get("complete"):
+            self.save(owner, digest(url), "cache", {"evidenceId": ident, "expiresAt": now + min(300, ttl) * 1000})
         return evidence
 
     def execute(self, owner, request, cancelled=lambda: False):
@@ -575,6 +699,7 @@ class WebIntelligence:
                "physicalRequests": 0, "maxPhysicalRequests": physical_limit,
                "reservedCostMicrousd": 0, "maxCostMicrousd": cost_limit,
                "allowRemote": options.get("allowRemote") is True, "allowPaid": options.get("allowPaid") is True,
+               "allowCache": options.get("caching", True) is True,
                "deadlineMs": int(time.time() * 1000) + seconds * 1000}
         result = self._run(owner, job_id, job, cancelled)
         if op == "web_extract":
@@ -593,6 +718,17 @@ class WebIntelligence:
     def _result(self, owner, job):
         result = {k: v for k, v in job.items() if k not in ("frontier", "seen", "hosts", "pending")}
         result["results"] = [self.load(owner, ident, "evidence") for ident in job["evidenceIds"]]
+        hashes, previous = {}, []
+        for page in result["results"]:
+            content_hash = page["contentHash"]
+            if content_hash in hashes:
+                page["duplicateOf"] = hashes[content_hash]
+            else:
+                candidate = next((p for p in previous[:20] if similar_content(p["text"], page["text"]) >= .9), None)
+                if candidate:
+                    page["nearDuplicateOf"] = candidate["evidenceId"]
+                hashes[content_hash] = page["evidenceId"]
+                previous.append(page)
         return result
 
     def _run(self, owner, ident, job, cancelled):
@@ -612,6 +748,7 @@ class WebIntelligence:
             service = self
             class Stop:
                 allow_remote = job.get("allowRemote", False)
+                allow_cache = job.get("allowCache", False)
                 allow_paid = job.get("allowPaid", False)
                 def reserve_cost(self, amount):
                     if not self.allow_remote or not self.allow_paid or job.get("reservedCostMicrousd", 0) + amount > job.get("maxCostMicrousd", 0):
@@ -640,6 +777,8 @@ class WebIntelligence:
                 try:
                     evidence = self.read(owner, url, deadline, stop)
                     job["evidenceIds"].append(evidence["evidenceId"])
+                    if evidence.get("cacheHit"):
+                        job["cacheHits"] = job.get("cacheHits", 0) + 1
                     if level < job["maxDepth"]:
                         for link in evidence["links"]:
                             if urllib.parse.urlsplit(link).hostname in job["hosts"] and link not in job["seen"] and len(job["frontier"]) < 1000:

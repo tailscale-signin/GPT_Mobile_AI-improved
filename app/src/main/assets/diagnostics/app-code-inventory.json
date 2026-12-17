@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f5e60bce2cfa81cbf0f3bb93cea5318ea73447308af8cd432daaaea044c7bfef",
+  "source_digest": "2743097572cdcc92f37484eb1c7165c61723f503f2691f42cd131e27f8eb36b2",
   "file_count": 4111,
-  "indexed_line_count": 732083,
+  "indexed_line_count": 732237,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 759,
-      "indexed_line_count": 132368
+      "indexed_line_count": 132380
     },
     {
       "id": "accessibility_and_localization",
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 392,
-      "indexed_line_count": 139986
+      "indexed_line_count": 140128
     },
     {
       "id": "authentication_service",
@@ -22140,8 +22140,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubExecutionDashboard.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "f034ee500b7c43c30580403b76bb321d6dda91e903849f1efcb7136347095f5d",
-      "indexed_lines": 988
+      "sha256": "e5defe21f9adb2636b3c3c92dd6ce69d2c4604ab143af40791bf8334d692bde9",
+      "indexed_lines": 1000
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GitHubExecutionProjection.kt",
@@ -28104,15 +28104,15 @@
       "path": "gateway/v14/web_intelligence.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "57c400dc5f735f3dfc8e1808b1d500cea05e518319549b7aa64086ef6b188abe",
-      "indexed_lines": 676
+      "sha256": "bae61328842f9b7ae80668f0c6d10fb63cd264ddfc32a15bcb30cb0f58d91c46",
+      "indexed_lines": 815
     },
     {
       "path": "gateway/v14/web_intelligence_routes.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "f331098b8e5d905a64a0f9318c09016d2a970611b4d21462a1fad1b7bcd00fe3",
-      "indexed_lines": 89
+      "sha256": "42067fba02b9877ee9c27004a7e6fd01133c55274ae9dc871eea5460c8d8cffe",
+      "indexed_lines": 92
     },
     {
       "path": "gateway/v14/web_render_worker.py",

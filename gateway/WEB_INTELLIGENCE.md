@@ -28,6 +28,13 @@ physical request limits are enforced. The optional pdftotext executable is
 used for bounded PDF extraction. Evidence and job checkpoints use the existing
 Gateway authenticated encryption key and are bound to the principal.
 
+Fallback selection scores admitted renderers using observed reliability, quality,
+latency, cost and resource estimates. Domain circuits and observations are scoped
+to the principal. Public responses with an explicit max-age can be reused for up
+to five minutes in the same owner scope, after destination and robots checks.
+Exact and near-duplicate content is annotated while retaining each source identity.
+The GitHub Status intelligence panel summarizes retained web tool calls.
+
 Use web_research with a jobId to resume a checkpoint within its original
 deadline and budgets. web_job_status accepts action cancel. An interrupted
 physical attempt remains charged and is reported as unknown. A running job

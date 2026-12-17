@@ -208,5 +208,60 @@ class BoundaryTests(unittest.TestCase):
         self.assertFalse(fixture.reader.calls)
 
 
+class RoutingAndCacheTests(unittest.TestCase):
+    setUp = Fixture.setUp
+    tx = Fixture.tx
+    read = Fixture.read
+    research = Fixture.research
+    def test_rank_respects_admission_and_domain_circuit(self):
+        from v14.web_intelligence import BackendRegistry
+        registry = BackendRegistry(now=lambda: 10)
+        self.assertIsNone(registry.rank("reader", "example.org", admitted=False))
+        for _ in range(2):
+            registry.observe("reader", "example.org", success=False, elapsed=1, transient=True)
+        self.assertIsNone(registry.rank("reader", "example.org"))
+        self.assertIsNotNone(registry.rank("reader", "other.org"))
+        self.assertNotIn("example.org", json.dumps(registry.snapshot()))
+
+    def test_cache_is_owner_bound_and_rechecks_policy(self):
+        self.reader.destination = lambda url: None
+        checked = []
+        self.reader._policy = lambda url, deadline, stop: checked.append(url)
+        original = self.reader.read
+        def cached_read(*args):
+            return dict(original(*args), cacheSeconds=60)
+        self.reader.read = cached_read
+        request = {"operation": "web_read", "url": "https://example.org/"}
+        self.web.execute("owner", request)
+        result = self.web.execute("owner", request)
+        self.assertEqual(result["cacheHits"], 1)
+        self.assertEqual(len(self.reader.calls), 1)
+        self.assertTrue(checked)
+        self.web.execute("other", request)
+        self.assertEqual(len(self.reader.calls), 2)
+
+    def test_archive_capture_identity(self):
+        from v14.web_intelligence import archive_identity
+        value = archive_identity("https://web.archive.org/web/20261217123456id_/https://example.org/a")
+        self.assertEqual(value["captureTimestamp"], "20261217123456")
+        self.assertIsNone(archive_identity("https://web.archive.org/web/https://example.org/"))
+
+    def test_remote_requires_explicit_permission(self):
+        from v14.web_intelligence import FirecrawlAdapter
+        from types import SimpleNamespace
+        adapter = FirecrawlAdapter({"endpoint": "https://example.org", "maxCostMicrousd": 10,
+                                    "tokenEnvironment": "WEB_TEST_TOKEN",
+                                    "egressPolicy": "public-robots-redirects-v1"})
+        with self.assertRaises(WebError):
+            adapter.read("https://example.org/", time.monotonic() + 1, SimpleNamespace(), None)
+
+    def test_duplicate_content_keeps_both_provenances(self):
+        result = self.research(3)
+        pages = result["results"]
+        self.assertGreaterEqual(len(pages), 2)
+        self.assertEqual(pages[1]["duplicateOf"], pages[0]["evidenceId"])
+        self.assertNotEqual(pages[1]["url"], pages[0]["url"])
+
+
 if __name__ == "__main__":
     unittest.main()

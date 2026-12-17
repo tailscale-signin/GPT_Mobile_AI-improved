@@ -40,7 +40,12 @@ internal object OpenRouterTurnReasoning {
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
                             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
                         ) &&
-                        constraints.requestRole !in setOf("intelligence-plan", "intelligence-review")
+                        constraints.requestRole != "intelligence-plan" &&
+                        (constraints.requestRole != "intelligence-review" ||
+                            constraints.intelligenceEffort in setOf(
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP,
+                                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+                            ))
                     )
             ) {
                 OpenRouterReasoning(enabled = true)

@@ -24,7 +24,7 @@ class GatewayExclusivePolicyTest {
         val request = gatewayConversationRequest(payload, config)
         val metadata = Json.parseToJsonElement(request.payload).jsonObject.getValue("gateway").jsonObject
         val exclusive = metadata.getValue("exclusive_execution").jsonObject
-        assertEquals(JsonPrimitive(2), exclusive["version"])
+        assertEquals(JsonPrimitive(3), exclusive["version"])
         assertEquals(JsonPrimitive("pro"), exclusive["level"])
         assertNotEquals(request.commandId, gatewayConversationRequest(payload, config.copy(gatewayExclusiveLevel = "high")).commandId)
         assertTrue(runCatching { gatewayConversationRequest(payload, config.copy(gatewayConversationSync = false)) }.isFailure)

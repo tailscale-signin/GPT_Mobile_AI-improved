@@ -20306,7 +20306,10 @@ def _v12_delegate_model_round(incoming, runtime_perf, progress_callback=None,
                 choices[0]["finish_reason"] = "tool_calls"
     validate_completion_tools(data, payload)
     for choice in data.get("choices", []):
+        from v14.exclusive_tools import round_catalog
         for call in choice["message"].get("tool_calls") or []:
+            if round_catalog.get() is not None:
+                continue
             emit_progress(progress_callback, "remote_tool", "Waiting for the app to run the requested tool",
                           event="remote_tool_handoff", status="waiting_for_client_tool",
                           stage="waiting_for_client_tool", tool_call_id=call["id"],

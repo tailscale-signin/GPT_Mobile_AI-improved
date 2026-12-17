@@ -174,12 +174,12 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                                 if (enabled) confirmExclusive = true else model.setExclusive(it, false)
                             }, enabled = !busy)
                         }
-                        Text("Experimental text-only Gateway chats. Tools, attachments and Combined workflows require hybrid mode. Existing exclusive chats retain their route. Start a new Gateway chat to change modes.", style = MaterialTheme.typography.bodySmall)
+                        Text("Gateway chats can use server-authorized read tools. Attachments and Combined workflows still require hybrid mode. Existing exclusive chats retain their route. Start a new Gateway chat to change modes.", style = MaterialTheme.typography.bodySmall)
                         if (confirmExclusive) {
                             AlertDialog(
                                 onDismissRequest = { confirmExclusive = false },
                                 title = { Text("Enable exclusive execution?") },
-                                text = { Text("Saved Gateway chats for this connection will require the exclusive text contract. Unsupported servers and workflows will stop before dispatch.") },
+                                text = { Text("Saved Gateway chats for this connection will require the exclusive Gateway contract. Unsupported servers and workflows will stop before dispatch.") },
                                 confirmButton = {
                                     TextButton(onClick = {
                                         confirmExclusive = false

@@ -111,13 +111,15 @@
     "continuation-delegation-contract": {
       "stage": "host",
       "result": "PASS",
-      "receipt": "docs/repairs/evidence/intelligence-completion-2026-12-06/delegation-contract/receipt.json",
+      "receipt": "docs/repairs/evidence/gateway-exclusive-continuation-2026-12-16/delegation-contract/receipt.json",
       "scope": "Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
       "limitations": "Scoped host execution only. Whole DelegationStepContract and DelegationPlan with serialization and two disclosed opaque TemplateRole/ResearchHash ports; no actual Android coordinator or provider execution.",
       "source_binding": {
         "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContract.kt": "4a417c900648e95350823d8b7ec1178e9a46c8bdf57b6a17056d614e32797480",
-        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "01baffa681dd61369c8b12a390c8220222994cfdd65cbd37afc993cbc43c5a9d",
-        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "2e1317035a887ed06079f01fde928f2379f29dc0c5f7dab87fc54bf6eb108312"
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationPlan.kt": "dc4f3672d9d49e64147178fd777a3e03b5cfa496a4737b13e0bacc621643563a",
+        "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationStepContractTest.kt": "3a15d1ec1791711f5fc4cb2f495097e34333872d9a5e50a50a68e3facff4a60e",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/delegation/DelegationTemplate.kt": "ab4fdbc342659949eb45fc969d46e8f1d667728bdd80af7c52f62fbf608a1fbb",
+        "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchEvidence.kt": "a77a314385285572e3ef285b23689d283ab20986571d2f85be437e068356e9c6"
       }
     },
     "continuation-deletion-sql": {

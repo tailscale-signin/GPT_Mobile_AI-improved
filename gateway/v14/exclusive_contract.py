@@ -27,7 +27,7 @@ def reject(code, message, status=400):
     raise ExecutionBindingError(code, message, status)
 
 
-def admit(payload, principal, installation, *, durable, can_chat):
+def admit(payload, principal, installation, *, durable, can_chat, runtime=None):
     """Validate untrusted intent and replace it with a server-owned snapshot."""
     metadata = payload.get('gateway') or {}
     intent = metadata.get('exclusive_execution')
@@ -37,7 +37,7 @@ def admit(payload, principal, installation, *, durable, can_chat):
         reject('EXCLUSIVE_STORAGE_UNAVAILABLE', 'Exclusive execution requires durable storage.', 503)
     if not can_chat or principal == 'network:shared' or not principal or not installation:
         reject('EXCLUSIVE_IDENTITY_REQUIRED', 'Exclusive execution requires a verified installation and principal.', 403)
-    if not isinstance(intent, dict) or set(intent) != {'version', 'level'} or type(intent['version']) is not int or intent['version'] != 2 or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
+    if not isinstance(intent, dict) or set(intent) != {'version', 'level'} or type(intent['version']) is not int or intent['version'] not in (2, 3) or not isinstance(intent['level'], str) or intent['level'] not in LEVELS:
         reject('EXCLUSIVE_CONTRACT_UNSUPPORTED', 'Unsupported exclusive execution contract.')
     if metadata.get('store_conversation') is not True or not all(metadata.get(k) for k in ('command_id', 'client_conversation_id', 'profile_id')):
         reject('EXCLUSIVE_DURABILITY_REQUIRED', 'Exclusive execution requires a persistent command and profile.')
@@ -56,12 +56,18 @@ def admit(payload, principal, installation, *, durable, can_chat):
     model = payload.get('model')
     if not isinstance(model, str) or not model.strip() or len(model) > 256:
         reject('EXCLUSIVE_MODEL_INVALID', 'Select an explicit Gateway model.')
+    bindings = {}
+    if intent['version'] == 3:
+        if runtime is None:
+            reject('EXCLUSIVE_TOOL_POLICY_UNAVAILABLE', 'Gateway tool policy is unavailable.', 503)
+        from v14.exclusive_tools import catalog
+        _, bindings = catalog(runtime)
     contract = {
-        'version': 2, 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
+        'version': intent['version'], 'mode': 'GATEWAY_EXCLUSIVE', 'installation': installation,
         'principal': principal, 'command_id': metadata['command_id'],
         'profile_id': metadata['profile_id'], 'model': model, 'level': intent['level'],
         'owners': {name: 'GATEWAY' for name in OWNERS},
-        'permissions': {'tools': []}, 'fallback': False,
+        'permissions': {'tools': bindings if intent['version'] == 3 else []}, 'fallback': False,
         'budget': metadata.get('budget') or {},
     }
     contract['hash'] = digest(contract)
@@ -79,10 +85,14 @@ def verify(contract, *, principal, installation, model):
     if not isinstance(contract, dict):
         reject('EXCLUSIVE_CONTRACT_MISSING', 'The saved execution contract is missing.', 409)
     unsigned = {k: v for k, v in contract.items() if k != 'hash'}
-    if (contract.get('version') != 2 or contract.get('mode') != 'GATEWAY_EXCLUSIVE'
+    permissions = contract.get('permissions')
+    valid_permissions = (permissions == {'tools': []} if contract.get('version') == 2 else
+                         isinstance(permissions, dict) and set(permissions) == {'tools'}
+                         and isinstance(permissions['tools'], dict))
+    if (contract.get('version') not in (2, 3) or contract.get('mode') != 'GATEWAY_EXCLUSIVE'
             or contract.get('hash') != digest(unsigned) or contract.get('principal') != principal
             or contract.get('installation') != installation or contract.get('model') != model
-            or contract.get('fallback') is not False or contract.get('permissions') != {'tools': []}
+            or contract.get('fallback') is not False or not valid_permissions
             or contract.get('owners') != {name: 'GATEWAY' for name in OWNERS}):
         reject('EXCLUSIVE_CONTRACT_CHANGED', 'The saved execution contract no longer matches its owner or route.', 409)
     return contract
@@ -165,13 +175,19 @@ def before_dispatch(url, payload):
     if observer is None:
         return
     contract, persist = observer
-    if (not isinstance(payload, dict) or payload.get('model') != contract['model']
+    if contract['version'] == 3:
+        from v14.exclusive_tools import validate_wire_tools
+        if not isinstance(payload, dict) or payload.get('model') != contract['model']:
+            reject('EXCLUSIVE_DISPATCH_MISMATCH', 'The physical model changed.', 409)
+        validate_wire_tools(payload, contract)
+    elif (not isinstance(payload, dict) or payload.get('model') != contract['model']
             or payload.get('tools') or payload.get('functions') or payload.get('function_call')
             or payload.get('tool_choice') not in (None, 'none')):
         reject('EXCLUSIVE_DISPATCH_MISMATCH', 'The physical request differs from the accepted exclusive contract.', 409)
     # The shared runtime may remove tool_choice when its tool list is empty.
     # Reassert the accepted restriction at the physical provider boundary.
-    payload['tool_choice'] = 'none'
+    if contract['version'] == 2:
+        payload['tool_choice'] = 'none'
     effort = payload.get('reasoning_effort')
     budget = payload.get('thinking_budget_tokens')
     controls = {}

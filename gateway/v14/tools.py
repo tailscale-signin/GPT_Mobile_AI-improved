@@ -139,6 +139,8 @@ def install_exact_routing(runtime):
             raise CatalogBindingError("Binding changed during dispatch admission")
         schema, config_revision, meta = snapshot
         current_configs = runtime.load_mcp_config()
+        from v14.exclusive_tools import require_dispatch_binding
+        require_dispatch_binding(name, definitions[name], meta, current_configs)
         if meta['server'] not in current_configs:
             raise CatalogBindingError('Connection no longer enabled')
         if revision(current_configs) != config_revision:
@@ -196,6 +198,7 @@ def install_exact_routing(runtime):
                 # Recheck connection revision after queueing, immediately before I/O.
                 check_scope()
                 current_configs = runtime.load_mcp_config()
+                require_dispatch_binding(name, definitions[name], meta, current_configs)
                 if revision(current_configs) != config_revision:
                     raise CatalogBindingError('Connection revision changed before tool I/O')
                 try:

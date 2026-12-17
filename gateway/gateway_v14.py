@@ -253,7 +253,8 @@ async def chat(request: Request):
             exclusive_admit(payload, request.state.principal.id,
                             runtime.gateway_conversations.gateway_id() if runtime.GATEWAY_DURABLE_JOBS else None,
                             durable=bool(runtime.GATEWAY_DURABLE_JOBS and runtime.durable_job_initialized),
-                            can_chat=principal_can_chat(config, request.state.principal.id, device_store))
+                            can_chat=principal_can_chat(config, request.state.principal.id, device_store),
+                            runtime=runtime)
         stage = "recall_preparation"
         request._json = apply_client_recall(payload, runtime.LLAMA_BASE)
         stage = "job_admission"
@@ -419,6 +420,7 @@ def capabilities(model=""):
     result['contracts']['benchmarks'] = ['gateway.benchmark.v1']
     # This capability deliberately excludes tools, agents and unattended-service qualification.
     result['contracts']['exclusiveText'] = ['gptmobile.gateway.exclusive-text.v2'] if gateway_id and config.mode != 'open_network' else []
+    result['contracts']['exclusiveTools'] = ['gptmobile.gateway.exclusive-tools.v3'] if gateway_id and config.mode != 'open_network' else []
     # Phone controls have a separate authenticated TLS listener. Publishing its
     # existence never gives the legacy/shared-network principal an owner grant.
     try:

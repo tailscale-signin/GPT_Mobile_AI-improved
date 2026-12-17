@@ -540,8 +540,8 @@ class Conversations:
             public.update(fields)
             job.update(fields)
         if job.pop('_claim_dispatch', False):
-            # Exclusive text execution has no tools. Retain its original request
-            # until the first physical inference reservation commits, so a crash
+            # Retain the exclusive request until the first physical inference
+            # reservation commits, so a crash
             # before that boundary can safely recover the same job.
             keep = public.get('execution_mode') == 'GATEWAY_EXCLUSIVE'
             changed = db.execute("UPDATE gateway_generation_admissions SET dispatch_state='dispatched',"

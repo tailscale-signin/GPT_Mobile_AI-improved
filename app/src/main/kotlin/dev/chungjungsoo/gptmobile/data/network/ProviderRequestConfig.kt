@@ -24,7 +24,7 @@ data class ProviderRequestConfig(
     val gatewayConversationSync: Boolean = false,
     /** Explicit Gateway queue turns require a durable command before inference. */
     val requireGatewayConversation: Boolean = false,
-    /** Non-null requires the negotiated Gateway exclusive text contract. */
+    /** Non-null requires the negotiated Gateway exclusive contract. */
     val gatewayExclusiveLevel: String? = null,
     val openRouterReceipt: dev.chungjungsoo.gptmobile.data.openrouter.account.OpenRouterReceiptContext? = null,
     val profileUid: String? = null,

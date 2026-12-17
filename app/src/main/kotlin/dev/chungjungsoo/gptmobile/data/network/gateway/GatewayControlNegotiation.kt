@@ -74,11 +74,11 @@ internal class GatewayControlNegotiation(
             throw GatewayCapabilityDiscoveryException("GATEWAY_CAPABILITY_UNAVAILABLE: The selected gateway no longer confirms its capabilities. Reconnect to the gateway software and retry; no model request was sent.")
         }
         if (config.gatewayExclusiveLevel != null &&
-            (capability?.supportsContract("exclusiveText", GATEWAY_EXCLUSIVE_TEXT_CONTRACT) != true ||
+            (capability?.supportsContract("exclusiveTools", GATEWAY_EXCLUSIVE_TOOLS_CONTRACT) != true ||
                 capability?.supportsFeature("conversation_sync_v1") != true)
         ) {
             throw GatewayCapabilityDiscoveryException(
-                "GATEWAY_EXCLUSIVE_UNSUPPORTED: This Gateway cannot accept exclusive text tasks. Update the original Gateway or disable exclusive mode."
+                "GATEWAY_EXCLUSIVE_UNSUPPORTED: This Gateway cannot accept exclusive tool tasks. Update the original Gateway or disable exclusive mode."
             )
         }
         resume?.observedFresh(config, networkEpoch)

@@ -284,24 +284,71 @@ class ServiceState:
                         if not current or current.get('generation') != admitted_generation:
                             raise ValueError('Exclusive execution generation changed')
                         previous = current.get('model_invocations', [])
+                        previous_tools = current.get('exclusive_tool_receipts')
+                        previous_reviews = current.get('exclusive_verifications')
                         records = [dict(item) for item in previous]
                         if kind == 'begin':
                             if len(records) >= 128:
                                 raise ValueError('Exclusive invocation budget exhausted')
                             records.append(observation)
-                        else:
+                        elif kind == 'response':
                             if not records or records[-1].get('state') != 'DISPATCH_RESERVED':
                                 raise ValueError('No matching exclusive invocation')
                             records[-1].update(observation)
+                        elif kind in {'tool_begin', 'tool_result'}:
+                            receipts = list(current.get('exclusive_tool_receipts') or [])
+                            if kind == 'tool_begin':
+                                if len(receipts) >= 24:
+                                    raise ValueError('Exclusive tool budget exhausted')
+                                receipts.append(dict(observation, state='DISPATCH_RESERVED'))
+                            else:
+                                if not receipts or receipts[-1].get('call_id') != observation.get('call_id') or receipts[-1].get('state') != 'DISPATCH_RESERVED':
+                                    raise ValueError('No matching exclusive tool receipt')
+                                receipts[-1] = dict(observation, state='RESULT_OBSERVED')
+                            current['exclusive_tool_receipts'] = receipts
+                        elif kind == 'verification':
+                            reviews = list(current.get('exclusive_verifications') or [])
+                            if len(reviews) >= 2:
+                                raise ValueError('Exclusive verification budget exhausted')
+                            current['exclusive_verifications'] = reviews + [observation]
+                        else:
+                            raise ValueError('Unknown exclusive receipt')
                         current['model_invocations'] = records
                         try:
                             runtime.durable_persist_job(job_id)
                         except Exception:
                             current['model_invocations'] = previous
+                            if previous_tools is None:
+                                current.pop('exclusive_tool_receipts', None)
+                            else:
+                                current['exclusive_tool_receipts'] = previous_tools
+                            if previous_reviews is None:
+                                current.pop('exclusive_verifications', None)
+                            else:
+                                current['exclusive_verifications'] = previous_reviews
                             raise
                 marker = physical_observer.set((exclusive, persist_observation))
                 try:
-                    status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
+                    if exclusive['version'] == 3:
+                        from v14.actions import current_gateway_job_id
+                        from v14.exclusive_tools import run as exclusive_run
+                        from v14.execution_binding import ExecutionBindingError
+                        action_token = current_gateway_job_id.set(job_id)
+                        try:
+                            payload.pop('_gateway_job_id', None)
+                            status, result = exclusive_run(runtime, payload, exclusive, persist_observation,
+                                lambda: self.authorized(durable['principal']), cancel_event,
+                                hard_cancel_event, progress_callback)
+                        except ExecutionBindingError as error:
+                            return error.status, {'error': error.error_payload(stage='exclusive_execution')}
+                        except runtime.GatewayContractError as error:
+                            return error.status, {'error': error.error_payload(job_id)}
+                        except InterruptedError:
+                            return 499, {'error': {'code': 'cancelled', 'message': 'Exclusive execution cancelled.'}}
+                        finally:
+                            current_gateway_job_id.reset(action_token)
+                    else:
+                        status, result = original(payload, cancel_event, progress_callback, hard_cancel_event)
                     if status == 200:
                         with runtime.job_registry_lock:
                             records = (runtime.job_registry.get(job_id) or {}).get('model_invocations') or []

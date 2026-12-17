@@ -16,6 +16,7 @@ internal fun IntelligenceEffort?.gatewayExclusiveLevel(): String = when (this) {
 }
 
 internal const val GATEWAY_EXCLUSIVE_TEXT_CONTRACT = "gptmobile.gateway.exclusive-text.v2"
+internal const val GATEWAY_EXCLUSIVE_TOOLS_CONTRACT = "gptmobile.gateway.exclusive-tools.v3"
 
 /** Frozen for the lifetime of the turn, including retries and provider dispatch. */
 internal class GatewayExclusiveTurn(val level: String) :

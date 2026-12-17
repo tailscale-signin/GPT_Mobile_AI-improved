@@ -43,6 +43,7 @@ DialogFontSize=10
 Source: "..\..\dist\windows\Gateway\*"; DestDir: "{app}\releases\{#GatewayVersion}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "Start-Gateway.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Register-GatewayService.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Update-GatewayService.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]

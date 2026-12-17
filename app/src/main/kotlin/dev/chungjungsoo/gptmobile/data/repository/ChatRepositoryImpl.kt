@@ -2358,7 +2358,7 @@ class ChatRepositoryImpl(
                 chatToolConfig?.research?.researchToggle != true &&
                 chatToolConfig?.voiceResponsePolicy == null && userMessages.none { it.attachments.isNotEmpty() }
             if (!supported) {
-                emit(ApiState.Error("Exclusive text execution requires a saved Gateway chat without attachments or additional workflows. Start a new Gateway chat for this connection.", errorCode = "GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", taskOutcome = "BLOCKED"))
+                emit(ApiState.Error("Exclusive execution requires a saved Gateway chat without attachments or additional workflows. Start a new Gateway chat for this connection.", errorCode = "GATEWAY_EXCLUSIVE_WORKFLOW_UNSUPPORTED", taskOutcome = "BLOCKED"))
                 emit(ApiState.Done)
                 return@flow
             }

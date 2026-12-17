@@ -69,7 +69,7 @@ internal fun gatewayConversationRequest(serialized: String, config: ProviderRequ
             check(persistent && level in setOf("instant", "medium", "high", "extra_high", "pro"))
             check(payload["tools"] == null || payload["tools"].toString() == "[]") { "Exclusive execution cannot send client tools." }
             put("exclusive_execution", buildJsonObject {
-                put("version", 2)
+                put("version", 3)
                 put("level", level)
             })
         }

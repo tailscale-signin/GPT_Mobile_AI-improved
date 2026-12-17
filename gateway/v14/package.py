@@ -11,6 +11,8 @@ REQUIRED.update({'v14/engineering_intent.py', 'v14/code_graph/jvm_hierarchy.py',
 REQUIRED.update({'v14/engineering_ownership.py', 'v14/engineering_history.py'})
 REQUIRED.add('v14/agent_execution_qualification.py')
 REQUIRED.add('v14/exclusive_contract.py')
+REQUIRED.add('v14/exclusive_tools.py')
+REQUIRED.add('desktop/Update-GatewayService.ps1')
 REQUIRED.add('v14/queue_observation.py')
 REQUIRED.add('v14/github_origins.py')
 REQUIRED.add('v14/windows_resources.py')

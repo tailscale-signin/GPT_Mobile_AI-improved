@@ -367,6 +367,54 @@ class CrawlerPolicySafetyTest {
         assertTrue(engine.hasCompatibleContract("https://repaired-contract.example/page"))
     }
 
+    @Test fun openTransientCircuitPreservesFrontierAndResumesAfterCooldown() = runBlocking {
+        val directory = Files.createTempDirectory("crawler-circuit-resume").toFile()
+        try {
+            val store = CrawlStore(directory)
+            val accepted = scope("circuit-resume").copy(persistent = true)
+            var calls = 0
+            var recovered = false
+            val native = reader { callId, url ->
+                calls++
+                if (recovered) evidence(callId, url) else AgentToolResult(callId, ToolResultContent.Text("Reader timed out"), true, errorCode = "TIMEOUT")
+            }
+            val urls = (1..3).map { "https://circuit-resume.example/page-$it" }
+            val engines = listOf(CrawlEngine("native", "Native", native))
+            val crawler = MultiCrawlerTool(store, accepted, engines, robots(), 3, 0, { true }, budgetBound = true, acquisitionWorkers = 1)
+            crawler.execute("circuit-start", buildJsonObject {
+                put("action", "start")
+                put("seeds", JsonArray(urls.map(::JsonPrimitive)))
+            })
+            val paused = store.list(accepted).single()
+            assertEquals("PAUSED", paused.state)
+            assertEquals(2, calls)
+            assertEquals(2, paused.visited.size)
+            assertEquals(2, paused.readerAttempts)
+            assertEquals(1, paused.readerHealth.getValue("native").circuitSkips)
+            assertEquals(2, paused.readerHealth.getValue("native").transientFailures)
+            assertEquals(1, paused.readerCircuits.size)
+            assertTrue(urls.last() !in paused.visited)
+            recovered = true
+            // Simulate passage of the retry window without sleeping in a regression test.
+            store.update(paused.id) { previous ->
+                val job = requireNotNull(previous)
+                job.copy(readerCircuits = job.readerCircuits.mapValues { (_, circuit) -> circuit.copy(retryAtMillis = 0, probeUntilMillis = 0) })
+            }
+            crawler.execute("circuit-resume", buildJsonObject {
+                put("action", "resume")
+                put("jobId", paused.id)
+            })
+            val finished = requireNotNull(store.read(paused.id))
+            assertEquals(3, calls)
+            assertEquals(3, finished.visited.size)
+            assertEquals(1, finished.pageIds.size)
+            assertEquals("PARTIAL", finished.state)
+            assertTrue(finished.readerCircuits.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun ordinaryEmptyEvidenceStillUsesAnAuthorizedExtractionFallback() = runBlocking {
         val directory = Files.createTempDirectory("crawler-empty-extraction").toFile()
         try {

@@ -144,7 +144,8 @@ internal data class AnswerDataset(
             val current = task.trim().take(4096)
             if (textOnly.containsMatchIn(current)) return false
             // Only direct deliverables, not requests to design, implement or explain chart code.
-            return Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current) &&
+            val direct = Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:plot|graph|chart)\s+\S""").containsMatchIn(current)
+            return (direct || Regex("""(?i)^(?:please\s+)?(?:can you\s+|could you\s+)?(?:show|provide|give|draw|plot|graph|chart|generate|create|make|include)\b[^\n.!?]{0,180}\b(?:charts?|graphs?|plots?)\b""").containsMatchIn(current)) &&
                 !Regex("""(?i)\b(?:code|implementation|design plan|how to|example code|chart library|renderer)\b""").containsMatchIn(current)
         }
 
@@ -231,7 +232,7 @@ internal data class AnswerDataset(
         fun instruction(task: String, capacity: Int): String {
             val currentTask = task.take(4096)
             if (textOnly.containsMatchIn(currentTask)) return ""
-            if (explicitGraph.containsMatchIn(currentTask) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
+            if ((requiresGraph(currentTask) || explicitGraph.containsMatchIn(currentTask)) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                 """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
                 "Types: line or area for ordered trends; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; interval uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI). Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
             if (capacity < 4096) return ""
@@ -248,7 +249,7 @@ internal data class AnswerDataset(
             }
             return "\nWhen data is clearer visually and the user hasn't specified another format, include a compact gptmobile-visual fenced JSON block: " +
                 """{"version":1,"type":"table","title":"…","columns":["…","…"],"rows":[["…","…"]]}. """ +
-                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution for nonnegative parts of a stated total. " +
+                "Use metrics for up to six label/number cards, overview for label/text pairs, bars for same-unit numeric comparisons, or distribution for nonnegative parts of a stated total. For ordered trends or grouped comparisons use version 2 with line, area, or grouped-bar and a common valueUnit. Prefer a graph to a table when it makes comparisons clearer. " +
                 "Numbers are unformatted strings; blank means unknown, never zero. Optional units and notes arrays match rows; caption names scope/date and estimates or targets; sources is [{\"title\":\"…\",\"url\":\"https://…\"}]. " +
                 (if (capacity >= 8192) "Places use name, latitude, longitude; sources use title, HTTPS URL; diagram uses two columns from and to. " else "") +
                 "Keep key findings in surrounding prose for speech and fallback. Cite actual evidence; never invent values or imply a chart verifies a claim. Use prose for simple answers."

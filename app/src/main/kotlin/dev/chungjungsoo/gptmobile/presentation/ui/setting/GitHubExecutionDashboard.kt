@@ -435,6 +435,7 @@ internal fun GitHubExecutionDashboard(
                             }
                         }
                         DashboardSection.INTELLIGENCE -> DashboardCard(section.label) {
+                            IntelligenceStatusPanel(projection.runs.map { it.runId }.toSet())
                             Text("Model · ${projection.runs.map { it.modelSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
                             Text("Provider · ${projection.runs.map { it.providerSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
                             Text("Recorded runs · ${projection.runs.size}")

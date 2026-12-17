@@ -1,0 +1,102 @@
+package dev.chungjungsoo.gptmobile.presentation.ui.setting
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
+import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+/** Displays retained observations for the supplied runs only. Missing measurements remain unknown. */
+@Composable
+internal fun IntelligenceStatusPanel(runIds: Set<String>) {
+    val ids = remember(runIds) { runIds.toSet() }
+    var samples by remember(ids) { mutableStateOf(emptyList<SearchEffortReceipt>()) }
+    var selected by remember(ids) { mutableIntStateOf(0) }
+    var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
+    LaunchedEffect(ids) {
+        while (true) {
+            try {
+                val journal = RunDiagnostics.journal
+                val events = if (ids.isEmpty() || journal == null) emptyList() else journal.snapshot(ids, eventLimit = 512).events
+                val latest = events.filter { it.searchEffort != null }
+                    .groupBy { it.runId }
+                    .values.mapNotNull { group ->
+                        group.maxWithOrNull(compareBy({ it.capturedAtMillis }, { it.sequence }))?.searchEffort
+                    }.take(50)
+                samples = latest
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                samples = emptyList()
+            }
+            delay(5_000)
+        }
+    }
+    val filtered = samples.filter { filter == null || it.effort == filter }
+    val index = selected.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Intelligence control center", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = filter == null, onClick = { filter = null; selected = 0 }, label = { Text("All") })
+            IntelligenceEffort.entries.forEach { effort ->
+                FilterChip(selected = filter == effort, onClick = { filter = effort; selected = 0 }, label = { Text(effort.title) })
+            }
+        }
+        val sample = filtered.getOrNull(index)
+        if (sample == null) {
+            Text("No retained search measurements for this selection.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text("${sample.effort.title} · observation ${index + 1} of ${filtered.size}")
+            if (filtered.size > 1) {
+                Slider(value = index.toFloat(), onValueChange = { selected = it.roundToInt() }, valueRange = 0f..filtered.lastIndex.toFloat(), steps = (filtered.size - 2).coerceAtLeast(0))
+            }
+            val scale = maxOf(1, sample.logicalQueries, sample.physicalDispatches, sample.preflightSkips, sample.cacheHits)
+            StatusBarMetric("Logical queries", sample.logicalQueries, scale, MaterialTheme.colorScheme.primary)
+            StatusBarMetric("Physical dispatches", sample.physicalDispatches, scale, MaterialTheme.colorScheme.tertiary)
+            StatusBarMetric("Preflight skips", sample.preflightSkips, scale, MaterialTheme.colorScheme.error)
+            StatusBarMetric("Evidence reuse", sample.cacheHits, scale, MaterialTheme.colorScheme.secondary)
+            Text("Search ceiling · ${sample.engineLimit}   Page ceiling · ${sample.pageLimit}")
+            Text("Reasoning control · ${when (sample.reasoningControlSent) { true -> "Sent"; false -> "Not sent"; null -> "Unknown" }}")
+            Text("Provider acknowledgment · ${sample.acknowledgedReasoning ?: "Unknown"}")
+            sample.evidence?.let { Text("Evidence · ${it.evidenceStatus} · ${it.pagesRead} pages · ${it.publisherCount} publisher groups") }
+            sample.recovery?.let { Text("Recovery · ${it.decision} · ${it.failureCode ?: "Unknown"}") }
+            Text("Recorded observations. Provider computation and factual accuracy require separate verification.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun StatusBarMetric(label: String, value: Int, scale: Int, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("$label · $value", style = MaterialTheme.typography.labelMedium)
+        val shape = RoundedCornerShape(6.dp)
+        Column(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, shape)) {
+            if (value > 0) Column(Modifier.fillMaxWidth((value.toFloat() / scale).coerceIn(0f, 1f)).height(8.dp).background(color, shape)) {}
+        }
+    }
+}

@@ -46,6 +46,7 @@ internal class AppSearchContext : AbstractCoroutineContextElement(Key) {
     var settledReadOnlyAnswer: Boolean = false
     var searchFailureFallback: Boolean = false
     var searchFailureCode: String? = null
+    var recoveryDecision: TaskRecoveryDecision? = null
     private var previousNanos: Long? = null
     private var evidenceReadyNanos: Long? = null
     private var visible = false
@@ -90,7 +91,13 @@ internal object AppAssistedSearch {
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)
     }
 
-    data class CacheAccess(val scope: String, val nowNanos: () -> Long = System::nanoTime, val canReuse: suspend () -> Boolean)
+    data class CacheAccess(
+        val scope: String,
+        val nowNanos: () -> Long = System::nanoTime,
+        val chatId: Int? = null,
+        val store: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
+        val canReuse: suspend () -> Boolean
+    )
 
     private data class CachedEvidence(val storedAt: Long, val ttlNanos: Long, val sources: List<JsonObject>, val citedAnswer: String?, val dispatches: Int) {
         fun fresh(now: Long) = now - storedAt in 0 until ttlNanos
@@ -101,7 +108,11 @@ internal object AppAssistedSearch {
     private val discoveries = java.util.concurrent.ConcurrentHashMap<String, Discovery>()
     private val pending = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<CachedEvidence?>>()
 
-    private fun CacheAccess.key(task: String) = dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$task")
+    private fun CacheAccess.key(task: String): String {
+        // Only normalize case for the narrow status grammar. Other queries can be case-sensitive.
+        val identity = if (IntelligenceExecutionPolicy.atomicLookup(task)) task.lowercase(java.util.Locale.ROOT) else task
+        return dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$identity")
+    }
 
     private suspend fun executeWithEvidenceCache(
         access: CacheAccess?,
@@ -144,10 +155,26 @@ internal object AppAssistedSearch {
                 flight.complete(cached)
                 return reuse(cached)
             }
+            val ttlMillis = AuthoritativeSearchEvidence.freshnessMillis(task)
+            val retained = if (access.chatId != null) access.store?.read(access.chatId, key, ttlMillis, access.canReuse) else null
+            if (retained != null && access.canReuse()) {
+                val ageMillis = System.currentTimeMillis() - retained.capturedAt
+                val sources = SearchEvidenceContract.distinctEvidence(task, retained.sources)
+                if (ageMillis in 0 until ttlMillis && AuthoritativeSearchEvidence.sufficient(task, sources)) {
+                    val entry = CachedEvidence(access.nowNanos() - ageMillis * 1_000_000L, ttlMillis * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), retained.dispatches)
+                    synchronized(evidenceCache) {
+                        if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
+                        evidenceCache[key] = entry
+                    }
+                    flight.complete(entry)
+                    return reuse(entry)
+                }
+            }
             val discovery = discoveries[key]?.takeIf { access.nowNanos() - it.atNanos in 0 until 3_600_000_000_000L }
             val result = if (discovery == null) execute() else withContext(OfficialDiscovery(discovery.domains)) { execute() }
             // Age is measured from retrieval, not from a potentially suspended authority check.
             val receivedAt = access.nowNanos()
+            val receivedAtMillis = System.currentTimeMillis()
             val sources = SearchEvidenceContract.distinctEvidence(task, searchSources(result))
             if (!result.isError &&
                 !SearchFailureRecovery.requiresReconciliation(result) &&
@@ -170,6 +197,13 @@ internal object AppAssistedSearch {
                             if (discoveries.size >= 64) discoveries.keys.firstOrNull()?.let(discoveries::remove)
                             discoveries[key] = Discovery(now, domains)
                         }
+                    }
+                    if (access.chatId != null) {
+                        access.store?.save(
+                            access.chatId,
+                            dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
+                            access.canReuse
+                        )
                     }
                     // An insufficient or expired response cannot satisfy another admitted turn.
                     flight.complete(entry)
@@ -308,6 +342,7 @@ internal object AppAssistedSearch {
         state?.settledReadOnlyAnswer = false
         state?.searchFailureFallback = false
         state?.searchFailureCode = null
+        state?.recoveryDecision = null
         if (policy?.searchAllowed == false || offline(question(messages))) {
             state?.attempted = false
             policy?.plannedEngines(0)
@@ -415,6 +450,7 @@ internal object AppAssistedSearch {
                     state?.cachedStatus = null
                     evidenceCache.remove(key)
                     discoveries.remove(key)
+                    cacheAccess.chatId?.let { cacheAccess.store?.remove(it, key) }
                 } else if (prior != null &&
                     prior.fresh(cacheAccess.nowNanos()) &&
                     !review.budgetExhausted &&
@@ -710,12 +746,19 @@ internal object AppAssistedSearch {
             !result.isError -> "The search completed without matching usable sources. Try a more specific query or another already approved search engine."
             else -> "The search service failed before usable sources could be delivered. Review the recorded engine error and retry after resolving it."
         }
-        val fallbackAllowed = !reconciliation &&
-            !permission &&
-            !recoveryBlocked &&
-            !budgetOnly &&
-            !resultBudget &&
-            !searchAllowance
+        // A veto on replaying a tool is not a veto on producing a qualified answer.
+        // Unknown mutation outcomes retain their separate reconciliation fence.
+        val decision = SearchTaskRecovery.decide(result)
+        kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.observedRecovery(
+            dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
+                decision.name,
+                code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS",
+                result.dispatched,
+                false
+            )
+        )
+        val fallbackAllowed = decision == TaskRecoveryDecision.QUALIFIED_ANSWER
+        state?.recoveryDecision = decision
         if (fallbackAllowed) {
             val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
             val fallback = buildString {

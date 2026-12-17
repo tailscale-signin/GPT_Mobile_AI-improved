@@ -300,6 +300,7 @@ class ChatRepositoryImpl(
     conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
     private val retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory? = null,
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
+    private val searchEvidenceStore: dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore? = null,
     private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
@@ -3388,14 +3389,13 @@ class ChatRepositoryImpl(
                             val evidenceCache = latestUser?.takeIf {
                                 adaptiveSearch != null &&
                                     ordinaryTurn &&
-                                    AppAssistedSearch.instantCandidate(listOf(it)) &&
                                     !privateConversation &&
                                     searchPolicy.reuseIdenticalRequests &&
                                     searchEngines.isNotEmpty() &&
                                     kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.privacy.PrivateTurn.Key] == null
                             }?.let { user ->
                                 val scope = "$searchPolicy:${user.chatId}:${platform.uid}:${dispatchAuthority.revision}:${searchEngines.joinToString { it.selectionId() + ":" + it.authorizationIdentity.orEmpty() }}"
-                                AppAssistedSearch.CacheAccess(scope) {
+                                AppAssistedSearch.CacheAccess(scope, chatId = user.chatId, store = searchEvidenceStore) {
                                     dispatchAuthority.validate()
                                     val room = agentPersistenceDao.getChatRoom(user.chatId)
                                     room != null &&
@@ -11248,7 +11248,9 @@ class ChatRepositoryImpl(
             val decisionRoots = runs.mapNotNull { dev.chungjungsoo.gptmobile.data.agent.CombinedAcceptedTurn.context(it.synthesisSnapshot)?.rootBudgetId }.toSet() + combinedBudgets.rootsForConversation(updated.id)
             combinedDecisions?.setPersistent(decisionRoots, !enabled)
             gitHubDecisions?.setPersistent(updated.id, !enabled)
+            if (!enabled) searchEvidenceStore?.allowChat(updated.id)
             if (enabled) {
+                searchEvidenceStore?.forgetChat(updated.id)
                 gatewayEngineering?.discardOutputDownloadsForChat(updated.id)
                 withContext(Dispatchers.IO) {
                     val filesDir = context.filesDir
@@ -11278,6 +11280,7 @@ class ChatRepositoryImpl(
     override suspend fun deleteChatsWithReceipt(chatRooms: List<ChatRoomV2>): dev.chungjungsoo.gptmobile.data.privacy.ConversationDeletionReceipt = withContext(Dispatchers.IO) {
         factVault?.load()
         chatRooms.forEach { room ->
+            searchEvidenceStore?.forgetChat(room.id)
             gitHubDecisions?.deleteChat(room.id)?.forEach { gitHubDecisionNotifications?.dismiss(it) }
             val runs = agentRunDao.getReadableByChatId(room.id)
             runs.forEach { transientAcceptedIntelligence.remove(it.runId) }

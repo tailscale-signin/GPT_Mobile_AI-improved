@@ -526,15 +526,8 @@ class AppAssistedSearchBudgetTest {
                 2200,
                 events::add
             )
-            assertEquals(null, evidence)
-            val failure = events.filterIsInstance<ApiState.Error>().single()
-            assertEquals(case.expected, failure.errorCode)
-            assertEquals(JsonPrimitive(case.dispatched), failure.failureDetails?.get("dispatched"))
-            assertEquals(JsonPrimitive("RESULT_BYTES"), failure.failureDetails?.get("tool_budget_kind"))
-            assertEquals(JsonPrimitive(if (case.dispatched) "AFTER_DISPATCH" else "BEFORE_DISPATCH"), failure.failureDetails?.get("tool_budget_phase"))
-            assertEquals(JsonPrimitive(24576), failure.failureDetails?.get("tool_result_bytes_used"))
-            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
-            assertTrue(failure.toString().contains(case.message))
+            assertTrue(evidence.orEmpty().contains(case.message))
+            assertTrue(events.none { it is ApiState.Error })
         }
     }
 

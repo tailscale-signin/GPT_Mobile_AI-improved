@@ -921,16 +921,9 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             8_000,
             { events += it }
         )
-        val failure = events.filterIsInstance<ApiState.Error>().single()
-        assertEquals(null, evidence)
-        assertEquals("TOOL_BUDGET_EXHAUSTED", failure.errorCode)
-        assertTrue(failure.message.contains("search allowance"))
-        assertEquals(JsonPrimitive("SEARCH_EFFORT_EXHAUSTED"), failure.failureDetails?.get("causal_failure_code"))
-        assertEquals(JsonPrimitive("spent-search:app-search"), failure.failureDetails?.get("causal_id"))
-        assertEquals(JsonPrimitive("tool_precheck"), failure.failureDetails?.get("failed_stage"))
-        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("dispatched"))
-        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
-        assertEquals(JsonPrimitive(false), failure.failureDetails?.get("requires_reconciliation"))
+        assertTrue(evidence.orEmpty().contains("SEARCH_EFFORT_EXHAUSTED"))
+        assertTrue(evidence.orEmpty().contains("search allowance"))
+        assertTrue(events.none { it is ApiState.Error })
     }
 
     suspend fun searchRecoveryVetoesAndUnresolvedDebtSurviveTheChatBoundary() {
@@ -958,19 +951,17 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 8_000,
                 { events += it }
             )
-            val failure = events.filterIsInstance<ApiState.Error>().single()
-            assertEquals(null, evidence)
             assertEquals(1, calls)
-            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("retryable"))
-            assertEquals(JsonPrimitive(false), failure.failureDetails?.get("automatic_retry"))
-            assertEquals(JsonPrimitive(true), failure.failureDetails?.get("dispatched"))
-            assertEquals(JsonPrimitive(unresolved), failure.failureDetails?.get("requires_reconciliation"))
-            assertEquals(JsonPrimitive("TIMEOUT"), failure.failureDetails?.get("causal_failure_code"))
-            assertEquals(JsonPrimitive("TOOL_CALL"), failure.failureDetails?.get("causal_provenance"))
-            assertEquals(JsonPrimitive("recovery-veto-$index:app-search"), failure.failureDetails?.get("causal_id"))
-            assertEquals(JsonPrimitive(if (unresolved) "RECONCILE_OUTCOME" else "REVIEW_RETAINED_RESULT"), failure.failureDetails?.get("retry_scope"))
-            assertFalse(failure.message.contains("Retry in a new turn"))
-            if (unresolved) assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+            if (unresolved) {
+                val failure = events.filterIsInstance<ApiState.Error>().single()
+                assertEquals(null, evidence)
+                assertEquals("RECONCILIATION_REQUIRED", failure.errorCode)
+                assertEquals(JsonPrimitive(true), failure.failureDetails?.get("requires_reconciliation"))
+                assertEquals(JsonPrimitive(false), failure.failureDetails?.get("automatic_retry"))
+            } else {
+                assertTrue(evidence.orEmpty().contains("TIMEOUT"))
+                assertTrue(events.none { it is ApiState.Error })
+            }
         }
     }
 

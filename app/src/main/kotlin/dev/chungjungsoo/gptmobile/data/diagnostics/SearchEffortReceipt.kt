@@ -4,6 +4,14 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class SearchRecoveryReceipt(
+    val decision: String,
+    val failureCode: String?,
+    val dispatched: Boolean,
+    val replayAllowed: Boolean
+)
+
+@Serializable
 data class SearchEffortReceipt(
     val effort: IntelligenceEffort,
     val allowed: Boolean,
@@ -34,5 +42,6 @@ data class SearchEffortReceipt(
     val serializedOutput: Int? = null,
     val providerRequestEffort: IntelligenceEffort? = null,
     val reasoningControlSent: Boolean? = null,
-    val acknowledgedReasoning: String? = null
+    val acknowledgedReasoning: String? = null,
+    val recovery: SearchRecoveryReceipt? = null
 )

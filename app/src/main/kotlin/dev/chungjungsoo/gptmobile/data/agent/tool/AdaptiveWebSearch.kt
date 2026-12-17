@@ -102,6 +102,11 @@ internal class AdaptiveWebSearch(
 
     @Volatile private var effectivePageLimit: Int? = null
 
+    @Volatile private var recovery: dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt? = null
+    fun observedRecovery(receipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt) {
+        recovery = receipt
+    }
+
     @Volatile private var evidence: dev.chungjungsoo.gptmobile.data.diagnostics.SearchEvidenceReceipt? = null
     val avoidedSearches: Int get() = avoidedEngineAttempts.get()
 
@@ -149,7 +154,8 @@ internal class AdaptiveWebSearch(
         serializedOutput,
         requestedEffort,
         sentReasoning,
-        acknowledged
+        acknowledged,
+        recovery
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)

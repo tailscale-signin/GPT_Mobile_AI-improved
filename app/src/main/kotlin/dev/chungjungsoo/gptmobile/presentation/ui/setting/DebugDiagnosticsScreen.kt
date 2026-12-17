@@ -139,6 +139,11 @@ fun DebugDiagnosticsScreen(
                                     Text("Live values update once per second. Hardware samples every two seconds while this screen is visible.", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
+                            item {
+                                DebugPanel("Intelligence status") {
+                                    IntelligenceStatusPanel(state.recentRuns.take(25).map { it.runId }.toSet())
+                                }
+                            }
                             if (activeRequests.isEmpty()) item { Text("No model request is running. Start a conversation to see live timing and token observations.", style = MaterialTheme.typography.bodyMedium) }
                             items(activeRequests, key = { "live-${it.id}" }) { request ->
                                 DebugPanel(state.profileNames[request.profileUid] ?: request.model) { RequestDiagnostic(request, now, settings) }

@@ -94,6 +94,11 @@ internal class VoicePluginAudio(
         set(value) {
             (local as? LocalVoiceRecognitionInput)?.listeningStyle = value
         }
+    var translationSensitivity: Boolean
+        get() = (local as? LocalVoiceRecognitionInput)?.translationSensitivity ?: false
+        set(value) {
+            (local as? LocalVoiceRecognitionInput)?.translationSensitivity = value
+        }
     var captureBatchMs: Int
         get() = (local as? LocalVoiceRecognitionInput)?.captureBatchMs ?: 40
         set(value) {

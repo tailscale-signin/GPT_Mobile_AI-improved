@@ -61,6 +61,9 @@ internal object VoiceCaptureHandoff {
 internal interface LocalVoiceRecognitionInput : VoiceRecognitionInput {
     var listeningStyle: VoiceListeningStyle
     var captureBatchMs: Int
+    var translationSensitivity: Boolean
+        get() = false
+        set(value) = Unit
     var automaticLanguages: List<String>
         get() = emptyList()
         set(value) {

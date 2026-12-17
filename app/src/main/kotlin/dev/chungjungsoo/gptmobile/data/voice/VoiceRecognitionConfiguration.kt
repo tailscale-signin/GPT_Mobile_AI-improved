@@ -101,6 +101,12 @@ internal class StreamingVoiceRecognizer(
             current?.listeningStyle = value
         }
 
+    override var translationSensitivity: Boolean = false
+        set(value) {
+            field = value
+            current?.translationSensitivity = value
+        }
+
     override var captureBatchMs: Int = 40
         set(value) {
             require(value in setOf(20, 40, 80, 100))
@@ -119,6 +125,7 @@ internal class StreamingVoiceRecognizer(
             it.automaticLanguages = automaticLanguages
             it.listeningStyle = listeningStyle
             it.captureBatchMs = captureBatchMs
+            it.translationSensitivity = translationSensitivity
             it.configureVocabulary(vocabulary)
             it.bindDiagnostics(diagnosticProbe)
             current = it

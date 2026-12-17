@@ -139,6 +139,8 @@ internal class MoonshineVoiceRecognizer internal constructor(
             releaseWarmModel()
         }
 
+    @Volatile override var translationSensitivity: Boolean = false
+
     @Volatile override var captureBatchMs: Int = 40
         set(value) {
             require(value in setOf(20, 40, 80, 100))
@@ -194,6 +196,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val feedback: (() -> Boolean)?,
         val style: VoiceListeningStyle,
         val batchMs: Int,
+        val translationSensitivity: Boolean,
         val modelEpoch: Long,
         val preRoll: List<VoicePreRoll>,
         val languageTag: String,
@@ -201,6 +204,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val automaticLanguages: List<String>,
         val lease: String
     ) {
+        val translationGain = if (translationSensitivity) TranslationSpeechGain() else null
         val startedNanos = System.nanoTime()
         val cancelled = AtomicBoolean()
         val ending = AtomicBoolean()
@@ -306,7 +310,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         val preRoll = pendingPreRoll.getAndSet(emptyList()).takeIf { samples ->
             samples.lastOrNull()?.let { elapsedMillis(it.capturedNanos) < 2000 } == true
         }.orEmpty()
-        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic, leaseId())
+        val run = CaptureRun(listener, diagnostics, feedback, listeningStyle, captureBatchMs, translationSensitivity, modelEpoch.get(), preRoll, languageTag, vocabulary, automatic, leaseId())
         val microphoneAdmission = VoiceMicrophoneLease.acquireObserved(
             run.lease,
             VoiceMicrophoneLease.OwnerKind.LOCAL_RECOGNITION,
@@ -630,7 +634,7 @@ internal class MoonshineVoiceRecognizer internal constructor(
         run.lastAcceptedAudioNanos = chunk.capturedNanos
         run.diagnostics?.captureQueue(elapsedMillis(chunk.capturedNanos))
         try {
-            decoder.accept(chunk.samples)
+            decoder.accept(run.translationGain?.process(chunk.samples) ?: chunk.samples)
             observeExecution(decoder.executionEvidence().toMap())
             run.acceptedChunks.incrementAndGet()
         } finally {

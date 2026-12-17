@@ -615,6 +615,7 @@ private fun VoiceChatSessionScreen(
         systemAudio.translationLanguages = captureLanguages()
         systemAudio.translationListening = translationMode
         tuningConfiguration.apply(tuning, outputSpeechProfile().dictionaryLanguage, java.util.Locale.forLanguageTag(captureLanguage()).language)
+        audio.translationSensitivity = translationMode
         audio.listeningStyle = if (translationMode) dev.chungjungsoo.gptmobile.data.voice.VoiceListeningStyle.THOUGHTFUL else tuning.listeningStyle
         systemAudio.synthesisLanguageTag = outputSpeechProfile().tag
         model.voiceReplyPolicy = translationOutput?.target?.responsePolicy?.takeIf { translationMode }

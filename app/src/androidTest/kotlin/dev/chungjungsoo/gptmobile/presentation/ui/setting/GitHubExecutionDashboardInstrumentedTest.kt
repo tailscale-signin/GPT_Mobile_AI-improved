@@ -10,6 +10,17 @@ import org.junit.Test
 class GitHubExecutionDashboardInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun metricPreservesUnknownInsteadOfInventingZero() {
+        compose.setContent {
+            MaterialTheme {
+                DashboardMetric("Observed failed runs", "Unknown", MaterialTheme.colorScheme.error)
+            }
+        }
+        compose.onNodeWithText("Observed failed runs").assertExists()
+        compose.onNodeWithText("Unknown").assertExists()
+        compose.onNodeWithText("0").assertDoesNotExist()
+    }
+
     @Test fun failedOperationCanExpandWithMotionDisabled() {
         compose.setContent {
             MaterialTheme {

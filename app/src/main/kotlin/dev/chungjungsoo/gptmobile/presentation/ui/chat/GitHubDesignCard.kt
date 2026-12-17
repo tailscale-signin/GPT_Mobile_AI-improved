@@ -86,7 +86,7 @@ internal fun GitHubDesignCard(
             filtered.take(visibleCount).groupBy { it.category }.forEach { (category, group) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(category, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { update(GitHubDesignChecklist.change(current, current.selected + group.map { it.id })) }) { Text("Select group") }
+                    TextButton(onClick = { update(GitHubDesignChecklist.change(current, current.selected + features.filter { it.category == category }.map { it.id })) }) { Text("Select group") }
                 }
                 group.forEach { feature ->
                     val open = feature.id in expanded

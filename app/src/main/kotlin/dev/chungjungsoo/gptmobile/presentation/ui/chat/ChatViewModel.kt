@@ -2318,8 +2318,22 @@ class ChatViewModel @Inject constructor(
     private fun handleGitHubDesignCommand(text: String): Boolean {
         val workspace = chatToolConfig.value.github ?: return false
         val prefix = "${_chatRoom.value.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
-        val entry = _gitHubDesignStates.value.entries.filter { it.key.startsWith(prefix) }.singleOrNull() ?: return false
-        if (text.trim().trimEnd('.', '!').lowercase() in setOf("implement everything", "implement all")) {
+        val entries = _gitHubDesignStates.value.entries.filter { it.key.startsWith(prefix) }
+        val command = text.trim().trimEnd('.', '!').lowercase()
+        if (entries.size > 1 && (
+                command in setOf("implement everything", "implement all", "implement selected") ||
+                    entries.any { dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.selectionCommand(it.value, text) != null }
+                )
+        ) {
+            _attachmentNotice.value = "Several designs are available. Use the controls on the intended design."
+            return true
+        }
+        val entry = entries.singleOrNull() ?: return false
+        if (command == "implement selected") {
+            implementGitHubDesign(entry.key, entry.value)
+            return true
+        }
+        if (command in setOf("implement everything", "implement all")) {
             val all = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(entry.value, entry.value.design.features.map { it.id })
             implementGitHubDesign(entry.key, all)
             return true

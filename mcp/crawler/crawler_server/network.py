@@ -169,7 +169,7 @@ class NetworkBoundary:
                 self.connections.setdefault(job, set()).add(conn)
             attempt = self.store.reserve_request(job, grant, generation, url)
             path = urlunsplit(("", "", split.path or "/", split.query, ""))
-            conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate", "Accept": "text/html,application/pdf,text/plain;q=0.9,*/*;q=0.1"})
+            conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate", "Accept": "text/html,application/pdf,application/json,application/rss+xml,application/atom+xml,application/xml,text/csv,text/plain;q=0.9,*/*;q=0.1"})
             reply = conn.getresponse()
             headers = {key.lower(): value for key, value in reply.getheaders()}
             encoding = headers.get("content-encoding", "identity").lower()

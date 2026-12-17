@@ -133,6 +133,19 @@ internal object GitHubRemotePageRecovery {
         val expected = when (family to action) {
             "github_pr" to "context" -> GitHubPullFileInventory.recoveryArguments(call.arguments, data, JsonPrimitive(gap))
             "github_pr" to "list" -> JsonObject(call.arguments + ("page" to JsonPrimitive(gap)))
+            "github_pr" to "comments", "github_pr" to "reviews",
+            "github_issue" to "comments", "github_issue" to "history" -> {
+                val field = if (family == "github_pr") "pull_number" else "issue_number"
+                val number = arguments.number(field)?.takeIf { it > 0 } ?: return null
+                if (resource.number(field) != number) return null
+                JsonObject(call.arguments + ("page" to JsonPrimitive(gap)))
+            }
+            "github_issue" to "list" -> {
+                // Issue inventories use opaque cursors. Only page one can be
+                // restarted without a native-issued cursor for the missing page.
+                if (gap != 1) return null
+                JsonObject((call.arguments - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+            }
             "github_context" to "commits" -> {
                 val pinned = GitHubInventoryQuery.commitSha(data["commit_sha"]) ?: return null
                 if (listOf("commit_sha", "ref", "branch").mapNotNull { GitHubInventoryQuery.commitSha(arguments[it]) }.any { it != pinned }) return null

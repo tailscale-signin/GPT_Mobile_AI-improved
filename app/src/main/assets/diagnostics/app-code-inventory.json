@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "0dd37027553cd3c892d5733e7c016402315634b3b413e15c73ef249cb93dfd16",
+  "source_digest": "81180a535eca849d6e2376e0c97cc9340e95082976708dfc6c811a9366391875",
   "file_count": 4091,
-  "indexed_line_count": 726959,
+  "indexed_line_count": 726980,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 356,
-      "indexed_line_count": 69947
+      "indexed_line_count": 69960
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 125,
-      "indexed_line_count": 30712
+      "indexed_line_count": 30720
     },
     {
       "id": "mcp_plugins",
@@ -1938,8 +1938,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubRemotePageRecovery.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "59c7bfaa0ac706a79bee7b1da5bfeffdd8be665f8486ef96a82c7e58719a8611",
-      "indexed_lines": 198
+      "sha256": "074cf983f09b5d96441f5253c105e3ad45f872e518277ada15de97fc40c050ca",
+      "indexed_lines": 211
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/GitHubReplayRecovery.kt",
@@ -3681,8 +3681,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubOperationTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "ea41a06125c3ee68c6ac0fcae864f070a5a9232272343d94fb2a975bcdbfdcfa",
-      "indexed_lines": 1985
+      "sha256": "895b72015d3eda9f9ee1ae800db7474f566cde425896d6e89f3c337ff6ff31db",
+      "indexed_lines": 1993
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/GitHubPaginationBoundary.kt",

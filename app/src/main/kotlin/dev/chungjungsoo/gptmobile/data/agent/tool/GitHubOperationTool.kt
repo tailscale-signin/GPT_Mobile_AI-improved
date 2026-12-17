@@ -898,6 +898,14 @@ internal class GitHubOperationTool(
                 val expiredIssueCoverage = assessment.data["reason"] == JsonPrimitive("PAGINATION_CHECKPOINT_EXPIRED")
                 val repairArguments = if (expiredIssueCoverage) {
                     expiredIssueRestart()
+                } else if (operation == "github_issue" && resolved["action"] == JsonPrimitive("list_issues") && gap == JsonPrimitive(1)) {
+                    // A cursor belongs to the page it was issued for. Restart
+                    // the inventory without it when the first page is missing.
+                    JsonObject((effectiveArguments - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
+                        .takeIf { candidate ->
+                            ToolArgumentValidator.errors(candidate, definition.inputSchema).isEmpty() &&
+                                dev.chungjungsoo.gptmobile.data.permissions.GitHubAuthorizationBoundary.isReplayableRead(definition.name, candidate)
+                        }
                 } else if (gap == null) {
                     if (changedCheckHead != null) {
                         JsonObject(effectiveArguments + mapOf("commit_sha" to JsonPrimitive(changedCheckHead), "page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))

@@ -16,8 +16,30 @@ internal data class AnswerDataset(
     val caption: String = "",
     val units: List<String> = emptyList(),
     val notes: List<String> = emptyList(),
-    val sources: List<AnswerDatasetSource> = emptyList()
+    val sources: List<AnswerDatasetSource> = emptyList(),
+    val valueUnit: String = "",
+    val dataStatus: String = ""
 ) {
+    val supportsSeriesChart: Boolean
+        get() = version == 2 && type in seriesTypes && columns.size in 2..8 && rows.isNotEmpty() &&
+            rows.all { it.size == columns.size && it.first().isNotBlank() && it.drop(1).all { cell -> cell.isBlank() || number(cell) != null } } &&
+            rows.map { it.first() }.distinct().size == rows.size &&
+            (1 until columns.size).all { column -> rows.any { number(it[column]) != null } }
+
+    fun seriesScale(): AnswerBarScale {
+        val values = rows.flatMap { row -> row.drop(1).mapNotNull(::number) }
+        return AnswerBarScale(minOf(values.minOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO), maxOf(values.maxOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO))
+    }
+
+    fun seriesValue(row: Int, column: Int): String {
+        val value = rows[row][column]
+        return if (value.isBlank()) "Not available" else value + when (valueUnit) {
+            "" -> ""
+            "%", "°" -> valueUnit
+            else -> " $valueUnit"
+        }
+    }
+
     val supportsBarChart: Boolean
         get() = type in setOf("bars", "table") &&
             columns.size == 2 &&
@@ -50,17 +72,20 @@ internal data class AnswerDataset(
     }
 
     fun csvWithDetails(indices: List<Int>): String {
-        val header = columns + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
+        val header = exportColumns() + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
         val records = indices.map { index -> rows[index] + listOfNotNull(units.getOrNull(index), notes.getOrNull(index)) }
         return csvRows(listOf(header) + records)
     }
 
-    fun csv(orderedRows: List<List<String>>): String = csvRows(listOf(columns) + orderedRows)
+    private fun exportColumns(): List<String> = if (valueUnit.isBlank()) columns else columns.mapIndexed { index, name -> if (index == 0) name else "$name ($valueUnit)" }
+
+    fun csv(orderedRows: List<List<String>>): String = csvRows(listOf(exportColumns()) + orderedRows)
 
     fun markdown(): String = buildString {
         append("**").append(markdownCell(title)).append("**\n\n")
         if (caption.isNotEmpty()) append(markdownCell(caption)).append("\n\n")
-        val header = columns + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
+        if (dataStatus.isNotBlank()) append("Data status: ").append(markdownCell(dataStatus)).append("\n\n")
+        val header = exportColumns() + (if (units.isEmpty()) emptyList() else listOf("Unit")) + (if (notes.isEmpty()) emptyList() else listOf("Note"))
         append("| ").append(header.joinToString(" | ", transform = ::markdownCell)).append(" |\n")
         append("| ").append(header.joinToString(" | ") { "---" }).append(" |\n")
         rows.forEachIndexed { index, row ->
@@ -72,6 +97,8 @@ internal data class AnswerDataset(
     }
 
     companion object {
+        private val seriesTypes = setOf("line", "area", "grouped-bar")
+        private val explicitGraph = Regex("""(?i)\b(charts?|graphs?|plots?|visuali[sz](?:e|ation|ations))\b""")
         private val numericLiteral = Regex("""-?\d{1,24}(?:\.\d{1,12})?""")
         private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
         private val textOnly = Regex("""(?i)\b(?:plain[ -]?text(?:\s+only)?|text[ -]only|only\s+(?:text|prose)|(?:no|without|avoid|do\s+not\s+(?:use|include|show)|don't\s+(?:use|include|show))\s+(?:any\s+)?(?:charts?|graphs?|visuals?|visualizations?|tables?|diagrams?))\b""")
@@ -88,13 +115,18 @@ internal data class AnswerDataset(
                 return null
             }
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
-            if (data.version != 1 || data.type !in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram") || !label(data.title, 120)) return null
+            val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram")
+            val series = data.version == 2 && data.type in seriesTypes
+            if ((!legacy && !series) || !label(data.title, 120)) return null
+            if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || data.dataStatus !in setOf("", "observed", "calculated", "estimated", "illustrative", "target")) return null
+            if (legacy && (data.valueUnit.isNotEmpty() || data.dataStatus.isNotEmpty())) return null
             if (data.columns.size !in 1..8 || data.columns.any { !label(it, 80) } || data.columns.distinct().size != data.columns.size) return null
             if (data.rows.size !in 1..64 || data.rows.any { row -> row.size != data.columns.size || row.any { it.length > 256 || it.any(Char::isISOControl) } }) return null
             if (data.caption.length > 400 || data.caption.any(Char::isISOControl)) return null
             if (data.units.isNotEmpty() && (data.columns.size != 2 || data.units.size != data.rows.size || data.units.any { it.length > 24 || it.any(Char::isISOControl) })) return null
             if (data.notes.isNotEmpty() && (data.notes.size != data.rows.size || data.notes.any { it.length > 200 || it.any(Char::isISOControl) })) return null
             if (data.sources.size > 4 || data.sources.any { !label(it.title, 80) || it.url.length > 2048 || sourceHost(it.url) == null }) return null
+            if (series && (!data.supportsSeriesChart || data.units.isNotEmpty())) return null
             if (data.type == "bars" && !data.supportsBarChart) return null
             if (data.type == "metrics" &&
                 (
@@ -149,7 +181,11 @@ internal data class AnswerDataset(
 
         fun instruction(task: String, capacity: Int): String {
             val currentTask = task.take(4096)
-            if (capacity < 4096 || textOnly.containsMatchIn(currentTask)) return ""
+            if (textOnly.containsMatchIn(currentTask)) return ""
+            if (explicitGraph.containsMatchIn(currentTask) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
+                """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
+                "Types: line or area for ordered trends; grouped-bar for comparisons. All series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
+            if (capacity < 4096) return ""
             if (!request.containsMatchIn(currentTask)) {
                 if (capacity < 16384 || currentTask.trim().length < 32) return ""
                 return "\nIf retrieved evidence contains useful comparative data, an optional native visual can use a gptmobile-visual fence: " +

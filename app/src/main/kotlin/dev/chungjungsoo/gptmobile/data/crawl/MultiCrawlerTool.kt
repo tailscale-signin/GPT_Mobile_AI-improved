@@ -320,21 +320,49 @@ internal class MultiCrawlerTool(
                 )
                 withContext(policy) {
                     policy.validate(target.url)
-                    // Selected remote readers are fallbacks; page count never rotates away from native.
-                    val order = engines.sortedBy { if (it.id == "native") 0 else 1 }
+                    // Native stays first; rank only selected fallback readers using job-local observations.
+                    val health = requireNotNull(store.read(job.id)).readerHealth
+                    val order = rankCrawlerReaders(engines.map { it.id }, health).map { id -> engines.first { it.id == id } }
+                    var failedBeforeRead = false
                     for (engine in order) {
                         check(allowed() && !cancelled.get()) { "Crawler permission revoked or job cancelled" }
-                        try {
-                            CrawlerOriginCooldown.requireAvailable(target.url)
-                            store.update(job.id) { requireNotNull(it).let { value -> value.copy(readerAttempts = value.readerAttempts + 1) } }
-                            page = engine.read("$callId:${engine.id.take(32)}", target.url)
-                            break
+                        CrawlerOriginCooldown.requireAvailable(target.url)
+                        store.update(job.id) { previous ->
+                            val value = requireNotNull(previous)
+                            val observed = value.readerHealth[engine.id] ?: CrawlerReaderHealth()
+                            value.copy(
+                                readerAttempts = value.readerAttempts + 1,
+                                readerHealth = value.readerHealth + (engine.id to observed.copy(attempts = observed.attempts + 1))
+                            )
+                        }
+                        val retrieved = try {
+                            engine.read("$callId:${engine.id.take(32)}", target.url)
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Exception) {
                             failure = "${engine.name}: ${error.message.orEmpty().take(200)}"
-                            if (error is CrawlerContentRefused || failure.contains("BUDGET_EXHAUSTED") || failure.contains("permission", true) || Regex("(?i)HTTP (401|403|429)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(failure)) break
+                            val stop = error is CrawlerPolicyDenied || error is CrawlerContentRefused || failure.contains("BUDGET_EXHAUSTED") || failure.contains("permission", true) || Regex("(?i)HTTP (401|403|429)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|unsafe DNS|outside allowed domain").containsMatchIn(failure)
+                            store.update(job.id) { previous ->
+                                val value = requireNotNull(previous)
+                                val observed = requireNotNull(value.readerHealth[engine.id])
+                                val settled = if (stop) observed.copy(policyStops = observed.policyStops + 1) else observed.copy(failed = observed.failed + 1)
+                                value.copy(readerHealth = value.readerHealth + (engine.id to settled))
+                            }
+                            if (stop) break
+                            failedBeforeRead = true
+                            continue
                         }
+                        store.update(job.id) { previous ->
+                            val value = requireNotNull(previous)
+                            val observed = requireNotNull(value.readerHealth[engine.id])
+                            val settled = if (retrieved.truncated) observed.copy(partial = observed.partial + 1) else observed.copy(complete = observed.complete + 1)
+                            value.copy(
+                                readerHealth = value.readerHealth + (engine.id to settled),
+                                recoveredReads = value.recoveredReads + if (failedBeforeRead && !retrieved.truncated) 1 else 0
+                            )
+                        }
+                        page = retrieved
+                        break
                     }
                 }
             } catch (cancel: CancellationException) {
@@ -464,6 +492,8 @@ internal class MultiCrawlerTool(
         put("maxPages", job.maxPages)
         put("acquisitionWorkers", job.acquisitionWorkers)
         put("readerAttempts", job.readerAttempts)
+        put("recoveredReads", job.recoveredReads)
+        if (full) put("readerHealth", Json.parseToJsonElement(Json.encodeToString(job.readerHealth)))
         put("cacheHits", job.cacheHits)
         put("retainedBytes", job.retainedBytes)
         put("pendingPages", job.frontier.count { it.url !in job.visited })

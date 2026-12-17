@@ -201,11 +201,14 @@ class KokoroStreamingOutputTest {
         assertFalse(VoicePlaybackWork.hasActiveWork())
     }
 
-    @Test fun normalAudioRouteHasOneFinalBoundedFocusRecovery() {
+    @Test fun normalAudioRouteHasBoundedFocusRecoveryWithoutRetryingCommunicationRoute() {
         assertEquals(1_500L, voiceReplyFocusRetryDelay(3, android.media.AudioManager.MODE_NORMAL))
-        assertEquals(null, voiceReplyFocusRetryDelay(4, android.media.AudioManager.MODE_NORMAL))
+        assertEquals(2_500L, voiceReplyFocusRetryDelay(4, android.media.AudioManager.MODE_NORMAL))
+        assertEquals(null, voiceReplyFocusRetryDelay(5, android.media.AudioManager.MODE_NORMAL))
         assertEquals(null, voiceReplyFocusRetryDelay(3, android.media.AudioManager.MODE_IN_COMMUNICATION))
+        assertEquals(null, voiceReplyFocusRetryDelay(4, android.media.AudioManager.MODE_IN_COMMUNICATION))
         assertEquals(null, voiceReplyFocusRetryDelay(3, null))
+        assertEquals(null, voiceReplyFocusRetryDelay(4, null))
     }
 
     @Test

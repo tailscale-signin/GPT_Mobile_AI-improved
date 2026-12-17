@@ -130,4 +130,18 @@ class ToolReconciliationEvidenceTest {
         val olderDebt = settled.copy(executionReceipt = buildJsonObject { put("reconciliation_original_code", "TOOL_OUTCOME_UNKNOWN") })
         assertTrue(ToolReconciliationEvidence.requiresReconciliation(olderDebt, replayableRead = true))
     }
+
+    @Test fun provenReadTransportFailureDoesNotCreateMutationDebtOnRestore() {
+        val transport = ToolResultEnvelope.error("read", "DISPATCH_OUTCOME_UNKNOWN", "response unavailable", dispatched = true)
+        val read = ObservedExecutionOutcome.attach(transport, ToolOperationEffect.READ_ONLY)
+        assertFalse(ToolReconciliationEvidence.requiresReconciliation(read, replayableRead = true))
+        assertFalse(ToolReconciliationEvidence.requiresRetainedReconciliation(read))
+        val mutation = ObservedExecutionOutcome.attach(transport, ToolOperationEffect.MUTATION)
+        assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(mutation))
+        val explicit = ObservedExecutionOutcome.attach(
+            transport.copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) }),
+            ToolOperationEffect.READ_ONLY
+        )
+        assertTrue(ToolReconciliationEvidence.requiresRetainedReconciliation(explicit))
+    }
 }

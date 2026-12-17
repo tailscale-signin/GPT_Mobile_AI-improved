@@ -366,7 +366,7 @@ internal class GitHubOutputContinuationSession(
         val interruptedContinuation = restored != null && GitHubRecoveryProgress.resumeCause(restored) == GitHubRecoveryProgress.Cause.TRANSPORT_INTERRUPTION
         val recovery = GitHubRecoveryProgress(previous, recoveryRevision)
         val pendingApproval = dev.chungjungsoo.gptmobile.data.github.GitHubPendingApproval.waiting(exchanges)
-        val unresolvedOutcome = exchanges.any { exchange -> exchange.results.any { result -> result.callId !in reconciled && (result.errorCode in ToolResultEnvelope.unknownOutcomeCodes || result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true) || GatewayOutcomeRecovery.requiresReconciliation("", result.errorCode)) } }
+        val unresolvedOutcome = exchanges.any { exchange -> exchange.results.any { result -> result.callId !in reconciled && ToolReconciliationEvidence.requiresRetainedReconciliation(result) } }
         val receipts = continuationReceiptBoundary(previous, evidence.receipts, reconciled)
         return PreparedContinuationRound(
             evidenceDigest, providerEvidenceDigest, draft, attempts, noOutputProgress,

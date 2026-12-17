@@ -128,9 +128,17 @@ internal data class ObservedExecutionOutcome(
 
         private inline fun <reified T : Enum<T>> enumValue(value: String?, unknown: T): T = enumValues<T>().firstOrNull { it.name == value } ?: unknown
 
+        fun isReadTransportCode(code: String?): Boolean =
+            code in setOf("TIMEOUT_OUTCOME_UNKNOWN", "DISPATCH_OUTCOME_UNKNOWN", "TOOL_OUTCOME_UNKNOWN")
+
         fun tool(result: AgentToolResult, effect: ToolOperationEffect, owner: String? = null): ObservedExecutionOutcome {
             val receipt = result.executionReceipt
-            val unresolved = result.errorCode in ToolResultEnvelope.unknownOutcomeCodes ||
+            // A locally proven read cannot leave its own mutation outcome unknown.
+            // Explicit nested reconciliation receipts still take precedence.
+            val readTransportFailure = effect == ToolOperationEffect.READ_ONLY &&
+                isReadTransportCode(result.errorCode)
+            val unresolved = result.errorCode in ToolResultEnvelope.unknownOutcomeCodes &&
+                !readTransportFailure ||
                 receipt?.get("requires_reconciliation") == JsonPrimitive(true) ||
                 (receipt?.get("reconciliation_original_code") as? JsonPrimitive)?.contentOrNull in ToolResultEnvelope.unknownOutcomeCodes
             val dispatch = (receipt?.get("dispatched") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull

@@ -38,6 +38,31 @@ internal object ToolReconciliationEvidence {
             result.errorCode in ToolResultEnvelope.unknownOutcomeCodes
     }
 
+    /** A typed local read receipt can explain a transport failure without asserting remote success. */
+    fun isProvenReadTransportFailure(result: AgentToolResult): Boolean {
+        val receipt = result.executionReceipt ?: return false
+        val observed = (receipt[ObservedExecutionOutcome.FIELD] as? JsonObject)?.let(ObservedExecutionOutcome::fromJson) ?: return false
+        return ObservedExecutionOutcome.isReadTransportCode(result.errorCode) &&
+            observed.supported &&
+            observed.effect == ToolOperationEffect.READ_ONLY &&
+            observed.recovery != ObservedExecutionOutcome.Recovery.RECONCILE &&
+            (observed.unresolvedOperations ?: 0) == 0 &&
+            receipt["requires_reconciliation"] != JsonPrimitive(true) &&
+            (receipt["reconciliation_original_code"] as? JsonPrimitive)?.content !in ToolResultEnvelope.unknownOutcomeCodes
+    }
+
+    /** Restored results may use the locally recorded read effect, never a tool name alone. */
+    fun requiresRetainedReconciliation(result: AgentToolResult): Boolean {
+        val observed = (result.executionReceipt?.get(ObservedExecutionOutcome.FIELD) as? JsonObject)
+            ?.let(ObservedExecutionOutcome::fromJson)
+        val provenRead = isProvenReadTransportFailure(result) ||
+            result.errorCode !in ToolResultEnvelope.unknownOutcomeCodes &&
+            observed?.supported == true &&
+            observed.effect == ToolOperationEffect.READ_ONLY
+        return requiresReconciliation(result, replayableRead = provenRead) ||
+            GatewayOutcomeRecovery.requiresReconciliation("", result.errorCode)
+    }
+
     /** A delivered answer can remain useful while completion is still blocked by operation debt. */
     fun completionFailure(hasUnresolvedOutcome: Boolean, observations: Collection<JsonObject>, transportComplete: Boolean, answerPresent: Boolean): ProviderEvent.Failed? {
         if (!hasUnresolvedOutcome) return null

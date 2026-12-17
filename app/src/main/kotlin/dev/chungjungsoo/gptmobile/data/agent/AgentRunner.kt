@@ -2605,7 +2605,7 @@ class AgentRunner(
             val deferred = deferredCalls.map { call -> completeTool(call, ToolFailureMetadata.authorityBlocked(call.callId, call.name, failure), invalidatedAuthority) }
             val retained = (executedResults + deferred).associateBy { it.callId }
             exchanges += AgentToolExchange(calls, calls.map { retained.getValue(it.callId) })
-            val unknown = retainedUnknownOutcome || unknownOutcomes.isNotEmpty() || retained.values.any { it.errorCode in ToolResultEnvelope.unknownOutcomeCodes }
+            val unknown = retainedUnknownOutcome || unknownOutcomes.isNotEmpty() || retained.values.any(ToolReconciliationEvidence::requiresRetainedReconciliation)
             emit(AgentRunEvent.Provider(ToolFailureMetadata.authorityFailure(failure, unknown)))
             return null
         }

@@ -74,6 +74,7 @@ internal object GitHubOperationArguments {
             return JsonArray(alternatives + wholeCommit)
         }
         val alternatives: List<Pair<List<String>, List<String>>> = when (operation) {
+            "github_search" -> listOf(listOf("search", "search_repository", "search_code") to listOf("query"))
             "github_repository" -> listOf(
                 listOf("capabilities") to emptyList(),
                 listOf("create") to listOf("destination_owner", "destination_repo", "owner_type", "visibility"),
@@ -117,6 +118,7 @@ internal object GitHubOperationArguments {
         val default = when (operation) {
             "github_repository" -> "capabilities"
             "github_commit", "github_write" -> "commit"
+            "github_search" -> "search"
             "github_pr" -> "context"
             "github_issue" -> "list"
             else -> "workflows"

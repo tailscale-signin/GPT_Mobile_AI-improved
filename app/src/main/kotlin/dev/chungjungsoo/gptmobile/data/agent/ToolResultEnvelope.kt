@@ -19,7 +19,7 @@ internal object ToolResultEnvelope {
 
     fun executionState(result: AgentToolResult): String = when {
         ToolFailureMetadata.waitingForUserChoice(result) -> "WAITING_FOR_USER"
-        result.errorCode in unknownOutcomeCodes -> "UNKNOWN_OUTCOME"
+        result.errorCode in unknownOutcomeCodes && !ToolReconciliationEvidence.isProvenReadTransportFailure(result) -> "UNKNOWN_OUTCOME"
         currentGraphIndexUnknown(result) -> "UNKNOWN_OUTCOME"
         searchReceiptState(result) != null -> requireNotNull(searchReceiptState(result))
         result.isError && !result.dispatched -> "PRECHECK_REJECTED"
@@ -119,7 +119,7 @@ internal object ToolResultEnvelope {
                             code
                         )
                         put("category", category(code))
-                        put("reconciliationRequired", code in unknownOutcomeCodes || result.executionReceipt?.get("requires_reconciliation") == JsonPrimitive(true))
+                        put("reconciliationRequired", ToolReconciliationEvidence.requiresRetainedReconciliation(result))
                         put("retryableWithoutChanges", false)
                     }
                 )

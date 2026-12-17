@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
+import dev.chungjungsoo.gptmobile.data.model.VisualPreferences
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AnswerDatasetCard(data: AnswerDataset) {
+    val store = chartPreferences()
     var column by rememberSaveable(data) { mutableIntStateOf(-1) }
     var descending by rememberSaveable(data) { mutableStateOf(false) }
     var limit by rememberSaveable(data) { mutableIntStateOf(8) }
@@ -72,6 +74,10 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                 AnswerDistribution(data, indices)
             } else if (visual && data.type == "diagram") {
                 AnswerRelationshipDiagram(data)
+            } else if (visual && data.type in setOf("heatmap", "radar", "histogram", "waterfall")) {
+                AdvancedAnswerChart(data)
+            } else if (visual && data.type in setOf("box", "bubble", "forest")) {
+                SpecializedAnswerChart(data)
             } else if (visual && data.supportsStatisticalChart) {
                 StatisticalAnswerChart(data)
             } else if (visual && (data.supportsSeriesChart || data.supportsBarChart)) {
@@ -109,7 +115,7 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
             }
             if (limit < ordered.size && !(visual && (data.supportsStatisticalChart || data.supportsSeriesChart || data.supportsBarChart || data.type in setOf("diagram", "places", "overview", "distribution")))) TextButton(onClick = { limit += 8 }) { Text("Show more rows (${ordered.size - limit} remaining)") }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                if (hasVisual) {
+                if (hasVisual && data.interaction.tableView) {
                     TextButton(onClick = { visual = !visual }) {
                         Text(
                             if (visual) {
@@ -131,7 +137,7 @@ internal fun AnswerDatasetCard(data: AnswerDataset) {
                 val csv = remember(data, indices) { data.csvWithDetails(indices) }
                 SaveAnswerText("Save CSV", "answer.csv", "text/csv", csv)
             }
-            if (data.sources.isNotEmpty()) {
+            if (data.sources.isNotEmpty() && VisualPreferences.enabled(store, "sources")) {
                 val handler = androidx.compose.ui.platform.LocalUriHandler.current
                 var openFailed by remember(data) { mutableStateOf(false) }
                 data.sources.forEach { source ->

@@ -28,14 +28,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.model.AnswerDataset
+import dev.chungjungsoo.gptmobile.data.model.VisualPreferences
 import kotlin.math.roundToInt
 
 /** Numeric scatter axes and source-reported intervals; no imputed points or fitted lines. */
 @Composable
 internal fun StatisticalAnswerChart(data: AnswerDataset) {
+    val store = chartPreferences()
     val scatter = data.type == "scatter"
     val band = data.type == "band"
-    var showBand by rememberSaveable(data) { mutableStateOf(true) }
+    var showBand by rememberSaveable(data) { mutableStateOf(VisualPreferences.enabled(store, "uncertainty")) }
     val xScale = remember(data) { if (scatter) data.statisticalScale(listOf(0)) else null }
     val yScale = remember(data) { data.statisticalScale(if (scatter) listOf(1) else listOf(1, 2, 3)) }
     val points = remember(data, xScale, yScale) {

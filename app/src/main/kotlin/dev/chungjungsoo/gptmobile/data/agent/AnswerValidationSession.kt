@@ -284,7 +284,10 @@ internal object AnswerCompletionChecks {
         RequestedNumericAnswer.failure(request, answer)?.let(::add)
         RequestedFiniteAnswer.failure(request, answer)?.let(::add)
         finalOutputContract.failure(answer)?.let(::add)
-        if (finalOutputContract.kind == "FREE_FORM") addAll(dev.chungjungsoo.gptmobile.data.model.AnswerVisualCompletion.failures(request, answer))
+        if (finalOutputContract.kind == "FREE_FORM") {
+            addAll(dev.chungjungsoo.gptmobile.data.model.AnswerVisualCompletion.failures(request, answer))
+            dev.chungjungsoo.gptmobile.data.model.NumericalClaimCheck.failure(answer)?.let { add(it) }
+        }
         val policy = CombinedAnswerPolicy.from(request)
         addAll(policy.violations(answer).filterNot { it == "DUPLICATE_SENTENCES" })
         if (finishReason in setOf("length", "max_tokens", "MAX_TOKENS")) add("OUTPUT_TRUNCATED")

@@ -20,12 +20,25 @@ internal data class AnswerDataset(
     val valueUnit: String = "",
     val dataStatus: String = "",
     val xUnit: String = "",
-    val intervalLabel: String = ""
+    val intervalLabel: String = "",
+    val datasetId: String = "",
+    val seriesColors: List<String> = emptyList(),
+    val xLabel: String = "",
+    val yLabel: String = "",
+    val yMin: Double? = null,
+    val yMax: Double? = null,
+    val interaction: VisualSpecV2.Interaction = VisualSpecV2.Interaction(),
+    val rowSources: List<List<Int>> = emptyList()
 ) {
     val supportsStatisticalChart: Boolean
         get() = version == 2 && rows.isNotEmpty() && when (type) {
+            "bubble" -> columns.size == 3 && rows.all { row -> row.size == 3 && row.all { number(it) != null } && (number(row[2])?.signum() ?: -1) > 0 }
+            "box" -> columns.size == 6 && rows.all { row ->
+                val values = row.drop(1).mapNotNull(::number)
+                row.size == 6 && row[0].isNotBlank() && values.size == 5 && values.zipWithNext().all { (a, b) -> a <= b }
+            }
             "scatter" -> columns.size == 2 && rows.all { row -> row.size == 2 && row.all { number(it) != null } }
-            "interval", "band" -> columns.size == 4 && (type != "band" || rows.size >= 2) && rows.map { it.firstOrNull() }.distinct().size == rows.size &&
+            "interval", "band", "forest" -> columns.size == 4 && (type != "band" || rows.size >= 2) && rows.map { it.firstOrNull() }.distinct().size == rows.size &&
                 intervalLabel.isNotBlank() && rows.all { row ->
                     if (row.size != 4 || row[0].isBlank()) false
                     else {
@@ -48,7 +61,7 @@ internal data class AnswerDataset(
     }
 
     fun statisticalValue(row: Int, column: Int): String {
-        val unit = if (type == "scatter" && column == 0) xUnit else if (column > 0) valueUnit else ""
+        val unit = if (type in setOf("scatter", "bubble") && column == 0) xUnit else if (column > 0) valueUnit else ""
         val raw = rows[row][column]
         return if (unit.isBlank()) raw else "$raw $unit"
     }
@@ -61,7 +74,9 @@ internal data class AnswerDataset(
 
     fun seriesScale(): AnswerBarScale {
         val values = rows.flatMap { row -> row.drop(1).mapNotNull(::number) }
-        return AnswerBarScale(minOf(values.minOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO), maxOf(values.maxOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO))
+        val low = minOf(values.minOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO)
+        val high = maxOf(values.maxOrNull() ?: BigDecimal.ZERO, BigDecimal.ZERO)
+        return AnswerBarScale(yMin?.toBigDecimal() ?: low, yMax?.toBigDecimal() ?: high)
     }
 
     fun seriesValue(row: Int, column: Int): String {
@@ -134,7 +149,7 @@ internal data class AnswerDataset(
     }
 
     companion object {
-        private val seriesTypes = setOf("line", "area", "grouped-bar")
+        private val seriesTypes = setOf("line", "area", "grouped-bar", "step", "sparkline", "stacked-bar", "stacked-area", "lollipop", "heatmap", "radar", "histogram", "waterfall")
         private val explicitGraph = Regex("""(?i)\b(charts?|graphs?|plots?|visuali[sz](?:e|ation|ations))\b""")
         private val numericLiteral = Regex("""-?\d{1,24}(?:\.\d{1,12})?""")
         private val request = Regex("""(?i)\b(chart|graph|tabulate|table|plot|map|sources|diagram|flowchart|compare|comparison|metrics|counts|statistics|data|diagnostics?|benchmarks?|breakdown|trends?|report|results|performance|dashboard)\b""")
@@ -155,20 +170,42 @@ internal data class AnswerDataset(
 
         fun parse(raw: String): AnswerDataset? {
             if (raw.length !in 2..32768 || raw.lastOrNull { !it.isWhitespace() } != '}' || !boundedNesting(raw)) return null
+            val normalized = VisualSpecV2.normalize(raw) ?: return null
             val data = try {
-                Json.decodeFromString(serializer(), raw)
+                Json.decodeFromString(serializer(), normalized)
             } catch (_: SerializationException) {
                 return null
             }
             fun label(text: String, max: Int) = text.isNotBlank() && text.length <= max && text.none(Char::isISOControl)
             val legacy = data.version == 1 && data.type in setOf("table", "bars", "metrics", "overview", "distribution", "places", "sources", "diagram")
             val series = data.version == 2 && data.type in seriesTypes
-            val statistical = data.version == 2 && data.type in setOf("scatter", "interval", "band")
+            val statistical = data.version == 2 && data.type in setOf("scatter", "bubble", "box", "interval", "band", "forest")
             if ((!legacy && !series && !statistical) || !label(data.title, 120)) return null
+            if (data.datasetId.length > 80 || data.datasetId.any(Char::isISOControl) ||
+                data.xLabel.length > 80 || data.xLabel.any(Char::isISOControl) ||
+                data.yLabel.length > 80 || data.yLabel.any(Char::isISOControl) ||
+                data.seriesColors.size > 7 || data.seriesColors.any { !Regex("#[0-9a-fA-F]{6}").matches(it) } ||
+                data.seriesColors.isNotEmpty() && data.seriesColors.size != data.columns.size - 1) return null
+            if (data.rowSources.isNotEmpty() && (data.rowSources.size != data.rows.size ||
+                data.rowSources.any { refs -> refs.size > 4 || refs.distinct().size != refs.size || refs.any { it !in data.sources.indices } })) return null
+            if (data.yMin?.let { !it.isFinite() || kotlin.math.abs(it) > 1e24 } == true ||
+                data.yMax?.let { !it.isFinite() || kotlin.math.abs(it) > 1e24 } == true ||
+                data.yMin != null && data.yMax != null && data.yMin >= data.yMax) return null
+            if (data.yMin != null || data.yMax != null) {
+                val values = data.rows.flatMap { it.drop(1).mapNotNull(::number) }
+                if (values.any { data.yMin != null && it < data.yMin.toBigDecimal() || data.yMax != null && it > data.yMax.toBigDecimal() }) return null
+            }
+            if (data.type in setOf("histogram", "waterfall") && data.columns.size != 2) return null
+            if (data.type == "waterfall" && data.rows.any { it.getOrNull(1)?.isBlank() != false }) return null
+            if (data.type in setOf("histogram", "radar") && data.rows.any { row -> row.drop(1).any { (number(it)?.signum() ?: 0) < 0 } }) return null
+            if (data.type == "radar" && data.rows.size < 3) return null
+            if (data.type in setOf("stacked-bar", "stacked-area") &&
+                (data.yMin != null || data.yMax != null || data.rows.any { row -> row.drop(1).any { (number(it)?.signum() ?: 0) < 0 } })) return null
+            if (legacy && (data.datasetId.isNotEmpty() || data.seriesColors.isNotEmpty() || data.xLabel.isNotEmpty() || data.yLabel.isNotEmpty() || data.yMin != null || data.yMax != null || data.interaction != VisualSpecV2.Interaction() || data.rowSources.isNotEmpty())) return null
             if (data.valueUnit.length > 24 || data.valueUnit.any(Char::isISOControl) || data.dataStatus !in setOf("", "observed", "calculated", "estimated", "illustrative", "target")) return null
             if (legacy && (data.valueUnit.isNotEmpty() || data.dataStatus.isNotEmpty())) return null
-            if (data.xUnit.isNotEmpty() && (data.type != "scatter" || !label(data.xUnit, 24))) return null
-            if (data.intervalLabel.isNotEmpty() && (data.type !in setOf("interval", "band") || !label(data.intervalLabel, 80))) return null
+            if (data.xUnit.isNotEmpty() && (data.type !in setOf("scatter", "bubble") || !label(data.xUnit, 24))) return null
+            if (data.intervalLabel.isNotEmpty() && (data.type !in setOf("interval", "band", "forest") || !label(data.intervalLabel, 80))) return null
             if (data.columns.size !in 1..8 || data.columns.any { !label(it, 80) } || data.columns.distinct().size != data.columns.size) return null
             if (data.rows.size !in 1..64 || data.rows.any { row -> row.size != data.columns.size || row.any { it.length > 256 || it.any(Char::isISOControl) } }) return null
             if (data.caption.length > 400 || data.caption.any(Char::isISOControl)) return null
@@ -234,7 +271,7 @@ internal data class AnswerDataset(
             if (textOnly.containsMatchIn(currentTask)) return ""
             if ((requiresGraph(currentTask) || explicitGraph.containsMatchIn(currentTask)) && capacity >= 2048) return "\nIf the user requests a graph, include a complete native graph rather than only a table when the data supports it. " +
                 """Use a gptmobile-visual fenced JSON object: {"version":2,"type":"line","title":"…","columns":["Category","Series A","Series B"],"rows":[["A","12","15"],["B","18",""]],"valueUnit":"%","dataStatus":"illustrative"}. """ +
-                "Types: line or area for ordered trends; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
+                "Types: line, step, sparkline or area for ordered trends; stacked-bar or stacked-area for additive same-unit series; lollipop for category comparisons; heatmap for a numeric matrix; radar for comparable nonnegative metrics; histogram for pre-binned counts; waterfall for additive changes; grouped-bar for comparisons; scatter uses two numeric X,Y columns with xUnit and valueUnit; bubble uses numeric X,Y,positive size; box uses category, minimum, Q1, median, Q3, maximum; forest uses interval columns; interval or band uses four columns category, estimate, lower, upper and intervalLabel (e.g. reported 95% CI); band requires ordered categories and at least two rows. Never invent intervals or claim causation from scatter. For line, area and grouped-bar all series must share a unit; use separate graphs otherwise. Numbers are unformatted strings; blank means unknown, never zero. Keep source citations and scope in prose, include actual dataStatus and omit unsupported values. Never invent evidence; if a graph is impossible explain why. Keep the block compact and complete."
             if (capacity < 4096) return ""
             if (!request.containsMatchIn(currentTask)) {
                 if (capacity < 16384 || currentTask.trim().length < 32) return ""

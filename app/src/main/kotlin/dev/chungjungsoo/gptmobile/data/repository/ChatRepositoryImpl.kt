@@ -6511,12 +6511,12 @@ class ChatRepositoryImpl(
                 tools.isNotEmpty(),
                 recovery?.action?.name,
                 dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction(),
-                dev.chungjungsoo.gptmobile.data.model.AnswerDataset.instruction(user?.effectiveContent().orEmpty(), contextTokens)
+                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens)
             )
         } else if (compact) {
             dev.chungjungsoo.gptmobile.data.context.LocalRequestPrompt.build(platform.systemPrompt, projectInstructions, tools.isNotEmpty(), recovery?.action?.name) +
                 "\n" + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction() +
-                dev.chungjungsoo.gptmobile.data.model.AnswerDataset.instruction(user?.effectiveContent().orEmpty(), contextTokens) +
+                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens) +
                 dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(
                     dev.chungjungsoo.gptmobile.data.agent.toolProgressInstructions(githubMode = true, compact = true) + "\nUse the attached schemas and authorized discovery. " +
                         "Read repository guidance and pinned source before edits. Reconcile uncertain writes and cite verification receipts. " +
@@ -6563,7 +6563,7 @@ class ChatRepositoryImpl(
         researchReport: Boolean,
         githubMode: Boolean
     ): String {
-        val datasetInstruction = dev.chungjungsoo.gptmobile.data.model.AnswerDataset.instruction(latestUser?.effectiveContent().orEmpty(), contextTokens)
+        val datasetInstruction = dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, latestUser?.effectiveContent().orEmpty(), contextTokens)
         if (platform.compatibleType == ClientType.FREE && !synthesisRun && !researchReport && !hasTools) {
             return dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + freeTextSystemPrompt(platform.systemPrompt, dev.chungjungsoo.gptmobile.data.agent.CombinedTurnContext.capture(latestUser?.createdAt ?: java.time.Instant.now().epochSecond), projectInstructions) + datasetInstruction + dev.chungjungsoo.gptmobile.data.agent.combinedContributorInstruction(platform, combined)
         }

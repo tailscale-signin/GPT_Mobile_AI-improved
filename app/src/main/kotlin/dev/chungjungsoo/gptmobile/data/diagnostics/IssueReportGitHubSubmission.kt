@@ -112,7 +112,9 @@ internal class IssueReportGitHubSubmission(
     }
 
     private fun commentMatches(value: JsonObject?, route: IssueReportRoute, expected: JsonObject, number: Int): Boolean =
-        value != null && value["body"] == expected["body"] && sameAuthor(value, route) &&
+        value != null &&
+            value["body"] == expected["body"] &&
+            sameAuthor(value, route) &&
             value["issue_url"] == JsonPrimitive("$API_REPOSITORY/issues/$number")
 
     private fun reconcileComment(

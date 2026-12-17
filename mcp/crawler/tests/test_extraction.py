@@ -81,6 +81,38 @@ class CapturedExtractionTest(unittest.TestCase):
             Extractor().extract(self.response(body, "application/rss+xml"), "scope", threading.Event())
         self.assertEqual("PARSE_FAILED", caught.exception.code)
 
+    def test_wayback_replay_keeps_capture_and_retrieval_dates_separate(self):
+        requested = "https://web.archive.org/web/20200101id_/https://example.org/article?q=1"
+        resolved = "https://web.archive.org/web/20200102030405id_/https://example.org/article?q=1"
+        response = CapturedResponse(requested, resolved, 200, {"content-type": "text/plain"},
+                                    b"Historical observation.", ("attempt",), fetched_at=1800000000)
+        document, links = Extractor().extract(response, "scope", threading.Event())
+        self.assertEqual("archive", document["sourceKind"])
+        self.assertEqual(1800000000, document["fetchedAt"])
+        provenance = document["archiveProvenance"]
+        self.assertEqual("2020-01-02T03:04:05+00:00", provenance["captureTime"])
+        self.assertEqual("20200101", provenance["requestedTimestamp"])
+        self.assertEqual("20200102030405", provenance["resolvedTimestamp"])
+        self.assertEqual("https://example.org/article?q=1", provenance["originalUrl"])
+        self.assertFalse(provenance["liveContentVerified"])
+        self.assertEqual([], links)
+
+    def test_wayback_rejects_changed_source_and_ambiguous_or_invalid_timestamp(self):
+        from crawler_server.extraction import archive_provenance
+        prefix = "https://web.archive.org/web/"
+        original = "/https://example.org/article"
+        requested = prefix + "20200101id_" + original
+        for resolved in (prefix + "20200102030405id_/https://other.example/article",
+                         prefix + "20209999030405id_" + original,
+                         requested, "https://example.org/article"):
+            with self.assertRaises(CrawlerError) as caught:
+                archive_provenance(requested, resolved)
+            self.assertEqual("SOURCE_CHANGED", caught.exception.code)
+        wildcard = prefix + "*" + original
+        with self.assertRaises(CrawlerError):
+            archive_provenance(wildcard, wildcard)
+        self.assertIsNone(archive_provenance("https://example.org/article", "https://example.org/article"))
+
     def test_payment_required_is_a_typed_source_refusal(self):
         response = CapturedResponse("https://example.org/article", "https://example.org/article", 402,
                                     {"content-type": "text/plain"}, b"Payment required", ("attempt",))

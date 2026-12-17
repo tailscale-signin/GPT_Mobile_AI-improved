@@ -835,7 +835,7 @@ internal object GitHubEvidencePolicy {
             "/data/latest_workflow/head_branch", "/data/latest_workflow/head_sha", "/data/latest_workflow/html_url",
             "/data/status_availability/latest_workflow", "/data/policy/required_checks_state", "/data/policy/required_checks_complete"
         )
-        val currentSha = selectedReceipts.entries.reversed().firstNotNullOfOrNull { (id, receipt) ->
+        val currentHead = selectedReceipts.entries.reversed().firstNotNullOfOrNull { (id, receipt) ->
             if (!GitHubStatusEvidence.operation(receipt, "github_context", "status")) return@firstNotNullOfOrNull null
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
@@ -847,8 +847,10 @@ internal object GitHubEvidencePolicy {
                 put("value", sha)
             }
             sha.takeIf { it.content.matches(Regex("[a-fA-F0-9]{40}")) && verify(claim, selectedReceipts, now, epoch).string("status") == "VERIFIED" }
+                ?.let { it to receipt.string("tool") }
         }
-        val scopedReceipts = selectedReceipts.filterValues { receipt ->
+        val currentSha = currentHead?.first
+        val scopedReceipts = GitHubStatusEvidence.selected(selectedReceipts, acceptedRepository, currentHead?.second).filterValues { receipt ->
             val root = receipt["result"] as? JsonObject
             val data = (root?.get("data") as? JsonObject) ?: root
             val pinned = GitHubStatusEvidence.operation(receipt, "github_context", "checks") || GitHubStatusEvidence.operation(receipt, "github_context", "commits")
@@ -913,7 +915,7 @@ internal object GitHubEvidencePolicy {
             )
         }
         val (text, report) = render(buildJsonObject { put("claims", JsonArray(renderClaims)) }, scopedReceipts, now, epoch, task, includeRemainingWork = false)
-        val completed = missing.isEmpty() && requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
+        val completed = requirements.isNotEmpty() && requirements.all { it["status"] == JsonPrimitive("PASSED") }
         val outcome = JsonObject(
             report + buildJsonObject {
                 put("completion_verified", completed)

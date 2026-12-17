@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "1e726b88df4442f969c7b397c0305998ea4f65940f2d2c0b71579db185df3221"
+    val sourceDigest: String = "9019868e431856129d88bddf133897d70d4e029fc3ae9517f677ff1e68dd5d2c"
     val fileCount: Int = 4093
-    val lineCount: Int = 728054
+    val lineCount: Int = 728119
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,7 +28,7 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9319),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 752, 130761),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 752, 130818),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
         AppAuditSourceArea("agent_execution", "Agent execution and recovery", 356, 70033),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 125, 30720),
@@ -39,7 +39,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15239),
         AppAuditSourceArea("gateway_client", "Android gateway client", 51, 8892),
         AppAuditSourceArea("network", "Networking and readiness", 128, 13564),
-        AppAuditSourceArea("github", "GitHub and engineering workspace", 507, 95859),
+        AppAuditSourceArea("github", "GitHub and engineering workspace", 507, 95867),
         AppAuditSourceArea("research", "Research and source acquisition", 167, 22124),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5295),
         AppAuditSourceArea("persistence", "Databases, backup and storage", 115, 16909),

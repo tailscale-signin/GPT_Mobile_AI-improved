@@ -79,7 +79,11 @@ internal object GitHubStatusEvidence {
     fun data(receipt: JsonObject): JsonObject? = (receipt["result"] as? JsonObject)?.let(GitHubSemanticSummary::data)
 
     /** Read-source observations remain valid evidence for their source, never for the accepted target. */
-    fun selected(receipts: Map<String, JsonObject>, acceptedRepository: String?): Map<String, JsonObject> = receipts.filterValues { receipt ->
+    fun selected(receipts: Map<String, JsonObject>, acceptedRepository: String?, contextTool: String? = null): Map<String, JsonObject> = receipts.filterValues { receipt ->
+        val tool = receipt.text("tool")
+        if (contextTool != null && tool != GitHubAuthorizedCatalog.TOOL && tool.substringAfter("__", "") != contextTool.substringAfter("__", "")) {
+            return@filterValues false
+        }
         val role = receipt.text("repository_role")
         if (acceptedRepository == null) {
             role in setOf("", "WRITE_DESTINATION")

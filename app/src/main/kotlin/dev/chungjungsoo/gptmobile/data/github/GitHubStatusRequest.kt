@@ -29,10 +29,11 @@ internal object GitHubStatusRequest {
         // A resumed task may retain only a subset of the original contract.
         // Do not spend its allowance on unrelated observations.
         if (accepted.none { it in currentCriteria }) return null
-        val needsChecks = currentCriteria[2] in accepted || currentCriteria[3] in accepted
+        val needsChecks = currentCriteria[2] in accepted
         val needsCommitsAndPulls = currentCriteria[1] in accepted
         val needsReviews = REVIEWS_REQUIREMENT in accepted
-        val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
+        val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
+        val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository, contextTool?.name)
         fun fresh(receipt: JsonObject) = GitHubStatusEvidence.fresh(receipt, now, epoch)
         fun retainedAttemptIdentity(receipt: JsonObject): Boolean {
             val observed = (receipt["observed_at_ms"] as? JsonPrimitive)?.longOrNull ?: return false
@@ -42,7 +43,6 @@ internal object GitHubStatusRequest {
         }
         fun connection(name: String) = name.substringAfter("__", "")
         fun sameOperation(left: String, right: String) = GitHubOperationTool.operationName(left) == GitHubOperationTool.operationName(right) && connection(left) == connection(right)
-        val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
         val context = selectedReceipts.values.toList().asReversed().firstNotNullOfOrNull { receipt ->
             val name = (receipt["tool"] as? JsonPrimitive)?.content.orEmpty()
             if (contextTool == null || !sameOperation(name, contextTool.name) || (receipt["arguments"] as? JsonObject)?.get("action") != JsonPrimitive("status") || receipt["success"] != JsonPrimitive(true) || !fresh(receipt)) return@firstNotNullOfOrNull null
@@ -50,6 +50,7 @@ internal object GitHubStatusRequest {
         }
         val head = (context?.get("commit_sha") as? JsonPrimitive)?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
         val branch = (context?.get("branch") as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+        val inventory by lazy { head?.takeIf { needsChecks }?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) } }
         fun call(operation: String, arguments: JsonObject, afterReceiptId: String? = null, retainAttemptIdentity: Boolean = false): ProviderEvent.ToolCall? {
             val family = tools.filter {
                 it.modelVisible &&
@@ -119,9 +120,9 @@ internal object GitHubStatusRequest {
                     head != null &&
                     arguments["page"] == JsonPrimitive(1) &&
                     successful.isNotEmpty() &&
-                    GitHubStatusEvidence.checks(selectedReceipts, head, now, epoch).let {
+                    inventory?.let {
                         it.receiptIds.size == 1 && !it.complete && it.nextPage == null
-                    }
+                    } == true
                 val workflowUnavailable = action == "status" &&
                     successful.lastOrNull()?.let(GitHubStatusEvidence::data)
                         ?.get("status_availability")?.let { it as? JsonObject }?.get("latest_workflow") == JsonPrimitive("Workflow read was unavailable")
@@ -203,18 +204,18 @@ internal object GitHubStatusRequest {
                 }
             )?.let { return it }
         }
-        val inventory = head?.takeIf { needsChecks }?.let { GitHubStatusEvidence.checks(selectedReceipts, it, now, epoch) }
         fun subsequentCheckPage(): ProviderEvent.ToolCall? {
-            val page = inventory?.nextPage ?: return null
+            val checks = inventory ?: return null
+            val page = checks.nextPage ?: return null
             return call(
                 "github_context",
                 buildJsonObject {
                     put("action", "checks")
                     put("commit_sha", head)
-                    put("per_page", inventory.perPage ?: 100)
+                    put("per_page", checks.perPage ?: 100)
                     put("page", page)
                 },
-                afterReceiptId = inventory.receiptIds.lastOrNull()
+                afterReceiptId = checks.receiptIds.lastOrNull()
             )
         }
         fun independentRead(): Pair<ProviderEvent.ToolCall, String>? {
@@ -412,7 +413,8 @@ internal object GitHubStatusRequest {
             listOf("branch_protection_observation", "branch_rules_observation").any {
                 policy[it] in setOf(JsonPrimitive("ACCESS_DENIED"), JsonPrimitive("NOT_FOUND_OR_INACCESSIBLE"))
             }
-        val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository)
+        val contextTool = tools.firstOrNull { it.modelVisible && GitHubOperationTool.operationName(it.name) == "github_context" }
+        val selectedReceipts = GitHubStatusEvidence.selected(receipts, acceptedRepository, contextTool?.name)
         val selectedHead = selectedReceipts.values.lastOrNull {
             GitHubStatusEvidence.operation(it, "github_context", "status") && it["success"] == JsonPrimitive(true) && GitHubStatusEvidence.fresh(it, now, epoch)
         }?.let(GitHubStatusEvidence::data)?.get("commit_sha") as? JsonPrimitive

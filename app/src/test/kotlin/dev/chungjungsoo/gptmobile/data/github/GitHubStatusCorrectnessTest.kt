@@ -31,6 +31,28 @@ class GitHubStatusCorrectnessTest {
     private val health = GitHubQuickWorkflow.defaults.single { it.id == "status" }.prompt
     private val tools: List<AgentToolDefinition> = listOf("github_context", "github_pr", "github_ci").map { GitHubOperationTool.definition(it) }
 
+    @Test fun aSatisfiedRetainedStatusSubsetCanFinishWithOtherObservationsUnavailable() {
+        val onlyStatus = mapOf("status" to base().getValue("status"))
+        val criteria = GitHubStatusRequest.requirements("status")
+        val report = requireNotNull(GitHubEvidencePolicy.status(onlyStatus, now, 0, acceptedCriteria = listOf(criteria[0], criteria[3]))).second
+        assertEquals(JsonPrimitive(true), report["completion_verified"])
+        assertEquals(JsonArray(emptyList()), report["remaining_requirements"])
+        assertNull(GitHubStatusRequest.nextCall(tools, onlyStatus, now, 0, acceptedCriteria = listOf(criteria[0], criteria[3])))
+        val fullReport = requireNotNull(GitHubEvidencePolicy.status(onlyStatus, now, 0)).second
+        assertEquals(JsonPrimitive(false), fullReport["completion_verified"])
+    }
+
+    @Test fun sameRepositoryAndCommitFromAnotherConnectionCannotCompleteSelectedStatus() {
+        val rows = base()
+        rows["checks"] = receipt("github_context__foreign", args("checks"), checks(1, 1, 1))
+        val report = requireNotNull(GitHubEvidencePolicy.status(rows, now, 0)).second
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive(0), report.getValue("check_inventory").jsonObject["observed_checks"])
+        val next = requireNotNull(GitHubStatusRequest.nextCall(tools, rows, now, 0))
+        assertEquals("github_context", next.name)
+        assertEquals(JsonPrimitive("checks"), next.arguments["action"])
+    }
+
     @Test fun truncatedRefreshCannotBorrowTheEarlierCompleteTraversal() {
         val arguments = JsonObject(args("checks") + mapOf("commit_sha" to JsonPrimitive(head), "page" to JsonPrimitive(1)))
         val original = receipt("github_context", arguments, checks(1, 1, 1))

@@ -126,6 +126,10 @@ internal fun CrawlerDiagnosticsDialog(job: CrawlJob, onDismiss: () -> Unit) {
         add("Updated: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(job.updatedAt))}")
         if (job.notice.isNotBlank()) add(job.notice)
         if (job.intelligence.notice.isNotBlank()) add(job.intelligence.notice)
+        add("Complete reads recovered by fallback: ${job.recoveredReads}")
+        job.readerHealth.entries.take(8).forEach { (id, health) ->
+            add("Reader ${id.take(24)}: ${health.complete} complete · ${health.partial} partial · ${health.failed} failed · ${health.policyStops} source/policy stops · ${(health.attempts - health.settledCount).coerceAtLeast(0)} unsettled")
+        }
         addAll(job.intelligence.diagnostics.takeLast(30))
         addAll(job.failures.takeLast(20).map { "${it.engine}: ${it.reason} · ${it.url}" })
     }.map { DiagnosticRedactor.redact(it).take(2000) }

@@ -82,10 +82,13 @@ internal fun crawlerStopsFallback(error: Exception): Boolean {
                 "RATE_LIMITED", "SOURCE_CHANGED", "INVALID_ARGUMENTS", "PAGE_EFFORT_EXHAUSTED",
                 "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED"
             )
-        ) return true
+        ) {
+            return true
+        }
     }
     val detail = error.message.orEmpty()
-    return detail.contains("BUDGET_EXHAUSTED") || detail.contains("permission", ignoreCase = true) ||
+    return detail.contains("BUDGET_EXHAUSTED") ||
+        detail.contains("permission", ignoreCase = true) ||
         Regex("(?i)HTTP (401|402|403|407|429|451)|RATE_LIMITED|CHALLENGE|CAPTCHA|AUTH_REQUIRED|ROBOTS_DENIED|SOURCE_ACCESS_BLOCKED|SOURCE_PAYMENT_REQUIRED|unsafe DNS|outside allowed domain").containsMatchIn(detail)
 }
 

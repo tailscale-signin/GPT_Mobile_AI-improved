@@ -251,6 +251,14 @@ internal object GitHubAcceptanceWork {
         if (reuseLinkedEvidence(row)) {
             return Step("Check retained observations against this criterion and link eligible claims and receipts. Acquire only the missing proof.")
         }
+        if (row.text("acceptance_evaluator_branch") == "INFORMATIONAL_CLAIMS" &&
+            row.text("acceptance_mismatch") == "NO_MATCHING_CLAIMS" &&
+            (row["eligible_receipt_count"] as? JsonPrimitive)?.intOrNull == 0 &&
+            row.text("blocker_code") in setOf("", "REQUIRED_OPERATION_BLOCKED") &&
+            (row["criterion_contract"] as? JsonObject)?.text("evidence_producer") == "VALIDATION_JOBS"
+        ) {
+            return Step("Read the missing CI observation at the accepted revision and latest workflow attempt. Link only eligible evidence; do not rerun jobs to create proof.", listOf("github_ci"))
+        }
         val producer = (row["criterion_contract"] as? JsonObject)?.text("evidence_producer")
         return when (producer) {
             "COMPARISON_OBSERVATION", "DIFF_REVIEW" -> Step("Inspect the comparison between the accepted base and head.", listOf("github_pr", "github_context", "github_read"))

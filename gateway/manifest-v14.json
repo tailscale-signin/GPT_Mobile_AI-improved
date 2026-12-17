@@ -2,7 +2,7 @@
   "baseCommit": "a66155dfdc0cf647dd368019f605d91689d48583",
   "version": "18.1.6",
   "schemaVersion": 1,
-  "sourceCommit": "5eee1e4f7a3c4a79621c7773bf160a24ea55c69a",
+  "sourceCommit": "2253739a0fc4072581f41daf09b01e4dcbea1296",
   "files": {
     "COMPLETION_RECOVERY.md": "69f942eab0a85b9c1a2f1f0684a4cf653a3417401814673ffc426605ac3be429",
     "CRAWLER_INTELLIGENCE.md": "f2d1acd13d2538299751311859efb45339d5cf3b24f81b81fb64f2d24047356b",
@@ -104,7 +104,7 @@
     "contracts/v16/gateway-v16-capabilities-full.json": "0ff67806c1fdd510724718c69b121019acc04426c02c3b457d99138bc3d854c2",
     "contracts/v17/capabilities.json": "4eeb6eea5494c084dfdc3c52bcac3491e7696f21fc119cb99cd70631f90cd89d",
     "contracts/v17/gateway-v17-capabilities-full.json": "df9aaeb316f77e524d1bbb1c61a59ada478986459113e71912a2cba0b3e052b6",
-    "contracts/v18/capabilities.json": "4ca7941df6a5d6c9cb5a6acbb9424c6c48ae8d10a224e99daf0e941b2cdce07e",
+    "contracts/v18/capabilities.json": "ffdb5863a087a494b1f4eeb422edd5f76a7c860a5a2cff638c51b2425411fbb3",
     "contracts/v18/gateway-v18-capabilities-full.json": "cc8031855921a76e93421bac256d03e6bd366763130558d46114d7d8f08e47cf",
     "desktop/Firewall.ps1": "e7e326bddce1d347bc56e2f9d7a429f2d27851f8fc2b71dd5c91117fdcbe9591",
     "desktop/Inspect-Connection.ps1": "53aea1bef72611a0128e1ddc5dd1e42ea358cb02ccd53b3f17986524602a5af0",

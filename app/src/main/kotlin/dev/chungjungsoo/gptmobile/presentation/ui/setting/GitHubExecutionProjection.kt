@@ -5,6 +5,10 @@ import dev.chungjungsoo.gptmobile.data.database.entity.AgentRunStatus
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEvent
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolEventStatus
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 internal enum class ExecutionState {
     PENDING,
@@ -39,8 +43,44 @@ internal data class ExecutionDashboardState(
     val outputTokens: Long?,
     val verifiedRequirements: Int?,
     val totalRequirements: Int?,
-    val stale: Boolean
+    val stale: Boolean,
+    val requirements: List<DashboardRequirement> = emptyList()
 )
+
+internal enum class DashboardRequirementStatus(val label: String) {
+    VERIFIED("Verified"),
+    NOT_VERIFIED("Not verified"),
+    CONFLICTING("Conflicting evidence"),
+    UNOBSERVED("Not observed"),
+    UNBOUND("Revision not verified")
+}
+
+internal data class DashboardRequirement(
+    val id: String,
+    val checks: List<String>,
+    val status: DashboardRequirementStatus
+)
+
+internal fun dashboardRequirements(job: GatewayEngineeringJob?, headSha: String): List<DashboardRequirement> {
+    if (job == null) return emptyList()
+    val verification = job.completionVerification
+    val rows = verification?.get("requirements") as? JsonArray
+    val bound = headSha.isNotBlank() && job.headSha.equals(headSha, true) &&
+        (verification?.get("head_sha") as? JsonPrimitive)?.contentOrNull.equals(headSha, true) && rows != null
+    val observations = rows.orEmpty().filterIsInstance<JsonObject>()
+        .groupBy { (it["id"] as? JsonPrimitive)?.contentOrNull }
+    return job.acceptance.distinctBy { it.id }.map { criterion ->
+        val statuses = observations[criterion.id].orEmpty().map { (it["status"] as? JsonPrimitive)?.contentOrNull }.toSet()
+        val status = when {
+            !bound -> DashboardRequirementStatus.UNBOUND
+            statuses.isEmpty() || statuses == setOf(null) -> DashboardRequirementStatus.UNOBSERVED
+            statuses.size > 1 -> DashboardRequirementStatus.CONFLICTING
+            statuses.single() == "BEHAVIOR_VERIFIED" -> DashboardRequirementStatus.VERIFIED
+            else -> DashboardRequirementStatus.NOT_VERIFIED
+        }
+        DashboardRequirement(criterion.id, criterion.checks, status)
+    }
+}
 
 /** Unknown future server states are deliberately not described as running or successful. */
 internal fun gatewayDashboardStatus(state: String, paused: Boolean = false): ExecutionState = when {
@@ -97,29 +137,13 @@ internal fun projectExecutionDashboard(
             it.repository.equals("${state.context?.owner}/${state.context?.repo}", true) &&
             it.branch == state.context?.ref
     }
-    val criteria = boundJob?.acceptance?.takeIf { it.isNotEmpty() }
-    // Evidence is retained per criterion. Count only evidence bound to the current head.
-    val verification = boundJob?.completionVerification
-    val rows = verification?.get("requirements") as? kotlinx.serialization.json.JsonArray
-    val verified = if (criteria != null &&
-        headSha.isNotBlank() &&
-        boundJob?.headSha.equals(headSha, true) &&
-        (verification?.get("head_sha") as? kotlinx.serialization.json.JsonPrimitive)?.content.equals(headSha, true) &&
-        rows != null
-    ) {
-        rows.filterIsInstance<kotlinx.serialization.json.JsonObject>()
-            .groupBy { (it["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            .count { (id, observations) ->
-                id != null && criteria.any { it.id == id } && observations.all {
-                    (it["status"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "BEHAVIOR_VERIFIED"
-                }
-            }
-    } else {
-        null
-    }
+    val requirements = dashboardRequirements(boundJob, headSha)
+    val verified = requirements.takeIf { it.isNotEmpty() && it.none { row -> row.status == DashboardRequirementStatus.UNBOUND } }
+        ?.count { it.status == DashboardRequirementStatus.VERIFIED }
     return ExecutionDashboardState(
         runs, operations, status, operations.count { it.state == ExecutionState.COMPLETED },
-        operations.count { it.error }, tokens { it.inputTokens }, tokens { it.outputTokens }, verified, criteria?.size,
-        state.context?.commitSha?.let { headSha.isNotBlank() && !it.equals(headSha, true) } == true
+        operations.count { it.error }, tokens { it.inputTokens }, tokens { it.outputTokens }, verified, requirements.size.takeIf { it > 0 },
+        state.context?.commitSha?.let { headSha.isNotBlank() && !it.equals(headSha, true) } == true,
+        requirements
     )
 }

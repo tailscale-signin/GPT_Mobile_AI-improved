@@ -4,6 +4,7 @@ import contextvars
 import functools
 import json
 import math
+import os
 from pathlib import Path
 import threading
 import time
@@ -38,6 +39,7 @@ class ActivityTracker:
         self.resource_sample = None
         self.resource_clock = None
         self.resource_cpu = None
+        self.system_cpu = None
         self.gpu_resource_identity = None
         self.gpu_resource_at = None
         self.gpu_resource_sample = None
@@ -265,7 +267,45 @@ def desktop_snapshot(runtime, service, tracker, principal=None, ownership=None, 
     return result
 
 
-def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_time):
+def system_cpu_counters():
+    """Bounded OS counters; Windows reports the calling processor group on large hosts."""
+    try:
+        if os.name == 'nt':
+            import ctypes as c
+            from ctypes.wintypes import FILETIME
+            read = c.WinDLL('kernel32', use_last_error=True).GetSystemTimes
+            read.argtypes = [c.POINTER(FILETIME)] * 3
+            read.restype = c.c_int
+            idle, system, user = FILETIME(), FILETIME(), FILETIME()
+            if not read(c.byref(idle), c.byref(system), c.byref(user)):
+                return None
+            def ticks(value):
+                return (value.dwHighDateTime << 32) | value.dwLowDateTime
+            return ('WINDOWS_SYSTEM_TIMES', ticks(system) + ticks(user), ticks(idle))
+        with open('/proc/stat', encoding='ascii') as handle:
+            fields = handle.readline(4096).split()
+        if not fields or fields[0] != 'cpu' or len(fields) < 9:
+            return None
+        # Guest counters are already included in user and nice.
+        values = [int(field) for field in fields[1:9]]
+        if any(value < 0 for value in values):
+            return None
+        return ('PROC_STAT', sum(values), values[3] + values[4])
+    except (OSError, ValueError, AttributeError, ImportError):
+        return None
+
+
+def system_cpu_delta(previous, current):
+    if previous is None or current is None or previous[0] != current[0]:
+        return None
+    total = current[1] - previous[1]
+    idle = current[2] - previous[2]
+    if total <= 0 or not 0 <= idle <= total:
+        return None
+    return {'source': current[0], 'utilizationPercent': (total - idle) / total * 100}
+
+
+def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_time, system_clock=system_cpu_counters):
     """Installation metadata only; never identify another job, user or device."""
     from v14.inference_resources import host_memory, integer
     with tracker.resource_lock:
@@ -281,6 +321,9 @@ def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_t
                 measured = delta / interval * 100
                 if math.isfinite(measured):
                     percent = measured
+        current_system = system_clock()
+        system = system_cpu_delta(tracker.system_cpu, current_system) if previous is not None and 0 < now - previous <= 30 else None
+        tracker.system_cpu = current_system
         memory = host_memory()
         host = None
         if isinstance(memory, dict) and memory.get('origin') == 'MEASURED':
@@ -291,7 +334,7 @@ def resource_snapshot(tracker, *, clock=time.monotonic, cpu_clock=time.process_t
                 host = {'source': source, 'totalBytes': total, 'availableBytes': available}
         tracker.resource_clock, tracker.resource_cpu = now, cpu
         tracker.resource_sample = {'schemaVersion': 1, 'scope': 'this_installation',
-                                   'processCpuPercent': percent, 'hostMemory': host}
+                                   'processCpuPercent': percent, 'hostMemory': host, 'systemCpu': system}
         return dict(tracker.resource_sample, sampleAgeMs=0)
 
 

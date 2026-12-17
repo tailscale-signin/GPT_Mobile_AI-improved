@@ -98,6 +98,25 @@ class GatewayDashboardModelsTest {
         assertNull(parse(JsonObject(gpu + ("sampleAgeMs" to JsonPrimitive(20_000)))))
     }
 
+    @Test fun systemCpuRequiresRecognizedSourceAndBoundedPercentage() {
+        fun parse(source: String, percent: Number): GatewayDashboardSystemCpu? {
+            val resources = JsonObject(
+                mapOf(
+                    "schemaVersion" to JsonPrimitive(1),
+                    "scope" to JsonPrimitive("this_installation"),
+                    "sampleAgeMs" to JsonPrimitive(0),
+                    "systemCpu" to JsonObject(mapOf("source" to JsonPrimitive(source), "utilizationPercent" to JsonPrimitive(percent)))
+                )
+            )
+            return parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to resources))).resources?.systemCpu
+        }
+        assertEquals(75.0, parse("PROC_STAT", 75)?.utilizationPercent)
+        assertEquals(0.0, parse("WINDOWS_SYSTEM_TIMES", 0)?.utilizationPercent)
+        assertNull(parse("PROC_STAT", 101))
+        assertNull(parse("PROC_STAT", -1))
+        assertNull(parse("PROCESS_CPU", 50))
+    }
+
     @Test fun unsupportedIdentityOrScopeFailsClosed() {
         val source = dashboardFixture()
         listOf("schema" to JsonPrimitive("other"), "instanceId" to JsonPrimitive(""), "scope" to JsonPrimitive("all_accounts")).forEach { entry ->

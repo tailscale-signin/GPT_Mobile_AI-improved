@@ -415,6 +415,23 @@ class MobileDashboardTests(unittest.TestCase):
             engineering = client_snapshot(runtime, service, tracker, Principal('engineer', frozenset({'chat', 'engineering'})), None)
             self.assertEqual(measured, engineering['resources'])
 
+    def test_system_cpu_rejects_invalid_and_missing_counter_intervals(self):
+        from v14.activity import resource_snapshot, system_cpu_delta
+        self.assertEqual({'source': 'PROC_STAT', 'utilizationPercent': 75},
+                         system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 200, 45)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 99, 20)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('PROC_STAT', 200, 19)))
+        self.assertIsNone(system_cpu_delta(('PROC_STAT', 100, 20), ('WINDOWS_SYSTEM_TIMES', 200, 45)))
+        tracker = ActivityTracker()
+        samples = iter([('PROC_STAT', 100, 20), ('PROC_STAT', 200, 45), None, ('PROC_STAT', 400, 80)])
+        with patch('v14.inference_resources.host_memory', return_value=None):
+            results = [resource_snapshot(tracker, clock=lambda: stamp, cpu_clock=lambda: 0,
+                                         system_clock=lambda: next(samples)) for stamp in (10, 15, 20, 25)]
+        self.assertIsNone(results[0]['systemCpu'])
+        self.assertEqual(75, results[1]['systemCpu']['utilizationPercent'])
+        self.assertIsNone(results[2]['systemCpu'])
+        self.assertIsNone(results[3]['systemCpu'])
+
     def test_unavailable_inventory_never_becomes_a_zero_job_measurement(self):
         runtime = SimpleNamespace(GATEWAY_DURABLE_JOBS=False, durable_job_initialized=False)
         service = SimpleNamespace(instance_id='a' * 32, snapshot=lambda: {'activeWorkers': 0})

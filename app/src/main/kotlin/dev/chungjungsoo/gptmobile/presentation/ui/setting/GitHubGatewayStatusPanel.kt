@@ -241,7 +241,18 @@ internal fun GitHubGatewayStatusContent(state: GatewayDashboardState, now: Long,
             } else {
                 Text("GPU and VRAM · No fresh qualified device observation", style = MaterialTheme.typography.bodySmall)
             }
-            Text("Total host CPU · Not measured", style = MaterialTheme.typography.bodySmall)
+            val systemCpu = resources?.systemCpu
+            if (systemCpu != null) {
+                val label = if (systemCpu.source == "WINDOWS_SYSTEM_TIMES") "Windows CPU (processor group)" else "Linux aggregate CPU"
+                Text("$label · ${String.format(locale, "%.1f%%", systemCpu.utilizationPercent)}")
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { (systemCpu.utilizationPercent / 100).toFloat() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("OS counter interval · not process or per-job utilization", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("System CPU · Not measured", style = MaterialTheme.typography.bodySmall)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Devices", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Text(state.recentDevices(now)?.let { "$it recent" } ?: "Not measured", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

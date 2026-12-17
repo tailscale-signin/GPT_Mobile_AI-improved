@@ -35,8 +35,11 @@ internal data class GatewayDashboardResources(
     val processCpuPercent: Double?,
     val hostMemory: GatewayDashboardHostMemory?,
     val sampleAgeMs: Long,
-    val gpu: GatewayDashboardGpu? = null
+    val gpu: GatewayDashboardGpu? = null,
+    val systemCpu: GatewayDashboardSystemCpu? = null
 )
+
+internal data class GatewayDashboardSystemCpu(val source: String, val utilizationPercent: Double)
 
 internal data class GatewayDashboardGpu(val totalBytes: Long, val availableBytes: Long, val utilizationPercent: Double?, val sampleAgeMs: Long)
 
@@ -226,7 +229,16 @@ private fun parseDashboardResources(value: JsonObject): GatewayDashboardResource
             null
         }
     }
-    return GatewayDashboardResources(value.number("processCpuPercent"), memory, age, gpu)
+    val systemCpu = (value["systemCpu"] as? JsonObject)?.let { row ->
+        val source = row.text("source")
+        val percent = row.number("utilizationPercent")?.takeIf { it <= 100 }
+        if (source in setOf("PROC_STAT", "WINDOWS_SYSTEM_TIMES") && percent != null) {
+            GatewayDashboardSystemCpu(source, percent)
+        } else {
+            null
+        }
+    }
+    return GatewayDashboardResources(value.number("processCpuPercent"), memory, age, gpu, systemCpu)
 }
 
 private fun JsonObject.objects(key: String, maximum: Int) = (this[key] as? JsonArray).orEmpty().take(maximum).filterIsInstance<JsonObject>()

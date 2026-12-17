@@ -81,7 +81,8 @@ data class CrawlJob(
     val retainedBytes: Long = 0,
     val requestKey: String = "",
     val readerHealth: Map<String, CrawlerReaderHealth> = emptyMap(),
-    val recoveredReads: Int = 0
+    val recoveredReads: Int = 0,
+    val partialSourceIds: Set<String> = emptySet()
 )
 
 /** Job-local observations, not a grant of authority or proof of physical HTTP requests. */
@@ -92,7 +93,8 @@ data class CrawlerReaderHealth(
     val partial: Int = 0,
     val failed: Int = 0,
     val policyStops: Int = 0,
-    val contractRejections: Int = 0
+    val contractRejections: Int = 0,
+    val contractSkips: Int = 0
 ) {
     val settledCount: Int get() = complete + partial + failed + policyStops + contractRejections
 

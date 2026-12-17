@@ -3,6 +3,11 @@ package dev.chungjungsoo.gptmobile.presentation.ui.setting
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -30,13 +37,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -47,6 +57,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chungjungsoo.gptmobile.data.database.entity.ToolConnection
+import dev.chungjungsoo.gptmobile.data.database.entity.effectiveTimeline
 import dev.chungjungsoo.gptmobile.data.diagnostics.redactLogMessage
 import dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringJob
 import dev.chungjungsoo.gptmobile.data.github.GitHubProgressLinks
@@ -88,6 +99,8 @@ internal fun GitHubExecutionDashboard(
     connection: ToolConnection,
     statusModel: GitHubLiveStatusViewModel,
     pulls: List<JsonObject>,
+    staged: List<GitHubStagedFile>,
+    patchStage: JsonObject?,
     refreshPulls: () -> Unit,
     repositoryDetails: @Composable () -> Unit,
     recoveryDetails: @Composable () -> Unit
@@ -168,12 +181,20 @@ internal fun GitHubExecutionDashboard(
                     style = MaterialTheme.typography.headlineSmall,
                     color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
-                if (projection.status == ExecutionState.RUNNING && animationsEnabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (projection.verifiedRequirements != null && projection.totalRequirements != null && projection.totalRequirements > 0) {
-                    Text("${projection.verifiedRequirements}/${projection.totalRequirements} requirements verified")
-                    LinearProgressIndicator(progress = { projection.verifiedRequirements.toFloat() / projection.totalRequirements }, modifier = Modifier.fillMaxWidth())
-                } else {
-                    Text("Requirement progress unverified", style = MaterialTheme.typography.bodySmall)
+                val done = projection.verifiedRequirements
+                val total = projection.totalRequirements
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    when {
+                        done != null && total != null && total > 0 -> {
+                            CircularProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.size(42.dp))
+                            Text("$done/$total requirements verified")
+                        }
+                        projection.status == ExecutionState.RUNNING && animationsEnabled -> {
+                            CircularProgressIndicator(modifier = Modifier.size(42.dp))
+                            Text("Measuring progress")
+                        }
+                        else -> Text("Requirement progress unverified", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Text("Intelligence · ${state.profileSettings.intelligenceLevel.name.lowercase().replace('_', ' ')}")
                 Text("Profile · ${profileName ?: "Not selected"}")
@@ -205,7 +226,7 @@ internal fun GitHubExecutionDashboard(
                             projection.operations.takeLast(pageSize).forEach { operation ->
                                 androidx.compose.runtime.key(operation.id) {
                                     var expanded by rememberSaveable(operation.id) { mutableStateOf(false) }
-                                    TextButton(onClick = { expanded = !expanded }) { Text("${operation.state.label()} · ${operation.title}") }
+                                    ExecutionTimelineRow(operation, animationsEnabled, expanded) { expanded = !expanded }
                                     if (animationsEnabled) {
                                         AnimatedVisibility(visible = expanded) {
                                             Text("Run ${operation.runId.take(12)} · receipt ${operation.evidenceId}", style = MaterialTheme.typography.bodySmall)
@@ -246,30 +267,59 @@ internal fun GitHubExecutionDashboard(
                                 Text(if (details) "Hide live checks and repair controls" else "Inspect live checks and repair controls")
                             }
                         }
-                        DashboardSection.FLOW -> if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
+                        DashboardSection.FLOW -> if (projection.operations.isNotEmpty() || boundJob?.acceptance?.any { it.dependsOn.isNotEmpty() } == true) {
                             DashboardCard(section.label) {
-                                RequirementDependencyGraph(boundJob)
+                                if (projection.operations.isNotEmpty()) ExecutionDependencyGraph("Recorded run ownership", executionNodes(projection))
+                                if (boundJob != null && boundJob.acceptance.any { it.dependsOn.isNotEmpty() }) {
+                                    ExecutionDependencyGraph(
+                                        "Gateway requirement dependencies",
+                                        boundJob.acceptance.map {
+                                            it.run {
+                                                ExecutionNode(id, id, checks.joinToString("\n"), dependsOn)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                         DashboardSection.FINDINGS -> DashboardCard(section.label) {
-                            Text("Observed failed operations · ${projection.failedCalls}")
-                            projection.operations.filter { it.error }.takeLast(10).forEach { Text("${it.title} · failed") }
-                            Text("Suspected causes require supporting evidence.", style = MaterialTheme.typography.bodySmall)
+                            val outcomes = projection.operations.groupBy { it.state }
+                            listOf(
+                                "Observed failures" to outcomes[ExecutionState.FAILED].orEmpty(),
+                                "Completed operations" to outcomes[ExecutionState.COMPLETED].orEmpty(),
+                                "Outstanding operations" to projection.operations.filter { it.state in setOf(ExecutionState.WAITING, ExecutionState.RUNNING, ExecutionState.PENDING) }
+                            ).forEach { (label, operations) ->
+                                if (operations.isNotEmpty()) {
+                                    Text("$label · ${operations.size}", style = MaterialTheme.typography.labelLarge)
+                                    operations.takeLast(4).forEach { Text("${it.title} · ${it.evidenceId}", style = MaterialTheme.typography.bodySmall) }
+                                }
+                            }
+                            if (outcomes.isEmpty()) Text("No operation outcomes recorded")
                         }
-                        DashboardSection.IMPLEMENTATION -> if (boundJob != null) {
+                        DashboardSection.IMPLEMENTATION -> if (boundJob != null || staged.isNotEmpty() || patchStage != null || projection.operations.isNotEmpty()) {
                             DashboardCard(section.label) {
-                                Text("Changed files · ${boundJob.changedFiles.size}")
-                                boundJob.acceptance.forEach { criterion ->
+                                Text("Staged files · ${staged.size}")
+                                Text("Completed operations · ${projection.completedCalls}")
+                                boundJob?.let { Text("Gateway reported changes · ${it.changedFiles.size} files") }
+                                boundJob?.acceptance.orEmpty().forEach { criterion ->
                                     Text("${criterion.id} · ${criterion.checks.joinToString("; ")}", style = MaterialTheme.typography.bodySmall)
                                 }
                                 Text("Verification · ${projection.verifiedRequirements?.toString() ?: "Unverified"}/${projection.totalRequirements ?: "Unknown"}")
-                                Text("Tests reported · ${boundJob.tests.size}")
+                                boundJob?.let { Text("Test records · ${it.tests.size}") }
                             }
                         }
                         DashboardSection.INTELLIGENCE -> DashboardCard(section.label) {
                             Text("Model · ${projection.runs.map { it.modelSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
                             Text("Provider · ${projection.runs.map { it.providerSnapshot }.distinct().joinToString().ifBlank { "Not observed" }}")
                             Text("Recorded runs · ${projection.runs.size}")
+                            val markers = state.messages.filter { message ->
+                                projection.runs.any { it.assistantMessageId == message.id && it.chatId == message.chatId }
+                            }.flatMap { it.effectiveTimeline() }
+                            Text("Generation receipts · ${markers.count { it.generation != null }}")
+                            Text("Delegation records · ${markers.mapNotNull { it.delegationInvocationId }.distinct().size}")
+                            val routes = markers.mapNotNull { it.responseSource?.transport?.name }.distinct()
+                            if (routes.isNotEmpty()) Text("Observed transports · ${routes.joinToString()}")
+                            Text("Retained tool calls · ${projection.operations.size}")
                             Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
                             Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
                             Text("Tool calls · ${projection.completedCalls} completed · ${projection.failedCalls} failed")
@@ -282,23 +332,42 @@ internal fun GitHubExecutionDashboard(
                                 Text("Recovery attempts · ${boundJob.repairAttempts}")
                             }
                         }
-                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true) {
+                        DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true || staged.isNotEmpty() || patchStage != null) {
                             DashboardCard(section.label) {
-                                val before = boundJob.sourceSha
-                                val after = boundJob.headSha
+                                staged.take(20).forEach { file ->
+                                    var expanded by rememberSaveable(file.path) { mutableStateOf(false) }
+                                    TextButton(onClick = { expanded = !expanded }) { Text("Staged · ${file.path}") }
+                                    if (expanded) {
+                                        Text("Before", style = MaterialTheme.typography.labelLarge)
+                                        Text(redactLogMessage(file.original.take(4000)), style = MaterialTheme.typography.bodySmall)
+                                        if (file.original.length > 4000) Text("Before preview truncated")
+                                        Text("After", style = MaterialTheme.typography.labelLarge)
+                                        Text(redactLogMessage(file.content.take(4000)), style = MaterialTheme.typography.bodySmall)
+                                        if (file.content.length > 4000) Text("After preview truncated")
+                                    }
+                                }
+                                patchStage?.let { GitHubPatchPreview(it) }
+                                val before = boundJob?.sourceSha
+                                val after = boundJob?.headSha
                                 if (before != null && after != null) {
                                     TextButton(onClick = { open(links?.compare(before, after)) }) { Text("View revision diff") }
                                 }
-                                boundJob.changedFiles.take(100).forEach { path ->
-                                    TextButton(onClick = { open(links?.source(path, boundJob.headSha ?: headSha)) }) { Text(path) }
+                                boundJob?.changedFiles.orEmpty().take(100).forEach { path ->
+                                    TextButton(onClick = { open(links?.source(path, after ?: headSha)) }) { Text(path) }
                                 }
                             }
                         }
-                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0) {
+                        DashboardSection.ROOT_CAUSE -> if (projection.failedCalls > 0 || live.rows.any { it.status == "failure" && it.headSha.equals(headSha, true) }) {
                             DashboardCard(section.label) {
                                 Text("Symptom · ${projection.failedCalls} failed operations")
-                                Text("Cause · Unverified")
-                                Text("Inspect the technical evidence and CI logs before assigning a cause.")
+                                projection.operations.filter { it.error }.takeLast(5).forEach { operation ->
+                                    Text("Evidence · ${operation.title} · ${operation.evidenceId}")
+                                }
+                                live.rows.filter { it.status == "failure" && it.headSha.equals(headSha, true) }.take(5).forEach { row ->
+                                    TextButton(onClick = { open(row.url) }) { Text("${row.title} · attempt ${row.attempt}") }
+                                }
+                                Text("Verified cause · Unavailable")
+                                Text("Post-repair verification · ${projection.verifiedRequirements?.let { "$it requirements verified" } ?: "Unavailable"}")
                             }
                         }
                         DashboardSection.LOGS -> DashboardCard(section.label) {
@@ -334,6 +403,19 @@ internal fun GitHubExecutionDashboard(
                                 Text("Outcome · ${projection.status.label()}")
                                 Text("${projection.completedCalls} completed calls · ${projection.failedCalls} failed")
                                 Text("Verified requirements · ${projection.verifiedRequirements ?: "Not verified"}")
+                                Text("Input tokens · ${projection.inputTokens ?: "Not reported"}")
+                                Text("Output tokens · ${projection.outputTokens ?: "Not reported"}")
+                                boundJob?.let { job ->
+                                    job.headSha?.let { Text("Reported revision · $it") }
+                                    Text("Reported changed files · ${job.changedFiles.size}")
+                                    Text("Reported tests · ${job.tests.size}")
+                                }
+                                projection.operations.filter { it.error }.takeLast(10).forEach {
+                                    Text("Failed · ${it.title} · ${it.evidenceId}")
+                                }
+                                projection.runs.mapNotNull { it.terminalError }.distinct().take(6).forEach {
+                                    Text(redactLogMessage(it.take(600)), color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                         DashboardSection.OVERVIEW -> Unit
@@ -362,11 +444,12 @@ internal fun GitHubExecutionDashboard(
 
 @Composable
 private fun DashboardCard(title: String, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) {},
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .24f))
+        color = lerp(scheme.surfaceContainerLow, scheme.primary, .06f),
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = .34f))
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -375,18 +458,26 @@ private fun DashboardCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** Displays only dependencies explicitly supplied by the Gateway acceptance contract. */
+private data class ExecutionNode(val id: String, val label: String, val details: String, val parents: List<String>)
+
+private fun executionNodes(projection: ExecutionDashboardState): List<ExecutionNode> {
+    val runs = projection.runs.map { ExecutionNode("run:${it.runId}", it.modelSnapshot, it.status, emptyList()) }
+    val operations = projection.operations.takeLast(50).map {
+        ExecutionNode("operation:${it.id}", it.title, "${it.state.label()} · ${it.evidenceId}", listOf("run:${it.runId}"))
+    }
+    return runs + operations
+}
+
 @Composable
-private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
-    val nodes = job.acceptance
+private fun ExecutionDependencyGraph(title: String, nodes: List<ExecutionNode>) {
     val indices = remember(nodes) { nodes.mapIndexed { index, node -> node.id to index }.toMap() }
     val accent = MaterialTheme.colorScheme.primary
-    var zoom by remember(job.id) { mutableStateOf(1f) }
-    var pan by remember(job.id) { mutableStateOf(Offset.Zero) }
-    var selected by rememberSaveable(job.id) { mutableStateOf<String?>(null) }
-    Text("Requirement dependencies · pinch to zoom and pan", style = MaterialTheme.typography.bodySmall)
+    var zoom by remember(title) { mutableStateOf(1f) }
+    var pan by remember(title) { mutableStateOf(Offset.Zero) }
+    var selected by rememberSaveable(title) { mutableStateOf<String?>(null) }
+    Text("$title · pinch to zoom and pan", style = MaterialTheme.typography.bodySmall)
     Box(
-        Modifier.fillMaxWidth().height(320.dp).clipToBounds().pointerInput(job.id) {
+        Modifier.fillMaxWidth().height(320.dp).clipToBounds().pointerInput(nodes.size) {
             detectTransformGestures { _, delta, scale, _ ->
                 zoom = (zoom * scale).coerceIn(.5f, 2f)
                 pan = Offset(
@@ -397,7 +488,7 @@ private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().graphicsLayer {
+            Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer {
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = zoom
                 scaleY = zoom
@@ -407,7 +498,7 @@ private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
                 val rowHeight = 56.dp.toPx()
                 val nodeX = 32.dp.toPx()
                 nodes.forEachIndexed { index, node ->
-                    node.dependsOn.forEach { parent ->
+                    node.parents.forEach { parent ->
                         val parentIndex = indices[parent] ?: return@forEach
                         val lane = 6.dp.toPx() + (parentIndex % 4) * 5.dp.toPx()
                         val path = Path().apply {
@@ -428,12 +519,49 @@ private fun RequirementDependencyGraph(job: GatewayEngineeringJob) {
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 36.dp)
                 ) {
-                    Text(node.id, style = MaterialTheme.typography.titleSmall)
+                    Text(node.label, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
     }
     nodes.firstOrNull { it.id == selected }?.let { node ->
-        Text(node.checks.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+        Text(node.details, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun ExecutionTimelineRow(operation: ExecutionOperation, motion: Boolean, expanded: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val color = when (operation.state) {
+        ExecutionState.RUNNING -> scheme.primary
+        ExecutionState.COMPLETED, ExecutionState.VERIFIED -> lerp(scheme.tertiary, Color(0xFF36B98A), .48f)
+        ExecutionState.FAILED -> scheme.error
+        ExecutionState.WAITING, ExecutionState.BLOCKED -> lerp(scheme.tertiary, Color(0xFFE5AA48), .48f)
+        else -> scheme.onSurfaceVariant
+    }
+    val pulse = if (motion && operation.state == ExecutionState.RUNNING) {
+        rememberInfiniteTransition(label = "Active operation").animateFloat(
+            initialValue = .24f,
+            targetValue = .85f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "Timeline pulse"
+        )
+    } else {
+        null
+    }
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).drawBehind {
+            val center = Offset(12.dp.toPx(), size.height / 2)
+            val glow = pulse?.value ?: .24f
+            drawLine(color.copy(alpha = glow), Offset(center.x, 0f), Offset(center.x, size.height), 1.dp.toPx())
+            drawCircle(color.copy(alpha = glow), 7.dp.toPx(), center)
+            drawCircle(color, 3.dp.toPx(), center)
+        }.padding(start = 18.dp)
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Text(operation.title, color = scheme.onSurface)
+            Text("${operation.state.label()} · ${if (expanded) "Hide receipt" else "Show receipt"}", style = MaterialTheme.typography.labelSmall, color = color)
+        }
     }
 }

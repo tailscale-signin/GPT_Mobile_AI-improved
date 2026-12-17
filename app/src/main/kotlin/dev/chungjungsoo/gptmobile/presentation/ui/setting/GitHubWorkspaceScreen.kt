@@ -706,10 +706,15 @@ fun GitHubWorkspaceScreen(
                                             )
                                         }
                                     }
+                                    val dashboardTask = remember(visibleProgrammer.chatId, visibleProgrammer.runs) {
+                                        visibleProgrammer.runs.filter { it.chatId == visibleProgrammer.chatId }
+                                            .maxWithOrNull(compareBy({ it.createdAt }, { it.userMessageId }))?.userMessageId
+                                    }
                                     val dashboardJob = engineering.bindings.lastOrNull {
                                         it.chatId == visibleProgrammer.chatId &&
                                             it.job?.repository.equals(selection.fullName, ignoreCase = true) &&
-                                            it.job?.branch == selection.ref
+                                            it.job?.branch == selection.ref &&
+                                            (dashboardTask == null || it.localUserMessageId == dashboardTask)
                                     }?.job
                                     GitHubExecutionDashboard(
                                         state = visibleProgrammer,
@@ -721,6 +726,8 @@ fun GitHubWorkspaceScreen(
                                         connection = connection,
                                         statusModel = statusModel,
                                         pulls = state.pullRequests,
+                                        staged = state.staged,
+                                        patchStage = state.patchStage,
                                         refreshPulls = viewModel::loadPullRequests,
                                         repositoryDetails = {
                                             GitHubRepositoryStatusPanel(

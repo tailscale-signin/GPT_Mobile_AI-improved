@@ -87,6 +87,8 @@ jobs:
           version=$(PYTHONPATH=gateway python3 -c 'from v14 import VERSION; print(VERSION)')
           if [[ "$version" == 20.* ]]; then
             python3 scripts/check_gateway_generation.py --require-release-qualification
+            python3 -m pip install --require-hashes -r gateway/requirements.txt
+            python3 scripts/qualify_gateway_exclusive.py --output "$RUNNER_TEMP/gateway-exclusive-qualification.json" --require-certified
           fi
       - name: Verify issue-reporting destination capability
         run: python3 scripts/check_issue_reporting_configuration.py --probe-service

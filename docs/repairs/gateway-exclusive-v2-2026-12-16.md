@@ -45,3 +45,21 @@ model backend. Android tests were added but require an Android build environment
 Physical Android power-off, Windows service identity, installer migration,
 rollback and signing remain unverified. The 37-item release checklist remains
 open until the corresponding evidence is retained.
+
+## Restart recovery and release qualification
+
+An exclusive text job retains its input while its worker has not reserved
+physical inference. On restart, the Gateway can requeue that same job after
+checking the installation, principal, policy, deadline and absence of a
+physical reservation. The reservation and removal of the replayable input
+commit together. A reserved or uncertain request is never automatically
+replayed. Hybrid jobs retain their existing behavior.
+
+Run `python scripts/qualify_gateway_exclusive.py --output <path>` with the
+locked Gateway dependencies installed to collect the 37-item report. Scoped
+host checks use a simulated backend, including a real process kill and restart.
+The report separates scoped passes from verified requirements. The
+`--require-certified` flag rejects incomplete qualification and is required
+by the Gateway 20 release and publication gates. Physical Android, Windows
+service, installer and signing evidence still need independent qualification
+adapters. The existing Gateway generation gate also remains mandatory.

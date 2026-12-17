@@ -1,5 +1,12 @@
 # Android 0.9.66.19 — GitHub intelligence, voice and Windows Gateway
 
+## Gateway Exclusive V2 development
+
+Add opt-in exclusive text execution, durable policy and invocation receipts,
+safe recovery before physical inference, and a 37-item qualification report.
+Gateway 20 exclusive autonomy and Windows/Android release certification remain
+incomplete. The existing Gateway 18 release and hybrid behavior remain unchanged.
+
 ## December 14 chat controls and recovery
 
 Keep the themed editing slider and the hardware-keyboard settings dialog. Allow a return to profile defaults, show each selected profile, retain partial retrieval outcomes, and report GitHub requirements separately from API activity. Match the saved attempt before allowing recovery.

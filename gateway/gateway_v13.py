@@ -1464,6 +1464,15 @@ def init_durable_job_store():
                         continue
 
                     status = str(public.get("status") or row["status"] or "")
+                    recovered_unstarted = False
+                    if result is None and status in {'running', 'resuming'} and public.get('execution_mode') == 'GATEWAY_EXCLUSIVE':
+                        from v14.exclusive_contract import recover_unstarted
+                        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gateway_generation_admissions'").fetchone():
+                            recovered_unstarted = recover_unstarted(conn, public, now)
+                            if recovered_unstarted:
+                                status = 'queued'
+                                conn.execute("UPDATE gateway_jobs SET public_json=?,status='queued',updated_at=? WHERE job_id=?",
+                                             (_json_safe_dump(public), now, row['job_id']))
                     pending_client = public.get("pending_client_tool_call_ids")
                     durable_handoff = status == "waiting_for_client_tool" and isinstance(pending_client, list) and bool(pending_client) and all(isinstance(call_id, str) and call_id for call_id in pending_client)
                     pending_admission = None

@@ -48,6 +48,13 @@ jobs:
       - run: python -m pip install --require-hashes -r gateway/requirements.txt
       - run: python -m pip install --require-hashes -r gateway/desktop/requirements-build.txt
       - run: python -m unittest discover -s gateway/tests -p 'test_gateway_desktop*.py'
+      - name: Verify exclusive admission and restart on Windows
+        run: python scripts/qualify_gateway_exclusive.py --output "${{ runner.temp }}/gateway-exclusive-windows.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gateway-exclusive-windows-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/gateway-exclusive-windows.json
+          if-no-files-found: error
       - name: Native product campaign evidence and recovery contracts
         run: python -m unittest discover -s gateway/tests -p 'test_gateway_*campaign*.py'
       - run: python -m unittest discover -s gateway/tests -p test_gateway_network.py

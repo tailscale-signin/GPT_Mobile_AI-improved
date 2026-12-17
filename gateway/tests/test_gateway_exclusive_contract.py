@@ -1,13 +1,15 @@
 """Exclusive admission is fail-closed and uses the canonical durable journal."""
 import copy
 import importlib
+import json
+import sqlite3
 import unittest
 from unittest.mock import patch
 import requests
 
 import test_gateway_v14_jobs as fixtures
 from gateway_capability_fixture import running_capability_gateway
-from v14.exclusive_contract import admit, verify, before_dispatch, observe_response, physical_observer
+from v14.exclusive_contract import admit, verify, before_dispatch, observe_response, physical_observer, recover_unstarted
 from v14.execution_binding import ExecutionBindingError
 from v14.inference_execution import before_physical_dispatch, observe_physical_response
 
@@ -81,6 +83,29 @@ class ExclusiveContractTests(unittest.TestCase):
                 observe_response({'model': 'different'}, None)
         finally:
             physical_observer.reset(token)
+
+    def test_restart_only_requeues_proven_unstarted_work(self):
+        data = payload()
+        contract = self.admit(data)
+        public = dict(job_id='job', execution_mode='GATEWAY_EXCLUSIVE', status='running',
+                      gateway_id='gateway', principal_id='local:single-user', model='local',
+                      policy_hash=contract['hash'], execution_contract=contract)
+        with sqlite3.connect(':memory:') as db:
+            db.row_factory = sqlite3.Row
+            db.execute('CREATE TABLE gateway_generation_admissions '
+                       '(job_id TEXT, principal TEXT, payload_json TEXT, dispatch_state TEXT, deadline REAL)')
+            db.execute('CREATE TABLE gateway_installation (key TEXT, value TEXT)')
+            db.execute("INSERT INTO gateway_installation VALUES('gateway_id','gateway')")
+            db.execute('INSERT INTO gateway_generation_admissions VALUES(?,?,?,?,?)',
+                       ('job', 'local:single-user', json.dumps(data), 'dispatched', 100))
+            for changes in ({'model_invocations': [{'state': 'DISPATCH_RESERVED'}]},
+                            {'cancellation_requested': True}, {'policy_hash': 'changed'}):
+                self.assertFalse(recover_unstarted(db, dict(public, **changes), 50))
+            self.assertFalse(recover_unstarted(db, dict(public), 101))
+            self.assertTrue(recover_unstarted(db, public, 50))
+            self.assertEqual('queued', public['status'])
+            self.assertEqual('queued', db.execute('SELECT dispatch_state FROM gateway_generation_admissions').fetchone()[0])
+            self.assertFalse(recover_unstarted(db, dict(public, status='running'), 50))
 
 
 class ExclusiveJournalTests(unittest.TestCase):

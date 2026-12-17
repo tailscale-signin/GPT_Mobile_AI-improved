@@ -6,6 +6,12 @@ set -euo pipefail
 canonical=$(PYTHONPATH=gateway python3 -c 'from v14 import VERSION; print(VERSION)')
 if [[ "$canonical" == 20.* ]]; then
     python3 scripts/check_gateway_generation.py --require-release-qualification
+    qualification=$(mktemp)
+    python3 scripts/qualify_gateway_exclusive.py --output "$qualification" --require-certified || {
+        rm -f "$qualification"
+        exit 1
+    }
+    rm -f "$qualification"
 fi
 version=$canonical
 payload=dist/windows

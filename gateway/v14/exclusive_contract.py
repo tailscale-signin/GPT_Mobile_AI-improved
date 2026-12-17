@@ -92,6 +92,48 @@ def receipt(contract):
             'client_connection_required': False, 'execution_contract': contract}
 
 
+def recover_unstarted(db, public, now):
+    """Requeue only an exclusive job proven never to have reserved inference.
+
+    Called during exclusive state-directory ownership, before workers start.
+    The caller commits the changed public job in the same transaction. An
+    uncertain or reserved physical request is never replayed automatically.
+    """
+    if (public.get('execution_mode') != 'GATEWAY_EXCLUSIVE'
+            or public.get('status') not in {'running', 'resuming'}
+            or public.get('model_invocations') or public.get('cancellation_requested')):
+        return False
+    row = db.execute("SELECT principal,payload_json,deadline FROM gateway_generation_admissions "
+                     "WHERE job_id=? AND dispatch_state='dispatched'", (public.get('job_id'),)).fetchone()
+    if not row or not row['payload_json'] or row['deadline'] <= now:
+        return False
+    try:
+        installation = db.execute("SELECT value FROM gateway_installation WHERE key='gateway_id'").fetchone()
+        if not installation or not installation[0] or public.get('gateway_id') != installation[0]:
+            return False
+        payload = json.loads(row['payload_json'])
+        metadata = payload['gateway']
+        contract = metadata['exclusive_execution']
+        verify(contract, principal=row['principal'], installation=public.get('gateway_id'), model=public.get('model'))
+        if (public.get('principal_id') != row['principal'] or public.get('policy_hash') != contract['hash']
+                or public.get('execution_contract') != contract
+                or metadata.get('command_id') != contract.get('command_id')
+                or metadata.get('profile_id') != contract.get('profile_id')
+                or payload.get('model') != contract.get('model')
+                or payload.get('tools') or payload.get('functions') or payload.get('tool_choice') != 'none'):
+            return False
+    except (ValueError, KeyError, TypeError):
+        return False
+    changed = db.execute("UPDATE gateway_generation_admissions SET dispatch_state='queued' "
+                         "WHERE job_id=? AND dispatch_state='dispatched' AND payload_json IS NOT NULL",
+                         (public['job_id'],))
+    if changed.rowcount != 1:
+        return False
+    public.update(status='queued', stage='queued', queue_reason='recovered_before_inference',
+                  started_at=None, updated_at=now)
+    return True
+
+
 # Bound only inside the physical worker. The callback persists each observation
 # in the canonical job journal before the worker proceeds.
 physical_observer = ContextVar('exclusive_physical_observer', default=None)

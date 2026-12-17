@@ -8665,7 +8665,17 @@
     "docs/repairs/github-checklist-schema-recovery-2026-12-15-task.json",
     "docs/repairs/github-checklist-schema-recovery-2026-12-15.md",
     "docs/repairs/pr-2651-ci-2026-12-16-task.json",
-    "docs/repairs/search-failure-partial-answer-2026-12-15-task.json"
+    "docs/repairs/search-failure-partial-answer-2026-12-15-task.json",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayConversationRequest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExclusivePolicy.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayExclusivePolicyTest.kt",
+    "docs/repairs/gateway-exclusive-v2-2026-12-16.md",
+    "gateway/tests/test_gateway_exclusive_contract.py",
+    "gateway/tests/test_gateway_exclusive_restart.py",
+    "gateway/v14/deadlines.py",
+    "gateway/v14/exclusive_contract.py",
+    "scripts/qualify_gateway_exclusive.py",
+    "scripts/tests/test_gateway_exclusive_qualification.py"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3c831f6bcc1ed10b2b9f886118d84ee94dc48f0d799b221638ca7fd4e626451d",
+  "source_digest": "58e8ef56f9631f6fb3f7d09f934213a04b10b128d5b4dad3a4161bfb077b989f",
   "file_count": 4088,
-  "indexed_line_count": 726093,
+  "indexed_line_count": 726154,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -169,7 +169,7 @@
       "id": "gateway_software",
       "label": "Companion gateway software",
       "file_count": 387,
-      "indexed_line_count": 138387
+      "indexed_line_count": 138448
     },
     {
       "id": "authentication_service",
@@ -26592,8 +26592,8 @@
       "path": "gateway/gateway_v13.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "07af8ff0f49c62cdd4c3543a6e274861cce66109c6237f5bacd7d892fbe4b101",
-      "indexed_lines": 20772
+      "sha256": "d7bb7fcfdd6e17a3e3178bf11270526a2ae2847bc3a42e0bdf57a9d12fae3e15",
+      "indexed_lines": 20781
     },
     {
       "path": "gateway/gateway_v13_runtime.py",
@@ -27061,8 +27061,8 @@
       "path": "gateway/v14/conversations.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "7ecd2db7ca5778cdbaae646ba5250856b5af112f76d93aaec990a26722c116f4",
-      "indexed_lines": 870
+      "sha256": "59dac0242d5aa728721d4aa648d2e4e0a6c88ff9bb95b7865b1499b18cde6b01",
+      "indexed_lines": 880
     },
     {
       "path": "gateway/v14/copilot_tasks.py",
@@ -27509,8 +27509,8 @@
       "path": "gateway/v14/exclusive_contract.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "b8ea41bd4b0f5773128c60395f3a468053b45b7b0a5b2390af4d6322e62c0239",
-      "indexed_lines": 138
+      "sha256": "f2f520b636673839399661d8008013ac055df53fbb34e5e662bdf1b8e21808b7",
+      "indexed_lines": 180
     },
     {
       "path": "gateway/v14/execution_binding.py",

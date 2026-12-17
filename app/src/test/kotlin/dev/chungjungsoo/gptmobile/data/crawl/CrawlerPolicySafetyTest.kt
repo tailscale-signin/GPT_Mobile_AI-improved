@@ -381,10 +381,13 @@ class CrawlerPolicySafetyTest {
             val urls = (1..3).map { "https://circuit-resume.example/page-$it" }
             val engines = listOf(CrawlEngine("native", "Native", native))
             val crawler = MultiCrawlerTool(store, accepted, engines, robots(), 3, 0, { true }, budgetBound = true, acquisitionWorkers = 1)
-            crawler.execute("circuit-start", buildJsonObject {
-                put("action", "start")
-                put("seeds", JsonArray(urls.map(::JsonPrimitive)))
-            })
+            crawler.execute(
+                "circuit-start",
+                buildJsonObject {
+                    put("action", "start")
+                    put("seeds", JsonArray(urls.map(::JsonPrimitive)))
+                }
+            )
             val paused = store.list(accepted).single()
             assertEquals("PAUSED", paused.state)
             assertEquals(2, calls)
@@ -400,10 +403,13 @@ class CrawlerPolicySafetyTest {
                 val job = requireNotNull(previous)
                 job.copy(readerCircuits = job.readerCircuits.mapValues { (_, circuit) -> circuit.copy(retryAtMillis = 0, probeUntilMillis = 0) })
             }
-            crawler.execute("circuit-resume", buildJsonObject {
-                put("action", "resume")
-                put("jobId", paused.id)
-            })
+            crawler.execute(
+                "circuit-resume",
+                buildJsonObject {
+                    put("action", "resume")
+                    put("jobId", paused.id)
+                }
+            )
             val finished = requireNotNull(store.read(paused.id))
             assertEquals(3, calls)
             assertEquals(3, finished.visited.size)

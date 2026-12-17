@@ -131,7 +131,13 @@ internal fun crawlerCircuitKey(readerId: String, url: String): String {
     val uri = java.net.URI(url)
     val scheme = uri.scheme.lowercase(java.util.Locale.ROOT)
     val host = requireNotNull(uri.host).lowercase(java.util.Locale.ROOT)
-    val port = if (uri.port >= 0) uri.port else if (scheme == "https") 443 else 80
+    val port = if (uri.port >= 0) {
+        uri.port
+    } else if (scheme == "https") {
+        443
+    } else {
+        80
+    }
     return crawlHash("crawler-circuit:v1:$readerId:$scheme:$host:$port")
 }
 

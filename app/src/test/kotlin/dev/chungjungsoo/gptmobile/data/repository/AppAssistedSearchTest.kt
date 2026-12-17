@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.repository
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportContext
 import dev.chungjungsoo.gptmobile.data.diagnostics.IssueReportDiagnostics
@@ -93,6 +95,23 @@ class AppAssistedSearchTest {
         val excerpt = AppAssistedSearch.pageExcerpt("Is Hulk Hogan dead?", page)
         assertTrue(excerpt.contains("July 24, 2025"))
         assertTrue(excerpt.length <= 1600)
+    }
+
+    @Test fun missingAggregateAllowsLimitationsOnlySynthesis() = runBlocking {
+        val state = AppSearchContext()
+        val events = mutableListOf<ApiState>()
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val packet = kotlinx.coroutines.withContext(state + policy) {
+            AppAssistedSearch.prepare(
+                listOf(MessageV2(content = "Search online for launch news", platformType = null)),
+                emptyList(), mockk(), "missing-aggregate", 2200, events::add, policy
+            ) { AppAssistedSearch.Readiness.AGGREGATE_NOT_CREATED }
+        }
+        assertTrue(requireNotNull(packet).contains("no usable source evidence"))
+        assertTrue(state.searchFailureFallback)
+        assertEquals(TaskRecoveryDecision.QUALIFIED_ANSWER, state.recoveryDecision)
+        assertTrue(events.none { it is ApiState.Error })
+        assertEquals(0, policy.usedSearches)
     }
 
     @Test fun unavailableSearchDoesNotEmitSuccessfulCompletion() = runBlocking {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -38,6 +39,9 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     var samples by remember(ids) { mutableStateOf(emptyList<SearchEffortReceipt>()) }
     var selected by remember(ids) { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
+    var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
+    var previewProvider by remember { mutableStateOf(true) }
+    var previewEvidence by remember { mutableStateOf(true) }
     LaunchedEffect(ids) {
         while (true) {
             try {
@@ -81,10 +85,35 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
                 )
             }
         }
+        Text("Policy preview · simulated", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            IntelligenceEffort.entries.forEach { level ->
+                FilterChip(selected = previewLevel == level, onClick = { previewLevel = level }, label = { Text(level.title) })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Primary provider available")
+            Switch(checked = previewProvider, onCheckedChange = { previewProvider = it })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Fresh authorized evidence")
+            Switch(checked = previewEvidence, onCheckedChange = { previewEvidence = it })
+        }
+        Text("Ordinary chat tool ceiling · ${previewLevel.ordinaryToolCalls}")
+        Text("Optional specialists · ${previewLevel.optionalSpecialists} · review passes · ${previewLevel.optionalVerificationPasses}")
+        Text(
+            when {
+                previewEvidence -> "Reuse eligible evidence and complete once requirements are met."
+                previewProvider -> "Acquire evidence within the current allowance."
+                else -> "Use an eligible authorized alternative or report the limitation."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
         val sample = filtered.getOrNull(index)
         if (sample == null) {
             Text("No retained search measurements for this selection.", style = MaterialTheme.typography.bodySmall)
         } else {
+            Text("Recorded execution", style = MaterialTheme.typography.titleSmall)
             Text("${sample.effort.title} · observation ${index + 1} of ${filtered.size}")
             if (filtered.size > 1) {
                 Slider(value = index.toFloat(), onValueChange = { selected = it.roundToInt() }, valueRange = 0f..filtered.lastIndex.toFloat(), steps = (filtered.size - 2).coerceAtLeast(0))
@@ -98,7 +127,15 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             Text("Reasoning control · ${when (sample.reasoningControlSent) { true -> "Sent"; false -> "Not sent"; null -> "Unknown" }}")
             Text("Provider acknowledgment · ${sample.acknowledgedReasoning ?: "Unknown"}")
             sample.evidence?.let { Text("Evidence · ${it.evidenceStatus} · ${it.pagesRead} pages · ${it.publisherCount} publisher groups") }
-            sample.recovery?.let { Text("Recovery · ${it.decision} · ${it.failureCode ?: "Unknown"}") }
+            sample.recovery?.let { Text("Recovery · ${it.decision} · ${it.failureCode ?: "No failure recorded"}") }
+            sample.sourceHealth.forEach { source ->
+                Text(
+                    "Source ${source.index + 1} · ${source.outcome} · ${if (source.dispatched) "dispatched" else "not dispatched"}" +
+                        (source.cooldownUntilMillis?.let { " · cooldown until " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (source.outcome in setOf("success", "partial_success")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text("Recorded observations. Provider computation and factual accuracy require separate verification.", style = MaterialTheme.typography.bodySmall)
         }
     }

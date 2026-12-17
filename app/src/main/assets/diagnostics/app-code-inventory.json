@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "97d51c3d1713743f610cbfc28477aa63246b6b2de0961845ccd38cccd7d6d32f",
+  "source_digest": "27a79ffa52d1cceb9951355ad87294c0ed797a7f7856de642068f472f4088534",
   "file_count": 4118,
-  "indexed_line_count": 733304,
+  "indexed_line_count": 733412,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 762,
-      "indexed_line_count": 132991
+      "indexed_line_count": 133028
     },
     {
       "id": "accessibility_and_localization",
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 125,
-      "indexed_line_count": 30739
+      "indexed_line_count": 30776
     },
     {
       "id": "mcp_plugins",
@@ -127,13 +127,13 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 16978
+      "indexed_line_count": 17002
     },
     {
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 144,
-      "indexed_line_count": 23097
+      "indexed_line_count": 23107
     },
     {
       "id": "benchmark",
@@ -3303,8 +3303,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "d294f273108b46618d0885b02f698a0eb5795912c6f31301e95693347f5b4901",
-      "indexed_lines": 402
+      "sha256": "a347d0669617a98a0fa72adfc5fe18e27f4e11b153a71e1cad30bca3c4e592dd",
+      "indexed_lines": 436
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",
@@ -4192,8 +4192,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "65ab34a3e7b690ebcc9730a43300b9773e9f88de7444fbfbbbe63fcadc817f53",
-      "indexed_lines": 186
+      "sha256": "277f2fa3854e863b44fa59c18983c94c00c225886bce2018367315319b7b527b",
+      "indexed_lines": 189
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
@@ -7986,8 +7986,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEffortReceipt.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "829f22d6eb2052c8289a896e64b7a5d483ca5592e1667c513e373840ba9ff411",
-      "indexed_lines": 47
+      "sha256": "2a323b3830a44aa695fa215c49d019fb8eea0ca77cd18b886f0e08219f0edb0c",
+      "indexed_lines": 57
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/SearchEvidenceReceipt.kt",
@@ -15490,8 +15490,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "641b28320999ac18e3a2fb6bec050db799f7ff61cb1805e0c2df1f7c51ade588",
-      "indexed_lines": 1060
+      "sha256": "e4819c3308d70a7f2fdbcbc31cfedc56efa58e81e89beba54c48b750ae76d4ed",
+      "indexed_lines": 1084
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -22406,8 +22406,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IntelligenceStatusPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "0eb76843be6551c68e4c46a59ca56ac4a5d6a98e729854ee8748e57882ecc446",
-      "indexed_lines": 116
+      "sha256": "f7a00d2c1af94f6df019e6c50b2ea1c9d2372154d50c7d1a31528f0121b1b316",
+      "indexed_lines": 153
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportHost.kt",

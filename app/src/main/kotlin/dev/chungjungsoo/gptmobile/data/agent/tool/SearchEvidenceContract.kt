@@ -28,8 +28,11 @@ internal data class SearchEvidenceContract(
             val explicit = AuthoritativeSearchEvidence.verificationRequested(task)
             val conflict = AuthoritativeSearchEvidence.conflicts(task, initial)
             val sufficient = AuthoritativeSearchEvidence.sufficient(task, initial)
+            val corroboratedLookup = focused && !explicit && !conflict &&
+                AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
             val target = when {
+                corroboratedLookup -> 0
                 deep && broad -> if (pro) 3 else 2
                 material || deep && (explicit || conflict) -> if (pro) 2 else 1
                 sufficient && !explicit && !conflict && (!deep || focused) -> 0
@@ -48,8 +51,8 @@ internal data class SearchEvidenceContract(
                     else -> 1600
                 },
                 target,
-                explicit || conflict || material || deep && broad,
-                deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict)
+                !corroboratedLookup && (explicit || conflict || material || deep && broad),
+                !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
             )
         }
 

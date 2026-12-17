@@ -130,6 +130,11 @@ internal object AppAssistedSearch {
         }
         suspend fun reuse(entry: CachedEvidence): AgentToolResult {
             kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.reused(entry.dispatches)
+            kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.observedRecovery(
+                dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
+                    TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name, null, false, false
+                )
+            )
             kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.cachedStatus = entry.citedAnswer.takeIf { policy.instant }
             return AgentToolResult(
                 callId,
@@ -160,7 +165,7 @@ internal object AppAssistedSearch {
             if (retained != null && access.canReuse()) {
                 val ageMillis = System.currentTimeMillis() - retained.capturedAt
                 val sources = SearchEvidenceContract.distinctEvidence(task, retained.sources)
-                if (ageMillis in 0 until ttlMillis && AuthoritativeSearchEvidence.sufficient(task, sources)) {
+                if (ageMillis in 0 until ttlMillis && AuthoritativeSearchEvidence.reusable(task, sources)) {
                     val entry = CachedEvidence(access.nowNanos() - ageMillis * 1_000_000L, ttlMillis * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), retained.dispatches)
                     synchronized(evidenceCache) {
                         if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
@@ -187,7 +192,7 @@ internal object AppAssistedSearch {
                 val now = access.nowNanos()
                 val dispatched = (result.executionReceipt?.get("dispatchedAttemptCount") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
                 val entry = CachedEvidence(receivedAt, AuthoritativeSearchEvidence.freshnessMillis(task) * 1_000_000L, sources, AuthoritativeSearchEvidence.corroboratedStatus(task, sources), dispatched)
-                if (entry.fresh(now) && AuthoritativeSearchEvidence.sufficient(task, sources)) {
+                if (entry.fresh(now) && AuthoritativeSearchEvidence.reusable(task, sources)) {
                     synchronized(evidenceCache) {
                         evidenceCache.entries.removeIf { !it.value.fresh(now) }
                         if (evidenceCache.size >= 64) evidenceCache.keys.firstOrNull()?.let(evidenceCache::remove)
@@ -353,7 +358,23 @@ internal object AppAssistedSearch {
             it.modelToolName == "web_search" && (policy?.sequential != true || it.tool.coordinatesChildWork)
         }
         if (search == null) {
-            emit(unavailable(unavailableReason()))
+            val readiness = unavailableReason()
+            if (readiness == Readiness.AGGREGATE_NOT_CREATED) {
+                val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
+                val evidence = limitationEvidence(task, readiness.guidance, "SEARCH_AGGREGATE_UNAVAILABLE")
+                state?.searchFailureFallback = true
+                state?.searchFailureCode = "SEARCH_AGGREGATE_UNAVAILABLE"
+                state?.recoveryDecision = TaskRecoveryDecision.QUALIFIED_ANSWER
+                state?.preparedEvidence = evidence
+                policy?.observedRecovery(
+                    dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
+                        TaskRecoveryDecision.QUALIFIED_ANSWER.name, "SEARCH_AGGREGATE_UNAVAILABLE", false, false
+                    )
+                )
+                emit(ApiState.Notice("Search could not be prepared. I’ll explain the limitation.", persistent = false))
+                return evidence
+            }
+            emit(unavailable(readiness))
             return null
         }
         val task = IntelligenceExecutionPolicy.lookupQuery(question(messages))
@@ -394,6 +415,7 @@ internal object AppAssistedSearch {
             }
         }
         trace.finish(call, result)?.let { emit(it) }
+        policy?.observedSources(searchProviderPayload(searchPayload(result)))
         val settledReads = settledReadEvidence.sourcesFor(result)
         val validSources = SearchEvidenceContract.distinctEvidence(task, settledReads ?: searchSources(result))
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
@@ -715,6 +737,14 @@ internal object AppAssistedSearch {
         return Enrichment(enriched, attemptedReads, stopReason)
     }
 
+    private fun limitationEvidence(task: String, message: String, failureCode: String): String = buildString {
+        appendLine("Research acquisition result: no usable source evidence was obtained.")
+        appendLine("Original request: ${task.take(1200)}")
+        appendLine("Observed outcome: $message")
+        appendLine("Failure code: $failureCode")
+        append("Answer with this limitation and a practical next step. Do not answer current factual claims from memory, invent or cite sources, or claim research completed.")
+    }
+
     private suspend fun unavailableSearch(
         result: AgentToolResult,
         code: String?,
@@ -761,13 +791,7 @@ internal object AppAssistedSearch {
         state?.recoveryDecision = decision
         if (fallbackAllowed) {
             val failureCode = code ?: result.errorCode ?: if (malformed) "OUTPUT_PROTOCOL_INVALID" else "NO_RESULTS"
-            val fallback = buildString {
-                appendLine("Research acquisition result: no usable source evidence was obtained.")
-                appendLine("Original request: ${task.take(1200)}")
-                appendLine("Observed outcome: $message")
-                appendLine("Failure code: $failureCode")
-                append("Answer only with this limitation and a practical next step. Do not answer the requested factual or current question from memory, do not invent or cite sources, and do not say that research or verification completed.")
-            }
+            val fallback = limitationEvidence(task, message, failureCode)
             state?.cachedStatus = null
             state?.searchFailureFallback = true
             state?.searchFailureCode = failureCode

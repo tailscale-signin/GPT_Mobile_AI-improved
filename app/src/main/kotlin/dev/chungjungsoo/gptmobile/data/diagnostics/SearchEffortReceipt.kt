@@ -11,6 +11,15 @@ data class SearchRecoveryReceipt(
     val replayAllowed: Boolean
 )
 
+/** Content-free observations from the selected search aggregate. */
+@Serializable
+data class SearchSourceHealth(
+    val index: Int,
+    val outcome: String,
+    val dispatched: Boolean,
+    val cooldownUntilMillis: Long? = null
+)
+
 @Serializable
 data class SearchEffortReceipt(
     val effort: IntelligenceEffort,
@@ -43,5 +52,6 @@ data class SearchEffortReceipt(
     val providerRequestEffort: IntelligenceEffort? = null,
     val reasoningControlSent: Boolean? = null,
     val acknowledgedReasoning: String? = null,
-    val recovery: SearchRecoveryReceipt? = null
+    val recovery: SearchRecoveryReceipt? = null,
+    val sourceHealth: List<SearchSourceHealth> = emptyList()
 )

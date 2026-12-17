@@ -64,4 +64,51 @@ class IntelligenceSearchReplayTest {
         }
         assertEquals(1, dispatches)
     }
+    @Test fun generalEvidenceIsReusedButRevokedAuthorityCannotReuseIt() = runBlocking {
+        var dispatches = 0
+        var authorized = true
+        val engine = object : AgentTool {
+            override val coordinatesChildWork = true
+            override val definition = AgentToolDefinition("web_search", "Fixture", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                dispatches++
+                if (dispatches > 1) {
+                    return AgentToolResult(callId, ToolResultContent.Text("Provider cooling down"), true, errorCode = "PROVIDER_COOLDOWN", dispatched = false)
+                }
+                return AgentToolResult(
+                    callId,
+                    ToolResultContent.Json(Json.parseToJsonElement(
+                        """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://first.example/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
+                    )),
+                    false
+                )
+            }
+        }
+        val trace = mockk<ToolTraceSession>()
+        coEvery { trace.start(any()) } returns mockk<ToolEvent>(relaxed = true)
+        coEvery { trace.finish(any(), any()) } returns null
+        val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString()) { authorized }
+        val tool = ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")
+        suspend fun lookup(level: IntelligenceEffort): Pair<String?, AdaptiveWebSearch> {
+            val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+            val packet = withContext(policy + AppSearchContext()) {
+                AppAssistedSearch.prepare(
+                    listOf(MessageV2(content = "ceramic turbine manufacturing", platformType = null)),
+                    listOf(tool), trace, "general-${level.name}", 8_000, {}, policy, access
+                )
+            }
+            return packet to policy
+        }
+        assertTrue(requireNotNull(lookup(IntelligenceEffort.INSTANT).first).contains("first.example"))
+        val (reused, policy) = lookup(IntelligenceEffort.PRO)
+        assertTrue(requireNotNull(reused).contains("first.example"))
+        assertEquals(1, policy.cacheHits)
+        assertEquals(1, dispatches)
+        authorized = false
+        val (limited, revoked) = lookup(IntelligenceEffort.FAST)
+        assertEquals(0, revoked.cacheHits)
+        assertEquals(2, dispatches)
+        assertTrue(requireNotNull(limited).contains("no usable source evidence"))
+    }
+
 }

@@ -11,6 +11,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchEvidenceContractTest {
+    @Test fun generalEvidenceReuseRequiresDistinctRelevantSubstantivePublishers() {
+        val query = "ceramic turbine manufacturing"
+        val first = source("https://first.example/one", "Ceramic turbine manufacturing uses carefully controlled sintering and precision finishing processes.")
+        val second = source("https://second.example/two", "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
+        assertTrue(AuthoritativeSearchEvidence.reusable(query, listOf(first, second)))
+        assertFalse(AuthoritativeSearchEvidence.reusable(query, listOf(first)))
+        assertFalse(AuthoritativeSearchEvidence.reusable(query, listOf(first, first)))
+        assertFalse(AuthoritativeSearchEvidence.reusable(query, listOf(first, source("https://second.example/two", "A short title"))))
+    }
+
+    @Test fun corroboratedFocusedLookupCompletesAtEveryLevelUnlessVerificationIsRequested() {
+        fun headline(url: String, title: String, snippet: String) = buildJsonObject {
+            put("url", JsonPrimitive(url))
+            put("title", JsonPrimitive(title))
+            put("snippet", JsonPrimitive(snippet))
+        }
+        val sources = listOf(
+            headline("https://apnews.com/one", "Orion Example dies at 71", "Orion Example has died at age 71, according to his family."),
+            headline("https://reuters.com/two", "Orion Example dies at 71", "Orion Example died on Tuesday, according to a family statement.")
+        )
+        for (effort in IntelligenceEffort.entries) {
+            val resolved = contract(effort, "Is Orion Example dead?", sources)
+            assertEquals(0, resolved.minimumPageReads)
+            assertFalse(resolved.automaticReview)
+            assertFalse(resolved.requiresCorroboration)
+        }
+        assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
+    }
+
+    @Test fun sourceHealthRetainsObservedOutcomesAndDropsUnrecognizedText() {
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.PRO))
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"engines":[{"outcome":"cooldown","dispatched":false,"providerMetadata":{"cooldownUntil":12345}},{"outcome":"secret provider text","dispatched":true}]}"""
+        ) as JsonObject
+        policy.observedSources(payload)
+        val health = policy.receipt().sourceHealth
+        assertEquals("cooldown", health[0].outcome)
+        assertEquals(12345L, health[0].cooldownUntilMillis)
+        assertFalse(health[0].dispatched)
+        assertEquals("unknown", health[1].outcome)
+        assertTrue(health[1].dispatched)
+    }
+
     @Test fun sameUrlUpgradesToPageAndSyndicatedPagesDoNotCorroborate() {
         val preview = source("https://a.example.org/item", "Original preview.")
         val page = JsonObject(preview + ("pageText" to JsonPrimitive("Orion report. ".repeat(10))))

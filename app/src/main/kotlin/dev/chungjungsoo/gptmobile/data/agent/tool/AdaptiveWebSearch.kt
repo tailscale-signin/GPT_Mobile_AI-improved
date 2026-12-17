@@ -102,6 +102,20 @@ internal class AdaptiveWebSearch(
 
     @Volatile private var effectivePageLimit: Int? = null
 
+    @Volatile private var sourceHealth: List<dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth> = emptyList()
+
+    fun observedSources(payload: JsonObject?) {
+        val engines = payload?.get("engines") as? kotlinx.serialization.json.JsonArray ?: return
+        val outcomes = setOf("success", "partial_success", "empty", "challenge", "timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "authentication_failed", "denied", "access_blocked", "budget_exhausted", "effort_exhausted", "policy_skipped", "malformed_response", "failed", "unstructured", "invalid_request", "empty_budget", "duplicate")
+        sourceHealth = engines.take(32).mapIndexedNotNull { index, item ->
+            val engine = item as? JsonObject ?: return@mapIndexedNotNull null
+            val outcome = (engine["outcome"] as? JsonPrimitive)?.content?.takeIf { it in outcomes } ?: "unknown"
+            val metadata = engine["providerMetadata"] as? JsonObject
+            val until = (metadata?.get("cooldownUntil") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0 }
+            dev.chungjungsoo.gptmobile.data.diagnostics.SearchSourceHealth(index, outcome, engine["dispatched"] == JsonPrimitive(true), until)
+        }
+    }
+
     @Volatile private var recovery: dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt? = null
     fun observedRecovery(receipt: dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt) {
         recovery = receipt
@@ -155,7 +169,8 @@ internal class AdaptiveWebSearch(
         requestedEffort,
         sentReasoning,
         acknowledged,
-        recovery
+        recovery,
+        sourceHealth
     )
     fun reserveSearch(): Boolean = searchAllowed && reserve(engineAttempts, dispatches)
     fun reservePage(): Boolean = searchAllowed && reserve(pageAttempts, pages)
@@ -348,6 +363,25 @@ internal object AuthoritativeSearchEvidence {
     }
 
     fun verificationRequested(query: String): Boolean = verificationRequest.containsMatchIn(query)
+
+    /** Evidence may be reused as input to synthesis without asserting that it verifies the answer.
+     * For topics outside the curated publisher families, require two distinct relevant
+     * publishers with substantive passages. The normal review contract still applies.
+     */
+    fun reusable(query: String, sources: List<JsonObject>): Boolean {
+        if (sufficient(query, sources)) return true
+        if (preferredDomains(query).isNotEmpty() || conflicts(query, sources)) return false
+        val terms = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }
+            .filterNot { it in excludedWords || it in setOf("what", "when", "where", "which", "how", "why", "about", "please", "explain", "find", "information", "for", "from", "with") }
+            .toSet()
+        if (terms.size < 2) return false
+        val publishers = sources.filter { source ->
+            val passage = text(source, "snippet").ifBlank { text(source, "pageText") }
+            val tokens = words.findAll((text(source, "title") + " " + passage).lowercase(Locale.ROOT)).map { it.value }.toSet()
+            host(source) != null && passage.length >= 64 && tokens.containsAll(terms)
+        }.mapNotNull { SearchEvidenceContract.publisher(it) }.distinct()
+        return publishers.size >= 2
+    }
 
     fun freshnessMillis(query: String): Long = when {
         Regex("\\b(?:weather|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L

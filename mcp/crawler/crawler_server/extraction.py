@@ -72,6 +72,7 @@ class Extractor:
         return {"versions": versions, "requiredVersions": PINS, "htmlReady": versions["trafilatura"] == PINS["trafilatura"],
                 "pdfTextReady": shutil.which("pdftotext") is not None,
                 "jsonReady": True, "jsonMode": "captured_bytes_only",
+                "csvReady": True, "xmlDiscoveryReady": True, "xmlDiscoveryMode": "captured_bytes_only",
                 "browserReady": False, "browserReason": "Metered browser egress qualification pending",
                 "ocrReady": self.ocr_ready(), "ocrReason": "Opt-in English OCR; requires local pdftoppm, Tesseract and eng traineddata; at most three pages",
                 "ocrPageLimit": 3, "ocrLanguage": "eng"}
@@ -87,6 +88,8 @@ class Extractor:
         mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         metadata = MetadataParser()
         ocr_used = False
+        discovery_only = False
+        discovered_links = []
         if response.body.startswith(b"%PDF-"):
             method, engine, version = "pdf_text", "pdftotext", "system"
             text = self._process(response.body, "pdf", cancelled)
@@ -114,8 +117,21 @@ class Extractor:
             method, engine, version = "structured_json", "json", "1"
             text = self._process(response.body, engine, cancelled)
             limitations = ["JSON syntax was validated; schema, field semantics and factual quality were not independently verified."]
-        elif mime == "text/plain":
-            method, engine, version = "plain_text", "utf8", "1"
+        elif mime in ("text/csv", "application/csv", "text/tab-separated-values"):
+            require(not response.truncated, "A truncated table cannot be validated as a complete document.", "PARSE_FAILED")
+            method, engine, version = "structured_table", "tsv" if mime == "text/tab-separated-values" else "csv", "1"
+            text = self._process(response.body, engine, cancelled)
+            limitations = ["Delimited text syntax was checked; column meanings, units and factual quality were not verified."]
+        elif mime in ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml") or mime.endswith("+xml"):
+            require(not response.truncated, "A truncated XML artifact cannot be validated.", "PARSE_FAILED")
+            extracted = json.loads(self._process(response.body, "xml", cancelled))
+            text, discovered_links = extracted["text"], extracted["links"]
+            discovery_only = extracted["discoveryOnly"]
+            method, engine, version = extracted["method"], "xml", "1"
+            limitations = (["This feed or sitemap is a discovery index, not a complete article or verification of its linked sources."]
+                           if discovery_only else ["XML syntax was checked; schema and factual quality were not verified."])
+        elif mime in ("text/plain", "text/markdown", "text/x-markdown"):
+            method, engine, version = ("markdown" if mime != "text/plain" else "plain_text"), "utf8", "1"
             text = response.body.decode("utf-8", errors="replace")
             limitations = ["Source completeness has not been independently verified."]
         else:
@@ -124,7 +140,7 @@ class Extractor:
         require(bool(text), "No readable text was recovered; OCR or another permitted format may be needed.", "PARSE_FAILED")
         require(not cancelled.is_set(), "Extraction cancelled.", "CANCELLED")
         links = []
-        for value in metadata.links:
+        for value in (metadata.links + discovered_links):
             try:
                 links.append(url_identity(urljoin(response.resolved_url, value)))
             except CrawlerError:
@@ -137,7 +153,7 @@ class Extractor:
                 "fetchedAt": response.fetched_at, "httpStatus": response.status, "mimeType": mime, "language": None,
                 "engine": engine, "engineVersion": version, "extractor": engine, "extractorVersion": version,
                 "attemptIds": list(response.attempts), "acquisitionPolicy": response.acquisition_policy, "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
-                "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "limitations": limitations},
+                "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "discoveryOnly": discovery_only, "limitations": limitations},
                 "contentRef": f"crawler:revision:{revision}", "contentHash": content_hash, "title": " ".join(metadata.title).strip(),
                 'httpCache': http_freshness(response.headers, response.fetched_at),
                 "text": text, "storedCharacters": len(text), "characterUnit": "UNICODE_CODE_POINT_V1",
@@ -148,7 +164,7 @@ class Extractor:
             require(self.ocr_ready(), "Optional offline OCR is unavailable.", "ENGINE_UNAVAILABLE")
         elif engine == "pdf":
             require(shutil.which("pdftotext") is not None, "Install the optional PDF text component.", "ENGINE_UNAVAILABLE")
-        elif engine != "json":
+        elif engine not in ("json", "csv", "tsv", "xml"):
             require(installed_version(engine) == PINS[engine], f"Install the pinned {engine} component.", "ENGINE_UNAVAILABLE")
         with tempfile.TemporaryDirectory(prefix="gptmobile-crawler-") as directory:
             source, target = Path(directory) / "artifact", Path(directory) / "text"
@@ -207,6 +223,63 @@ def _worker(engine, source, target):
         def reject_nonfinite(value):
             raise ValueError("Non-standard JSON number")
         json.loads(text, parse_constant=reject_nonfinite)
+    elif engine in ("csv", "tsv"):
+        import csv
+        import io
+        text = artifact.decode("utf-8-sig", errors="strict")
+        rows = csv.reader(io.StringIO(text, newline=""), delimiter="\t" if engine == "tsv" else ",", strict=True)
+        if not any(any(field.strip() for field in row) for row in rows):
+            raise ValueError("Empty delimited table")
+        # Consume the remaining rows too: an early valid row cannot hide a malformed suffix.
+        for _ in rows:
+            pass
+    elif engine == "xml":
+        import re
+        from xml.etree import ElementTree
+        text = artifact.decode("utf-8-sig", errors="strict")
+        if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.IGNORECASE):
+            raise ValueError("DTD and entity declarations are prohibited")
+        root = ElementTree.fromstring(text)
+        local = lambda tag: tag.rsplit("}", 1)[-1].lower()
+        name = local(root.tag)
+        links = []
+        method = {"rss": "rss_index", "feed": "atom_index", "urlset": "sitemap_index", "sitemapindex": "sitemap_index"}.get(name, "structured_xml")
+        if method == "sitemap_index":
+            for child in root:
+                if local(child.tag) not in ("url", "sitemap"):
+                    continue
+                for node in child:
+                    if local(node.tag) == "loc" and node.text:
+                        links.append(node.text.strip())
+                        break
+                if len(links) >= 1000:
+                    break
+        elif method == "rss_index":
+            for channel in root:
+                if local(channel.tag) != "channel":
+                    continue
+                for item in channel:
+                    if local(item.tag) != "item":
+                        continue
+                    for node in item:
+                        if local(node.tag) == "link" and node.text:
+                            links.append(node.text.strip())
+                            break
+                    if len(links) >= 1000:
+                        break
+                if len(links) >= 1000:
+                    break
+        elif method == "atom_index":
+            for entry in root:
+                if local(entry.tag) != "entry":
+                    continue
+                for node in entry:
+                    if local(node.tag) == "link" and node.get("rel", "alternate") == "alternate" and node.get("href"):
+                        links.append(node.get("href"))
+                        break
+                if len(links) >= 1000:
+                    break
+        text = json.dumps({"text": text, "links": links, "discoveryOnly": method != "structured_xml", "method": method}, ensure_ascii=False)
     elif engine == "trafilatura":
         from trafilatura import extract
         text = extract(artifact, include_comments=False, include_tables=True, output_format="txt") or ""

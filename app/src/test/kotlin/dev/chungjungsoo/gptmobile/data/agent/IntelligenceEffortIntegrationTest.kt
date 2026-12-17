@@ -68,6 +68,9 @@ class IntelligenceEffortIntegrationTest {
             assertNull(selected(advertised, fallback = true))
             assertNull(selected(advertised.copy(reasoningControlAdvertised = false)))
             assertNull(selected(advertised.copy(reasoningEfforts = setOf("medium"))))
+            if (effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO) {
+                assertNull(selected(advertised.copy(reasoningEfforts = setOf("low", "minimal"))))
+            }
             assertEquals(4096, constraints.outputLimit(8192))
             assertEquals(effort, constraints.intelligenceEffort)
             assertEquals(false, constraints.allowTools)

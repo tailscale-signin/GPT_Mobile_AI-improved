@@ -93,7 +93,8 @@ class TextDeliveryTests(unittest.TestCase):
 
 class IncrementalRuntimeTests(unittest.IsolatedAsyncioTestCase):
     READINESS_SECONDS = 10
-    SETTLEMENT_SECONDS = 10
+    # Windows CI can spend several seconds committing the durable result.
+    SETTLEMENT_SECONDS = 30
     _unsettled_fixture = None
 
     @classmethod

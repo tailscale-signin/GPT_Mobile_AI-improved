@@ -114,7 +114,7 @@ internal data class SearchEvidenceContract(
             uri.host?.lowercase(Locale.ROOT)?.removeSuffix(".")?.takeIf { uri.scheme in setOf("https", "http") && uri.userInfo == null }
         }.getOrNull()
 
-        private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.content.orEmpty()
+        private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     }
 
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
@@ -133,11 +133,12 @@ internal data class SearchEvidenceContract(
         stopReason: String = "ACQUISITION_FINISHED"
     ): SearchEvidenceReceipt {
         val pages = sources.count { it.text("pageText").isNotBlank() }
+        val distinctPages = distinctEvidence(task, sources.filter { it.text("pageText").isNotBlank() }).size
         val publishers = sources.mapNotNull(::publisher).distinct().size
         val titleOnly = sources.count { it.text("snippet").isBlank() && it.text("pageText").isBlank() }
         val reasons = buildList {
             if (sources.isEmpty()) add("NO_SOURCES")
-            if (pages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
+            if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
             if (requiresCorroboration && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
             if (requiresCorroboration &&
                 minimumPageReads >= 2 &&

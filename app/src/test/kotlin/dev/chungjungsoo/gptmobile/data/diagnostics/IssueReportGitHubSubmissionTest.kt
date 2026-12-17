@@ -86,6 +86,23 @@ class IssueReportGitHubSubmissionTest {
         assertEquals(listOf("GET", "POST", "GET"), methods)
     }
 
+    @Test fun repositorySearchRequiresMatchingAuthorAndApprovedPayload() {
+        val owner = report.copy(title = "Voice playback stopped during response", description = "First reproduction.")
+        val newer = owner.copy(reportId = "93d84431-c695-4ff4-973b-3a80d63d5993", title = "The voice playback stops during response")
+        val body = IssueReportGitHubSubmission.render(owner, owner.approvedPayload()).getValue("body")
+        var author = 42
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/search/issues", request.url.encodedPath)
+            val issue = JsonObject(receipt(account = author, body = body) + ("state" to JsonPrimitive("open")))
+            response(request, 200, """{"items":[$issue]}""")
+        }.build()
+        val submission = IssueReportGitHubSubmission(client)
+        assertEquals(IssueReportOutbox.GroupTarget(742, owner.reportId), submission.discoverGroup(newer, route, "fixture-token"))
+        author = 43
+        assertEquals(null, submission.discoverGroup(newer, route, "fixture-token"))
+    }
+
     @Test fun groupingDoesNotCombineGenericOrUnrelatedReportsOrAnotherAccount() {
         val first = report.copy(title = "Voice playback stopped", description = "First report.")
         val second = first.copy(title = "The voice playback stops", description = "Another device.")

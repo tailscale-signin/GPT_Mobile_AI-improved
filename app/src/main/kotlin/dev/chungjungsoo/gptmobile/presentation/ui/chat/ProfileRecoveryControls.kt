@@ -33,6 +33,7 @@ internal fun profileRecoveryKind(category: String, details: String): ProfileReco
     dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details)?.action == dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.Action.SETTINGS -> ProfileRecoveryKind.SETTINGS
     dev.chungjungsoo.gptmobile.data.github.ExecutionRecoveryGuidance.from(category, details) != null -> ProfileRecoveryKind.CHECKPOINT
     category in setOf("BILLING_UNAVAILABLE", "SOURCE_PAYMENT_REQUIRED") || Regex("\\bBILLING_UNAVAILABLE\\b").containsMatchIn(details) -> ProfileRecoveryKind.BILLING
+    dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries.any { it.name == category } -> ProfileRecoveryKind.SETTINGS
     category == "GITHUB_TOOL_CONTEXT_BUDGET" -> ProfileRecoveryKind.SETTINGS
     category.isSelectedModelBlocker() -> ProfileRecoveryKind.MODEL
     Regex("\\bREASONING_(?:ON_UNSUPPORTED|OFF_UNSUPPORTED|CAPABILITY_[A-Z_]+)\\b").containsMatchIn(details) -> ProfileRecoveryKind.REASONING

@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileFailureRecordTest {
+    @Test fun providerReadinessFailuresRemainDistinctFromPrivacyRejections() {
+        for (reason in dev.chungjungsoo.gptmobile.data.repository.ProviderReadinessFailure.entries) {
+            val failure = ProfileFailureRecord.fromProvider(reason.guidance, reason.name)
+            assertEquals(reason.name, failure.category)
+            assertFalse(failure.retryAllowed)
+        }
+    }
+
     @Test fun answerValidationFailureSurvivesStorageWithoutGrantingRetryOrBorrowingProviderText() {
         for (code in listOf("ANSWER_REQUEST_UNSATISFIED", "ANSWER_REWRITE_UNAVAILABLE", "ANSWER_REWRITE_REQUESTED_TOOLS")) {
             val details = kotlinx.serialization.json.Json.parseToJsonElement("""{"failed_stage":"answer_review","failure_origin":"APPLICATION","retryable":false,"logical_continuation_allowed":false}""") as kotlinx.serialization.json.JsonObject

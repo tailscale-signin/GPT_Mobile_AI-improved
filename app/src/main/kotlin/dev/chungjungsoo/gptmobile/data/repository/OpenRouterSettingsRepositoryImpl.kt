@@ -35,8 +35,11 @@ class OpenRouterSettingsRepositoryImpl @Inject constructor(
 
     override suspend fun loadSettings(connectionUid: String): OpenRouterSettings = lock.withLock { load(connectionUid) }
     private suspend fun load(uid: String): OpenRouterSettings {
-        val connection = requireNotNull(settingRepository.getProviderConnection(uid)) { "Connection unavailable" }
-        require(connection.compatibleType == ClientType.OPENROUTER)
+        val connection = settingRepository.getProviderConnection(uid)
+            ?: throw ProviderReadinessException(ProviderReadinessFailure.PROVIDER_CONNECTION_MISSING)
+        if (connection.compatibleType != ClientType.OPENROUTER) {
+            throw ProviderReadinessException(ProviderReadinessFailure.PROVIDER_CONFIGURATION_UNVERIFIED)
+        }
         var preferences = dataStore.data.first()
         if (preferences[key(uid)] == null &&
             preferences[LEGACY] != null &&

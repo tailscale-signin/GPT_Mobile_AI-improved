@@ -399,6 +399,8 @@ class SettingRepositoryImpl @Inject constructor(
                     storeVerified(secretRef, plaintext)
                     platformV2Dao.editPlatform(platform.copy(token = null, secretRef = secretRef))
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 add(SecretMigrationError(source, error.message ?: "Credential migration failed."))
             }
@@ -410,6 +412,8 @@ class SettingRepositoryImpl @Inject constructor(
             try {
                 storeVerified(legacySecretRef(apiType), plaintext)
                 settingDataSource.clearToken(apiType)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 add(SecretMigrationError(source, error.message ?: "Credential migration failed."))
             }
@@ -525,10 +529,19 @@ class SettingRepositoryImpl @Inject constructor(
         providerConnectionDao.getConnection(uid)
 
     override suspend fun getProviderCredentials(uid: String): String? {
-        val connection = checkNotNull(providerConnectionDao.getConnection(uid)) { "Provider connection is unavailable" }
+        val connection = providerConnectionDao.getConnection(uid)
+            ?: throw ProviderReadinessException(ProviderReadinessFailure.PROVIDER_CONNECTION_MISSING)
         if (connection.compatibleType == ClientType.FREE) return null
-        val reference = connection.secretRef ?: return null
-        return checkNotNull(readSecret(reference)) { "Saved provider credentials are unavailable" }
+        val reference = connection.secretRef?.takeIf { it.isNotBlank() } ?: return null
+        return try {
+            readSecret(reference) ?: throw ProviderReadinessException(ProviderReadinessFailure.CREDENTIAL_REFERENCE_MISSING)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: ProviderReadinessException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw ProviderReadinessException(ProviderReadinessFailure.CREDENTIAL_VAULT_UNAVAILABLE, failure)
+        }
     }
 
     override suspend fun addProviderConnection(
@@ -558,12 +571,35 @@ class SettingRepositoryImpl @Inject constructor(
         val existing = checkNotNull(providerConnectionDao.getConnection(connection.uid)) { "Connection unavailable" }
         val changedAccount = connection.apiUrl != existing.apiUrl || credential != null
         if (changedAccount) walletLocal?.invalidateConnection(connection.uid)
+        // Write replacements under a fresh reference. A failed database commit must
+        // leave the previous credential usable and must not delete its vault record.
+        val replacementRef = credential?.takeIf { it.isNotBlank() }?.let { "connection_" + java.util.UUID.randomUUID().toString() }
         val base = connection.copy(
-            secretRef = connection.secretRef ?: existing.secretRef,
+            secretRef = when {
+                credential != null -> replacementRef
+                else -> existing.secretRef
+            },
             updatedAt = System.currentTimeMillis() / 1000
         )
-        val secured = secureProviderConnection(base, credential)
-        providerConnectionDao.upsert(secured)
+        val secured = try {
+            secureProviderConnection(base, credential).also { providerConnectionDao.upsert(it) }
+        } catch (failure: Exception) {
+            replacementRef?.takeIf { it != existing.secretRef }?.let { reference ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    // A cancelled database call can have committed before returning.
+                    // Delete only when the persisted binding proves it was not adopted.
+                    val current = runCatching { providerConnectionDao.getConnection(connection.uid) }
+                    if (current.isSuccess && current.getOrNull()?.secretRef != reference) {
+                        runCatching { secretVault.delete(reference) }
+                    }
+                }
+            }
+            throw failure
+        }
+        if (existing.secretRef != null && existing.secretRef != secured.secretRef) {
+            // The new binding is already committed. Cleanup failure must not roll it back.
+            runCatching { secretVault.delete(existing.secretRef) }
+        }
         if (changedAccount) walletLocal?.invalidateConnection(connection.uid)
         invalidatePlatformCache()
         return secured

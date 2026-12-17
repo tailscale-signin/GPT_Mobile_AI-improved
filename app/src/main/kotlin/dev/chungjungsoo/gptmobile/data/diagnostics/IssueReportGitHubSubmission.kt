@@ -93,6 +93,39 @@ internal class IssueReportGitHubSubmission(
         }
     }
 
+    /** Search only approved app reports in the fixed destination and verify their author and payload. */
+    fun discoverGroup(report: IssueReport, route: IssueReportRoute, token: String): IssueReportOutbox.GroupTarget? {
+        val terms = IssueReportGrouping.searchTerms(report)
+        if (terms.isEmpty()) return null
+        val url = "https://api.github.com/search/issues".toHttpUrl().newBuilder()
+            .addQueryParameter("q", "repo:$REPOSITORY is:issue is:open in:body \"gpt-mobile-report\" " + terms.joinToString(" "))
+            .addQueryParameter("per_page", "100").build()
+        client.newCall(request(url.toString(), token).get().build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Report search unavailable")
+            val result = readBounded(response.body) as? JsonObject ?: throw IOException("Invalid report search")
+            val items = result["items"] as? JsonArray ?: throw IOException("Invalid report search")
+            for (item in items) {
+                val issue = item as? JsonObject ?: continue
+                if ("pull_request" in issue || issue["state"] != JsonPrimitive("open") || !sameAuthor(issue, route)) continue
+                val number = (issue["number"] as? JsonPrimitive)?.intOrNull ?: continue
+                if (issue["url"] != JsonPrimitive("$API_REPOSITORY/issues/$number")) continue
+                val body = (issue["body"] as? JsonPrimitive)?.contentOrNull ?: continue
+                val marker = body.lineSequence().firstOrNull { it.startsWith("<!-- gpt-mobile-report:") && it.endsWith(" -->") } ?: continue
+                val id = marker.removePrefix("<!-- gpt-mobile-report:").removeSuffix(" -->")
+                val target = IssueReportOutbox.GroupTarget(number, id)
+                if (!target.valid()) continue
+                val payload = body.substringAfter("### Approved app report\n\n", "").substringBefore("\n\n<!-- gpt-mobile-report:")
+                    .lineSequence().mapNotNull { it.takeIf { line -> line.startsWith("    ") }?.removePrefix("    ") }.joinToString("\n")
+                val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                if ("<!-- approved-payload-sha256:$digest -->" !in body.lineSequence()) continue
+                val previous = runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), payload) }.getOrNull() ?: continue
+                if (previous.reportId == id && runCatching { previous.approvedPayload() }.isSuccess &&
+                    IssueReportGrouping.sameTopic(report, previous)) return target
+            }
+        }
+        return null
+    }
+
     private fun isOpenGroup(target: IssueReportOutbox.GroupTarget, route: IssueReportRoute, token: String): Boolean {
         require(target.valid())
         client.newCall(request("$API_REPOSITORY/issues/${target.number}", token).get().build()).execute().use { response ->

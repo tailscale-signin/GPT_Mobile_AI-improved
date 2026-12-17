@@ -58,16 +58,30 @@ internal object IssueReportGrouping {
 
     fun sameTopic(first: IssueReport, second: IssueReport): Boolean {
         val key = topic(first) ?: return false
-        return key == topic(second)
+        if (key == topic(second)) return true
+        if (first.source != "manual" || second.source != "manual") return false
+        val a = words(first.title.orEmpty()).toSet() - generic
+        val b = words(second.title.orEmpty()).toSet() - generic
+        // Require substantial shared content and identical numeric/negative qualifiers.
+        fun qualifiers(words: Set<String>) = words.filter { word -> word.any(Char::isDigit) || word in setOf("no", "not", "never", "without", "disable", "enable") }.toSet()
+        val shared = a intersect b
+        return shared.size >= 4 && qualifiers(a) == qualifiers(b) &&
+            shared.size.toDouble() / (a union b).size >= 0.8
+    }
+
+    fun searchTerms(report: IssueReport): List<String> = when (report.source) {
+        "debug" -> listOfNotNull(report.errorCode?.takeIf { it.matches(Regex("[A-Z][A-Z0-9_]{3,80}")) })
+        "manual" -> words(report.title.orEmpty()).filter { it.length >= 4 && it !in generic }.distinct().take(4)
+        else -> emptyList()
     }
 
     data class Match(val target: IssueReportOutbox.GroupTarget? = null, val awaitingCanonical: Boolean = false)
 
     fun find(entry: IssueReportOutbox.Entry, history: List<IssueReportOutbox.Entry>): Match {
         val current = report(entry) ?: return Match()
-        val key = topic(current) ?: return Match()
+        if (topic(current) == null) return Match()
         val matching = history.filter {
-            it.reportId != entry.reportId && it.route == entry.route && report(it)?.let(::topic) == key
+            it.reportId != entry.reportId && it.route == entry.route && report(it)?.let { other -> sameTopic(current, other) } == true
         }
         matching.filter { it.state == IssueReportOutbox.State.SENT }.sortedByDescending { it.updatedAtMillis }.firstNotNullOfOrNull {
             it.groupTarget ?: it.issueNumber?.takeIf { number -> number > 0 }?.let { number -> IssueReportOutbox.GroupTarget(number, it.reportId) }

@@ -13,6 +13,7 @@ import dev.chungjungsoo.gptmobile.data.repository.ToolConnectionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 
 /** No credential enters an outbox, report body, URL, log or WorkManager request. */
 @Singleton
@@ -32,7 +33,12 @@ class IssueReportRouting @Inject constructor(
         }
     }
 
-    internal suspend fun send(outbox: IssueReportOutbox, reportId: String): IssueReportSubmission.Outcome {
+    private val submissionLock = kotlinx.coroutines.sync.Mutex()
+
+    internal suspend fun send(outbox: IssueReportOutbox, reportId: String): IssueReportSubmission.Outcome =
+        submissionLock.withLock { sendLocked(outbox, reportId) }
+
+    private suspend fun sendLocked(outbox: IssueReportOutbox, reportId: String): IssueReportSubmission.Outcome {
         val entry = checkNotNull(outbox.load(reportId))
         val route = entry.route ?: return IssueReportSubmission.Failure(if (entry.mayHaveBeenSubmitted) "REPORT_LEGACY_DESTINATION_UNKNOWN" else "REPORT_DESTINATION_REQUIRED", retryable = !entry.mayHaveBeenSubmitted, automaticRetry = false)
         return when (route.kind) {
@@ -60,7 +66,21 @@ class IssueReportRouting @Inject constructor(
                 }
                 val group = if (entry.mayHaveBeenSubmitted) IssueReportGrouping.Match() else IssueReportGrouping.find(entry, outbox.entries())
                 if (group.awaitingCanonical) return IssueReportSubmission.Failure("REPORT_GITHUB_CONFIRMATION_PENDING", retryable = true)
-                IssueReportGitHubSubmission().sendGrouped(entry, token, group.target) { target -> outbox.dispatching(reportId, route, target) }
+                val submission = IssueReportGitHubSubmission()
+                val target = if (entry.mayHaveBeenSubmitted || group.target != null) group.target else {
+                    val report = runCatching { IssueReport.json.decodeFromString(IssueReport.serializer(), entry.payload) }.getOrNull()
+                        ?: return IssueReportSubmission.Failure("REPORT_PAYLOAD_INVALID", retryable = false)
+                    try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { submission.discoverGroup(report, route, token) }
+                    } catch (_: java.io.IOException) {
+                        return IssueReportSubmission.Failure("REPORT_GITHUB_CONFIRMATION_PENDING", retryable = true)
+                    } catch (_: kotlinx.serialization.SerializationException) {
+                        return IssueReportSubmission.Failure("REPORT_GITHUB_CONFIRMATION_PENDING", retryable = true)
+                    }
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    submission.sendGrouped(entry, token, target) { selected -> outbox.dispatching(reportId, route, selected) }
+                }
             }
         }
     }

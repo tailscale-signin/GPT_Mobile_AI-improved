@@ -2515,8 +2515,12 @@ class ChatRepositoryImpl(
             emit(failure.asApiError(runId, platform.uid))
             emit(ApiState.Done)
             return@privateChat
-        } catch (failure: IllegalStateException) {
-            emit(preflightError("PRIVACY_CONFIGURATION", "The selected profile could not verify its privacy configuration. Review the provider and model settings before retrying.", "provider_admission", failure, "RETRY_AFTER_CONFIGURATION_CHANGE"))
+        } catch (failure: ProviderReadinessException) {
+            emit(failure.asApiError(runId))
+            emit(ApiState.Done)
+            return@privateChat
+        } catch (failure: Exception) {
+            emit(ProviderReadinessException(ProviderReadinessFailure.PROVIDER_CONFIGURATION_UNVERIFIED, failure).asApiError(runId))
             emit(ApiState.Done)
             return@privateChat
         }
@@ -2564,6 +2568,9 @@ class ChatRepositoryImpl(
         if (platform.compatibleType != ClientType.OPENROUTER || privacyPreflight == null) return@withContext
         val settings = platform.providerConnectionUid?.let { openRouterSettingsRepository?.loadSettings(it) }
             ?: dev.chungjungsoo.gptmobile.domain.model.OpenRouterSettings(apiKey = "")
+        if (platform.providerConnectionUid != null && settings.apiKey.isBlank()) {
+            throw ProviderReadinessException(ProviderReadinessFailure.CREDENTIAL_REFERENCE_MISSING)
+        }
         val (_, override) = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.decodeProfile(platform.openRouterRouting)
         val policy = dev.chungjungsoo.gptmobile.data.openrouter.OpenRouterPolicy.resolve(settings.routing, override)
         val keys = dev.chungjungsoo.gptmobile.data.network.ApiCredentialRotator.parseKeys(platform.token).ifEmpty { listOf("") }

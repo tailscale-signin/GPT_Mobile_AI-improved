@@ -42,7 +42,7 @@ internal object ToolReconciliationEvidence {
     fun completionFailure(hasUnresolvedOutcome: Boolean, observations: Collection<JsonObject>, transportComplete: Boolean, answerPresent: Boolean): ProviderEvent.Failed? {
         if (!hasUnresolvedOutcome) return null
         return ProviderEvent.Failed(
-            "Some operations still require reconciliation. Available answer text and successful results are retained; the task remains incomplete.",
+            "Some operations still require reconciliation (${observations.size.coerceAtMost(1024)} tracked). Available answer text and successful results are retained; the task remains incomplete. Inspect the original operation receipts or remote state before retrying; an unknown write must not be repeated.",
             errorCode = "RECONCILIATION_REQUIRED",
             taskOutcome = "PARTIAL",
             transportComplete = transportComplete,

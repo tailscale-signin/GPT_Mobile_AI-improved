@@ -28,6 +28,28 @@ class CapturedExtractionTest(unittest.TestCase):
         changed, _ = Extractor().extract(self.response(html.replace(b"water quality", b"water temperature")), "scope", threading.Event())
         self.assertNotEqual(document["documentRevision"], changed["documentRevision"])
 
+    def test_structured_json_preserves_captured_text_without_network(self):
+        body = b'{"sample":42,"items":[true,null]}'
+        document, links = Extractor().extract(self.response(body, "application/json"), "scope", threading.Event())
+        self.assertEqual(body.decode(), document["text"])
+        self.assertEqual("structured_json", document["method"])
+        self.assertEqual("json", document["engine"])
+        self.assertEqual(digest(body), document["artifactHash"])
+        self.assertEqual([], links)
+
+    def test_invalid_json_is_not_published(self):
+        for body in (b'{"unfinished":', b'{"invalid":NaN}'):
+            with self.assertRaises(CrawlerError) as caught:
+                Extractor().extract(self.response(body, "application/problem+json"), "scope", threading.Event())
+            self.assertEqual("PARSE_FAILED", caught.exception.code)
+
+    def test_payment_required_is_a_typed_source_refusal(self):
+        response = CapturedResponse("https://example.org/article", "https://example.org/article", 402,
+                                    {"content-type": "text/plain"}, b"Payment required", ("attempt",))
+        with self.assertRaises(CrawlerError) as caught:
+            Extractor().extract(response, "scope", threading.Event())
+        self.assertEqual("SOURCE_PAYMENT_REQUIRED", caught.exception.code)
+
     def test_login_wall_is_not_published_as_evidence(self):
         with self.assertRaises(CrawlerError) as caught:
             Extractor().extract(self.response(b'<html><title>Sign in</title><input type="password"></html>'), "scope", threading.Event())

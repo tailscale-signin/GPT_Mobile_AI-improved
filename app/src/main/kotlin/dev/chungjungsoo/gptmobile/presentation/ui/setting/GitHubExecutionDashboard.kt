@@ -321,13 +321,59 @@ internal fun GitHubExecutionDashboard(
                             TextButton(onClick = { statusModel.refresh() }, modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text("Refresh checks")
                             }
-                            current.take(8).forEach { row ->
-                                var expanded by rememberSaveable(row.id) { mutableStateOf(false) }
-                                TextButton(onClick = { expanded = !expanded }) { Text("${row.title} · ${row.status}") }
-                                if (expanded) {
-                                    Text("Run ${row.runId ?: row.id} · attempt ${row.attempt}")
-                                    TextButton(onClick = { open(row.url) }) { Text("Open logs") }
+                            var runLimit by rememberSaveable(selection.fullName, headSha) { mutableStateOf(8) }
+                            val ordered = current.sortedByDescending { it.status in setOf("failure", "timed_out", "action_required", "startup_failure") }
+                            ordered.take(runLimit).forEach { row ->
+                                androidx.compose.runtime.key(row.id, row.attempt) {
+                                    val expanded = row.id in live.expanded
+                                    TextButton(onClick = { statusModel.expand(row.id) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            GitHubStatusLight(row.status)
+                                            Text("${row.title} · ${row.status}")
+                                        }
+                                    }
+                                    if (expanded) {
+                                        Text("Run ${row.runId ?: row.id} · attempt ${row.attempt}")
+                                        TextButton(onClick = { open(row.url) }) { Text("Open logs") }
+                                        val jobs = live.rows.filter {
+                                            it.parentId == row.id &&
+                                                it.attempt == row.attempt &&
+                                                it.headSha.equals(row.headSha, true)
+                                        }
+                                        var jobLimit by rememberSaveable(row.id, row.attempt) { mutableStateOf(8) }
+                                        if (jobs.isEmpty()) Text("No jobs observed for this attempt yet")
+                                        jobs.take(jobLimit).forEach { child ->
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                            ) {
+                                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        GitHubStatusLight(child.status)
+                                                        Text(redactLogMessage(child.title), style = MaterialTheme.typography.titleSmall)
+                                                    }
+                                                    Text(child.status, style = MaterialTheme.typography.labelMedium)
+                                                    child.stepDetails.take(12).forEach { step ->
+                                                        Text(redactLogMessage(step.take(400)), style = MaterialTheme.typography.bodySmall)
+                                                    }
+                                                    if (child.stepDetails.size > 12) Text("Additional steps available in job logs")
+                                                    TextButton(onClick = { open(child.url) }) { Text("Open job logs") }
+                                                }
+                                            }
+                                        }
+                                        if (jobs.size > jobLimit) {
+                                            TextButton(onClick = { jobLimit += 8 }) { Text("Show more observed jobs") }
+                                        }
+                                        if (row.id in live.moreJobs) {
+                                            TextButton(onClick = { statusModel.moreJobs(row.id) }) { Text("Load more jobs · results incomplete") }
+                                        }
+                                    }
                                 }
+                            }
+                            if (ordered.size > runLimit) {
+                                TextButton(onClick = { runLimit += 8 }) { Text("Show more observed runs") }
                             }
                             live.error?.let { Text("Check refresh failed", color = MaterialTheme.colorScheme.error) }
                             TextButton(onClick = { details = !details }) {

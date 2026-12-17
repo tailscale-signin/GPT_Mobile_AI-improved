@@ -36,4 +36,16 @@ class StatisticalAnswerDatasetTest {
         val constant = scatter.copy(rows = listOf(listOf("1", "4"))).statisticalScale(listOf(0))
         assertEquals(0.5f, constant.position(AnswerDataset.number("1")!!), 0.00001f)
     }
+    @Test fun uncertaintyBandRequiresCompleteOrderedBoundsAndMultipleObservations() {
+        val band = interval.copy(type = "band")
+        assertEquals(band, AnswerDataset.parse(Json.encodeToString(band)))
+        assertNull(AnswerDataset.parse(Json.encodeToString(band.copy(rows = band.rows.take(1)))))
+        val reversed = band.copy(rows = listOf(band.rows[0], listOf("B", "4", "5", "6")))
+        assertNull(AnswerDataset.parse(Json.encodeToString(reversed)))
+    }
+
+    @Test fun directPlotRequestsRequireNativeGraphButCodeExamplesDoNot() {
+        assertTrue(AnswerDataset.requiresGraph("Plot the results"))
+        assertTrue(!AnswerDataset.requiresGraph("Plot this using example code"))
+    }
 }

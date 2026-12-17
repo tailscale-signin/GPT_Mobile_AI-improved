@@ -109,13 +109,24 @@ class GitHubExecutionProjectionTest {
             headSha = context.commitSha,
             acceptance = listOf(
                 GatewayEngineeringAcceptance("r1", listOf("a.kt"), listOf("check")),
-                GatewayEngineeringAcceptance("r2", listOf("b.kt"), listOf("check"))
+                GatewayEngineeringAcceptance("r2", listOf("b.kt"), listOf("check")),
+                GatewayEngineeringAcceptance("r3", listOf("c.kt"), listOf("check"))
             ),
             completionVerification = verification
         )
-        assertEquals(1, projectExecutionDashboard(state, job, context.commitSha).verifiedRequirements)
-        assertNull(projectExecutionDashboard(state, job.copy(branch = "other"), context.commitSha).verifiedRequirements)
-        assertNull(projectExecutionDashboard(state, job, "b".repeat(40)).verifiedRequirements)
+        val result = projectExecutionDashboard(state, job, context.commitSha)
+        assertEquals(1, result.verifiedRequirements)
+        assertEquals(3, result.totalRequirements)
+        assertEquals(
+            listOf(DashboardRequirementStatus.CONFLICTING, DashboardRequirementStatus.VERIFIED, DashboardRequirementStatus.UNOBSERVED),
+            result.requirements.map { it.status }
+        )
+        val wrongBranch = projectExecutionDashboard(state, job.copy(branch = "other"), context.commitSha)
+        assertNull(wrongBranch.verifiedRequirements)
+        assertTrue(wrongBranch.requirements.isEmpty())
+        val stale = projectExecutionDashboard(state, job, "b".repeat(40))
+        assertNull(stale.verifiedRequirements)
+        assertTrue(stale.requirements.all { it.status == DashboardRequirementStatus.UNBOUND })
     }
 
     @Test fun headMovementMarksEvidenceStale() {

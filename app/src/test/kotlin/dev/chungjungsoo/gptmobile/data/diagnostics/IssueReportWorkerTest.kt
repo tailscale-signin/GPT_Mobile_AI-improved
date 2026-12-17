@@ -340,7 +340,7 @@ class IssueReportWorkerTest {
                 finish.complete(Unit)
                 withTimeout(5000) { model.saving.first { !it } }
                 assertFalse(model.manual.value)
-                assertNull(model.submission.value)
+                assertNull(model.submissionPresentation.value)
                 assertEquals(saved.payload, IssueReportOutbox.forContext(context).load(saved.reportId)?.payload)
                 assertTrue(model.reports.value.any { it.reportId == saved.reportId })
             } finally {
@@ -371,11 +371,11 @@ class IssueReportWorkerTest {
                 model.submitManual(preview, IssueReportViewModel.ManualDraft(title = "New report", description = "Approved new contents"), route)
                 withTimeout(5000) { accepted.await() }
                 model.selectReport(other.reportId)
-                withTimeout(5000) { model.submission.first { it?.reportId == other.reportId } }
+                withTimeout(5000) { model.submissionPresentation.first { it?.report?.reportId == other.reportId } }
                 finish.complete(Unit)
                 withTimeout(5000) { model.saving.first { !it } }
-                assertEquals(other.reportId, model.submission.value?.reportId)
-                assertEquals(IssueReportOutbox.State.SENT, model.submission.value?.state)
+                assertEquals(other.reportId, model.submissionPresentation.value?.report?.reportId)
+                assertEquals(IssueReportOutbox.State.SENT, model.submissionPresentation.value?.report?.state)
                 assertEquals(preview.reportId, outbox.load(preview.reportId)?.reportId)
             } finally {
                 finish.complete(Unit)
@@ -390,20 +390,20 @@ class IssueReportWorkerTest {
             model.openManual()
             val preview = requireNotNull(model.manualPreview.value)
             model.submitManual(preview, IssueReportViewModel.ManualDraft(title = "New report", description = "Approved contents"), route)
-            withTimeout(5000) { model.submission.first { it?.reportId == preview.reportId } }
+            withTimeout(5000) { model.submissionPresentation.first { it?.report?.reportId == preview.reportId } }
             val outbox = IssueReportOutbox.forContext(context)
             outbox.sent(preview.reportId, 456)
             changes.emit(emptyList())
             withTimeout(5000) { model.reports.first { rows -> rows.any { it.reportId == preview.reportId && it.state == IssueReportOutbox.State.SENT } } }
-            withTimeout(5000) { model.submission.first { it == null } }
+            withTimeout(5000) { model.submissionPresentation.first { it == null } }
             assertFalse(model.manual.value)
             model.selectReport(preview.reportId)
-            assertEquals(456, withTimeout(5000) { model.submission.first { it?.state == IssueReportOutbox.State.SENT } }?.issueNumber)
+            assertEquals(456, withTimeout(5000) { model.submissionPresentation.first { it?.report?.state == IssueReportOutbox.State.SENT } }?.report?.issueNumber)
             val updated = outbox.sent(preview.reportId, 456)
             changes.emit(emptyList())
             withTimeout(5000) { model.reports.first { rows -> rows.any { it.reportId == preview.reportId && it.updatedAtMillis == updated.updatedAtMillis } } }
-            assertEquals(preview.reportId, model.submission.value?.reportId)
-            assertEquals(IssueReportOutbox.State.SENT, model.submission.value?.state)
+            assertEquals(preview.reportId, model.submissionPresentation.value?.report?.reportId)
+            assertEquals(IssueReportOutbox.State.SENT, model.submissionPresentation.value?.report?.state)
         }
     }
 
@@ -428,7 +428,7 @@ class IssueReportWorkerTest {
                 model.closeSubmission()
                 finish.complete(Unit)
                 withTimeout(5000) { model.saving.first { !it } }
-                assertNull(model.submission.value)
+                assertNull(model.submissionPresentation.value)
                 assertEquals(IssueReportOutbox.State.QUEUED, outbox.load(report.reportId)?.state)
             } finally {
                 finish.complete(Unit)
@@ -452,7 +452,7 @@ class IssueReportWorkerTest {
                 assertTrue(model.manual.value)
                 assertEquals(draft, model.draft.value)
                 assertEquals(preview.reportId, model.manualPreview.value?.reportId)
-                assertNull(model.submission.value)
+                assertNull(model.submissionPresentation.value)
                 assertFalse(model.saving.value)
             } finally {
                 unmockkObject(IssueReportWorker.Companion)

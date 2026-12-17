@@ -8959,7 +8959,7 @@ class ChatRepositoryImpl(
                                 )
                             }
                             val role = if (visibleOutputRepair) dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE else dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.CONTINUATION_ROLE
-                            val allowance = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, role)
+                            val allowance = dev.chungjungsoo.gptmobile.data.github.GitHubStageBudget.resolve(capacity, resolvedOutputCap, role, chatToolConfig?.intelligenceEffort)
                             require(allowance.output > 0) { "CONTINUATION_CONTEXT_CAPACITY: No output allowance remains." }
                             val instruction = if (visibleOutputRepair) {
                                 "Visible-output recovery: the previous attempt ended without a usable answer or tool action. This is the one bounded repair from the accepted task and retained receipts. Choose one next deliverable: a concise verified finding with receipt references, one indispensable authorized tool call, or a precise blocker with the useful partial result. Begin that deliverable directly and keep any remaining work explicit. Keep ${allowance.visibleOutput} tokens of the existing output allowance available for visible work; a shorter useful response is sufficient. Focus reasoning on selecting this next deliverable. Do not restart broad investigation, repeat completed operations, or claim unverified completion. Retain the accepted reasoning policy, output cap, permissions and repository identity."

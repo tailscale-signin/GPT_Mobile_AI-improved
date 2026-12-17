@@ -127,7 +127,7 @@ class IssueReportRoutingTest {
             every { anyConstructed<IssueReportGitHubSubmission>().sendGrouped(any(), any(), any(), any()) } answers {
                 assertEquals(route, firstArg<IssueReportOutbox.Entry>().route)
                 assertEquals("fixture-credential", secondArg<String>())
-                fourthArg<(IssueReportOutbox.GroupTarget?) -> Unit>().invoke(null)
+                arg<(IssueReportOutbox.GroupTarget?) -> Unit>(3).invoke(null)
                 assertTrue(requireNotNull(outbox.load(report.reportId)).mayHaveBeenSubmitted)
                 IssueReportSubmission.Confirmed(742)
             }

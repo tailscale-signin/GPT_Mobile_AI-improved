@@ -32,8 +32,8 @@ class GitHubStageBudgetTest {
     @Test fun visibleRecoveryReservesOutputWithinCapsAndRetainsUsefulEvidenceCapacity() {
         val normal = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.CONTINUATION_ROLE)
         val repair = GitHubStageBudget.resolve(65536, 16384, GitHubStageBudget.VISIBLE_OUTPUT_REPAIR_ROLE)
-        assertEquals(1024, normal.output)
-        assertEquals(512, normal.visibleOutput)
+        assertEquals(16384, normal.output)
+        assertEquals(4096, normal.visibleOutput)
         assertEquals(8192, normal.input)
         assertEquals(16384, repair.output)
         assertEquals(4096, repair.visibleOutput)
@@ -53,6 +53,18 @@ class GitHubStageBudgetTest {
                     if (role == GitHubStageBudget.CONTINUATION_ROLE) assertTrue(allowance.input <= 8192)
                 }
             }
+        }
+    }
+
+    @Test fun continuationUsesAcceptedEffortWithinHardLimits() {
+        val targets = listOf(768, 1536, 4096, 8192, 16384)
+        for ((effort, target) in dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.entries.zip(targets)) {
+            val role = GitHubStageBudget.CONTINUATION_ROLE
+            val allowance = GitHubStageBudget.resolve(131072, null, role, effort)
+            assertEquals(target, allowance.output)
+            assertTrue(allowance.visibleOutput in 1..allowance.output / 2)
+            assertEquals(minOf(target, 600), GitHubStageBudget.resolve(131072, 600, role, effort).output)
+            assertTrue(GitHubStageBudget.resolve(4096, null, role, effort).output <= 1024)
         }
     }
 

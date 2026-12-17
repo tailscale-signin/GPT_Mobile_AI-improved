@@ -15,6 +15,11 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
     enum class DeliveryEvidence { NOT_DISPATCHED, MAY_HAVE_BEEN_SUBMITTED, CONFIRMED }
 
     @Serializable
+    data class GroupTarget(val number: Int, val ownerReportId: String) {
+        fun valid(): Boolean = number > 0 && REPORT_ID.matches(ownerReportId)
+    }
+
+    @Serializable
     data class Entry(
         val reportId: String,
         val payload: String,
@@ -32,7 +37,8 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
         val updatedAtMillis: Long,
         val route: IssueReportRoute? = null,
         val deliveryEvidence: DeliveryEvidence? = null,
-        val batchSnapshot: IssueReportBatchSnapshot? = null
+        val batchSnapshot: IssueReportBatchSnapshot? = null,
+        val groupTarget: GroupTarget? = null
     ) {
         val receiptKey: String get() = "$reportId:$updatedAtMillis:${state.name}"
 
@@ -82,6 +88,7 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
                 check((report.batch == null || it.batchSnapshot != null) && (it.batchSnapshot == null || it.batchSnapshot.report == report && it.batchSnapshot.valid())) { "Saved incident evidence changed" }
                 check(it.state != State.SENT || (it.issueNumber ?: 0) > 0) { "Saved report receipt is invalid" }
                 check(it.route == null || it.route.valid()) { "Saved report destination is invalid" }
+                check(it.groupTarget == null || it.route?.kind == IssueReportRoute.Kind.GITHUB && it.groupTarget.valid() && it.groupTarget.ownerReportId != it.reportId) { "Saved report group is invalid" }
             }
         }
     }
@@ -99,14 +106,15 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
     fun bindRoute(reportId: String, route: IssueReportRoute): Entry = update(reportId) {
         require(route.valid()) { "Report destination is invalid" }
         check(it.route == route || !it.mayHaveBeenSubmitted) { "An uncertain report must keep its approved destination and account" }
-        it.copy(route = route)
+        it.copy(route = route, groupTarget = it.groupTarget.takeIf { _ -> it.route == route })
     }
 
     /** Durable before any write bytes leave the app, including cancellation/process death. */
-    fun dispatching(reportId: String, expectedRoute: IssueReportRoute? = null): Entry = update(reportId) {
+    fun dispatching(reportId: String, expectedRoute: IssueReportRoute? = null, groupTarget: GroupTarget? = null): Entry = update(reportId) {
         check(expectedRoute == null || it.route == expectedRoute) { "Approved report destination changed before dispatch" }
         check(it.route?.kind != IssueReportRoute.Kind.GITHUB || !it.mayHaveBeenSubmitted) { "An uncertain GitHub create may only be reconciled" }
-        it.copy(deliveryEvidence = DeliveryEvidence.MAY_HAVE_BEEN_SUBMITTED)
+        require(groupTarget == null || it.route?.kind == IssueReportRoute.Kind.GITHUB && groupTarget.valid() && groupTarget.ownerReportId != reportId)
+        it.copy(deliveryEvidence = DeliveryEvidence.MAY_HAVE_BEEN_SUBMITTED, groupTarget = groupTarget)
     }
 
     fun sent(reportId: String, number: Int): Entry = synchronized(lock) {
@@ -131,7 +139,8 @@ internal class IssueReportOutbox(private val directory: File, private val now: (
             httpStatus = failure.httpStatus,
             retryable = failure.retryable,
             retryNotBeforeMillis = maxOf(it.retryNotBeforeMillis, failure.retryNotBeforeMillis ?: 0),
-            deliveryEvidence = if (failure.creationRejected && it.route?.kind == IssueReportRoute.Kind.GITHUB) DeliveryEvidence.NOT_DISPATCHED else it.deliveryEvidence
+            deliveryEvidence = if (failure.creationRejected && it.route?.kind == IssueReportRoute.Kind.GITHUB) DeliveryEvidence.NOT_DISPATCHED else it.deliveryEvidence,
+            groupTarget = if (failure.creationRejected && it.route?.kind == IssueReportRoute.Kind.GITHUB) null else it.groupTarget
         )
     }
 

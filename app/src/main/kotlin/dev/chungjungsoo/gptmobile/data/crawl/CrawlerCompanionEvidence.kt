@@ -40,7 +40,8 @@ internal object CrawlerCompanionEvidence {
                 end = requireNotNull(next)
             }
         }
-        val truncated = (evidence["outputTruncated"] as? JsonPrimitive)?.booleanOrNull != false || first["retrievalStatus"] == JsonPrimitive("partial") || (first["storedCharacters"] as? JsonPrimitive)?.intOrNull != end
+        val discoveryOnly = (first["coverage"] as? JsonObject)?.get("discoveryOnly") == JsonPrimitive(true)
+        val truncated = discoveryOnly || (evidence["outputTruncated"] as? JsonPrimitive)?.booleanOrNull != false || first["retrievalStatus"] == JsonPrimitive("partial") || (first["storedCharacters"] as? JsonPrimitive)?.intOrNull != end
         return buildJsonObject {
             put("url", first["resolvedUrl"] ?: JsonPrimitive(url))
             put("title", first["title"] ?: JsonPrimitive(""))
@@ -56,6 +57,7 @@ internal object CrawlerCompanionEvidence {
                 buildJsonObject {
                     put("acquisitionSourceId", source ?: JsonPrimitive(""))
                     put("documentRevision", revision ?: JsonPrimitive(""))
+                    put("discoveryOnly", discoveryOnly)
                     first["contentHash"]?.let { put("contentHash", it) }
                 }
             )

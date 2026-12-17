@@ -160,6 +160,7 @@ REQUIRED.update({'v14/dependency_update_policy.py', 'v14/workspace_dependency_up
 REQUIRED.add('v14/workspace_git.py')
 REQUIRED.add('v14/workspace_git_retention.py')
 REQUIRED.add('desktop/windows_job.py')
+REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v14/web_render_worker.py'})
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
 

@@ -348,6 +348,14 @@
       "configuration": "Crawlers plugin and per-profile selected reader settings; saved jobs and shared ToolStatisticsPanel"
     },
     {
+      "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/WebIntelligenceTool.kt",
+      "canonicalOwner": "Canonical web operations delegate to the scoped crawler",
+      "capture": "Child crawler execution retains shared budgets and reader telemetry; the facade does not dispatch a separate network request",
+      "outcome": "Exact passage matching uses retained authorized evidence; missing sources and invalid ranges fail",
+      "probe": "No probes are performed by the facade",
+      "configuration": "Web Intelligence inherits the Crawlers plugin and profile permissions"
+    },
+    {
       "source": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceCatalog.kt",
       "canonicalOwner": "ToolIdentity.of(realToolName, connectionUid); marketplace package instance retained",
       "capture": "ToolExecutionBudget after admission; ObservedTool records distinct child subjects under inherited collection policy and suppresses same-subject double wrapping",

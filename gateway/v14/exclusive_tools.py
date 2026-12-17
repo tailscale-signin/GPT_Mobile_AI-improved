@@ -40,10 +40,19 @@ def catalog(runtime):
     from v14.exclusive_contract import digest
     from gateway_multisearch import search_shape
     names = configured_names()
-    if not names:
-        return {}, {}
-    definitions = runtime.get_all_mcp_tools()
+    from v14.web_intelligence import tool_definitions
     selected, bindings = {}, {}
+    # Explicit host opt-in grants Gateway-owned public web access. Bind it to
+    # the frozen exclusive contract just like other read tools.
+    if os.environ.get('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1':
+        if getattr(runtime, 'gateway_web_intelligence', None) is None:
+            fail('EXCLUSIVE_TOOL_UNAVAILABLE', 'Web Intelligence is unavailable.', 503)
+        for name, definition in tool_definitions().items():
+            selected[name] = definition
+            bindings[name] = digest(['web-intelligence-v1', definition])
+    if not names:
+        return selected, bindings
+    definitions = runtime.get_all_mcp_tools()
     configs = runtime.load_mcp_config()
     for item in definitions:
         fn = item.get('function', {})
@@ -180,11 +189,24 @@ def run(runtime, payload, contract, persist, authorized, cancel, hard_cancel, pr
             persist('tool_begin', receipt)
             # The installed dispatcher validates the full schema and connection
             # again and uses the existing durable action ledger.
-            marker = dispatch_binding.set((name, bindings[name]))
-            try:
-                result = runtime._execute_mcp_tool_single(name, args, cancel_event=hard_cancel or cancel, call_id=call_id)
-            finally:
-                dispatch_binding.reset(marker)
+            from v14.web_intelligence import OPERATIONS, WebError, tool_request, model_result
+            web = (os.environ.get('GATEWAY_EXCLUSIVE_WEB_INTELLIGENCE') == '1'
+                   and name in OPERATIONS and bindings[name] == digest([
+                       'web-intelligence-v1', definitions[name]]))
+            if web:
+                try:
+                    result = runtime.gateway_web_intelligence.execute(
+                        contract['principal'], tool_request(name, args),
+                        lambda: not authorized() or any(e is not None and e.is_set() for e in (cancel, hard_cancel)))
+                    result = model_result(result)
+                except WebError as error:
+                    result = {'error': {'code': error.code, 'retryable': error.retryable}}
+            else:
+                marker = dispatch_binding.set((name, bindings[name]))
+                try:
+                    result = runtime._execute_mcp_tool_single(name, args, cancel_event=hard_cancel or cancel, call_id=call_id)
+                finally:
+                    dispatch_binding.reset(marker)
             rendered = runtime.tool_result_to_text(result)
             if not isinstance(rendered, str):
                 rendered = json.dumps(rendered, ensure_ascii=False)

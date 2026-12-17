@@ -75,6 +75,7 @@ from v14.model_preparation_routes import ModelPreparationService, install_model_
 from benchmarks.service import BenchmarkService, install_benchmark_routes
 from v14.voice import VoiceService, install_voice_routes
 from v14.crawler_routes import install_crawler_routes
+from v14.web_intelligence_routes import install_web_intelligence
 
 runtime.GATEWAY_VERSION = VERSION
 runtime.AUTO_MEMORY_RETRIEVE = False
@@ -170,6 +171,8 @@ app.add_middleware(DebugMiddleware, store=debug_log, instance_id=service.instanc
 install_private_inference(app, runtime)
 install_crawler_routes(app, runtime, engineering_store.tx,
                        lambda principal: principal_can_chat(config, principal, runtime.device_store))
+install_web_intelligence(app, runtime, engineering_store.tx,
+                         lambda principal: principal_can_chat(config, principal, runtime.device_store))
 install_debug_routes(app, debug_log, state=service)
 install_engineering_routes(app, engineering)
 install_conversation_routes(app, runtime.gateway_conversations, engineering, service, lambda: runtime.device_store)

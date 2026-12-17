@@ -51,6 +51,9 @@ internal object CrawlerIntegration {
         )
         return tools.map { if (it.connectionUid == null && it.realToolName == "read_url") it.copy(tool = cached) else it } +
             ResolvedAgentTool(controller, null, "Crawlers", "crawler", "crawler", canReuseResult = allowed) +
+            WebIntelligenceTool.operations.map { operation ->
+                ResolvedAgentTool(WebIntelligenceTool(operation, controller), null, "Web Intelligence", operation, operation, canReuseResult = allowed)
+            } +
             if (config.crawlerJina && ":jina_crawler_fetch" in selected) listOf(ResolvedAgentTool(JinaCrawlerReader(), null, "Jina Reader · optional URL sharing", "jina_crawler_fetch", "jina_crawler_fetch", canReuseResult = allowed)) else emptyList()
     }
 }

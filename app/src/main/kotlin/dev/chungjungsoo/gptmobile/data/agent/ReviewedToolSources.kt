@@ -41,6 +41,7 @@ internal val auditedToolProducerSources = listOf(
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerReaders.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/CrawlerRequestPolicy.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/MultiCrawlerTool.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/crawl/WebIntelligenceTool.kt",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/marketplace/NativeMarketplaceCatalog.kt"
 )
 

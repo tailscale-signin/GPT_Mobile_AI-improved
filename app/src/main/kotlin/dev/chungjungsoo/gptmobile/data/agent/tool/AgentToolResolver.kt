@@ -1275,8 +1275,8 @@ class AgentToolResolver @Inject constructor(
         // Attachment replaces the native reader with a cache and introduces direct engines.
         // Guard the resulting surface too, before a derived URL reaches any of them.
         return attached.map { resolved ->
-            if (resolved.connectionUid == null && resolved.realToolName in setOf("read_url", "crawler", "jina_crawler_fetch")) {
-                resolved.copy(tool = dev.chungjungsoo.gptmobile.data.permissions.ProvenanceGuardedTool(resolved.tool, consentPlatform ?: platform, resolved.realToolName, personal = false, external = true) { freeModelToolConsentStore?.grantFor(consentPlatform ?: platform, resolved.realToolName, message.chatId) })
+            if (resolved.connectionUid == null && resolved.realToolName in setOf("read_url", "crawler", "jina_crawler_fetch") + dev.chungjungsoo.gptmobile.data.crawl.WebIntelligenceTool.operations) {
+                resolved.copy(tool = dev.chungjungsoo.gptmobile.data.permissions.ProvenanceGuardedTool(resolved.tool, consentPlatform ?: platform, if (resolved.realToolName in dev.chungjungsoo.gptmobile.data.crawl.WebIntelligenceTool.operations) "crawler" else resolved.realToolName, personal = false, external = true) { freeModelToolConsentStore?.grantFor(consentPlatform ?: platform, if (resolved.realToolName in dev.chungjungsoo.gptmobile.data.crawl.WebIntelligenceTool.operations) "crawler" else resolved.realToolName, message.chatId) })
             } else {
                 resolved
             }

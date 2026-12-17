@@ -222,6 +222,22 @@ internal fun CrawlerJobsPanel(viewModel: CrawlerJobsViewModel = hiltViewModel())
                 }, enabled = keyText.isNotBlank()) { Text("Save grant key") }
             }
         }
+        Text("Web Intelligence activity", style = MaterialTheme.typography.titleMedium)
+        CrawlerMetricRow(
+            listOf(
+                "Saved jobs" to jobs.size.toString(),
+                "Pages captured" to jobs.sumOf { it.pageIds.size }.toString(),
+                "Recovered reads" to jobs.sumOf { it.recoveredReads }.toString()
+            )
+        )
+        CrawlerMetricRow(
+            listOf(
+                "Reader attempts" to jobs.sumOf { it.readerAttempts }.toString(),
+                "Cache hits" to jobs.sumOf { it.cacheHits }.toString(),
+                "Partial sources" to jobs.sumOf { it.partialSourceIds.size }.toString()
+            )
+        )
+        Text("Totals cover retained jobs on this device.", style = MaterialTheme.typography.bodySmall)
         Text("Saved crawl jobs", style = MaterialTheme.typography.titleMedium)
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
         if (jobs.isEmpty()) Text("Ask an enabled profile to crawl seed URLs. Jobs and committed sources appear here.", style = MaterialTheme.typography.bodySmall)

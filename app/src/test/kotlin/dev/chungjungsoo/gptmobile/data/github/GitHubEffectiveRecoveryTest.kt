@@ -11,6 +11,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubEffectiveRecoveryTest {
+    @Test fun typedAdmissionFailureSurvivesGenericTaskWrapperWithoutReplaying() {
+        val expected = mapOf(
+            "PRIVACY_CONFIGURATION" to "RETRY_AFTER_CONFIGURATION_CHANGE",
+            "REPOSITORY_TARGET_UNVERIFIED" to "CHANGE_REPOSITORY",
+            "CONTEXT_CAPACITY_EXCEEDED" to "CHANGE_CONTEXT_PLAN"
+        )
+        for ((code, action) in expected) {
+            val report = buildJsonObject {
+                put("task_outcome", "BLOCKED")
+                put("failure_code", code)
+                put("original_failure", buildJsonObject {
+                    put("code", "GITHUB_TASK_INCOMPLETE")
+                    put("recovery_action", "INSPECT_EXECUTION_FAILURE")
+                })
+            }
+            val decision = GitHubEffectiveRecovery.resolve(report)
+            assertEquals(GitHubEffectiveRecovery.Kind.INSPECT_FAILURE, decision.kind)
+            assertEquals(action, decision.action)
+            assertFalse(decision.continueWork)
+            assertFalse(decision.verificationOnly)
+            assertEquals(JsonPrimitive(false), decision.json()["request_replay_allowed"])
+            val retained = GitHubEffectiveRecovery.attach(report)
+            assertEquals(report["original_failure"], retained["original_failure"])
+            assertEquals(action, GitHubEffectiveRecovery.resolve(retained).action)
+            val uncertain = JsonObject(report + ("requires_reconciliation" to JsonPrimitive(true)))
+            assertEquals(GitHubEffectiveRecovery.Kind.RECONCILE_REMOTE_OUTCOME, GitHubEffectiveRecovery.resolve(uncertain).kind)
+        }
+    }
+
     @Test fun savedStageDeadlineCannotAdvertiseContinuationOrVerification() {
         val stale = json("""{"task_outcome":"PARTIAL","original_failure":{"code":"GITHUB_TASK_INCOMPLETE","resume_allowed":true,"recovery_action":"RESUME_UNFINISHED_WORK"},"execution_ledger":{"recovery":"RESUME_UNFINISHED_WORK","remaining_criteria":1},"evidence_retention_complete":true}""")
         val budget = json("""{"stop_reason":"ACCEPTED_TASK_DEADLINE_REACHED","acquisition_allowed":false,"verification_acquisition_allowed":false}""")

@@ -63,3 +63,16 @@ The report separates scoped passes from verified requirements. The
 by the Gateway 20 release and publication gates. Physical Android, Windows
 service, installer and signing evidence still need independent qualification
 adapters. The existing Gateway generation gate also remains mandatory.
+
+## Intelligence controls in isolated text rounds
+
+The isolated worker now passes the accepted level into the model round. When
+the request supplies no explicit reasoning control, Instant through PRO use
+the server defaults none, low, medium, high and xhigh respectively. Explicit
+provider controls retain precedence. Physical invocation records retain the
+recognized serialized controls. These values describe the request sent to the
+backend. Backend support and effective reasoning remain unmeasured.
+
+A local HTTP Gateway test exercises all five levels against a simulated backend
+and checks their durable invocation records. This does not qualify live models,
+remote providers, Windows installation or the complete exclusive capability.

@@ -9,7 +9,8 @@ import requests
 
 import test_gateway_v14_jobs as fixtures
 from gateway_capability_fixture import running_capability_gateway
-from v14.exclusive_contract import admit, verify, before_dispatch, observe_response, physical_observer, recover_unstarted
+from v14.exclusive_contract import (admit, verify, before_dispatch, observe_response, physical_observer,
+                                    recover_unstarted, text_round_settings, DEFAULT_REASONING)
 from v14.execution_binding import ExecutionBindingError
 from v14.inference_execution import before_physical_dispatch, observe_physical_response
 
@@ -41,6 +42,25 @@ class ExclusiveContractTests(unittest.TestCase):
         changed['permissions']['tools'] = ['github']
         with self.assertRaises(ExecutionBindingError):
             verify(changed, principal='local:single-user', installation='gateway', model='local')
+
+    def test_text_round_preserves_explicit_controls_and_uses_level_defaults(self):
+        self.assertEqual(5, len(set(DEFAULT_REASONING.values())))
+        for level, effort in DEFAULT_REASONING.items():
+            data = payload()
+            data['gateway']['exclusive_execution']['level'] = level
+            contract = self.admit(data)
+            token = physical_observer.set((contract, lambda *args: None))
+            try:
+                self.assertEqual(effort, text_round_settings(data)['client_reasoning_effort'])
+                data['reasoning_effort'] = 'low'
+                self.assertEqual('low', text_round_settings(data)['client_reasoning_effort'])
+                data.pop('reasoning_effort')
+                data['reasoning_budget_tokens'] = 256
+                settings = text_round_settings(data)
+                self.assertIsNone(settings['client_reasoning_effort'])
+                self.assertEqual(256, settings['client_thinking_budget_tokens'])
+            finally:
+                physical_observer.reset(token)
 
     def test_rejects_untrusted_privileges_and_unavailable_storage(self):
         for options in ({'principal': 'network:shared'}, {'durable': False}, {'can_chat': False},
@@ -158,6 +178,20 @@ class ExclusiveJournalTests(unittest.TestCase):
 
 
 class ExclusiveHTTPTests(unittest.TestCase):
+    def test_level_controls_reach_physical_dispatch(self):
+        with running_capability_gateway() as (base, backend):
+            for level, effort in DEFAULT_REASONING.items():
+                data = payload()
+                data['model'] = 'fixture'
+                data['gateway'].update(command_id='command-' + level, client_conversation_id='chat-' + level)
+                data['gateway']['exclusive_execution']['level'] = level
+                response = requests.post(base + '/v1/chat/completions', json=data, timeout=15)
+                self.assertEqual(200, response.status_code, response.text)
+                saved = requests.get(base + '/gateway/jobs/' + response.headers['X-Gateway-Job-ID'] + '/result', timeout=5).json()
+                controls = saved['job']['model_invocations'][0]['serialized_reasoning_controls']
+                self.assertEqual(effort, controls.get('reasoning_effort'))
+            self.assertEqual(5, backend.model_requests)
+
     def test_real_gateway_routes_only_text_to_backend(self):
         with running_capability_gateway() as (base, backend):
             data = payload()

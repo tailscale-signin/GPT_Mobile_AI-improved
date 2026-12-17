@@ -11,6 +11,8 @@ from contextvars import ContextVar
 from v14.execution_binding import ExecutionBindingError
 
 LEVELS = frozenset({'instant', 'medium', 'high', 'extra_high', 'pro'})
+DEFAULT_REASONING = {'instant': 'none', 'medium': 'low', 'high': 'medium',
+                     'extra_high': 'high', 'pro': 'xhigh'}
 CAPABILITY = 'gptmobile.gateway.exclusive-text.v2'
 OWNERS = ('inference', 'orchestration', 'planning', 'context', 'tools',
           'verification', 'recovery', 'finalization')
@@ -92,6 +94,25 @@ def receipt(contract):
             'client_connection_required': False, 'execution_contract': contract}
 
 
+def text_round_settings(payload):
+    """Pass only request-scoped controls into the isolated text round.
+
+    Explicit provider controls take precedence over the level default. A backend
+    may reject or ignore these controls, so they are not effective measurements.
+    """
+    observer = physical_observer.get()
+    if observer is None:
+        raise RuntimeError('Exclusive text round requires an active contract.')
+    contract, _ = observer
+    effort = payload.get('reasoning_effort')
+    budget = payload.get('thinking_budget_tokens', payload.get('reasoning_budget_tokens'))
+    if effort is None and budget is None:
+        effort = DEFAULT_REASONING[contract['level']]
+    return {'request_role': 'primary', 'client_tool_choice': 'none',
+            'client_reasoning_effort': effort, 'client_thinking_budget_tokens': budget,
+            'original_max_tokens': payload.get('max_tokens')}
+
+
 def recover_unstarted(db, public, now):
     """Requeue only an exclusive job proven never to have reserved inference.
 
@@ -151,8 +172,16 @@ def before_dispatch(url, payload):
     # The shared runtime may remove tool_choice when its tool list is empty.
     # Reassert the accepted restriction at the physical provider boundary.
     payload['tool_choice'] = 'none'
+    effort = payload.get('reasoning_effort')
+    budget = payload.get('thinking_budget_tokens')
+    controls = {}
+    if isinstance(effort, str) and effort in {'none', 'minimal', 'low', 'medium', 'high', 'xhigh'}:
+        controls['reasoning_effort'] = effort
+    if type(budget) is int and 0 <= budget <= 16777216:
+        controls['thinking_budget_tokens'] = budget
     record = {'invocation_id': 'inv_' + uuid.uuid4().hex, 'state': 'DISPATCH_RESERVED',
               'requested_model': contract['model'], 'reported_model': None,
+              'serialized_reasoning_controls': controls,
               'endpoint_digest': hashlib.sha256(url.encode('utf-8')).hexdigest(),
               'input_tokens': None, 'output_tokens': None, 'reasoning_tokens': None}
     persist('begin', record)

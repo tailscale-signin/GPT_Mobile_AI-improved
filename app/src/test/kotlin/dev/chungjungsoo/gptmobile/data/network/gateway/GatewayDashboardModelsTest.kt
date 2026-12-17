@@ -56,13 +56,15 @@ class GatewayDashboardModelsTest {
     }
 
     @Test fun resourceMeasurementsRequireFreshInstallationScopeAndValidMemory() {
-        val resources = JsonObject(mapOf(
-            "schemaVersion" to JsonPrimitive(1),
-            "scope" to JsonPrimitive("this_installation"),
-            "sampleAgeMs" to JsonPrimitive(100),
-            "processCpuPercent" to JsonPrimitive(200),
-            "hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(25)))
-        ))
+        val resources = JsonObject(
+            mapOf(
+                "schemaVersion" to JsonPrimitive(1),
+                "scope" to JsonPrimitive("this_installation"),
+                "sampleAgeMs" to JsonPrimitive(100),
+                "processCpuPercent" to JsonPrimitive(200),
+                "hostMemory" to JsonObject(mapOf("source" to JsonPrimitive("PROC_MEMINFO"), "totalBytes" to JsonPrimitive(100), "availableBytes" to JsonPrimitive(25)))
+            )
+        )
         fun parse(row: JsonObject) = parseGatewayDashboard(JsonObject(dashboardFixture() + ("resources" to row))).resources
         assertEquals(200.0, parse(resources)?.processCpuPercent)
         assertEquals(25L, parse(resources)?.hostMemory?.availableBytes)

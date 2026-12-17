@@ -497,7 +497,12 @@ internal fun GitHubExecutionDashboard(
                                     }
                                 }
                                 Text("Worker records are reported job data, not a live host utilization measurement.", style = MaterialTheme.typography.bodySmall)
-                                Text("Gateway host CPU, GPU and RAM · Not available in this job observation", style = MaterialTheme.typography.bodySmall)
+                                Text("Installation resource measurements are separate from job observations.", style = MaterialTheme.typography.bodySmall)
+                                if (profileName != null) {
+                                    TextButton(onClick = { details = !details }) {
+                                        Text(if (details) "Hide live Gateway resources and checks" else "Inspect live Gateway resources and checks")
+                                    }
+                                }
                             }
                         }
                         DashboardSection.FILES -> if (boundJob?.changedFiles?.isNotEmpty() == true || staged.isNotEmpty() || patchStage != null) {
@@ -637,7 +642,7 @@ internal fun GitHubExecutionDashboard(
                 }
             }
         }
-        if (details && DashboardSection.CI in visible) repositoryDetails()
+        if (details && (DashboardSection.CI in visible || DashboardSection.GATEWAY in visible)) repositoryDetails()
     }
 }
 

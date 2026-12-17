@@ -37,6 +37,46 @@ class CrawlerReaderRoutingTest {
     }
 
     @Test
+    fun transientCircuitBackoffAndProbeAreBoundedAndSerializable() {
+        val start = 1_800_000_000_000L
+        val first = CrawlerReaderCircuit().failed(start)
+        assertEquals(1, first.consecutiveFailures)
+        assertTrue(!first.blocked(start))
+        val second = first.failed(start)
+        assertEquals(start + 15_000L, second.retryAtMillis)
+        assertTrue(second.blocked(start + 14_999))
+        assertTrue(!second.blocked(start + 15_000))
+        val probe = second.admit(start + 15_000)
+        assertTrue(probe.blocked(start + 15_001))
+        assertTrue(!probe.neutral().blocked(start + 15_001))
+        val third = probe.failed(start + 16_000)
+        assertEquals(start + 46_000, third.retryAtMillis)
+        val repeated = (1..12).fold(third) { circuit, _ -> circuit.failed(start) }
+        assertEquals(start + 120_000, repeated.retryAtMillis)
+        val encoded = Json.encodeToString(CrawlerReaderCircuit.serializer(), probe)
+        assertEquals(probe, Json.decodeFromString(CrawlerReaderCircuit.serializer(), encoded))
+    }
+
+    @Test
+    fun circuitKeysIsolateReaderOriginAndPort() {
+        val key = crawlerCircuitKey("native", "https://example.org/first")
+        assertEquals(key, crawlerCircuitKey("native", "https://example.org:443/second?q=x"))
+        assertTrue(key != crawlerCircuitKey("remote", "https://example.org/first"))
+        assertTrue(key != crawlerCircuitKey("native", "http://example.org/first"))
+        assertTrue(key != crawlerCircuitKey("native", "https://elsewhere.example/first"))
+    }
+
+    @Test
+    fun transientClassificationNeverTreatsRestrictionsOrContractFailuresAsOutages() {
+        assertTrue(crawlerTransientFailure(CrawlerReaderFailure("TIMEOUT", null, "Unavailable")))
+        assertTrue(crawlerTransientFailure(CrawlerReaderFailure("SOURCE_SERVER_ERROR", 503, "Unavailable")))
+        assertTrue(!crawlerTransientFailure(CrawlerReaderFailure("READER_FAILED", 403, "Unavailable")))
+        assertTrue(!crawlerTransientFailure(CrawlerReaderFailure("RATE_LIMITED", 429, "Unavailable")))
+        assertTrue(!crawlerTransientFailure(CrawlerReaderFailure("READER_FAILED", 404, "Unavailable")))
+        assertTrue(!crawlerTransientFailure(CrawlerAdapterContractRejected("Unknown contract")))
+    }
+
+    @Test
     fun unknownReadersDoNotGainSelectionAuthority() {
         val health = mapOf("unselected" to CrawlerReaderHealth(attempts = 5, complete = 5))
         assertEquals(listOf("native", "selected"), rankCrawlerReaders(listOf("selected", "native"), health))

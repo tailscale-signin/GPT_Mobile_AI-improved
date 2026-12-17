@@ -851,6 +851,8 @@ class ChatRepositoryImplTest {
         coEvery { privacy.check(any(), any(), any(), any()) } throws dev.chungjungsoo.gptmobile.data.openrouter.PrivacyAdmissionException("POLICY_RESTRICTED: choose a compatible model")
         val resolver = mockk<AgentToolResolver>()
         val settings = mockk<SettingRepository>()
+        // Route ownership is checked before provider privacy admission.
+        coEvery { settings.getFeatureSettings() } returns dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings()
         val memory = mockk<FactVaultRepository>()
         val api = RecordingOpenAIAPI()
         val repository = createRepository(
@@ -880,6 +882,7 @@ class ChatRepositoryImplTest {
         assertEquals(ApiState.Done, states.last())
         assertEquals(0, api.streamChatCompletionCalls)
         io.mockk.coVerify(exactly = 1) { privacy.check(any(), "test-key", "vendor/model", any()) }
+        io.mockk.coVerify(exactly = 1) { settings.getFeatureSettings() }
         io.mockk.confirmVerified(resolver, settings, memory)
     }
 

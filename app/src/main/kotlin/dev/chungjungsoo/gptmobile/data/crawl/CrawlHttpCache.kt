@@ -62,7 +62,11 @@ internal object CrawlHttpCache {
         return (until - retrievedAt / 1000.0).coerceIn(0.0, 300.0).toInt()
     }
 
-    fun reusable(page: CrawlPage, now: Long = System.currentTimeMillis()): Boolean = reusable(page.retrievedAt, page.httpCache, now)
+    fun reusable(page: CrawlPage, now: Long = System.currentTimeMillis()): Boolean {
+        // Replay URLs may resolve to another capture over time; never certify freshness of history.
+        if (listOf(page.url, page.finalUrl).any { url -> runCatching { java.net.URI(url).host.equals("web.archive.org", true) }.getOrDefault(false) }) return false
+        return reusable(page.retrievedAt, page.httpCache, now)
+    }
 
     fun reusable(retrievedAt: Long, httpCache: JsonObject?, now: Long = System.currentTimeMillis()): Boolean {
         val lifetime = freshnessSeconds(retrievedAt, httpCache)

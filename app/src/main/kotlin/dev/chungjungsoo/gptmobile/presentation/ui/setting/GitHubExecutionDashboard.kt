@@ -67,6 +67,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubRepositoryContext
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 internal enum class DashboardLayout { ADAPTIVE, MISSION_CONTROL, TIMELINE, COMPACT }
 
@@ -369,8 +370,19 @@ internal fun GitHubExecutionDashboard(
                                 Text("Staged files · ${staged.size}")
                                 Text("Completed operations · ${projection.completedCalls}")
                                 boundJob?.let { Text("Gateway reported changes · ${it.changedFiles.size} files") }
-                                boundJob?.acceptance.orEmpty().forEach { criterion ->
-                                    Text("${criterion.id} · ${criterion.checks.joinToString("; ")}", style = MaterialTheme.typography.bodySmall)
+                                if (projection.requirements.isNotEmpty()) {
+                                    var expanded by rememberSaveable(boundJob?.id) { mutableStateOf(false) }
+                                    val shown = if (expanded) projection.requirements else projection.requirements.take(8)
+                                    shown.forEach { requirement ->
+                                        androidx.compose.runtime.key(requirement.id) {
+                                            DashboardRequirementRow(requirement)
+                                        }
+                                    }
+                                    if (projection.requirements.size > 8) {
+                                        TextButton(onClick = { expanded = !expanded }) {
+                                            Text(if (expanded) "Show fewer requirements" else "Show all ${projection.requirements.size} requirements")
+                                        }
+                                    }
                                 }
                                 Text("Verification · ${projection.verifiedRequirements?.toString() ?: "Unverified"}/${projection.totalRequirements ?: "Unknown"}")
                                 boundJob?.let { Text("Test records · ${it.tests.size}") }
@@ -416,6 +428,26 @@ internal fun GitHubExecutionDashboard(
                                 }
                                 boundJob.batchProgress?.let { batch ->
                                     Text(redactLogMessage(batch.readableLabel))
+                                }
+                                if (boundJob.workspaceWorkers.isNotEmpty()) {
+                                    var expanded by rememberSaveable(boundJob.id) { mutableStateOf(false) }
+                                    TextButton(onClick = { expanded = !expanded }) {
+                                        Text(if (expanded) "Hide worker details" else "Inspect worker records")
+                                    }
+                                    if (expanded) {
+                                        boundJob.workspaceWorkers.take(24).forEach { worker ->
+                                            val role = worker.dashboardField("role") ?: "Worker"
+                                            val status = worker.dashboardField("state") ?: "Not reported"
+                                            Text("$role · $status", style = MaterialTheme.typography.labelLarge)
+                                            worker.dashboardField("id")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                            val calls = worker.dashboardField("calls")
+                                            val budget = worker.dashboardField("budget")
+                                            if (calls != null || budget != null) {
+                                                Text("Reported calls · ${calls ?: "Unknown"}/${budget ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                        if (boundJob.workspaceWorkers.size > 24) Text("Showing 24 of ${boundJob.workspaceWorkers.size} worker records")
+                                    }
                                 }
                                 Text("Worker records are reported job data, not a live host utilization measurement.", style = MaterialTheme.typography.bodySmall)
                             }
@@ -487,6 +519,11 @@ internal fun GitHubExecutionDashboard(
                             DashboardCard(section.label) {
                                 Text("Last completed · ${projection.operations.lastOrNull { it.state == ExecutionState.COMPLETED }?.title ?: "None recorded"}")
                                 Text("Interruption · ${displayStatus.label()}")
+                                boundJob?.blockedReason?.let { reason ->
+                                    reason.dashboardField("code")?.let { Text("Reported blocker · $it", color = MaterialTheme.colorScheme.error) }
+                                    reason.dashboardField("message")?.let { Text(it) }
+                                }
+                                boundJob?.workspaceNextAction?.let { Text("Reported next action · ${redactLogMessage(it.take(400))}") }
                                 recoveryDetails()
                             }
                         }
@@ -501,6 +538,11 @@ internal fun GitHubExecutionDashboard(
                                     job.headSha?.let { Text("Reported revision · $it") }
                                     Text("Reported changed files · ${job.changedFiles.size}")
                                     Text("Reported tests · ${job.tests.size}")
+                                    job.pr?.let { number ->
+                                        TextButton(onClick = { open(job.prUrl) }, enabled = job.prUrl?.let { links?.accepts(it) } == true) { Text("PR #$number") }
+                                    }
+                                    job.mergeSha?.let { Text("Reported merge revision · $it") }
+                                    Text("Merge readiness · ${if (job.mergeReady) "Reported ready" else "Not confirmed"}")
                                 }
                                 projection.operations.filter { it.error }.takeLast(10).forEach {
                                     Text("Failed · ${it.title} · ${it.evidenceId}")
@@ -531,6 +573,31 @@ internal fun GitHubExecutionDashboard(
             }
         }
         if (details && DashboardSection.CI in visible) repositoryDetails()
+    }
+}
+
+private fun JsonObject.dashboardField(key: String): String? =
+    (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { redactLogMessage(it.take(400)) }
+
+@Composable
+internal fun DashboardRequirementRow(requirement: DashboardRequirement) {
+    val scheme = MaterialTheme.colorScheme
+    val accent = when (requirement.status) {
+        DashboardRequirementStatus.VERIFIED -> lerp(scheme.tertiary, Color(0xFF36B98A), .48f)
+        DashboardRequirementStatus.CONFLICTING -> scheme.error
+        else -> scheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = .35f)),
+        color = lerp(scheme.surfaceContainerLow, accent, .04f)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(requirement.id, style = MaterialTheme.typography.titleSmall)
+            Text(requirement.status.label, color = accent, style = MaterialTheme.typography.labelLarge)
+            requirement.checks.forEach { Text(redactLogMessage(it), style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 

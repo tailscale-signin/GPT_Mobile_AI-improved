@@ -92,6 +92,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
 
     fun repairDraft(connection: ToolConnection, selection: GitHubRepositoryContext, target: GitHubStatusActionTarget, queue: (GitHubDraftRepair) -> Unit) =
         statusAction(connection, selection, "The failed draft could not be verified. Refresh the tile before starting a repair.") {
+            val revision = scopeRevision
             require(target.canFix)
             val number = requireNotNull(target.pullNumber)
             val repair = withContext(Dispatchers.IO) {
@@ -133,7 +134,7 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
                 }
                 GitHubDraftRepair(selection.fullName, number, target.headSha, head.text("ref"), base.text("ref"), target.runId, target.attempt)
             }
-            if (scope == scopeKey(connection, selection)) queue(repair)
+            if (scope == scopeKey(connection, selection) && scopeRevision == revision) queue(repair)
             null
         }
 
@@ -160,7 +161,16 @@ internal class GitHubLiveStatusViewModel @Inject constructor(
     fun filter(value: String) {
         require(value in setOf("ACTIVE", "CURRENT", "HISTORY"))
         pages = 1
-        mutable.value = mutable.value.copy(filter = value, rows = emptyList(), phase = "LOADING", total = null)
+        mutable.value = mutable.value.copy(
+            filter = value,
+            rows = emptyList(),
+            phase = "LOADING",
+            total = null,
+            checkedAt = null,
+            error = null,
+            hasMore = false,
+            moreJobs = emptySet()
+        )
         refresh()
     }
     fun more() {

@@ -13,12 +13,50 @@ import threading
 import time
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from .contracts import CrawlerError, canonical_json, digest, require, url_identity
 from .intelligence import http_freshness
 
 PINS = {"trafilatura": "2.3.1", "crawl4ai": "0.9.5", "scrapling": "0.5", "docling": "2.129.0"}
+
+
+def archive_provenance(requested_url, resolved_url):
+    """Classify explicit Wayback replay URLs without rewriting or fetching another URL."""
+    import re
+    from datetime import datetime, timezone
+
+    def replay(url):
+        parsed = urlsplit(url)
+        if parsed.hostname != "web.archive.org":
+            return None
+        match = re.fullmatch(r"/web/([0-9]{1,14})(id_)?/(https?://.+)", parsed.path)
+        if not match:
+            return None
+        original = match.group(3) + ("?" + parsed.query if parsed.query else "")
+        try:
+            original = url_identity(original)
+        except CrawlerError:
+            return None
+        return match.group(1), match.group(2), original
+
+    requested, resolved = replay(requested_url), replay(resolved_url)
+    if not requested and not resolved:
+        return None
+    require(requested is not None and resolved is not None, "Archive replay identity could not be retained.", "SOURCE_CHANGED")
+    timestamp, modifier, original = resolved
+    require(len(timestamp) == 14, "Archive did not identify a dated capture.", "SOURCE_CHANGED")
+    try:
+        capture = datetime.strptime(timestamp, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise CrawlerError("SOURCE_CHANGED", "Archive returned an invalid capture timestamp.") from None
+    require(original == requested[2], "Archive redirected to a different original source.", "SOURCE_CHANGED")
+    return {"kind": "archive", "provider": "internet_archive_wayback",
+            "originalUrl": original, "requestedReplayUrl": requested_url,
+            "resolvedReplayUrl": resolved_url, "requestedTimestamp": requested[0],
+            "resolvedTimestamp": timestamp, "captureTime": capture.isoformat(),
+            "captureTimeBasis": "resolved_replay_url", "rawReplayRequested": modifier == "id_",
+            "liveContentVerified": False}
 
 
 def installed_version(name):
@@ -98,6 +136,7 @@ class Extractor:
                 "pdfTextReady": shutil.which("pdftotext") is not None,
                 "jsonReady": True, "jsonMode": "captured_bytes_only",
                 "csvReady": True, "xmlDiscoveryReady": True, "xmlDiscoveryMode": "captured_bytes_only",
+                "archiveReplayMode": "explicit_wayback_url_only", "archiveAutomaticFallback": False,
                 "browserReady": False, "browserReason": "Metered browser egress qualification pending",
                 "ocrReady": self.ocr_ready(), "ocrReason": "Opt-in English OCR; requires local pdftoppm, Tesseract and eng traineddata; at most three pages",
                 "ocrPageLimit": 3, "ocrLanguage": "eng"}
@@ -111,6 +150,7 @@ class Extractor:
             raise CrawlerError("RATE_LIMITED", "The source rate limit was reached.")
         require(200 <= response.status < 300, "The source returned an unsuccessful HTTP status.", "HTTP_ERROR")
         mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        provenance = archive_provenance(response.requested_url, response.resolved_url)
         metadata = MetadataParser()
         ocr_used = False
         discovery_only = False
@@ -165,17 +205,21 @@ class Extractor:
         require(bool(text), "No readable text was recovered; OCR or another permitted format may be needed.", "PARSE_FAILED")
         require(not cancelled.is_set(), "Extraction cancelled.", "CANCELLED")
         links = []
-        for value in (metadata.links + discovered_links):
+        # A replay is historical evidence, not authorization to visit live links or other snapshots.
+        for value in ([] if provenance else metadata.links + discovered_links):
             try:
                 links.append(url_identity(urljoin(response.resolved_url, value)))
             except CrawlerError:
                 continue
+        if provenance:
+            limitations.append("Historical archive replay; the recorded capture timestamp is taken from the resolved replay URL, not an independent attestation of live or archived content.")
         source = digest(canonical_json({"url": response.resolved_url, "scope": scope}))
         content_hash = digest(text)
         revision = digest(canonical_json({"source": source, "hash": content_hash, "engine": engine, "version": version, "method": method}))
         return {"schemaVersion": 1, "sourceId": source, "documentRevision": revision, "requestedUrl": response.requested_url,
                 "resolvedUrl": response.resolved_url, "canonicalUrl": response.resolved_url,
                 "fetchedAt": response.fetched_at, "httpStatus": response.status, "mimeType": mime, "language": None,
+                "sourceKind": "archive" if provenance else "live", "archiveProvenance": provenance,
                 "engine": engine, "engineVersion": version, "extractor": engine, "extractorVersion": version,
                 "attemptIds": list(response.attempts), "acquisitionPolicy": response.acquisition_policy, "method": method, "retrievalStatus": "partial" if response.truncated or ocr_used else "readable",
                 "coverage": {"fullText": None, "abstractOnly": None, "sections": [], "pages": [], "missingSections": [], "ocrUsed": ocr_used, "discoveryOnly": discovery_only, "limitations": limitations},

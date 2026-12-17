@@ -58,7 +58,9 @@ class IssueReportRouting @Inject constructor(
                 } catch (_: Exception) {
                     return IssueReportSubmission.Failure("REPORT_GITHUB_SIGN_IN_REQUIRED", retryable = true, automaticRetry = false)
                 }
-                IssueReportGitHubSubmission().send(entry, token) { outbox.dispatching(reportId, route) }
+                val group = if (entry.mayHaveBeenSubmitted) IssueReportGrouping.Match() else IssueReportGrouping.find(entry, outbox.entries())
+                if (group.awaitingCanonical) return IssueReportSubmission.Failure("REPORT_GITHUB_CONFIRMATION_PENDING", retryable = true)
+                IssueReportGitHubSubmission().sendGrouped(entry, token, group.target) { target -> outbox.dispatching(reportId, route, target) }
             }
         }
     }

@@ -79,10 +79,12 @@ internal object GatewayCapabilityFailureEvidence {
         error.decodeReason?.takeIf { kind == "DECODE_REJECTED" && it in decodeReasons }?.let { put(DECODE_REASON, it) }
     }
 
-    fun eligibleForWait(error: GatewayCapabilityDiscoveryException): Boolean =
-        error.code == "GATEWAY_CAPABILITY_UNAVAILABLE" &&
-            (kind(error) in setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "CONNECTION", "CONNECTION_CLOSED") ||
-                kind(error) == "HTTP_REJECTED" && error.httpStatus == 503)
+    fun eligibleForWait(error: GatewayCapabilityDiscoveryException): Boolean {
+        if (error.code != "GATEWAY_CAPABILITY_UNAVAILABLE") return false
+        val failureKind = kind(error)
+        if (failureKind == "HTTP_REJECTED") return error.httpStatus == 503
+        return failureKind in setOf("CONNECT_TIMEOUT", "TIMEOUT", "DNS", "CONNECTION", "CONNECTION_CLOSED")
+    }
 
     private fun kind(error: GatewayCapabilityDiscoveryException): String {
         if (error.code == "GATEWAY_ISOLATION_UNAVAILABLE") return "ISOLATION_UNVERIFIED"

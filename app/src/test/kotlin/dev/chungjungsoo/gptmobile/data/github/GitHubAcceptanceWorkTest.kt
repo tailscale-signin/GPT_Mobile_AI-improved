@@ -12,6 +12,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubAcceptanceWorkTest {
+    @Test fun missingCiClaimsWithZeroEligibleReceiptsSelectReadOnlyProofAcquisition() {
+        val missing = JsonObject(row("ci") + mapOf(
+            "acceptance_evaluator_branch" to JsonPrimitive("INFORMATIONAL_CLAIMS"),
+            "acceptance_mismatch" to JsonPrimitive("NO_MATCHING_CLAIMS"),
+            "eligible_receipt_count" to JsonPrimitive(0),
+            "blocker_code" to JsonPrimitive("REQUIRED_OPERATION_BLOCKED")
+        ))
+        val step = requireNotNull(GitHubAcceptanceWork.step(missing))
+        assertEquals(listOf("github_ci"), step.tools)
+        assertTrue(step.action.contains("do not rerun jobs"))
+        val approval = JsonObject(missing + ("blocker_code" to JsonPrimitive("APPROVAL_REQUIRED")))
+        assertTrue(GitHubAcceptanceWork.step(approval)?.tools?.isEmpty() == true)
+    }
+
     @Test fun incompleteMessageNamesBlockedWorkflowPrerequisiteInsteadOfGenericFailure() {
         val blocked = JsonObject(row("ci") + ("blocker_code" to JsonPrimitive("WORKFLOW_RUN_OR_JOB_REQUIRED")))
         val report = buildJsonObject {

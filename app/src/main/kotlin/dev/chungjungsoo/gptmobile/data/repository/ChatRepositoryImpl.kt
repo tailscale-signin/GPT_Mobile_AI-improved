@@ -6534,6 +6534,10 @@ class ChatRepositoryImpl(
                 append("\n").append(dev.chungjungsoo.gptmobile.data.github.GitHubTaskContinuity.OFFLINE_EVIDENCE_INSTRUCTION)
             }
             if (repositoryEvidence.isNotBlank()) append("\nRepository reference data (revalidate before use):\n").append(repositoryEvidence)
+            if (config?.github != null && config.voiceResponsePolicy == null && !synthesisRun) {
+                dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.instruction(task)
+                    .takeIf(String::isNotBlank)?.let { append("\n").append(it) }
+            }
             if (workspace != null) {
                 val policy = if (minimalGitHub && compact) "" else dev.chungjungsoo.gptmobile.data.github.GitHubAutonomousEngineeringPolicy.instruction(platform, workspace, compact = compact)
                 append(dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(workspace.promptContext(task, if (compact) minOf(contextTokens, 8192) else contextTokens) + policy))

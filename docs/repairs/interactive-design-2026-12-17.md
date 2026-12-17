@@ -1,0 +1,37 @@
+# Interactive GitHub design decisions
+
+Repository tailscale-signin/GPT_Mobile_AI-improved, parent PR #2651.
+Base main at 6435462ac6f306d63b720205a9f2aafc33de1e4d.
+Working branch feature/windows-native-benchmark-kit at 9b1bfb08a5d466bbc6af72ce9248fdab69cca21c.
+The concurrent branch update was preserved before publication.
+
+Intent: add native structured design selection in GitHub conversations, persist
+choices, and hand approved selections to the existing execution path. Preserve
+the independent recorded-check table and existing workflow controls.
+
+## Implementation
+
+GitHub request instructions emit a bounded structured design block for design
+requests. The native card replaces the block when valid, and retains ordinary
+Markdown for invalid or incomplete output. Selection supports mandatory items,
+dependencies, conflicts, alternatives, search, grouped selection, custom
+requirements, undo/redo, preview, copying and compatible implementation.
+Selections and revision history use the existing encrypted workspace draft
+store, scoped to the chat and GitHub workspace. Temporary and privacy-locked
+chats keep selections in memory.
+
+Implementation requests go through the existing chat execution and permission
+path with selected criteria and exclusions. The card links to observed run
+status when the corresponding user turn and run are available. Individual
+feature verification remains pending until the workflow supplies feature-bound
+proof. A run status alone does not establish acceptance.
+
+The workflow button remains visible during generation and allows a follow-up
+when the composer is available. Recorded-check tables are unchanged.
+
+## Qualification
+
+Focused Kotlin tests cover selection constraints, revisions, commands, large
+designs and incomplete output. Android compilation and tests require hosted
+qualification because this environment cannot download the Gradle distribution.
+Host validation is recorded separately from Android qualification.

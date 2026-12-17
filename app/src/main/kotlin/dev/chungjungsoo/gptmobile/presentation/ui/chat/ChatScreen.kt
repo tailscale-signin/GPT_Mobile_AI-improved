@@ -457,6 +457,15 @@ private fun ChatScreenContent(
     val githubDecisionScope = chatToolConfig.github?.let(dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions::workspaceKey)
     val scopedGitHubDecisions = remember(githubDecisions, chatRoom.id, githubDecisionScope) { githubDecisions.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } }
     val visibleGitHubDecisions = remember(scopedGitHubDecisions) { scopedGitHubDecisions.filter { it.requiresAnswer } }
+    val designRuns = remember(groupedMessages.userMessages, agentRunsById, chatRoom.id) {
+        val references = groupedMessages.userMessages.filter { it.chatId == chatRoom.id }.mapNotNull { message ->
+            message.content.lineSequence().lastOrNull { it.startsWith("Design tracking: ") }
+                ?.removePrefix("Design tracking: ")?.let { message.id to it }
+        }.toMap()
+        agentRunsById.values.filter { it.chatId == chatRoom.id && it.userMessageId in references }
+            .sortedBy { it.createdAt }
+            .associate { references.getValue(it.userMessageId) to it.status }
+    }
     val historyMessageIds = remember(groupedMessages.userMessages) { groupedMessages.userMessages.map { it.id }.toSet() }
     LaunchedEffect(chatRoom.id, githubDecisionScope, featureSettings.conversationIdentities[chatRoom.id], historyMessageIds) {
         if (githubDecisionScope != null) chatViewModel.loadGitHubDecisionHistory(chatRoom.id, githubDecisionScope, historyMessageIds)
@@ -1157,7 +1166,12 @@ private fun ChatScreenContent(
                                     onShowPreviousRevision = chatViewModel::showPreviousAssistantRevision,
                                     onShowNextRevision = chatViewModel::showNextAssistantRevision,
                                     onContinueClick = { chatViewModel.sendContinueResponse() },
-                                    onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) }
+                                    onActionClick = { prompt -> chatViewModel.sendPromptResponse(prompt) },
+                                    gitHubDesignStates = chatViewModel.gitHubDesignStates,
+                                    gitHubDesignRuns = designRuns,
+                                    loadGitHubDesign = chatViewModel::loadGitHubDesign,
+                                    saveGitHubDesign = chatViewModel::saveGitHubDesign,
+                                    implementGitHubDesign = chatViewModel::implementGitHubDesign
                                 )
                             }
                         }
@@ -2412,6 +2426,11 @@ internal fun ChatMessagePair(
     onShowNextRevision: (Int, Int) -> Unit,
     onContinueClick: () -> Unit = {},
     onActionClick: (String) -> Unit = {},
+    gitHubDesignRuns: Map<String, String> = emptyMap(),
+    gitHubDesignStates: kotlinx.coroutines.flow.StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
+    loadGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesign) -> Unit = { _, _ -> },
+    saveGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) -> Unit = { _, _ -> },
+    implementGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) -> Unit = { _, _ -> },
     loadCombinedBlocks: suspend (dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, Int, Int) -> List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock>,
     resolveCombinedMessage: suspend (MessageV2) -> MessageV2,
     loadCombinedSourceBlocks: suspend (dev.chungjungsoo.gptmobile.data.database.entity.CombinedManifestReference, dev.chungjungsoo.gptmobile.data.database.entity.CombinedModelResponse, Int, Int) -> List<dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock> = { _, _, _, _ -> emptyList() }
@@ -2505,6 +2524,19 @@ internal fun ChatMessagePair(
         isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED && selectedAssistantMessage?.content.isNullOrBlank() -> stringResource(R.string.combined_profile_no_response)
         isCombinedConversation -> combinedVisibleAnswer(rawAssistantContent, debugMode = false)
         else -> if (LocalChatProgressInHeader.current) rawAssistantContent.trimStart('\n', '\r') else rawAssistantContent
+    }
+    val designWorkspace = currentResearchTools().github
+    val design = remember(assistantContent, designWorkspace, isSourceResponse) {
+        if (designWorkspace != null && !isSourceResponse && !isCombinedConversation) {
+            dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.parse(assistantContent)
+        } else {
+            null
+        }
+    }
+    val displayedAssistantContent = if (design != null) {
+        dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.visibleText(assistantContent)
+    } else {
+        assistantContent
     }
     val assistantThoughts = if (isCombinedConversation && !synthesisStarted) {
         ""
@@ -2851,7 +2883,7 @@ internal fun ChatMessagePair(
                         debugSettings = debugSettings,
                         debugMemorySources = debugMemorySources,
                         showReasoning = showReasoning,
-                        text = assistantContent,
+                        text = displayedAssistantContent,
                         privacyProtectedValues = remember(selectedAssistantMessage) { selectedAssistantMessage?.effectivePrivacyProtectedValues().orEmpty() },
                         combinedManifest = selectedAssistantMessage?.effectiveCombinedManifest(),
                         originalSource = selectedSourceReader,
@@ -2932,6 +2964,19 @@ internal fun ChatMessagePair(
                         isLastMessage = isActiveMessage && !isSourceResponse,
                         onContinueClick = onContinueClick.takeIf { !isSourceResponse && (smartSuggestionsEnabled || ChatResponseActionParser.canResumeReview(assistantContent)) },
                         onActionClick = onActionClick.takeIf { smartSuggestionsEnabled && !isSourceResponse }
+                    )
+                }
+                if (design != null && designWorkspace != null && message.id > 0) {
+                    val scopeKey = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(designWorkspace)
+                    GitHubDesignCard(
+                        design = design,
+                        storageKey = "${message.chatId}:$scopeKey:${design.id}",
+                        runStatus = gitHubDesignRuns["${message.chatId}:$scopeKey:${design.id}"],
+                        states = gitHubDesignStates,
+                        load = loadGitHubDesign,
+                        save = saveGitHubDesign,
+                        implement = implementGitHubDesign,
+                        enabled = canUseChat && isIdle
                     )
                 }
                 responseFailure?.takeUnless { approvalRetryBlock != null }?.let { error ->

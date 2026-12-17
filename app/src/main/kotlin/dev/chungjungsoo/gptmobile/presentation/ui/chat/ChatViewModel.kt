@@ -142,7 +142,8 @@ class ChatViewModel @Inject constructor(
     private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null,
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
     private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null,
-    private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null
+    private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null,
+    private val designDraftStore: dev.chungjungsoo.gptmobile.data.github.GitHubWorkspaceDraftStore? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
@@ -1472,6 +1473,11 @@ class ChatViewModel @Inject constructor(
             attempt.finish("ROOM_LOAD_FAILED")
             return
         }
+        if (attachments.isEmpty() && handleGitHubDesignCommand(questionText)) {
+            if (question.text.toString() == questionText) question.clearText()
+            attempt.finish("DESIGN_SELECTION")
+            return
+        }
         submitOrQueueQuestion(questionText, attachments, attempt)
     }
 
@@ -2219,6 +2225,84 @@ class ChatViewModel @Inject constructor(
 
     fun sendContinueResponse() {
         submitOrQueueQuestion("continue", emptyList())
+    }
+
+    private val designWriteMutex = kotlinx.coroutines.sync.Mutex()
+    private val _gitHubDesignStates = kotlinx.coroutines.flow.MutableStateFlow<Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection>>(emptyMap())
+    internal val gitHubDesignStates = _gitHubDesignStates.asStateFlow()
+
+    internal fun loadGitHubDesign(key: String, design: dev.chungjungsoo.gptmobile.data.github.GitHubDesign) {
+        viewModelScope.launch {
+            designWriteMutex.lock()
+            try {
+                val existing = _gitHubDesignStates.value[key]
+                val store = designDraftStore ?: return@launch
+                val ephemeral = _chatRoom.value.isTemporary || _chatRoom.value.privacyModeLocked
+                val saved = existing ?: (if (ephemeral) null else store.read("github-design:$key"))?.let {
+                    requireNotNull(dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.decode(it)) { "Invalid saved design" }
+                }
+                val next = when {
+                    saved == null || saved.design.id != design.id ->
+                        dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.initial(design)
+                    saved.design.revision < design.revision ->
+                        dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.revise(saved, design)
+                    else -> saved
+                }
+                _gitHubDesignStates.value = _gitHubDesignStates.value + (key to next)
+                if (!ephemeral && next != saved) store.write("github-design:$key", dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.encode(next))
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _attachmentNotice.value = "The saved design could not be loaded or updated."
+            } finally {
+                designWriteMutex.unlock()
+            }
+        }
+    }
+
+    internal fun saveGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) {
+        _gitHubDesignStates.value = _gitHubDesignStates.value + (key to state)
+        if (_chatRoom.value.isTemporary || _chatRoom.value.privacyModeLocked) return
+        viewModelScope.launch {
+            designWriteMutex.lock()
+            try {
+                val store = designDraftStore ?: error("Design storage unavailable")
+                // A later edit may have arrived while an earlier write was waiting.
+                val latest = _gitHubDesignStates.value[key] ?: return@launch
+                store.write("github-design:$key", dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.encode(latest))
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _attachmentNotice.value = "Design selections could not be saved."
+            } finally {
+                designWriteMutex.unlock()
+            }
+        }
+    }
+
+    private fun handleGitHubDesignCommand(text: String): Boolean {
+        val workspace = chatToolConfig.value.github ?: return false
+        val prefix = "${_chatRoom.value.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
+        val entry = _gitHubDesignStates.value.entries.filter { it.key.startsWith(prefix) }.singleOrNull() ?: return false
+        if (text.trim().trimEnd('.', '!').lowercase() in setOf("implement everything", "implement all")) {
+            val all = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(entry.value, entry.value.design.features.map { it.id })
+            implementGitHubDesign(entry.key, all)
+            return true
+        }
+        val next = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.selectionCommand(entry.value, text) ?: return false
+        saveGitHubDesign(entry.key, next)
+        return true
+    }
+
+    internal fun implementGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) {
+        val room = _chatRoom.value
+        val workspace = chatToolConfig.value.github ?: return
+        val expectedPrefix = "${room.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
+        if (room.id <= 0 || !key.startsWith(expectedPrefix) || state.selected.isEmpty()) return
+        val valid = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.change(state, state.selected)
+        val request = dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.implementationRequest(valid) + "\nDesign tracking: $key"
+        submitOrQueueQuestion(request, emptyList())
+        saveGitHubDesign(key, valid.copy(submitted = valid.submitted + valid.selected))
     }
 
     fun sendPromptResponse(promptText: String) {

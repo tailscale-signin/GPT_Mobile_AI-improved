@@ -187,10 +187,16 @@ class GitHubRemotePageRecoveryTest {
             val correction = JsonObject(arguments + ("page" to JsonPrimitive(1)))
             val result = AgentToolResult(
                 call.callId,
-                ToolResultContent.Json(JsonObject(assessment.data + ("correction_call" to buildJsonObject {
-                    put("tool", call.name)
-                    put("arguments", correction)
-                }))),
+                ToolResultContent.Json(
+                    JsonObject(
+                        assessment.data + (
+                            "correction_call" to buildJsonObject {
+                                put("tool", call.name)
+                                put("arguments", correction)
+                            }
+                            )
+                    )
+                ),
                 true,
                 errorCode = assessment.errorCode,
                 dispatched = true,
@@ -199,13 +205,16 @@ class GitHubRemotePageRecoveryTest {
                     put("phase", "OBSERVED")
                     put("parent_result_successful", true)
                     put("read_response_observations", 1)
-                    put("resource_context", buildJsonObject {
-                        put("owner", "owner")
-                        put("repo", "repo")
-                        put(numberField, 42)
-                        put("page", 2)
-                        put("per_page", 10)
-                    })
+                    put(
+                        "resource_context",
+                        buildJsonObject {
+                            put("owner", "owner")
+                            put("repo", "repo")
+                            put(numberField, 42)
+                            put("page", 2)
+                            put("per_page", 10)
+                        }
+                    )
                     put("pagination_progress", progress)
                 }
             )
@@ -237,10 +246,16 @@ class GitHubRemotePageRecoveryTest {
         val correction = JsonObject((arguments - "after") + mapOf("page" to JsonPrimitive(1), "verify_live" to JsonPrimitive(true)))
         val result = AgentToolResult(
             call.callId,
-            ToolResultContent.Json(JsonObject(assessment.data + ("correction_call" to buildJsonObject {
-                put("tool", call.name)
-                put("arguments", correction)
-            }))),
+            ToolResultContent.Json(
+                JsonObject(
+                    assessment.data + (
+                        "correction_call" to buildJsonObject {
+                            put("tool", call.name)
+                            put("arguments", correction)
+                        }
+                        )
+                )
+            ),
             true,
             errorCode = assessment.errorCode,
             dispatched = true,
@@ -249,16 +264,18 @@ class GitHubRemotePageRecoveryTest {
                 put("phase", "OBSERVED")
                 put("parent_result_successful", true)
                 put("read_response_observations", 1)
-                put("resource_context", buildJsonObject {
-                    put("owner", "owner")
-                    put("repo", "repo")
-                    put("page", 2)
-                    put("per_page", 10)
-                })
+                put(
+                    "resource_context",
+                    buildJsonObject {
+                        put("owner", "owner")
+                        put("repo", "repo")
+                        put("page", 2)
+                        put("per_page", 10)
+                    }
+                )
                 put("pagination_progress", assessment.data.getValue("pagination_progress"))
             }
         )
         assertEquals(correction, GitHubRemotePageRecovery.correction(call, result)?.get("arguments"))
     }
-
 }

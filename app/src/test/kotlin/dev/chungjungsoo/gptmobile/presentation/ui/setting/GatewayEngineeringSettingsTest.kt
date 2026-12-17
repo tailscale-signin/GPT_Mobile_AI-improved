@@ -54,6 +54,7 @@ class GatewayEngineeringSettingsTest {
     private val busy = MutableStateFlow(false)
     private val direct = MutableStateFlow<Map<Pair<String, String>, GatewayAdmissionSetting>>(emptyMap())
     private val model = mockk<GatewayControlViewModel>(relaxed = true).also { model ->
+        every { model.exclusiveConnections } returns MutableStateFlow(emptySet())
         every { model.profiles } returns MutableStateFlow(listOf(profile))
         every { model.states } returns states
         every { model.busy } returns busy

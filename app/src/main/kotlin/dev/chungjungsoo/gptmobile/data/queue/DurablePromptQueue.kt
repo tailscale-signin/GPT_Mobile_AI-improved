@@ -288,6 +288,16 @@ class DurablePromptQueue @Inject constructor(
                 return
             }
             val observation = ready[targetKey(selected)]
+            if (selected.gatewayId == null && selected.instanceId != null && observation?.instanceId != null && selected.instanceId != observation.instanceId) {
+                cancelPreparation(prompt)
+                states[chatId] = GatewayQueuedChatState(
+                    GatewayQueuedState.BLOCKED,
+                    counts[chatId] ?: 1,
+                    "A different Gateway installation answered. Restore the original connection; your message is saved.",
+                    blocker = GatewayQueueBlocker(GatewayQueueBlockerKind.CONFIGURATION, chatId = chatId, connectionProfileUid = selected.profileUid)
+                )
+                return
+            }
             if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime())) {
                 gatewayStore.captureBlocker("GATEWAY_NOT_READY")
                 states.putIfAbsent(chatId, waitingState(observation, counts[chatId] ?: 1))
@@ -500,9 +510,11 @@ class DurablePromptQueue @Inject constructor(
                 configured.validate()
             }
             validate()
+            check(selected.gatewayId != null || selected.instanceId == null || observation?.instanceId == selected.instanceId) { "The original Gateway installation changed." }
             if (!GatewayQueueModelAdmission.mayPrepare(observation, android.os.SystemClock.elapsedRealtime()) || observation?.gatewayProfileUid != selected.profileUid) {
                 return waitingState(observation, runId = runId).copy(canCancelUnsubmitted = true)
             }
+            gatewayStore.verifyDestination(selected)
             val preparation = modelPreparations.admission(
                 GatewayQueuedModelPreparation.Request(preparationOwner(lease), request.platform, mode, credentialRevision, checkReadyModel = true),
                 observation,

@@ -1471,6 +1471,7 @@ private fun ChatScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                         inputState = chatViewModel.question,
                         diagnostics = composerDiagnostics,
+                        showWorkflow = chatToolConfig.github != null,
                         workflows = chatToolConfig.github?.let { github ->
                             featureSettings.githubProfileOverrides[github.mainProfileUid]?.quickWorkflows
                                 ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile.quickWorkflows
@@ -3504,6 +3505,7 @@ fun ChatInputBox(
     placeholder: String? = null,
     attachmentsEnabled: Boolean = true,
     workflows: List<dev.chungjungsoo.gptmobile.data.github.GitHubQuickWorkflow> = emptyList(),
+    showWorkflow: Boolean = workflows.isNotEmpty(),
     integrationBudgetSummary: String? = null,
     integrationEffectiveCalls: Int? = null,
     integrationProfileType: dev.chungjungsoo.gptmobile.data.model.ClientType? = null,
@@ -3761,21 +3763,20 @@ fun ChatInputBox(
                         }
                     }
                     val trailingActions: @Composable () -> Unit = {
-                        // A single stable trailing slot is Send when idle and Stop when running.
-                        // Focused drafts retain their independent follow-up/queue action beside Stop.
                         if (isRunning) {
-                            if (composerSelected && expansion >= 0.99f && (hasQuestionText || selectedAttachments.isNotEmpty())) sendControl()
                             FilledIconButton(
                                 onClick = onCancelButtonClick,
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = composerColors.button, contentColor = composerColors.onButton),
                                 modifier = Modifier.size(48.dp).testTag("chat_stop")
                             ) { Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.cancel_active_runs)) }
-                        } else if (!hasQuestionText && selectedAttachments.isEmpty() && workflows.isNotEmpty()) {
-                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
+                        }
+                        if (showWorkflow) {
+                            GitHubWorkflowButton(workflows, enabled = chatEnabled && sendButtonEnabled && !isPreparingSend && !isRunning, integrationBudgetSummary = integrationBudgetSummary, integrationEffectiveCalls = integrationEffectiveCalls, integrationProfileType = integrationProfileType) { workflow ->
                                 inputState.edit { replace(0, length, workflow.prompt) }
                                 sendAction()
                             }
-                        } else {
+                        }
+                        if (!isRunning || composerSelected && expansion >= 0.99f && (hasQuestionText || selectedAttachments.isNotEmpty())) {
                             sendControl()
                         }
                     }

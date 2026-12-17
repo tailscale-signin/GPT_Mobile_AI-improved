@@ -105,7 +105,8 @@ object ChatRepositoryModule {
         modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository,
         conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository,
         retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory,
-        researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory
+        researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory,
+        knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore
     ): ChatRepository = ChatRepositoryImpl(
         context = context,
         chatRoomV2Dao = chatRoomV2Dao,
@@ -162,6 +163,7 @@ object ChatRepositoryModule {
         modelPreparation = modelPreparation,
         conversationSearch = conversationSearch,
         retrievalRuntimeFactory = retrievalRuntimeFactory,
+        knownGatewayProfiles = knownGatewayProfiles,
         researchRuntimeFactory = researchRuntimeFactory
     )
 }

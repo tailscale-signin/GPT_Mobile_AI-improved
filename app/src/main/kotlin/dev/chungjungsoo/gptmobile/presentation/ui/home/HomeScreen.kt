@@ -426,6 +426,7 @@ fun HomeScreen(
                     HomeNavigationTabs(
                         selected = if (currentTab == HomeTab.FAVORITES) HomeDestination.FAVORITES else HomeDestination.CHATS,
                         onChats = { homeViewModel.selectTab(HomeTab.CHATS) },
+                        gatewayOnline = gatewayConnections.any { it.availability.isConnected },
                         onGateway = navigateToGateway,
                         onFavorites = { homeViewModel.selectTab(HomeTab.FAVORITES) }
                     )

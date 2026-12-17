@@ -62,6 +62,20 @@ class GatewayQueueStore @Inject constructor(
 
     internal fun turn(lease: GatewaySubmissionRecord): GatewayQueuedTurn = json.decodeFromString(lease.payload)
 
+    /** Verify the authenticated owner before model preparation or request dispatch. */
+    internal suspend fun verifyDestination(selection: GatewayQueuedSelection) {
+        // Older saved selections have no pinned identity. Their normal admission
+        // still authenticates the destination and binds its scope to the receipt.
+        if (selection.gatewayId == null && selection.principalId == null && selection.instanceId == null) return
+        val route = jobs.originalRoute(selection.profileUid, selection.endpoint)
+        val identity = client.identity(route.config)
+        check((selection.gatewayId == null || selection.gatewayId == identity.gatewayId) &&
+            (selection.principalId == null || selection.principalId == identity.principalId) &&
+            (selection.gatewayId != null || selection.instanceId == null || selection.instanceId == identity.instanceId)) {
+            "The original Gateway installation or account changed. Your message remains saved."
+        }
+    }
+
     internal suspend fun pendingClientHandoff(chatId: Int, profileUid: String, endpoint: String, model: String) = conversations.pendingClientHandoff(chatId, profileUid, endpoint, model)
 
     internal suspend fun handoffSettled(binding: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding): Boolean = conversations.handoffSettled(binding)

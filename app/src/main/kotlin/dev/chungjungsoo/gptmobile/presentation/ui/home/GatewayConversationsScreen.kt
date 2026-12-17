@@ -87,14 +87,24 @@ internal fun GatewayConversationsScreen(
 ) {
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val gatewayOnline = connections.any { it.availability.isConnected }
+    var wasOnline by remember { mutableStateOf(gatewayOnline) }
+    LaunchedEffect(gatewayOnline) {
+        if (gatewayOnline) wasOnline = true
+        else if (wasOnline) onBack()
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val selected = connections.firstOrNull { it.profileUid == state.connectionUid }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var details by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val localChats = remember(state.localChats, query) {
-        state.localChats.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
+    val localChats = remember(state.localChats, state.localConversationChats, query) {
+        val accepted = state.localConversationChats.values.toSet()
+        state.localChats.filter {
+            (it.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY || it.id in accepted) &&
+                (query.isBlank() || it.title.contains(query.trim(), ignoreCase = true))
+        }
     }
     val remoteChats = remember(state.page, state.localChats, state.localConversationChats, query) {
         state.unmirroredConversations.filter {
@@ -153,6 +163,7 @@ internal fun GatewayConversationsScreen(
             if (!searching) {
                 HomeNavigationTabs(
                     selected = HomeDestination.GATEWAY,
+                    gatewayOnline = gatewayOnline,
                     onChats = onBack,
                     onGateway = {},
                     onFavorites = onFavorites

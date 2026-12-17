@@ -24,12 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.github.GitHubRichSummaryPresentation
 import dev.chungjungsoo.gptmobile.data.github.GitHubSummaryWorkbook
@@ -41,9 +39,8 @@ import kotlinx.coroutines.withContext
 /** Source-count chart; rendering never infers a pass or a time series. */
 @Composable
 internal fun GitHubRichSummaryChart(markdown: String) {
-    val csv = remember(markdown) { GitHubRichSummaryPresentation.csv(markdown) } ?: return
+    if (remember(markdown) { GitHubRichSummaryPresentation.checkTable(markdown) } == null) return
     val rows = remember(markdown) { GitHubRichSummaryPresentation.chartData(markdown) }
-    val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -58,9 +55,6 @@ internal fun GitHubRichSummaryChart(markdown: String) {
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant
             )
-            TextButton(onClick = { clipboard.setText(AnnotatedString(csv)) }, modifier = Modifier.testTag("github_summary_copy_csv")) {
-                Text("Copy CSV")
-            }
             SaveSummaryWorkbook(markdown)
         }
         if (rows.isNotEmpty()) {

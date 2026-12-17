@@ -368,6 +368,14 @@ class GatewayConversationRepository @Inject constructor(
         require(commandId.length in 1..128 && selectedModel.isNotBlank())
         val route = jobs.originalRoute(profileUid, endpoint)
         val scope = client.scope(route.config)
+        val selection = settings.getFeatureSettings().conversationGateway[chatId]
+        if (selection?.gatewayId != null || selection?.principalId != null) {
+            val bound = requireNotNull(selection)
+            check(bound.profileUid == profileUid && bound.endpoint == endpoint.trimEnd('/') &&
+                bound.gatewayId == scope.gatewayId && bound.principalId == scope.principalId) {
+                "The original Gateway installation or account changed. Your queued message remains saved."
+            }
+        }
         val payload = json.encodeToString(GatewayOrdinaryReservation("ordinary", selectedModel, scope.gatewayId, scope.principalId))
         val fingerprint = gatewayIdentityKey(commandId, profileUid, endpoint.trimEnd('/'), selectedModel, chatId.toString(), userMessageId.toString(), assistantMessageId.toString(), runId)
         database.withTransaction {

@@ -21,18 +21,11 @@ internal data class ComposerColors(
     val onButton: Color
 )
 
-/** An opaque recessed plate: bright transcript content can never lighten the input. */
+/** An opaque surface with a subtle theme-relative border. */
 internal fun composerColors(scheme: ColorScheme): ComposerColors {
     val background = scheme.background.copy(alpha = 1f)
-    val target = background.luminance() * 0.60f
-    val tinted = lerp(background, scheme.primary.copy(alpha = 1f), 0.10f)
-    var low = 0f
-    var high = 1f
-    repeat(24) {
-        val middle = (low + high) / 2f
-        if (lerp(Color.Black, tinted, middle).luminance() > target) high = middle else low = middle
-    }
-    val surface = if (target <= 0f) Color.Black else lerp(Color.Black, tinted, low)
+    val surface = lerp(background, Color.Black, 0.20f)
+    val outline = lerp(background, Color.White, 0.074f)
     val accent = composerContrast(scheme.primary.copy(alpha = 1f), surface, 4.5f)
     val text = composerContrast(lerp(scheme.onSurface.copy(alpha = 1f), accent, 0.08f), surface, 7f)
     val placeholder = composerContrast(lerp(surface, accent, 0.62f), surface, 4.5f)
@@ -42,7 +35,7 @@ internal fun composerColors(scheme: ColorScheme): ComposerColors {
         text,
         placeholder,
         accent,
-        lerp(surface, accent, 0.30f),
+        outline,
         lerp(surface, accent, 0.65f),
         button,
         composerContrast(accent, button, 4.5f)

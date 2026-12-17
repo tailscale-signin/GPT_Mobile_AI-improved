@@ -141,7 +141,8 @@ class ChatViewModel @Inject constructor(
     private val modelPreparationRepository: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
     private val gatewayEngineeringDefaults: dev.chungjungsoo.gptmobile.data.github.GatewayEngineeringDefaults? = null,
     private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
-    private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null
+    private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null,
+    private val database: dev.chungjungsoo.gptmobile.data.database.ChatDatabaseV2? = null
 ) : ViewModel() {
     private val diagnosticPrivacyOwner = java.util.UUID.randomUUID().toString()
     private var startupGatewaySelection: dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection? = null
@@ -1509,7 +1510,7 @@ class ChatViewModel @Inject constructor(
         return true
     }
 
-    private fun submitOrQueueQuestion(questionText: String, attachments: List<ChatAttachmentDraft>, attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(), gatewayAdmissionChecked: Boolean = false, reasoningAdmissionChecked: Boolean = false, combinedPrior: GroupedMessages? = null, pendingGatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null) {
+    private fun submitOrQueueQuestion(questionText: String, attachments: List<ChatAttachmentDraft>, attempt: dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace = dev.chungjungsoo.gptmobile.data.diagnostics.SendAttemptTrace(), gatewayAdmissionChecked: Boolean = false, reasoningAdmissionChecked: Boolean = false, combinedPrior: GroupedMessages? = null, pendingGatewayHandoff: dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding? = null, gatewayRoutingChecked: Boolean = false) {
         if (attempt.stopped) return
         if (startupDestination && !_startupFirstTurnAccepted.value && startupAdmissionRequestId != attempt.requestId) {
             if (SendPreparation.STARTUP_CHECK in _sendPreparation.value) return
@@ -1534,6 +1535,14 @@ class ChatViewModel @Inject constructor(
                             val unavailable = dev.chungjungsoo.gptmobile.data.network.FreeProviderPreflight.check(profile)
                             require(unavailable == null) { unavailable?.message.orEmpty() }
                         }
+                        if (selected.mode != NewChatType.SINGLE && knownGatewayProfiles != null) {
+                            val gatewayParticipant = selected.profileUids.any { uid ->
+                                knownGatewayProfiles.matchingRoute(liveProfiles.getValue(uid), liveProfiles.values.toList()) != null
+                            }
+                            require(!gatewayParticipant) {
+                                "This workflow requires Gateway-owned execution. Your draft is kept until a compatible Gateway workflow is available."
+                            }
+                        }
                         if (selected.mode == NewChatType.GITHUB) {
                             validateStartupGitHub(requireNotNull(github), liveFeatures)
                             require(liveFeatures.conversationGitHub[_chatRoom.value.id]?.sameWorkspace(github) == true) { "Choose the repository again to restore this chat's workspace." }
@@ -1550,12 +1559,14 @@ class ChatViewModel @Inject constructor(
                             _chatRoom.value = chatRepository.configureEmptyChat(_chatRoom.value, _chatPlatformModels.value)
                             persistStartupDraftPreferences(_chatRoom.value)
                         }
-                        if (requestedConversationMode == ConversationMode.GATEWAY && selected.mode == NewChatType.SINGLE) {
+                        if (selected.mode == NewChatType.SINGLE) {
                             val profile = liveProfiles.getValue(selected.profileUids.single())
-                            if (dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)) {
-                                require(knownGatewayProfiles?.remembered(profile) == true) { "Check this Gateway profile's connection before starting. Your draft is kept." }
+                            val gatewayRoute = knownGatewayProfiles?.matchingRoute(profile, liveProfiles.values.toList())
+                            if (requestedConversationMode == ConversationMode.GATEWAY || gatewayRoute != null) {
+                                require(gatewayRoute != null) { "Check this Gateway profile's connection before starting. Your draft is kept." }
                                 val model = _chatPlatformModels.value[profile.uid] ?: profile.model
-                                val accepted = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(profile, model)
+                                val scope = knownGatewayProfiles?.verifiedScope(requireNotNull(gatewayRoute))
+                                val accepted = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(profile, model, scope?.gatewayId, scope?.principalId, knownGatewayProfiles?.rememberedInstance(gatewayRoute))
                                 // The common composer keeps its normal draft. Only
                                 // accepted Send installs the durable Gateway boundary.
                                 _chatRoom.value = chatRepository.configureEmptyChat(
@@ -1608,6 +1619,58 @@ class ChatViewModel @Inject constructor(
             return
         }
         val room = _chatRoom.value
+        if (!gatewayRoutingChecked && room.conversationMode != ConversationMode.GATEWAY && room.id > 0 && knownGatewayProfiles != null) {
+            val profiles = _platformsInApp.value.filter { it.enabled && it.uid in _activePlatformUids.value }
+            val candidates = profiles.filter(dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy::configured)
+            if (candidates.isNotEmpty()) {
+                if (SendPreparation.GATEWAY_CHECK in _sendPreparation.value) return
+                val composer = question.text.toString()
+                updateSendPreparation(SendPreparation.GATEWAY_CHECK, true)
+                viewModelScope.launch {
+                    try {
+                        val routes = candidates.mapNotNull { candidate ->
+                            knownGatewayProfiles.matchingRoute(candidate, _platformsInApp.value)?.let { candidate.uid to it }
+                        }.toMap()
+                        val gatewayProfiles = candidates.filter { it.uid in routes }
+                        if (leavingConversation || _chatRoom.value.id != room.id || question.text.toString() != composer || _selectedAttachments.value != attachments) {
+                            attempt.finish("DRAFT_CHANGED_DURING_GATEWAY_ROUTING")
+                            return@launch
+                        }
+                        if (gatewayProfiles.isNotEmpty()) {
+                            val profile = gatewayProfiles.singleOrNull()
+                            val tools = _chatToolConfig.value
+                            if (profile == null || profiles.size != 1 || tools.github != null || tools.combined != null || tools.research?.researchToggle == true || room.isTemporary || isGenerationBusy() || _pendingPrompts.value.isNotEmpty()) {
+                                _attachmentNotice.value = "This selection requires a Gateway-owned workflow. Your draft is kept. Use a saved single-profile Gateway chat."
+                                attempt.finish("GATEWAY_WORKFLOW_UNSUPPORTED")
+                                return@launch
+                            }
+                            val model = _chatPlatformModels.value[profile.uid] ?: profile.model
+                            val originalRoute = routes.getValue(profile.uid)
+                            val scope = knownGatewayProfiles.verifiedScope(originalRoute)
+                            val selection = dev.chungjungsoo.gptmobile.data.queue.GatewayQueuedSelection.capture(
+                                profile, model, scope?.gatewayId, scope?.principalId, knownGatewayProfiles.rememberedInstance(originalRoute)
+                            )
+                            val db = requireNotNull(database) { "Gateway storage is unavailable. Your draft is kept." }
+                            settingRepository.mutateFeatureSettings { current ->
+                                current.copy(conversationGateway = current.conversationGateway + (room.id to selection))
+                            }
+                            check(db.chatRoomDao().markGatewayChat(room.id) == 1) { "The Gateway conversation could not be saved." }
+                            _chatRoom.value = room.copy(conversationMode = ConversationMode.GATEWAY, combinedPrimaryUid = null)
+                            startupGatewaySelection = selection
+                        }
+                        submitOrQueueQuestion(questionText, attachments, attempt, gatewayAdmissionChecked, reasoningAdmissionChecked, combinedPrior, pendingGatewayHandoff, gatewayRoutingChecked = true)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        _attachmentNotice.value = failure.message ?: "Gateway routing could not be checked. Your draft is kept."
+                        attempt.finish("GATEWAY_ROUTING_CHECK_FAILED")
+                    } finally {
+                        updateSendPreparation(SendPreparation.GATEWAY_CHECK, false)
+                    }
+                }
+                return
+            }
+        }
         if (room.conversationMode == ConversationMode.COMBINED && room.id > 0 && combinedPrior == null && attempt.voiceResponsePolicy?.translationOnly != true) {
             if (SendPreparation.HISTORY_LOAD in _sendPreparation.value) return
             val composerAtCheck = question.text.toString()

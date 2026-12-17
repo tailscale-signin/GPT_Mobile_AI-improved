@@ -220,26 +220,18 @@ internal fun GitHubLiveProgressCard(timeline: List<dev.chungjungsoo.gptmobile.da
     val sourcePositions = remember(timeline) { timeline.mapIndexed { index, item -> (item.progressSequence ?: item.content) to index }.toMap() }
     fun identity(item: dev.chungjungsoo.gptmobile.data.database.entity.AssistantTimelineItem): Any =
         item.progressId ?: "summary:${sourcePositions[item.progressSequence ?: item.content] ?: item.content}"
-    // Lead with the latest useful paragraph and current action. The activity
-    // disclosure retains earlier findings and the full projected history.
-    var visibleEntries by remember(task, expanded) { androidx.compose.runtime.mutableIntStateOf(if (expanded) 20 else 2) }
-    // Saved history and rows revealed by "Show earlier" are already available;
-    // reserve the entrance fade for new arrivals during this presentation.
+    val visibleLines = gitHubVisibleActivityLines(lines)
+    // Existing history is already visible. Only newly arriving entries animate.
     val seenEntries = remember(task) { lines.mapTo(mutableSetOf()) { identity(it) to it.statusSummary } }
     SideEffect { lines.forEach { seenEntries.add(identity(it) to it.statusSummary) } }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val visibleLines = remember(lines, visibleEntries) { gitHubVisibleActivityLines(lines, compact = true, entryLimit = visibleEntries) }
         val latestPreview = visibleLines.lastIndex.takeIf { active && projection.hasActivePreview && visibleLines.lastOrNull()?.statusSummary == false } ?: -1
         val motion = rememberGitHubProgressMotion(latestPreview >= 0)
         Column(Modifier.fillMaxWidth().testTag("github_live_activity"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (visibleLines.size < lines.size) {
-                TextButton(onClick = { visibleEntries = (visibleEntries + 20).coerceAtMost(lines.size) }, modifier = Modifier.testTag("github_activity_show_earlier")) { Text("Show earlier activity") }
-            }
             visibleLines.forEachIndexed { index, item ->
                 val lineIdentity = identity(item)
                 androidx.compose.runtime.key(lineIdentity, item.statusSummary) {
-                    // Arrival eligibility is independent of animation preferences;
-                    // "Show earlier" only reveals retained rows and adds no reading budget.
+                    // Animate new arrivals once.
                     val animateEntry = remember { (lineIdentity to item.statusSummary) !in seenEntries }
                     if (item.statusSummary) {
                         PublicActivitySummary(item.content, animateEntry, lineIdentity, sourceOwned = !item.modelAuthored)

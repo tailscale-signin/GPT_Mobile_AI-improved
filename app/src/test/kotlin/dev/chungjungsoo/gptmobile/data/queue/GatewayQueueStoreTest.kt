@@ -90,6 +90,23 @@ class GatewayQueueStoreTest {
 
     private fun newStore() = GatewayQueueStore(database, settings, conversations, jobs, client, gateway, engineering)
 
+    @Test fun pinnedDestinationRejectsOtherAccountsAndInstallationsAfterRestart() = runBlocking {
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, "installation", "account", "old-process")
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "account", "new-process")
+        store.verifyDestination(pinned)
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("other-installation", "account", "new-process")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "other-account", "new-process")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+    }
+
+    @Test fun legacyInstanceBindingRejectsAnUnverifiedReplacement() = runBlocking {
+        val pinned = GatewayQueuedSelection.capture(profile, profile.model, instanceId = "original")
+        coEvery { client.identity(config) } returns GatewayScopeIdentity("installation", "account", "replacement")
+        assertTrue(runCatching { store.verifyDestination(pinned) }.isFailure)
+    }
+
+
     private data class Prepared(val prompt: PendingPrompt, val request: PersistAgentTurnRequest)
 
     private suspend fun prepare(text: String = "Saved Gateway prompt", profile: PlatformV2 = this.profile): Prepared {

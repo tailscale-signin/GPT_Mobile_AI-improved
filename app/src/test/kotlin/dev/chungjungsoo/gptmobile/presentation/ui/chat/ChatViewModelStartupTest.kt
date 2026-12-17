@@ -459,7 +459,9 @@ class ChatViewModelStartupTest {
             val observedFeatures = MutableStateFlow(persistedSettings.getFeatureSettings())
             val settings = mockk<SettingRepository>(relaxed = true)
             val known = mockk<GatewayKnownProfileStore>()
-            coEvery { known.remembered(selected) } returns true
+            coEvery { known.matchingRoute(selected, any()) } returns selected
+            coEvery { known.verifiedScope(any()) } returns null
+            coEvery { known.rememberedInstance(any()) } returns null
             val realQueue = spyk(
                 DurablePromptQueue(
                     db,
@@ -612,7 +614,7 @@ class ChatViewModelStartupTest {
             withContext(Dispatchers.Main) { model.askQuestion() }
             coVerify(exactly = 1) { queue.enqueue(any(), any(), any(), any()) }
             assertEquals(listOf(Triple(chatId, prompt, submittedPayload)), forwarded.toList())
-            coVerify(exactly = 1) { known.remembered(selected) }
+            coVerify(exactly = 1) { known.matchingRoute(selected, any()) }
             coVerify(exactly = 0) { repository.persistAgentTurn(any()) }
             verify(exactly = 0) { coordinator.start(any()) }
             assertEquals(listOf(savedPrompt), db.pendingPromptDao().forChat(chatId))

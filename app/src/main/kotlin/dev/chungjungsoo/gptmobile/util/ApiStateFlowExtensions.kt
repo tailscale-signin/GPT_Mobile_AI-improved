@@ -480,29 +480,18 @@ private class StreamingMessageBuffer(
     fun finishGitHubProgress() {
         if (!githubProgress) return
         flushTimelineText()
-        timeline.removeAll { it.progressCheckpoint || it.statusSummary }
         timelineVersion++
     }
 
     fun retireGitHubActivity() {
         if (!githubProgress) return
         flushTimelineText()
-        if (timeline.removeAll {
-                it.progressCheckpoint &&
-                    !it.statusSummary &&
-                    !it.modelAuthored &&
-                    dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.isTransientActivity(it.content)
-            }
-        ) {
-            timelineVersion++
-        }
+        timelineVersion++
     }
 
     private fun boundGitHubProgress() {
         if (!githubProgress) return
-        var excess = timeline.count { it.progressCheckpoint } - 48
-        if (excess > 0) timeline.removeAll { it.progressCheckpoint && dev.chungjungsoo.gptmobile.data.github.GitHubProgressPresentation.liveKey(it.content) == null && excess-- > 0 }
-        // Retained rows keep their identity when the bounded history shifts.
+        // Keep complete activity previews available when the conversation is restored.
         for (index in timeline.indices) {
             val item = timeline[index]
             if (item.progressCheckpoint && item.progressId == null) {

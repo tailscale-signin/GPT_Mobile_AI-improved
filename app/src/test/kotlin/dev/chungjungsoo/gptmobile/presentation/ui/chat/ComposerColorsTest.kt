@@ -24,9 +24,15 @@ class ComposerColorsTest {
             val colors = composerColors(scheme)
             assertEquals(1f, colors.surface.alpha, 0f)
             assertTrue(colors.surface.luminance() < scheme.background.luminance())
-            assertTrue(colors.surface.luminance() <= scheme.background.luminance() * 0.60f + 0.0001f)
+            assertTrue(colors.outline.luminance() > scheme.background.luminance())
             assertNotEquals(Color.Black, colors.surface)
         }
+    }
+
+    @Test fun darkNeutralThemeMatchesRequestedColors() {
+        val colors = composerColors(darkColorScheme(background = Color(0xFF191919)))
+        assertEquals(Color(0xFF141414), colors.surface)
+        assertEquals(0x2A, kotlin.math.round(colors.outline.red * 255).toInt())
     }
 
     @Test fun actualThemeTokensPreserveTextAndControlContrastAcrossLightAndDarkBackgrounds() {

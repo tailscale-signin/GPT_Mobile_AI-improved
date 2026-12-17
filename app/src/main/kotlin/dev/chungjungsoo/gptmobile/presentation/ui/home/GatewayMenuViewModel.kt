@@ -48,7 +48,8 @@ internal fun gatewayMenuConnections(
     repository: GatewayAvailabilityRepository,
     scopes: GatewayVerifiedScopeStore,
     knownProfiles: GatewayKnownProfileStore? = null,
-    engineering: GatewayEngineeringDefaults? = null
+    engineering: GatewayEngineeringDefaults? = null,
+    jobs: dev.chungjungsoo.gptmobile.data.github.GatewayJobClient? = null
 ): Flow<List<GatewayMenuConnection>> =
     combine(settings.observePlatformV2s(), settings.observeFeatureSettings(), scopes.changes) { profiles, features, _ ->
         val unique = profiles.filter { profile -> profiles.count { it.uid == profile.uid } == 1 }
@@ -74,12 +75,27 @@ internal fun gatewayMenuConnections(
                                 target.config?.let(GatewayClientDiagnostics::routeIdentity) == directIdentity
                         }
                         val direct = target?.let { observations[it.profileUid] }
-                        val revision = target?.config?.profileRevision
+                        val config = target?.config
+                        val revision = config?.profileRevision
                         if (direct != null && revision != null) {
                             when {
                                 direct.status in setOf(GatewayAvailabilityStatus.NOT_GATEWAY, GatewayAvailabilityStatus.INCOMPATIBLE) -> knownProfiles.forget(profile, revision)
                                 direct.instanceId != null && (direct.isConnected || direct.lastObservedStatus in confirmedGatewayStatuses) -> {
                                     val remembered = knownProfiles.remember(profile, direct.instanceId, revision, direct.conversationSyncSupported)
+                                    // Retain the durable installation and account identity while
+                                    // online so a later offline submission can bind to it.
+                                    if (remembered && direct.isConnected && direct.conversationSyncSupported &&
+                                        inputs.scopes[profile.uid] == null && jobs != null && config != null
+                                    ) {
+                                        try {
+                                            val identity = jobs.identity(config)
+                                            scopes.remember(profile.uid, revision, identity.gatewayId, identity.principalId)
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            // An unavailable identity read cannot establish ownership.
+                                        }
+                                    }
                                     if (remembered && profile.uid in inputs.unbound && direct.isConnected && direct.conversationSyncSupported) {
                                         engineering?.discover(profile)
                                     }

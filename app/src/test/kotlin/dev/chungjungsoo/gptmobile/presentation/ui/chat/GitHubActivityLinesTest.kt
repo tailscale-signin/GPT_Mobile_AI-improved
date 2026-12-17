@@ -51,31 +51,11 @@ class GitHubActivityLinesTest {
         assertEquals(finding, gitHubPublicSummary(labels + finding))
     }
 
-    @Test fun compactHistoryPinsNewestFindingAlongsideTheLatestPreviews() {
-        val latest = line("Build failed at the signing step", true)
+    @Test fun allRetainedPreviewsAndSummariesRemainVisible() {
         val lines = listOf(line("Preparing to inspect the build", true)) +
-            (1..22).map { line("Reading file $it") } + latest + line("Checking signing inputs") + line("Reading the build log")
-        val visible = gitHubVisibleActivityLines(lines, compact = true, entryLimit = 3)
-        assertEquals(lines.takeLast(3), visible)
-    }
-
-    @Test fun compactDescriptionKeepsLatestFindingAndCurrentActionWithoutChangingHistory() {
-        val first = line("The workflow file is available.", true)
-        val finding = line("The signing step failed; the build is incomplete.", true).copy(progressId = "finding")
-        val current = line("Reading the signing error").copy(progressSequence = 5)
-        val history = listOf(first, line("Reading the workflow"), finding, line("Checking build status"), current)
-        assertEquals(listOf(finding, current), gitHubVisibleActivityLines(history, compact = true, entryLimit = 2))
-        assertEquals(history, gitHubVisibleActivityLines(history, compact = false, entryLimit = 2))
-        assertEquals(history, gitHubVisibleActivityLines(history, compact = true, entryLimit = 20))
-    }
-
-    @Test fun summaryOnlyCompactDescriptionDoesNotPlaceAnOlderFindingBelowTheNewest() {
-        val first = line("The workflow is queued.", true)
-        val second = line("The workflow is running.", true)
-        val latest = line("The workflow failed.", true)
-        assertEquals(listOf(latest), gitHubVisibleActivityLines(listOf(first, second, latest), compact = true, entryLimit = 2))
-        assertEquals(listOf(second), gitHubVisibleActivityLines(listOf(first, second), compact = true, entryLimit = 2))
-        assertEquals(listOf(first, second, latest), gitHubVisibleActivityLines(listOf(first, second, latest), compact = false, entryLimit = 2))
+            (1..50).map { line("Reading file $it") } +
+            listOf(line("Build failed at the signing step", true), line("Reading the build log"))
+        assertEquals(lines, gitHubVisibleActivityLines(lines))
     }
 
     @Test fun adjacentMechanicalActivitiesPreserveCaseSensitiveSourceTargets() {
@@ -186,7 +166,7 @@ class GitHubActivityLinesTest {
         assertEquals(listOf(1L, 2L, 3L), lines.filterNot { it.statusSummary }.map { it.progressSequence })
     }
 
-    @Test fun stoppedHistoryHidesOnlyAutomaticTransientActivityAndPreservesEvidence() {
+    @Test fun stoppedHistoryPreservesCompleteActivityAndEvidence() {
         val transient = line("Putting the response together.")
         val fact = line("Checks: 8 successful, 1 skipped, 9 running, 0 failed.")
         val approval = line("Waiting for approval before committing.")
@@ -195,7 +175,7 @@ class GitHubActivityLinesTest {
         val active = gitHubActivityLines(retained, "review", active = true)
         assertTrue(active.any { it.content == transient.content && !it.modelAuthored })
         val stopped = gitHubActivityLines(retained, "review", active = false)
-        assertFalse(stopped.any { it.content == transient.content && !it.modelAuthored })
+        assertTrue(stopped.any { it.content == transient.content && !it.modelAuthored })
         assertTrue(stopped.any { it.content.startsWith("Checks:") })
         assertTrue(stopped.any { it.content == approval.content })
         assertTrue(stopped.any { it.content == authored.content && it.modelAuthored })
@@ -213,7 +193,7 @@ class GitHubActivityLinesTest {
     @Test fun absentSummaryAndCompactWindowStillStartWithTextSummary() {
         val lines = gitHubActivityLines(listOf(line("Preparing"), line("Reading"), line("Checking"), line("Finishing")), "status")
         assertTrue(lines.first().statusSummary)
-        val visible = gitHubVisibleActivityLines(lines, compact = true)
+        val visible = gitHubVisibleActivityLines(lines)
         assertTrue(visible.first().statusSummary)
         assertEquals(listOf("Preparing", "Reading", "Checking", "Finishing"), visible.drop(1).map { it.content })
     }
@@ -223,7 +203,7 @@ class GitHubActivityLinesTest {
         assertEquals(listOf("Checking available websites", "Searching websites"), lines.map { it.content })
         assertTrue(lines.first().statusSummary)
         assertTrue(!lines.last().statusSummary)
-        assertEquals(lines, gitHubVisibleActivityLines(lines, compact = true))
+        assertEquals(lines, gitHubVisibleActivityLines(lines))
     }
 
     @Test fun searchFallbackUsesAnIntroductionAndDoesNotDuplicateAnExistingPreview() {
@@ -234,23 +214,15 @@ class GitHubActivityLinesTest {
         assertEquals(listOf("Summary", "Reading websites"), existing.map { it.content })
     }
 
-    @Test fun historyThresholdCountsTwentyEntriesIndependentlyOfWrappingAndRetainsSummary() {
-        val lines = listOf(line("Summary\nwith\nseveral\nlines", true)) + (1..19).map { line("Step $it") }
-        assertEquals(lines, gitHubVisibleActivityLines(lines, true))
-        val history = lines + (20..49).map { line("Step $it") }
-        val visible = gitHubVisibleActivityLines(history, true)
-        assertTrue(visible.first().statusSummary)
-        assertEquals(20, visible.size)
-        assertEquals(20, gitHubVisibleActivityLines(lines + line("Step 20"), true).size)
-        assertEquals("Step 49", visible.last().content)
-        assertEquals(40, gitHubVisibleActivityLines(history, true, entryLimit = 40).size)
-        assertEquals(history, gitHubVisibleActivityLines(history, true, entryLimit = 60))
+    @Test fun longHistoryRetainsEveryEntry() {
+        val history = listOf(line("Summary\nwith\nseveral\nlines", true)) + (1..100).map { line("Step $it") }
+        assertEquals(history, gitHubVisibleActivityLines(history))
     }
 
     @Test fun repeatedCountsReplaceTheSamePublicLineAndSummaryDoesNotRecur() {
         val lines = gitHubActivityLines(listOf(line("Summary", true), line("Checks: 1/8 complete. Reading files."), line("Other summary", true), line("Summary", true), line("Checks: 3/8 complete; 1 failed. Checking jobs.")), "test all")
         assertEquals(1, lines.count { it.content.startsWith("Checks:") })
-        assertEquals("Checks: 3/8 complete; 1 failed", lines.last().content)
+        assertEquals("Checks: 3/8 complete; 1 failed. Checking jobs.", lines.last().content)
         assertEquals("github-check-counts", lines.last().progressId)
         assertEquals(1, lines.count { it.content == "Summary" })
     }
@@ -276,8 +248,8 @@ class GitHubActivityLinesTest {
             (1..30).map { line("Reviewing item $it") } + listOf(line("Check 3/8"), line("Files: 5/6"))
         val lines = gitHubActivityLines(timeline, "test")
         assertEquals(listOf("Check 3/8", "Files: 5/6"), lines.takeLast(2).map { it.content })
-        val visible = gitHubVisibleActivityLines(lines, compact = true)
-        assertEquals(20, visible.size)
+        val visible = gitHubVisibleActivityLines(lines)
+        assertEquals(lines.size, visible.size)
         assertEquals("Summary", visible.first().content)
         assertEquals(listOf("Check 3/8", "Files: 5/6"), visible.takeLast(2).map { it.content })
     }

@@ -110,9 +110,6 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
         // Retained application openings can contain a clipped imperative. Repair
         // their presentation without changing the stored record or authored prose.
         val item = if (isIntroduction(public)) public.copy(content = introduction) else public
-        if (!active && !item.modelAuthored && !item.statusSummary && GitHubProgressPresentation.isTransientActivity(item.content)) {
-            return@forEachIndexed
-        }
         hasSubstantiveSummary = hasSubstantiveSummary ||
             item.modelAuthored ||
             item.statusSummary &&
@@ -128,7 +125,7 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
         val counterKey = GitHubProgressPresentation.liveKey(item.content).takeUnless { item.statusSummary }
         when {
             counterKey != null -> {
-                val current = item.copy(content = item.content.substringBefore(". "), progressId = item.progressId ?: counterKey, statusSummary = false)
+                val current = item.copy(progressId = item.progressId ?: counterKey, statusSummary = false)
                 val position = counterPositions[counterKey]
                 val previousSequence = position?.let { coalesced[it].progressSequence }
                 val sequence = current.progressSequence
@@ -262,19 +259,5 @@ internal fun gitHubActivityProjection(timeline: List<AssistantTimelineItem>, tas
     return GitHubActivityProjection(introduced, hasActivePreview = latestPublic?.statusSummary == false)
 }
 
-/** Count entries, independently of line wrapping or font size, retaining summary context. */
-internal fun gitHubVisibleActivityLines(lines: List<AssistantTimelineItem>, compact: Boolean, entryLimit: Int = 20): List<AssistantTimelineItem> {
-    require(entryLimit >= 2)
-    if (!compact) return lines
-    val summaryIndex = lines.indexOfLast { it.statusSummary }.takeIf { it >= 0 }
-    if (entryLimit == 2 && summaryIndex != null) {
-        return listOf(lines[summaryIndex]) + listOfNotNull(lines.lastOrNull { !it.statusSummary })
-    }
-    if (lines.size <= entryLimit) return lines
-    val counters = lines.indices.filter { !lines[it].statusSummary && GitHubProgressPresentation.liveKey(lines[it].content) != null }
-    // A two-entry preview must keep the current activity, never its predecessor.
-    val pinned = (listOfNotNull(summaryIndex, lines.lastIndex, lines.lastIndex - 1) + counters.asReversed())
-        .distinct().take(entryLimit).toSet()
-    val recent = lines.indices.filter { it !in pinned }.takeLast(entryLimit - pinned.size)
-    return (listOfNotNull(summaryIndex) + (pinned + recent).filter { it != summaryIndex }.sorted()).map(lines::get)
-}
+/** All retained public activity is available in the conversation. */
+internal fun gitHubVisibleActivityLines(lines: List<AssistantTimelineItem>): List<AssistantTimelineItem> = lines

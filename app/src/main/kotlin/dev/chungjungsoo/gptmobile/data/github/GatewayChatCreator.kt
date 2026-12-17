@@ -168,7 +168,7 @@ internal class GatewayChatCreator @Inject constructor(
         val scope = scopes.verified(profile)
         check(scope?.gatewayId == original.gatewayId && scope.principalId == original.principalId) { "The original Gateway account has not been verified for this profile. Reconnect before adding a message." }
         check(knownProfiles.remembered(profile)) { "This Gateway has not confirmed saved conversation support for queued messages. Reconnect or update it; the retained transcript remains readable." }
-        return GatewayQueuedSelection.capture(profile, original.model)
+        return GatewayQueuedSelection.capture(profile, original.model, original.gatewayId, original.principalId, knownProfiles.rememberedInstance(profile))
     }
 
     private data class OriginalSelection(val profileUid: String, val model: String, val endpoint: String, val gatewayId: String, val principalId: String)

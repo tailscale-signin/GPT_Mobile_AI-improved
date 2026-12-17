@@ -299,7 +299,8 @@ class ChatRepositoryImpl(
     private val modelPreparation: dev.chungjungsoo.gptmobile.data.context.GatewayModelPreparationRepository? = null,
     conversationSearch: dev.chungjungsoo.gptmobile.data.chat.search.ConversationSearchRepository? = null,
     private val retrievalRuntimeFactory: dev.chungjungsoo.gptmobile.data.retrieval.RetrievalRuntimeFactory? = null,
-    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null
+    private val researchRuntimeFactory: dev.chungjungsoo.gptmobile.data.research.ResearchRuntimeFactory? = null,
+    private val knownGatewayProfiles: dev.chungjungsoo.gptmobile.data.github.GatewayKnownProfileStore? = null
 ) : ChatRepository {
     private val transientAcceptedIntelligence = java.util.concurrent.ConcurrentHashMap<String, dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceSettings>()
     private val transientIntelligenceWork = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.ConcurrentHashMap<String, JsonObject>>()
@@ -2341,10 +2342,18 @@ class ChatRepositoryImpl(
             emit(ApiState.Done)
             return@flow
         }
+        if (room?.conversationMode != dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY &&
+            dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(platform) &&
+            knownGatewayProfiles?.matchingRoute(platform, settingRepository.fetchPlatformV2s()) != null
+        ) {
+            emit(ApiState.Error("This Gateway profile requires a saved Gateway-owned conversation. The request was not dispatched.", errorCode = "GATEWAY_EXCLUSIVE_ROUTE_REQUIRED", taskOutcome = "BLOCKED"))
+            emit(ApiState.Done)
+            return@flow
+        }
         val exclusiveKey = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(platform.uid, platform.apiUrl)
         val gatewaySettings = settingRepository.getFeatureSettings()
         val originalExclusive = chatId?.let(gatewaySettings.gatewayExclusiveChats::get)
-        val exclusive = originalExclusive != null || exclusiveKey in gatewaySettings.gatewayExclusiveConnections
+        val exclusive = room?.conversationMode == dev.chungjungsoo.gptmobile.data.database.entity.ConversationMode.GATEWAY || originalExclusive != null || exclusiveKey in gatewaySettings.gatewayExclusiveConnections
         if (originalExclusive != null && originalExclusive != exclusiveKey) {
             emit(ApiState.Error("Restore the original exclusive Gateway connection before continuing this conversation.", errorCode = "GATEWAY_EXCLUSIVE_ROUTE_CHANGED", taskOutcome = "BLOCKED"))
             emit(ApiState.Done)

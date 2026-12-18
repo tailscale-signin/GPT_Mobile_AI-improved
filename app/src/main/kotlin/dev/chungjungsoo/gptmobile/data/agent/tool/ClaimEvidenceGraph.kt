@@ -5,20 +5,28 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Bounded passage clusters for acquisition and ordering. Similarity is never a truth verdict. */
 internal class ClaimEvidenceGraph(task: String) {
-    data class Support(val url: String, val publisher: String, val published: String, val passage: String, val page: Boolean)
+    data class Support(val url: String, val publisher: String, val published: String, val passage: String, val page: Boolean, val concepts: Set<String>)
     data class Finding(
         val terms: Set<String>,
-        val qualifiers: Set<String>,
+        val qualifiers: List<String>,
         val mentions: List<String>,
         val relevance: Double,
         val support: MutableList<Support>,
         val newTermShare: Double,
         var disputed: Boolean = false
     ) {
+        // A second publisher and different prose are both necessary. A translated
+        // or reordered copy of the same normalized assertion adds no coverage.
+        val distinctSupport: List<Support>
+            get() {
+                val seen = mutableSetOf<Set<String>>()
+                return support.sortedByDescending { it.page }.filter { seen.add(it.concepts) }.distinctBy { it.publisher }
+            }
+
         val score: Double
             get() {
                 val quality = if (support.any { it.page }) 1.0 else 0.35
-                val origins = support.map { it.publisher }.distinct().size
+                val origins = distinctSupport.size
                 // Syndication must not dilute a corroborated finding or manufacture novelty.
                 val novelty = if (disputed) 0.0 else newTermShare
                 return 0.30 * relevance + 0.25 * quality + 0.25 * novelty +
@@ -26,7 +34,7 @@ internal class ClaimEvidenceGraph(task: String) {
             }
     }
 
-    private val subject = PassageSelection.words(task.take(1200))
+    private val subject = termsOf(task.take(1200))
     private val vocabulary = mutableSetOf<String>()
     val findings = mutableListOf<Finding>()
     val conflicts get() = findings.count { it.disputed }
@@ -38,7 +46,7 @@ internal class ClaimEvidenceGraph(task: String) {
         get() = findings.filterNot { it.disputed }.sumOf { finding ->
             val passages = finding.support
             1 + (if (passages.any { it.page }) 1 else 0) +
-                (if (passages.distinctBy { it.publisher }.size > 1 && passages.distinctBy { it.passage.lowercase() }.size > 1) 1 else 0)
+                (if (finding.distinctSupport.size > 1) 1 else 0)
         }
 
     fun add(sources: List<JsonObject>): Int {
@@ -49,16 +57,16 @@ internal class ClaimEvidenceGraph(task: String) {
             if (field("url").isBlank()) continue
             val page = field("pageText")
             val text = page.ifBlank { field("snippet") }
-            val titleMatch = PassageSelection.words(field("title").take(300)).count { it in subject }
+            val titleMatch = termsOf(field("title").take(300)).count { it in subject }
             for (sentence in PassageSelection.sentences(text.take(4000)).take(16)) {
-                val words = PassageSelection.words(sentence)
+                val words = termsOf(sentence)
                 val hits = words.count { it in subject }
-                if (words.size < 4 || hits == 0 && (page.isEmpty() || titleMatch < 2)) continue
-                val keys = words.filterNot { polarity.matches(it) || it.all(Char::isDigit) }
-                    .map { aliases[it] ?: it }.toSet()
+                if (words.size < 3 || hits == 0 && (page.isEmpty() || titleMatch < 2)) continue
+                val keys = words.filterNot { polarity.matches(it) || unit.matches(it) || it.all(Char::isDigit) }.toSet()
                 if (keys.size < 3) continue
-                val qualifiers = qualifier.findAll(sentence.lowercase()).map { it.value }.toSet()
-                val support = Support(field("url"), publisher, field("publishedDate"), sentence, page.isNotBlank())
+                // Retain order and multiplicity. "From 20 to 30" is not "from 30 to 20".
+                val qualifiers = qualifier.findAll(sentence.lowercase()).map { aliases[it.value] ?: it.value }.toList()
+                val support = Support(field("url"), publisher, field("publishedDate"), sentence, page.isNotBlank(), words)
                 val matching = findings.filter { prior ->
                     val larger = maxOf(keys.size, prior.terms.size)
                     minOf(keys.size, prior.terms.size) >= larger * 0.82 &&
@@ -76,7 +84,7 @@ internal class ClaimEvidenceGraph(task: String) {
                         hits.toDouble() / subject.size.coerceAtLeast(1),
                         mutableListOf(support),
                         keys.count { it !in vocabulary }.toDouble() / keys.size,
-                        matching.isNotEmpty()
+                        matching.isNotEmpty() || PassageSelection.hasRevision(sentence)
                     )
                     vocabulary.addAll(keys)
                 }
@@ -85,29 +93,70 @@ internal class ClaimEvidenceGraph(task: String) {
         return findings.size - before
     }
 
+    /** A reader may supply more than the writer can accept. Keep complete
+     * statements bound to this exact URL, including both sides of a dispute. */
+    fun excerpt(url: String, body: String, limit: Int): String? {
+        val selected = sortedMapOf<Int, String>()
+        var remaining = limit
+        for (finding in findings.sortedByDescending { it.score + if (it.disputed) 2.0 else 0.0 }) {
+            val passage = finding.support.firstOrNull { it.page && it.url == url }?.passage ?: continue
+            val cost = passage.length + if (selected.isEmpty()) 0 else 5
+            if (cost > remaining) continue
+            val offset = body.indexOf(passage)
+            if (offset < 0 || offset in selected) continue
+            selected[offset] = passage
+            remaining -= cost
+        }
+        return selected.values.joinToString("\n[…]\n").ifBlank { null }
+    }
+
     fun priorities(): Map<String, Double> {
         val scores = mutableMapOf<String, Double>()
         for (finding in findings) {
-            val best = finding.support.maxBy { it.page }
-            scores[best.url] = (scores[best.url] ?: 0.0) + finding.score + if (finding.disputed) 1.0 else 0.0
+            for ((rank, item) in finding.distinctSupport.take(2).withIndex()) {
+                val weight = if (rank == 0) 1.0 else 0.5
+                scores[item.url] = (scores[item.url] ?: 0.0) + weight * finding.score + if (finding.disputed) 1.0 else 0.0
+            }
         }
         return scores
     }
 
     companion object {
+        // Deliberately narrow concepts. Keep original passages, dates and publisher
+        // lineage for inspection. Unknown terminology stays in the source language.
         private val aliases = mapOf(
-            "participants" to "subjects", "investigation" to "inquiry",
-            "reported" to "announced", "fatalities" to "deaths", "approximately" to "roughly"
+            "participants" to "subjects", "participantes" to "subjects", "sujets" to "subjects",
+            "étude" to "study", "estudio" to "study", "estudo" to "study",
+            "enrolled" to "recruited", "recruté" to "recruited", "reclutó" to "recruited", "recrutou" to "recruited",
+            "volontaires" to "volunteers", "voluntarios" to "volunteers", "voluntários" to "volunteers",
+            "investigation" to "inquiry", "enquête" to "inquiry", "investigación" to "inquiry", "investigação" to "inquiry",
+            "reported" to "announced", "annoncé" to "announced", "anunció" to "announced", "anunciou" to "announced",
+            "fatalities" to "deaths", "décès" to "deaths", "muertes" to "deaths", "mortes" to "deaths",
+            "approximately" to "roughly", "environ" to "roughly", "aproximadamente" to "roughly",
+            "pas" to "not", "não" to "not", "jamais" to "never", "nunca" to "never",
+            "sans" to "without", "sin" to "without", "sem" to "without"
         )
-        private val polarity = Regex("""not|no|never|denied|false|without|unconfirmed""")
-        private val qualifier = Regex("""\b(?:not|no|never|denied|false|without|unconfirmed)\b|\d+(?:[.,]\d+)*%?""")
+        private val contraction = Regex("""(?i)\b(?:did|does|do|has|have|had|is|are|was|were|could|would|should|ca)n['’]t\b""")
+        private val articles = setOf("el", "la", "le", "les", "los", "las", "de", "du", "des", "en", "em", "in", "ne", "has")
+        private fun termsOf(text: String) = PassageSelection.words(contraction.replace(text, "not")).asSequence()
+            .filterNot { it in articles }.map { aliases[it] ?: it }.toSet()
+
+        private val unit = Regex("""kg|mg|ml|km|usd|cad|eur""")
+        private val polarity = Regex("""not|no|never|denied|false|without|unconfirmed|may|might|could|possible|possibly|allegedly|roughly""")
+        private val qualifier = Regex("""\b(?:not|no|never|denied|false|without|unconfirmed|pas|não|jamais|nunca|sans|sin|sem|may|might|could|possible|possibly|allegedly|roughly|approximately|environ|aproximadamente|at least|at most|more than|less than|up to|kg|mg|ml|km|usd|cad|eur)\b|n['’]t\b|[<>≤≥+−$€£-]?\d+(?:[.,]\d+)*%?""")
         private val dates = Regex("""\b(?:19|20)\d{2}(?:-\d\d-\d\d)?\b""")
+        private val french = Regex("""(?i)\b(?:comparer|recherche|étude|enquête|analyse (?:de|du|les|la|le)|chronologie)\b""")
+        private val spanish = Regex("""(?i)\b(?:comparar|investigación|estudio|análisis|cronología)\b""")
+        private val portuguese = Regex("""(?i)\b(?:pesquisa|investigação|estudo|análise|cronologia)\b""")
         private val broad = Regex("""(?i)\b(?:compare|comparison|research|investigate|analysis|analy[sz]e|alternatives|comprehensive|impact|pros and cons|versus|trade-offs|evidence for|systematic review|causes|timeline)\b""")
         private val event = Regex("""(?i)\b(?:died|death|die|dead|passed away|incident|event)\b""")
-        private val compact = Regex("""(?i)\b(?:briefly|only|concise|yes or no|short answer)\b""")
+        private val compact = Regex("""(?i)\b(?:briefly|only|brièvement|brevemente|concise|yes or no|short answer)\b""")
 
         fun directions(task: String): List<String> = when {
             compact.containsMatchIn(task) -> emptyList()
+            french.containsMatchIn(task) -> listOf("sources primaires", "méthodes et résultats", "limites", "données contradictoires", "évolutions récentes")
+            portuguese.containsMatchIn(task) -> listOf("fontes primárias", "métodos e resultados", "limitações", "evidências conflitantes", "desenvolvimentos recentes")
+            spanish.containsMatchIn(task) -> listOf("fuentes primarias", "métodos y resultados", "limitaciones", "evidencia contradictoria", "avances recientes")
             event.containsMatchIn(task) -> listOf("official statement timeline", "investigation findings corrections", "background legacy impact", "primary records cause", "subsequent developments consequences", "independent reporting disputed accounts")
             broad.containsMatchIn(task) -> listOf("primary data methods", "independent comparison limitations", "conflicting evidence corrections", "historical trends", "practical implications", "replication results", "systematic review uncertainty", "recent developments")
             else -> emptyList()

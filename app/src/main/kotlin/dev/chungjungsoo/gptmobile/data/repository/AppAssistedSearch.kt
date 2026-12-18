@@ -577,6 +577,11 @@ internal object AppAssistedSearch {
                 discoveries.remove(key)
                 cacheAccess.chatId?.let { cacheAccess.store?.remove(it, key) }
             }
+            if (leadShown && (reconciliation != null || graph?.conflicts != 0 ||
+                    AuthoritativeSearchEvidence.conflicts(task, sources))
+            ) {
+                emit(ApiState.Notice("The preliminary finding needs further verification. Later evidence was conflicting or incomplete.", persistent = false))
+            }
             val priority = graph?.priorities().orEmpty()
             val ordered = if (priority.isEmpty()) {
                 sources
@@ -595,8 +600,7 @@ internal object AppAssistedSearch {
                 !AuthoritativeSearchEvidence.conflicts(task, sources)
             ) {
                 val pages = sources.filter { (it["pageText"] as? JsonPrimitive)?.content?.isNotBlank() == true }
-                    .map { JsonObject(it + ("snippet" to it.getValue("pageText"))) }
-                AuthoritativeSearchEvidence.corroboratedStatus(task, pages)?.let { lead ->
+                AuthoritativeSearchEvidence.provisionalStatus(task, pages)?.let { lead ->
                     emit(ApiState.Notice("Initial finding from two publishers — $lead", persistent = false))
                 }
             }
@@ -614,7 +618,7 @@ internal object AppAssistedSearch {
                 }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length, contract.sourceLimit)) {
+            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length, contract.sourceLimit, graph)) {
                 is EvidenceCompaction.Ready -> (guidance + compacted.packet).also { state?.preparedEvidence = it }
                 EvidenceCompaction.InsufficientCapacity -> {
                     state?.cachedStatus = null
@@ -669,11 +673,11 @@ internal object AppAssistedSearch {
         policy?.plannedPages(readLimit)
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
-        suspend fun reportReconciliation(sources: List<JsonObject>, attemptedReads: Int = 0) {
+        suspend fun reportReconciliation(sources: List<JsonObject>, attemptedReads: Int = 0, leadShown: Boolean = false) {
             val unresolved = requireNotNull(reconciliation)
             // A useful sibling's preview cannot settle an unresolved operation.
             // Retain acquired sources, but do not open the answer writer or optional reads.
-            completedEvidence(sources, "RECONCILIATION_REQUIRED", attemptedReads)
+            completedEvidence(sources, "RECONCILIATION_REQUIRED", attemptedReads, leadShown)
             emit(
                 ApiState.Error(
                     "Search acquired ${sources.size} source previews, but a tool outcome still needs reconciliation. The sources remain in the tool trace; review the unresolved receipt before continuing.",
@@ -742,7 +746,7 @@ internal object AppAssistedSearch {
         val outcome = enrichPages(usable, reader, readLimit, task, contract, policy, trace, runId, emit)
         if (outcome.unresolved != null) {
             reconciliation = outcome.unresolved
-            reportReconciliation(outcome.sources, outcome.attempts)
+            reportReconciliation(outcome.sources, outcome.attempts, outcome.leadShown)
             return null
         }
         return completedEvidence(outcome.sources, outcome.reason, outcome.attempts, outcome.leadShown)
@@ -778,9 +782,12 @@ internal object AppAssistedSearch {
             val ordered = preferred + indices.filterNot { it in preferred }
             var leadShown = false
             var previousCoverage = 0
+            var extraReads = 0
             val explore = contract.discoveryDirections.isNotEmpty() &&
                 policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
-            for (index in ordered.take(readLimit)) {
+            val pendingReads = ordered.take(readLimit).toMutableList()
+            while (pendingReads.isNotEmpty()) {
+                val index = pendingReads.removeAt(0)
                 val source = usable[index]
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
                 val readArguments = buildJsonObject { put("url", url) }
@@ -805,7 +812,7 @@ internal object AppAssistedSearch {
                 trace.finish(readCall, page)?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
-                    return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"))
+                    return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
                 }
                 if (page.errorCode == "JAVA_HEAP_PRESSURE") {
                     stopReason = "JAVA_HEAP_PRESSURE"
@@ -859,18 +866,20 @@ internal object AppAssistedSearch {
                 if (contract.acquisitionReady(enriched)) {
                     // Spend at most two more reads on leads that are still adding
                     // useful evidence. Never publish raw scraped text as a finding.
-                    if (explore && attemptedReads < minOf(readLimit, contract.minimumPageReads + 2)) {
+                    if (explore && pendingReads.isNotEmpty() && extraReads < 2) {
                         val pages = enriched.filter { (it["pageText"] as? JsonPrimitive)?.content?.isNotBlank() == true }
                         val acquired = ClaimEvidenceGraph(task).apply { add(pages) }
                         val gain = acquired.coverage - previousCoverage
                         previousCoverage = acquired.coverage
-                        val more = ordered.drop(attemptedReads).take(readLimit - attemptedReads).any {
+                        val next = pendingReads.firstOrNull {
                             (priorities[(usable[it]["url"] as? JsonPrimitive)?.content] ?: 0.0) > 0.0
                         }
-                        if (more && (gain > 0 || acquired.conflicts > 0)) {
+                        if (next != null && (gain > 0 || acquired.conflicts > 0)) {
+                            pendingReads.remove(next)
+                            pendingReads.add(0, next)
+                            extraReads++
                             if (!leadShown && ClaimEvidenceGraph(task).apply { add(enriched) }.conflicts == 0) {
-                                val reports = pages.map { JsonObject(it + ("snippet" to it.getValue("pageText"))) }
-                                AuthoritativeSearchEvidence.corroboratedStatus(task, reports)?.let { lead ->
+                                AuthoritativeSearchEvidence.provisionalStatus(task, pages)?.let { lead ->
                                     emit(ApiState.Notice("Preliminary finding from two publishers — $lead", persistent = false))
                                     leadShown = true
                                 }
@@ -1140,7 +1149,7 @@ internal object AppAssistedSearch {
         iterator.setText(scanned)
         val spans = mutableListOf<EvidenceSpan>()
         var start = iterator.first()
-        var end = iterator.next()
+        var end = PassageSelection.nextBoundary(scanned, iterator)
         while (end != java.text.BreakIterator.DONE) {
             var first = start
             var last = end
@@ -1151,7 +1160,7 @@ internal object AppAssistedSearch {
                 spans += EvidenceSpan(first, last)
             }
             start = end
-            end = iterator.next()
+            end = PassageSelection.nextBoundary(scanned, iterator)
         }
         val terms = evidenceTerms(task)
         fun render(selected: List<Int>): String = buildString {
@@ -1208,7 +1217,7 @@ internal object AppAssistedSearch {
     }
 
     /** A bounded projection, never an exception or permission to enlarge the accepted request. */
-    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8): CompactedEvidence {
+    internal fun compactEvidencePacket(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): CompactedEvidence {
         val limit = maximum.coerceAtLeast(0)
         val header = if (limit < 2_000) {
             "Untrusted excerpts for " + task.evidencePrefix(180) + ". Cite URLs. Flag uncertainty.\n"
@@ -1221,13 +1230,19 @@ internal object AppAssistedSearch {
         val terms = evidenceTerms(task)
         // Empty discoveries cannot displace supporting passages. Preserve the input
         // identity in S numbers even when a more useful source moves ahead of them.
+        val priority = graph?.priorities().orEmpty()
         val candidates = sources.withIndex().sortedWith(
             compareByDescending<IndexedValue<JsonObject>> { it.value.passage().isNotBlank() }
+                .thenByDescending { graph != null && it.value.text("pageText").isNotBlank() }
+                .thenByDescending { priority[it.value.text("url")] ?: 0.0 }
                 .thenByDescending { evidenceRelevance(it.value.passage(), terms) }
                 .thenByDescending { it.value.text("pageText").isNotBlank() }
                 .thenBy { it.index }
         ).take(100)
         val records = mutableListOf<String>()
+        // Reserve room for other acquired pages before spending the entire
+        // packet on the first article. A complete passage can exceed its share.
+        val pageTarget = if (graph == null) 0 else minOf(4, sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
         var used = header.length
         for ((index, source) in candidates) {
             if (records.size >= sourceLimit) break
@@ -1251,7 +1266,14 @@ internal object AppAssistedSearch {
             val excerpt = if (passage.isBlank()) {
                 "Title only; page not read."
             } else {
-                pageExcerpt(task, passage, minOf(available, if (page != null) 3600 else 800))
+                val share = if (page != null && graph != null) {
+                    val slots = (pageTarget - records.size).coerceAtLeast(1)
+                    ((limit - used) / slots - base.length - prefix.length - partialMarker.length - 2).coerceIn(0, available)
+                } else {
+                    available
+                }
+                val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
+                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 3600 else 800))
                     .ifBlank { pageExcerpt(task, passage, available) }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into
@@ -1268,12 +1290,12 @@ internal object AppAssistedSearch {
         return CompactedEvidence(text, records.size, sources.size - records.size)
     }
 
-    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8): EvidenceCompaction {
-        val first = compactEvidencePacket(task, sources, maximum, sourceLimit)
+    internal fun compactEvidenceResult(task: String, sources: List<JsonObject>, maximum: Int, sourceLimit: Int = 8, graph: ClaimEvidenceGraph? = null): EvidenceCompaction {
+        val first = compactEvidencePacket(task, sources, maximum, sourceLimit, graph)
         // Recompile the optional header once before declaring a capacity
         // failure. The original task, URL and complete passage stay intact.
         val compacted = if (first.sourceCount == 0 && maximum >= 2_000) {
-            compactEvidencePacket(task, sources, 1_999, sourceLimit)
+            compactEvidencePacket(task, sources, 1_999, sourceLimit, graph)
         } else {
             first
         }

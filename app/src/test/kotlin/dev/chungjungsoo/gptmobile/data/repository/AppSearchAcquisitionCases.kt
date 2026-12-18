@@ -7,6 +7,7 @@ import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect
 import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
+import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.MultiEngineSearchTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchMergePolicy
@@ -644,6 +645,31 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(packet, packet.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
         }
         assertTrue(AppAssistedSearch.compactEvidenceResult(task, listOf(source), 1999) is AppAssistedSearch.EvidenceCompaction.Ready)
+    }
+
+    fun proPacketSharesCapacityAndPreservesDisputedFigures() {
+        val claim = "Orion trial enrollment reached 300 people."
+        val corrected = "$claim That figure was later corrected."
+        assertEquals("", AppAssistedSearch.pageExcerpt("Orion trial", corrected, claim.length))
+        val task = "Compare Orion trial enrollment"
+        val sources = listOf(23, 29, 31).map { count ->
+            buildJsonObject {
+                put("title", "Orion trial report")
+                put("url", "https://study$count.example/report")
+                put("pageText", "Orion trial enrollment reached $count participants in 2025. " +
+                    "Orion trial researchers recruited volunteers across the region. ".repeat(60))
+            }
+        }
+        val graph = ClaimEvidenceGraph(task).apply { add(sources) }
+        assertEquals(3, graph.conflicts)
+        val packet = AppAssistedSearch.compactEvidencePacket(task, sources, 1800, graph = graph)
+        assertTrue(packet.text.length <= 1800)
+        assertEquals(3, packet.sourceCount)
+        for (count in listOf(23, 29, 31)) {
+            val record = packet.text.substringAfter("https://study$count.example/report").substringBefore("[S")
+            assertTrue(record.contains("enrollment reached $count participants in 2025."))
+            assertTrue(record.contains("Partial excerpt"))
+        }
     }
 
     fun tinyEvidenceCapacityNeverThrowsOrExceedsItsAcceptedBound() {

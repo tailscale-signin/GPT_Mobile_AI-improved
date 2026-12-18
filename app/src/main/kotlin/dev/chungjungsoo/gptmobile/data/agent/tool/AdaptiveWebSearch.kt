@@ -280,6 +280,7 @@ internal object AuthoritativeSearchEvidence {
         // Do not manufacture a subject/predicate by joining independently returned fields.
         return !uncertainty.containsMatchIn("$title $snippet") &&
             !statusDispute.containsMatchIn("$title $snippet") &&
+            !PassageSelection.hasRevision("$title $snippet") &&
             listOf(title, snippet).any(clause::containsMatchIn)
     }
 
@@ -354,7 +355,7 @@ internal object AuthoritativeSearchEvidence {
             .filter { passage -> name.isNotEmpty() && name.all { passage.contains(it, ignoreCase = true) } }
         // Mixed assertions in one passage remain ambiguous; a generic mention
         // of "death of" in a correction alone is not an affirmative assertion.
-        if (relevant.any { statusDispute.containsMatchIn(it) } && relevant.any { explicitDeath.containsMatchIn(it) }) return true
+        if (relevant.any { statusDispute.containsMatchIn(it) || PassageSelection.hasRevision(it) } && relevant.any { explicitDeath.containsMatchIn(it) }) return true
         return relevant.any { affirmativeLife.containsMatchIn(it) } &&
             relevant.any {
                 explicitDeath.containsMatchIn(it) ||
@@ -407,6 +408,45 @@ internal object AuthoritativeSearchEvidence {
         Regex("""(?i)\b(?:news|breaking|headlines)\b""").containsMatchIn(query) -> 60_000L
         lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT)) -> 300_000L
         else -> 30_000L
+    }
+
+    /** Never promote a search headline or publication timestamp to an event.
+     * Only emit application-formatted fields, never arbitrary page prose. */
+    fun provisionalStatus(query: String, pages: List<JsonObject>): String? {
+        val subject = statusQuestion.matchEntire(query.trim())?.groupValues?.get(1) ?: return null
+        val clause = Regex(
+            """^\Q$subject\E (?:has died|died|dies|passed away|has passed away|is dead)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        val dated = Regex(
+            """^\Q$subject\E (?:died|passed away) on ([A-Za-z]+ \d{1,2}, \d{4})(?=[., ]|$)""",
+            RegexOption.IGNORE_CASE
+        )
+        val reports = mutableListOf<JsonObject>()
+        val seen = mutableSetOf<Set<String>>()
+        val dates = mutableMapOf<String, java.time.LocalDate>()
+        val formatter = java.time.format.DateTimeFormatter.ofPattern("MMMM d, uuuu", Locale.US)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+        if (conflicts(query, pages)) return null
+        for (source in pages.take(100)) {
+            val body = text(source, "pageText").take(4000)
+            val sentences = PassageSelection.sentences(body).filter { clause.containsMatchIn(it) }.toList()
+            if (sentences.isEmpty()) continue
+            val url = text(source, "url")
+            for (sentence in sentences) {
+                val value = dated.find(sentence)?.groupValues?.get(1) ?: continue
+                val date = runCatching { java.time.LocalDate.parse(value, formatter) }.getOrNull() ?: return null
+                if (date.isAfter(java.time.LocalDate.now(java.time.ZoneOffset.UTC)) || dates.values.any { it != date }) return null
+                dates[url] = date
+            }
+            val report = JsonObject(source + ("snippet" to JsonPrimitive(body)))
+            if (!sufficient(query, listOf(report)) || !seen.add(PassageSelection.words(sentences.first()))) continue
+            reports += report
+        }
+        val lead = corroboratedStatus(query, reports) ?: return null
+        val urls = lead.split(' ').filter { it.startsWith("https://") }
+        if (urls.size != 2 || !urls.all { it in dates }) return lead
+        return lead.replaceFirst("has died. ", "died on ${formatter.format(dates.getValue(urls.first()))}. ")
     }
 
     /** Only an unambiguous affirmative headline corroborated by a second publisher is replayable. */

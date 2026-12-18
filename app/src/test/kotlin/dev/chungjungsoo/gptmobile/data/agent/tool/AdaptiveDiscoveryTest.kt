@@ -122,4 +122,76 @@ class AdaptiveDiscoveryTest {
         assertTrue(ClaimEvidenceGraph.directions("Did Orion Example die?").size >= 5)
         assertTrue(ClaimEvidenceGraph.directions("Briefly, did Orion Example die?").isEmpty())
     }
+
+    @Test fun translatedCopiesRetainLineageWithoutIncreasingGain() {
+        val graph = ClaimEvidenceGraph("Orion study")
+        val versions = listOf(
+            "The Orion study recruited 23 participants in 2025.",
+            "El estudio Orion reclutó 23 participantes en 2025.",
+            "L’étude Orion a recruté 23 participants en 2025.",
+            "O estudo Orion recrutou 23 participantes em 2025."
+        )
+        for ((index, text) in versions.withIndex()) {
+            graph.add(listOf(buildJsonObject {
+                put("url", "https://publisher$index.example/a")
+                put("pageText", text)
+            }))
+            assertEquals(2, graph.coverage)
+        }
+        assertEquals(4, graph.findings.single().support.size)
+        assertEquals(1, graph.priorities().size)
+        assertTrue(ClaimEvidenceGraph.directions("Analyse de l’étude Orion").contains("sources primaires"))
+    }
+
+    @Test fun oppositeTrendsAndNegatedExamplesRemainDisputed() {
+        for ((before, after) in listOf(
+            "from 20 to 30" to "from 30 to 20",
+            "by 20 kg" to "by 20 mg",
+            "by 20" to "by -20",
+            "by 20" to "by approximately 20"
+        )) {
+            val graph = ClaimEvidenceGraph("Orion production")
+            graph.add(listOf(before, after).mapIndexed { index, detail ->
+                buildJsonObject {
+                    put("url", "https://publisher$index.example/a")
+                    put("pageText", "Orion production changed $detail in December.")
+                }
+            })
+            assertEquals(after, 2, graph.conflicts)
+            assertEquals(0, graph.coverage)
+        }
+    }
+
+    @Test fun earlyDateNeedsTwoDifferentPageAccountsOfTheSameEvent() {
+        fun page(host: String, passage: String) = buildJsonObject {
+            put("url", "https://$host/news")
+            put("title", "Orion Example dies at 71")
+            put("pageText", passage)
+            put("publishedDate", "2026-02-20")
+        }
+        val first = page("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
+        fun lead(body: String) = AuthoritativeSearchEvidence.provisionalStatus(
+            "Did Orion Example die?", listOf(first, page("reuters.com", body))
+        )
+        assertNull(lead("A headline was published by the newsroom this week."))
+        assertNull(lead("Orion Example died on July 24, 2025, according to his family."))
+        assertNull(lead("Orion Example died on July 25, 2025, a spokesperson reported."))
+        assertTrue(requireNotNull(lead("Orion Example died on July 24, 2025, a spokesperson reported.")).contains("died on July 24, 2025."))
+        assertFalse(requireNotNull(lead("Orion Example has died, a spokesperson confirmed yesterday.")).contains("2025"))
+    }
+
+    @Test fun correctionStaysAttachedAcrossByteLimitsAndBlocksEarlyAnswers() {
+        val selection = PassageSelection("Did Orion Example die?")
+        val claim = "Orion Example died on July 24, 2025."
+        val corrected = "$claim That report was later retracted."
+        assertEquals(corrected, selection.excerpt(corrected, corrected.toByteArray().size))
+        assertEquals("", selection.excerpt(corrected, claim.toByteArray().size))
+        assertEquals(claim, selection.excerpt("Menu | Sign in | Subscribe | $claim", 90))
+        val source = buildJsonObject {
+            put("url", "https://apnews.com/news")
+            put("title", "Orion Example dies at 71")
+            put("snippet", corrected)
+        }
+        assertFalse(AuthoritativeSearchEvidence.sufficient(selection.question, listOf(source)))
+    }
 }

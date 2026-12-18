@@ -141,8 +141,12 @@ internal class IntelligenceWorkflowSession(
             // Only free-form, tool-free research with retained context can stream
             // before the optional review. Structured outputs remain atomic.
             val streamResearch = "PRO_STREAM_RESEARCH" in policy.limitReasons &&
-                tools.isEmpty() && finalOutputContract.kind == "FREE_FORM" &&
-                !scalarCodeOnly && !graphRequired && evidence().isNotBlank() && evidenceGaps().isEmpty()
+                tools.isEmpty() &&
+                finalOutputContract.kind == "FREE_FORM" &&
+                !scalarCodeOnly &&
+                !graphRequired &&
+                evidence().isNotBlank() &&
+                evidenceGaps().isEmpty()
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
@@ -551,8 +555,11 @@ internal class IntelligenceWorkflowSession(
                 fieldLimit /= 2
                 encoded = row()
             }
-            if (policy.effort == IntelligenceEffort.PRO && policy.taskKind == IntelligenceTaskKind.RESEARCH &&
-                result.dispatched && !result.isError && result.content is ToolResultContent.Text
+            if (policy.effort == IntelligenceEffort.PRO &&
+                policy.taskKind == IntelligenceTaskKind.RESEARCH &&
+                result.dispatched &&
+                !result.isError &&
+                result.content is ToolResultContent.Text
             ) {
                 // Spend unused row space on relevant source passages. Measure the
                 // serialized row because JSON escaping can expand source text.

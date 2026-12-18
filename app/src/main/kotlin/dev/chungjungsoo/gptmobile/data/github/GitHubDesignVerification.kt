@@ -22,13 +22,16 @@ internal object GitHubDesignVerification {
 
     /** Only the accepted user request and the run-owned verifier ledger can establish a match. */
     fun project(report: JsonObject, runId: String, request: String?): List<String> {
-        if (request == null || !request.startsWith("Implement the selected GitHub design features") ||
+        if (request == null ||
+            !request.startsWith("Implement the selected GitHub design features") ||
             request.lineSequence().lastOrNull()?.let(tracking::matches) != true ||
             report["response_delivered"] != JsonPrimitive(true) ||
             report["evidence_retention_complete"] != JsonPrimitive(true) ||
             (report["verdict_evidence_provenance"] as? JsonObject)?.get("run_id") != JsonPrimitive(runId) ||
             GitHubExecutionLedger.hasPrimaryFailure(report)
-        ) return emptyList()
+        ) {
+            return emptyList()
+        }
         val execution = report["execution_ledger"] as? JsonObject ?: return emptyList()
         if (execution["unresolved_remote_outcomes"] != JsonPrimitive(0)) return emptyList()
         val approved = request.lineSequence().filter { it.startsWith("- $PREFIX") }
@@ -41,14 +44,18 @@ internal object GitHubDesignVerification {
             val contract = row["criterion_contract"] as? JsonObject ?: return@mapNotNull null
             val obligations = (row["proof_obligations"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
             val phases = obligations.mapNotNull { (it["phase"] as? JsonPrimitive)?.contentOrNull }.toSet()
-            if (criterion !in approved || row["required"] != JsonPrimitive(true) ||
-                row["state"] != JsonPrimitive("PASS") || receipts.isEmpty() ||
+            if (criterion !in approved ||
+                row["required"] != JsonPrimitive(true) ||
+                row["state"] != JsonPrimitive("PASS") ||
+                receipts.isEmpty() ||
                 receipts.any { (it as? JsonPrimitive)?.contentOrNull.isNullOrBlank() } ||
                 contract["text"] != JsonPrimitive(criterion) ||
                 contract["evidence_producer"] != JsonPrimitive("REVISION_AND_TESTS") ||
                 !phases.containsAll(setOf("CHANGE", "VALIDATION")) ||
                 obligations.any { it["acceptance_state"] != JsonPrimitive("PASS") || (it["receipt_ids"] as? JsonArray).isNullOrEmpty() }
-            ) return@mapNotNull null
+            ) {
+                return@mapNotNull null
+            }
             marker.matchEntire(criterion)?.groupValues?.get(1)
         }.distinct().take(500)
     }
@@ -62,13 +69,17 @@ internal object GitHubDesignVerification {
     /** Read only an owner- and response-bound protected acceptance receipt. */
     fun read(value: JsonObject?, runId: String, fence: Long, chatId: Int, messageId: Int, response: String): Set<String> {
         val assessment = GitHubRunAcceptance.assess(value, runId, fence, chatId, messageId, response) ?: return emptySet()
-        if (value == null || !assessment.diagnosticsComplete || assessment.verification !in setOf("VERIFIED", "PARTIAL") ||
+        if (value == null ||
+            !assessment.diagnosticsComplete ||
+            assessment.verification !in setOf("VERIFIED", "PARTIAL") ||
             value["response_delivered"] != JsonPrimitive(true) ||
             value["response_sha256"] != JsonPrimitive(GitHubEvidenceBook.digest(response)) ||
             value["diagnostics_complete"] != JsonPrimitive(true) ||
             value["unresolved_remote_outcomes"] != JsonPrimitive(0) ||
             value["verification"] !in listOf(JsonPrimitive("VERIFIED"), JsonPrimitive("PARTIAL"))
-        ) return emptySet()
+        ) {
+            return emptySet()
+        }
         return (value["design_criterion_proofs"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { hash -> hash.matches(Regex("[a-f0-9]{64}")) } }.toSet()
     }

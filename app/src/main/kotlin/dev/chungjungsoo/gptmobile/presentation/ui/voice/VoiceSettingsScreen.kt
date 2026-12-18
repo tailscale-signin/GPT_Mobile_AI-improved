@@ -201,7 +201,7 @@ internal fun VoiceSettingsScreen(
                     VoiceSettingsCard("Translation display") {
                         VoiceSettingSwitch("Show original speech", state.bilingualTranslation, actions.changeBilingualTranslation)
                         listOf(22, 28, 36, 48).forEach { size ->
-                            TextButton(onClick = { actions.changeTranslationTextSize(size) }) { Text("${size} sp" + if (state.translationTextSize == size) " ✓" else "") }
+                            TextButton(onClick = { actions.changeTranslationTextSize(size) }) { Text("$size sp" + if (state.translationTextSize == size) " ✓" else "") }
                         }
                     }
                     VoiceSettingsCard("What you speak") {

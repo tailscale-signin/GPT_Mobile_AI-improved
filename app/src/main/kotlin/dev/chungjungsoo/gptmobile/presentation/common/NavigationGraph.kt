@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -539,7 +540,8 @@ private fun settingsGraphViewModel(navController: NavHostController): SettingVie
     val owner = remember(navController) {
         runCatching { navController.getBackStackEntry(Route.SETTING_ROUTE) }.getOrNull()
     } ?: return null
-    if (owner.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED) return null
+    val lifecycleState by owner.lifecycle.currentStateFlow.collectAsState()
+    if (lifecycleState == androidx.lifecycle.Lifecycle.State.DESTROYED) return null
     return hiltViewModel(owner)
 }
 

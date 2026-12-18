@@ -11,17 +11,23 @@ import org.junit.Test
 class ScopedSearchEvidenceStoreTest {
     private class Vault : SecretVault {
         private val values = mutableMapOf<String, ByteArray>()
-        override suspend fun put(secretRef: String, secret: ByteArray) { values[secretRef] = secret.copyOf() }
+        override suspend fun put(secretRef: String, secret: ByteArray) {
+            values[secretRef] = secret.copyOf()
+        }
         override suspend fun read(secretRef: String) = values[secretRef]?.copyOf()
-        override suspend fun delete(secretRef: String) { values.remove(secretRef) }
+        override suspend fun delete(secretRef: String) {
+            values.remove(secretRef)
+        }
     }
 
     @Test fun restartFreshnessAuthorizationAndDeletion() = runBlocking {
         val vault = Vault()
         val store = ScopedSearchEvidenceStore(vault)
         val entry = ScopedSearchEvidenceStore.Entry(
-            "key", System.currentTimeMillis(),
-            listOf(buildJsonObject { put("url", "https://example.org/a") }), 2
+            "key",
+            System.currentTimeMillis(),
+            listOf(buildJsonObject { put("url", "https://example.org/a") }),
+            2
         )
         store.save(7, entry) { true }
         val restarted = ScopedSearchEvidenceStore(vault)
@@ -41,7 +47,10 @@ class ScopedSearchEvidenceStoreTest {
         val vault = Vault()
         val store = ScopedSearchEvidenceStore(vault)
         val entry = ScopedSearchEvidenceStore.Entry(
-            "one", System.currentTimeMillis(), listOf(buildJsonObject { put("url", "https://example.org/a") }), 1
+            "one",
+            System.currentTimeMillis(),
+            listOf(buildJsonObject { put("url", "https://example.org/a") }),
+            1
         )
         store.save(7, entry) { true }
         store.save(7, entry.copy(key = "two")) { true }

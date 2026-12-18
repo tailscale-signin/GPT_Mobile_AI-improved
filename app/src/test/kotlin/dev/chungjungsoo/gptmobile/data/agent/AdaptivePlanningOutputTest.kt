@@ -9,8 +9,16 @@ import org.junit.Test
 
 class AdaptivePlanningOutputTest {
     private fun policy(effort: IntelligenceEffort, output: Int = 4096) =
-        IntelligenceExecutionPolicy.accept("Research and compare multiple sources", effort,
-            IntelligenceExecutionOwner.ORDINARY, "profile", 64, output, 4, 1000L)
+        IntelligenceExecutionPolicy.accept(
+            "Research and compare multiple sources",
+            effort,
+            IntelligenceExecutionOwner.ORDINARY,
+            "profile",
+            64,
+            output,
+            4,
+            1000L
+        )
 
     @Test fun freshPlansGetMoreRoomWithinAcceptedCeiling() {
         val role = IntelligenceWorkflowSession.PLAN_ROLE

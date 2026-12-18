@@ -132,10 +132,14 @@ class AdaptiveDiscoveryTest {
             "O estudo Orion recrutou 23 participantes em 2025."
         )
         for ((index, text) in versions.withIndex()) {
-            graph.add(listOf(buildJsonObject {
-                put("url", "https://publisher$index.example/a")
-                put("pageText", text)
-            }))
+            graph.add(
+                listOf(
+                    buildJsonObject {
+                        put("url", "https://publisher$index.example/a")
+                        put("pageText", text)
+                    }
+                )
+            )
             assertEquals(2, graph.coverage)
         }
         assertEquals(4, graph.findings.single().support.size)
@@ -151,12 +155,14 @@ class AdaptiveDiscoveryTest {
             "by 20" to "by approximately 20"
         )) {
             val graph = ClaimEvidenceGraph("Orion production")
-            graph.add(listOf(before, after).mapIndexed { index, detail ->
-                buildJsonObject {
-                    put("url", "https://publisher$index.example/a")
-                    put("pageText", "Orion production changed $detail in December.")
+            graph.add(
+                listOf(before, after).mapIndexed { index, detail ->
+                    buildJsonObject {
+                        put("url", "https://publisher$index.example/a")
+                        put("pageText", "Orion production changed $detail in December.")
+                    }
                 }
-            })
+            )
             assertEquals(after, 2, graph.conflicts)
             assertEquals(0, graph.coverage)
         }
@@ -171,7 +177,8 @@ class AdaptiveDiscoveryTest {
         }
         val first = page("apnews.com", "Orion Example died on July 24, 2025, according to his family.")
         fun lead(body: String) = AuthoritativeSearchEvidence.provisionalStatus(
-            "Did Orion Example die?", listOf(first, page("reuters.com", body))
+            "Did Orion Example die?",
+            listOf(first, page("reuters.com", body))
         )
         assertNull(lead("A headline was published by the newsroom this week."))
         assertNull(lead("Orion Example died on July 24, 2025, according to his family."))

@@ -29,20 +29,33 @@ class GatewayJobPollCoordinatorTest {
         val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
         var runtime = "first"
         var reads = 0
-        assertNull(coordinator.read("route", "saved", { runtime }) { received ->
-            reads++
-            received(GatewayJobPollResponse(410, null))
-            null
-        })
+        assertNull(
+            coordinator.read("route", "saved", { runtime }) { received ->
+                reads++
+                received(GatewayJobPollResponse(410, null))
+                null
+            }
+        )
         advanceTimeBy(60_000)
-        assertNull(coordinator.read("route", "saved", { runtime }) { reads++; pending })
+        assertNull(
+            coordinator.read("route", "saved", { runtime }) {
+                reads++
+                pending
+            }
+        )
         assertEquals(1, reads)
         val observation = coordinator.snapshot("route", "saved", runtime)
         assertEquals(GatewayJobWaitReason.RESULT_EXPIRED, observation.waitReason)
         assertFalse(observation.terminal)
         assertFalse(coordinator.beginStream("route", "saved", runtime))
         runtime = "second"
-        assertEquals(pending, coordinator.read("route", "saved", { runtime }) { reads++; pending })
+        assertEquals(
+            pending,
+            coordinator.read("route", "saved", { runtime }) {
+                reads++
+                pending
+            }
+        )
         assertEquals(2, reads)
     }
 

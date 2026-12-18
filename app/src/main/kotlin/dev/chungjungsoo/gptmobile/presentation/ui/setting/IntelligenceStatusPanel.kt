@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,9 +34,9 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceObservation
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 private data class IntelligenceObservation(
     val receipt: SearchEffortReceipt,
@@ -156,13 +156,23 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
         // Use the same scheduling rules as the live aggregate with fictional observations.
         val simulatedNow = 60_000L
         val primary = SearchServiceObservation(
-            "Primary", "", if (previewProvider) "SUCCESS" else "CHALLENGE",
-            requestSent = true, bodyReceived = previewProvider, observedAt = simulatedNow,
-            retryAt = if (previewProvider) 0L else simulatedNow + 60_000L, message = "Simulation"
+            "Primary",
+            "",
+            if (previewProvider) "SUCCESS" else "CHALLENGE",
+            requestSent = true,
+            bodyReceived = previewProvider,
+            observedAt = simulatedNow,
+            retryAt = if (previewProvider) 0L else simulatedNow + 60_000L,
+            message = "Simulation"
         )
         val alternative = SearchServiceObservation(
-            "Alternative", "", "SUCCESS", requestSent = true, bodyReceived = true,
-            observedAt = simulatedNow, message = "Simulation"
+            "Alternative",
+            "",
+            "SUCCESS",
+            requestSent = true,
+            bodyReceived = true,
+            observedAt = simulatedNow,
+            message = "Simulation"
         )
         fun simulatedRank(observation: SearchServiceObservation): Long {
             val blocked = SearchRoutingPolicy.blocked(null, false, observation, null, simulatedNow)
@@ -198,7 +208,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
                 val tokenScale = maxOf(1L, measured.inputTokens ?: 0L, measured.outputTokens ?: 0L)
                 ResourceUsageBar("Input tokens", measured.inputTokens, tokenScale, MaterialTheme.colorScheme.primary)
                 ResourceUsageBar("Output tokens", measured.outputTokens, tokenScale, MaterialTheme.colorScheme.tertiary)
-                Text("Elapsed to terminal · ${measured.elapsedMillis?.let { "${it} ms" } ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+                Text("Elapsed to terminal · ${measured.elapsedMillis?.let { "$it ms" } ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
             }
             val scale = maxOf(1, sample.logicalQueries, sample.physicalDispatches, sample.preflightSkips, sample.cacheHits)
             StatusBarMetric("Logical queries", sample.logicalQueries, scale, MaterialTheme.colorScheme.primary)
@@ -206,7 +216,13 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             StatusBarMetric("Preflight skips", sample.preflightSkips, scale, MaterialTheme.colorScheme.error)
             StatusBarMetric("Evidence reuse", sample.cacheHits, scale, MaterialTheme.colorScheme.secondary)
             Text("Search ceiling · ${sample.engineLimit}   Page ceiling · ${sample.pageLimit}")
-            Text("Reasoning control · ${when (sample.reasoningControlSent) { true -> "Sent"; false -> "Not sent"; null -> "Unknown" }}")
+            Text(
+                "Reasoning control · ${when (sample.reasoningControlSent) {
+                    true -> "Sent"
+                    false -> "Not sent"
+                    null -> "Unknown"
+                }}"
+            )
             Text("Provider acknowledgment · ${sample.acknowledgedReasoning ?: "Unknown"}")
             sample.evidence?.let { Text("Evidence · ${it.evidenceStatus} · ${it.pagesRead} pages · ${it.publisherCount} publisher groups") }
             sample.recovery?.let { Text("Recovery · ${it.decision} · ${it.failureCode ?: "No failure recorded"}") }

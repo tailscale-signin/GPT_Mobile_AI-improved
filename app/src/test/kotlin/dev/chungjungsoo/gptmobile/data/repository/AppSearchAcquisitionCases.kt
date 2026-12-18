@@ -16,8 +16,8 @@ import dev.chungjungsoo.gptmobile.data.dto.ApiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -44,10 +44,13 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 if (!online) {
                     AgentToolResult(id, ToolResultContent.Text("Provider cooldown"), true, errorCode = "PROVIDER_COOLDOWN", dispatched = false)
                 } else {
-                    result(id, listOf(
-                        source("https://first.example/one", "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."),
-                        source("https://second.example/two", "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
-                    ))
+                    result(
+                        id,
+                        listOf(
+                            source("https://first.example/one", "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."),
+                            source("https://second.example/two", "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
+                        )
+                    )
                 }
             }
             val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
@@ -57,8 +60,14 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 val events = mutableListOf<ApiState>()
                 val packet = withContext(policy + AppSearchContext()) {
                     AppAssistedSearch.prepare(
-                        listOf(MessageV2(content = query, platformType = null)), listOf(search), trace(),
-                        "randomized-$seed-${level.name}", 8_000, { events += it }, policy, cache
+                        listOf(MessageV2(content = query, platformType = null)),
+                        listOf(search),
+                        trace(),
+                        "randomized-$seed-${level.name}",
+                        8_000,
+                        { events += it },
+                        policy,
+                        cache
                     )
                 }
                 assertTrue(events.none { it is ApiState.Error })
@@ -656,8 +665,11 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             buildJsonObject {
                 put("title", "Orion trial report")
                 put("url", "https://study$count.example/report")
-                put("pageText", "Orion trial enrollment reached $count participants in 2025. " +
-                    "Orion trial researchers recruited volunteers across the region. ".repeat(60))
+                put(
+                    "pageText",
+                    "Orion trial enrollment reached $count participants in 2025. " +
+                        "Orion trial researchers recruited volunteers across the region. ".repeat(60)
+                )
             }
         }
         val graph = ClaimEvidenceGraph(task).apply { add(sources) }
@@ -1489,12 +1501,16 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val vault = object : dev.chungjungsoo.gptmobile.data.security.SecretVault {
             private var bytes: ByteArray? = null
             var readDelay = 0L
-            override suspend fun put(secretRef: String, secret: ByteArray) { bytes = secret.copyOf() }
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                bytes = secret.copyOf()
+            }
             override suspend fun read(secretRef: String): ByteArray? {
                 delay(readDelay)
                 return bytes?.copyOf()
             }
-            override suspend fun delete(secretRef: String) { bytes = null }
+            override suspend fun delete(secretRef: String) {
+                bytes = null
+            }
         }
         val scope = java.util.UUID.randomUUID().toString()
         val query = "ceramic turbine manufacturing"
@@ -1506,9 +1522,15 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 put("snippet", if (index == 0) "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes." else "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
             }
         }
-        store.save(7, dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(
-            dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$query"), System.currentTimeMillis(), sources, 1
-        )) { true }
+        store.save(
+            7,
+            dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(
+                dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$query"),
+                System.currentTimeMillis(),
+                sources,
+                1
+            )
+        ) { true }
         vault.readDelay = 100
         var authorized = true
         val access = AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { authorized }

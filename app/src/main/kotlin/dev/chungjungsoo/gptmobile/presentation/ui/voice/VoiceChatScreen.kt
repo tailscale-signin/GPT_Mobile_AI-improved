@@ -1263,9 +1263,18 @@ private fun VoiceChatSessionScreen(
                         savePreferences()
                     },
                     changeCaptions = ::changeAssistantCaptions,
-                    changeQuickReplies = { quickReplies = it; savePreferences() },
-                    changeTranslationTextSize = { translationTextSize = it; savePreferences() },
-                    changeBilingualTranslation = { bilingualTranslation = it; savePreferences() },
+                    changeQuickReplies = {
+                        quickReplies = it
+                        savePreferences()
+                    },
+                    changeTranslationTextSize = {
+                        translationTextSize = it
+                        savePreferences()
+                    },
+                    changeBilingualTranslation = {
+                        bilingualTranslation = it
+                        savePreferences()
+                    },
                     changeSpokenReplies = ::setSpokenReplies,
                     changeButtonSounds = {
                         buttonSounds = it

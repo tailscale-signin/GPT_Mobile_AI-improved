@@ -27,27 +27,43 @@ class GitHubDesignVerificationTest {
         put("evidence_retention_complete", retained)
         put("verdict_evidence_provenance", buildJsonObject { put("run_id", run) })
         put("execution_ledger", buildJsonObject { put("unresolved_remote_outcomes", unresolved) })
-        put("acceptance_ledger", buildJsonObject {
-            put("requirements", JsonArray(criteria.map { criterion ->
-                buildJsonObject {
-                    put("criterion", criterion)
-                    put("required", true)
-                    put("state", state)
-                    put("receipt_ids", JsonArray(if (receipt) listOf(JsonPrimitive("observed")) else emptyList()))
-                    put("criterion_contract", buildJsonObject {
-                        put("text", criterion)
-                        put("evidence_producer", "REVISION_AND_TESTS")
-                    })
-                    put("proof_obligations", JsonArray(listOf("CHANGE", "VALIDATION").map { phase ->
-                        buildJsonObject {
-                            put("phase", phase)
-                            put("acceptance_state", state)
-                            put("receipt_ids", JsonArray(if (receipt) listOf(JsonPrimitive("observed")) else emptyList()))
+        put(
+            "acceptance_ledger",
+            buildJsonObject {
+                put(
+                    "requirements",
+                    JsonArray(
+                        criteria.map { criterion ->
+                            buildJsonObject {
+                                put("criterion", criterion)
+                                put("required", true)
+                                put("state", state)
+                                put("receipt_ids", JsonArray(if (receipt) listOf(JsonPrimitive("observed")) else emptyList()))
+                                put(
+                                    "criterion_contract",
+                                    buildJsonObject {
+                                        put("text", criterion)
+                                        put("evidence_producer", "REVISION_AND_TESTS")
+                                    }
+                                )
+                                put(
+                                    "proof_obligations",
+                                    JsonArray(
+                                        listOf("CHANGE", "VALIDATION").map { phase ->
+                                            buildJsonObject {
+                                                put("phase", phase)
+                                                put("acceptance_state", state)
+                                                put("receipt_ids", JsonArray(if (receipt) listOf(JsonPrimitive("observed")) else emptyList()))
+                                            }
+                                        }
+                                    )
+                                )
+                            }
                         }
-                    }))
-                }
-            }))
-        })
+                    )
+                )
+            }
+        )
     }
 
     @Test fun onlyExactApprovedCriteriaWithOwnedEvidenceCount() {
@@ -71,8 +87,12 @@ class GitHubDesignVerificationTest {
 
     @Test fun missingOrUnsettledEvidenceNeverCounts() {
         listOf(
-            report(delivered = false), report(retained = false), report(unresolved = 1),
-            report(receipt = false), report(state = "NOT_TESTED"), report(run = "other")
+            report(delivered = false),
+            report(retained = false),
+            report(unresolved = 1),
+            report(receipt = false),
+            report(state = "NOT_TESTED"),
+            report(run = "other")
         ).forEach { assertTrue(GitHubDesignVerification.project(it, "run", request).isEmpty()) }
         assertTrue(GitHubDesignVerification.project(report(), "run", null).isEmpty())
         assertTrue(GitHubDesignVerification.read(null, "run", 1, 42, 9, "answer").isEmpty())

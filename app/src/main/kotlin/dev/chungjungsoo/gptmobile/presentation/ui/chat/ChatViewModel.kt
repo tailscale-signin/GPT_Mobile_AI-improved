@@ -1639,8 +1639,10 @@ class ChatViewModel @Inject constructor(
                     try {
                         val exclusiveConnections = settingRepository.getFeatureSettings().gatewayExclusiveConnections
                         val routes = candidates.mapNotNull { candidate ->
-                            (knownGatewayProfiles.matchingRoute(candidate, _platformsInApp.value)
-                                ?: candidate.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, exclusiveConnections) })
+                            (
+                                knownGatewayProfiles.matchingRoute(candidate, _platformsInApp.value)
+                                    ?: candidate.takeIf { dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.explicitlyExclusive(it, exclusiveConnections) }
+                                )
                                 ?.let { candidate.uid to it }
                         }.toMap()
                         val gatewayProfiles = candidates.filter { it.uid in routes }
@@ -2320,7 +2322,8 @@ class ChatViewModel @Inject constructor(
         val prefix = "${_chatRoom.value.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
         val entries = _gitHubDesignStates.value.entries.filter { it.key.startsWith(prefix) }
         val command = text.trim().trimEnd('.', '!').lowercase()
-        if (entries.size > 1 && (
+        if (entries.size > 1 &&
+            (
                 command in setOf("implement everything", "implement all", "implement selected") ||
                     entries.any { dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist.selectionCommand(it.value, text) != null }
                 )
@@ -2351,10 +2354,17 @@ class ChatViewModel @Inject constructor(
         val room = _chatRoom.value
         val workspace = chatToolConfig.value.github ?: return emptySet()
         val prefix = "${room.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
-        if (!key.startsWith(prefix) || room.isTemporary || room.privacyModeLocked ||
-            run.chatId != room.id || response.chatId != room.id || run.assistantMessageId != response.id ||
-            response.currentRunId != run.runId || response.ownershipFence != run.ownershipFence
-        ) return emptySet()
+        if (!key.startsWith(prefix) ||
+            room.isTemporary ||
+            room.privacyModeLocked ||
+            run.chatId != room.id ||
+            response.chatId != room.id ||
+            run.assistantMessageId != response.id ||
+            response.currentRunId != run.runId ||
+            response.ownershipFence != run.ownershipFence
+        ) {
+            return emptySet()
+        }
         val request = _groupedMessages.value.userMessages.firstOrNull { it.id == run.userMessageId && it.chatId == room.id } ?: return emptySet()
         if (request.content.lineSequence().lastOrNull() != "Design tracking: $key") return emptySet()
         return try {
@@ -2362,7 +2372,12 @@ class ChatViewModel @Inject constructor(
                 dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(run.runId, run.ownershipFence)
             )
             dev.chungjungsoo.gptmobile.data.github.GitHubDesignVerification.read(
-                receipt, run.runId, run.ownershipFence, room.id, response.id, response.content
+                receipt,
+                run.runId,
+                run.ownershipFence,
+                room.id,
+                response.id,
+                response.content
             )
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error

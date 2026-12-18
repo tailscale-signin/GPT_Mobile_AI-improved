@@ -214,7 +214,7 @@ internal data class CrawlEngine(val id: String, val name: String, val tool: Agen
             error("RATE_LIMITED: source cooldown applies to every selected reader")
         }
         check(allowed()) { "Crawler engine permission changed" }
-        check(failureCode !in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED", "CRAWLER_BUDGET_EXHAUSTED")) { "BUDGET_EXHAUSTED:${failureCode}" }
+        check(failureCode !in setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED", "BUDGET_EXHAUSTED", "CRAWLER_BUDGET_EXHAUSTED")) { "BUDGET_EXHAUSTED:$failureCode" }
         check(!result.toolCallBudgetExhausted && !result.outputBudgetExhausted) { "BUDGET_EXHAUSTED" }
         if (result.isError || companionCode != null) CrawlerContentRefusal.fromCode(failureCode)?.let { throw CrawlerContentRefused(it) }
         if (result.isError || companionCode != null) {

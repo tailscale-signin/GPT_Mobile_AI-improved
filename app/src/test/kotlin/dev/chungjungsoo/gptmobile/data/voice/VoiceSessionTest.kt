@@ -14,7 +14,10 @@ class VoiceSessionTest {
     @Test fun followUpsRequireNaturalCompletionAndCannotSubmitTwice() {
         val audio = Audio()
         val sent = mutableListOf<String>()
-        val session = VoiceSession(audio, { sent += it; true }, {})
+        val session = VoiceSession(audio, {
+            sent += it
+            true
+        }, {})
         try {
             session.access(true, false, true)
             assertTrue(session.beginMessage("answer", manual = true))

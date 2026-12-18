@@ -44,9 +44,10 @@ internal class GatewayAvailabilityNetworkSource(
         // multiplying HTTP timeouts, and retain the precise transport observation.
         val allowDirectProbe = dev.chungjungsoo.gptmobile.data.privacy.ConversationPrivacyContext.capture()?.enabled != true
         val listener = gatewayPrivateHttpListener(config.apiUrl)?.takeIf {
-            allowDirectProbe && runCatching {
-                java.net.ProxySelector.getDefault()?.select(it)?.all { proxy -> proxy.type() == java.net.Proxy.Type.DIRECT } != false
-            }.getOrDefault(false)
+            allowDirectProbe &&
+                runCatching {
+                    java.net.ProxySelector.getDefault()?.select(it)?.all { proxy -> proxy.type() == java.net.Proxy.Type.DIRECT } != false
+                }.getOrDefault(false)
         }
         listener?.let {
             val failure = probeGatewayDirect(listener, timeoutMillis = 1_500)

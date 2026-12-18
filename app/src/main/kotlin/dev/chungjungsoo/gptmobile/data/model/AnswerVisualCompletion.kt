@@ -30,8 +30,11 @@ internal object AnswerVisualCompletion {
             } else if (!indented && line.trimEnd().let { it.length >= fence.length && it.all { ch -> ch == fence.first() } }) {
                 if (visual) {
                     val data = if (payload.length <= 32768) AnswerDataset.parse(payload.toString()) else null
-                    if (data == null) invalid = true
-                    else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") graphs++
+                    if (data == null) {
+                        invalid = true
+                    } else if (data.supportsStatisticalChart || data.supportsSeriesChart || data.type == "bars" || data.type == "distribution") {
+                        graphs++
+                    }
                 }
                 fence = ""
                 visual = false

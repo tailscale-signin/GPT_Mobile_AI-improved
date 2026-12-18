@@ -39,51 +39,66 @@ internal class WebIntelligenceTool(
         },
         buildJsonObject {
             put("type", "object")
-            put("properties", buildJsonObject {
-                fun string(name: String) = put(name, buildJsonObject { put("type", "string") })
-                fun integer(name: String, minimum: Int, maximum: Int) = put(name, buildJsonObject {
-                    put("type", "integer")
-                    put("minimum", minimum)
-                    put("maximum", maximum)
-                })
-                when (operation) {
-                    "web_read", "web_extract" -> string("url")
-                    "web_crawl", "web_research" -> {
-                        put("seeds", buildJsonObject {
-                            put("type", "array")
-                            put("maxItems", 100)
-                            put("items", buildJsonObject { put("type", "string") })
-                        })
-                        string("query")
-                        if (operation == "web_research") string("jobId")
-                        integer("maxPages", 1, 100)
-                        integer("maxDepth", 0, 5)
+            put(
+                "properties",
+                buildJsonObject {
+                    fun string(name: String) = put(name, buildJsonObject { put("type", "string") })
+                    fun integer(name: String, minimum: Int, maximum: Int) = put(
+                        name,
+                        buildJsonObject {
+                            put("type", "integer")
+                            put("minimum", minimum)
+                            put("maximum", maximum)
+                        }
+                    )
+                    when (operation) {
+                        "web_read", "web_extract" -> string("url")
+                        "web_crawl", "web_research" -> {
+                            put(
+                                "seeds",
+                                buildJsonObject {
+                                    put("type", "array")
+                                    put("maxItems", 100)
+                                    put("items", buildJsonObject { put("type", "string") })
+                                }
+                            )
+                            string("query")
+                            if (operation == "web_research") string("jobId")
+                            integer("maxPages", 1, 100)
+                            integer("maxDepth", 0, 5)
+                        }
+                        else -> {
+                            string("jobId")
+                            if (operation == "web_job_status") {
+                                put(
+                                    "action",
+                                    buildJsonObject {
+                                        put("type", "string")
+                                        put("enum", JsonArray(listOf("status", "cancel").map(::JsonPrimitive)))
+                                    }
+                                )
+                            }
+                            if (operation != "web_job_status") {
+                                string("sourceId")
+                                integer("cursor", 0, 100)
+                                integer("start", 0, 60000)
+                                integer("end", 0, 60000)
+                                if (operation == "web_verify") string("quote")
+                            }
+                        }
                     }
-                    else -> {
-                        string("jobId")
-                        if (operation == "web_job_status") {
-                            put("action", buildJsonObject {
-                                put("type", "string")
-                                put("enum", JsonArray(listOf("status", "cancel").map(::JsonPrimitive)))
-                            })
-                        }
-                        if (operation != "web_job_status") {
-                            string("sourceId")
-                            integer("cursor", 0, 100)
-                            integer("start", 0, 60000)
-                            integer("end", 0, 60000)
-                            if (operation == "web_verify") string("quote")
-                        }
+                    if (operation == "web_extract") {
+                        put(
+                            "fields",
+                            buildJsonObject {
+                                put("type", "array")
+                                put("maxItems", 50)
+                                put("items", buildJsonObject { put("type", "string") })
+                            }
+                        )
                     }
                 }
-                if (operation == "web_extract") {
-                    put("fields", buildJsonObject {
-                        put("type", "array")
-                        put("maxItems", 50)
-                        put("items", buildJsonObject { put("type", "string") })
-                    })
-                }
-            })
+            )
             val required = when (operation) {
                 "web_read", "web_extract" -> listOf("url")
                 "web_crawl" -> listOf("seeds")

@@ -27,8 +27,11 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
 
     // Preserve the v1 wire format. Validate each snapshot separately so that
     // one malformed or non-cacheable entry cannot disable the entire vault.
-    private fun Entry.eligible() = key.isNotBlank() && capturedAt > 0 && dispatches >= 0 &&
-        sources.size in 1..100 && dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence.cacheable(sources)
+    private fun Entry.eligible() = key.isNotBlank() &&
+        capturedAt > 0 &&
+        dispatches >= 0 &&
+        sources.size in 1..100 &&
+        dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence.cacheable(sources)
 
     private fun encode(entries: List<Entry>): ByteArray = JsonArray(
         entries.map { entry ->

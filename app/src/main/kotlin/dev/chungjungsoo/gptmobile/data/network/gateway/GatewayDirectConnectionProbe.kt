@@ -27,7 +27,13 @@ internal class GatewayDirectConnectionException(val failure: GatewayDirectFailur
 internal suspend fun probeGatewayDirect(uri: URI, timeoutMillis: Int = 2_000): GatewayDirectFailure? = withContext(Dispatchers.IO) {
     require(uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null)
     require(timeoutMillis in 1..5_000)
-    val port = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
+    val port = if (uri.port != -1) {
+        uri.port
+    } else if (uri.scheme == "https") {
+        443
+    } else {
+        80
+    }
     val host = uri.host.removeSurrounding("[", "]")
     val failure = try {
         Socket().use { socket -> socket.connect(InetSocketAddress(host, port), timeoutMillis) }
@@ -60,9 +66,14 @@ internal fun gatewayPrivateHttpListener(raw: String): URI? {
         val address = java.net.InetAddress.getByName(host)
         val bytes = address.address
         val overlay = bytes.size == 4 && (bytes[0].toInt() and 255) == 100 && (bytes[1].toInt() and 255) in 64..127
-        if (!address.isLoopbackAddress && !address.isSiteLocalAddress && !address.isLinkLocalAddress &&
-            !(bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc) && !overlay
-        ) return null
+        if (!address.isLoopbackAddress &&
+            !address.isSiteLocalAddress &&
+            !address.isLinkLocalAddress &&
+            !(bytes.size == 16 && (bytes[0].toInt() and 0xfe) == 0xfc) &&
+            !overlay
+        ) {
+            return null
+        }
         URI("http", null, uri.host, if (uri.port == -1) 80 else uri.port, null, null, null)
     }.getOrNull()
 }

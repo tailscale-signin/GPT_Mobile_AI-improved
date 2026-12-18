@@ -353,12 +353,20 @@ class VoiceSession(
         draftPending = false
         update(state.copy(phase = VoicePhase.PAUSED, recognitionLanguage = null, notice = null))
     }
+
     /** Submit only against the completed answer currently shown. A captured draft takes priority. */
     fun sendFollowUp(expectedReply: String, prompt: String) {
-        if (!state.followUpsReady || state.reply != expectedReply || waiting || draftPending ||
-            (state.phase != VoicePhase.PAUSED && state.transcript.isNotBlank()) || state.phase !in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING) ||
-            prompt.isBlank() || !accessAllowed()
-        ) return
+        if (!state.followUpsReady ||
+            state.reply != expectedReply ||
+            waiting ||
+            draftPending ||
+            (state.phase != VoicePhase.PAUSED && state.transcript.isNotBlank()) ||
+            state.phase !in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING) ||
+            prompt.isBlank() ||
+            !accessAllowed()
+        ) {
+            return
+        }
         val continueListening = listenAfterSpokenReply
         pause("quick_reply")
         listenAfterSpokenReply = continueListening
@@ -578,7 +586,8 @@ class VoiceSession(
             next.captionPresentationId == state.captionPresentationId &&
             next.reply == state.reply
         state = next.copy(
-            followUpsReady = next.followUpsReady && next.reply == state.reply &&
+            followUpsReady = next.followUpsReady &&
+                next.reply == state.reply &&
                 !(next.phase in setOf(VoicePhase.LISTENING, VoicePhase.FINALIZING, VoicePhase.REVIEWING) && next.transcript.isNotBlank()),
             awaitingReply = waiting,
             hasDraft = draftPending,

@@ -264,6 +264,7 @@ class ControlSettingsTests(unittest.TestCase):
 
     def test_local_missing_receipt_has_confirmed_bounded_ipc_error(self):
         manager = Supervisor.__new__(Supervisor)
+        manager.status = {'state': 'starting', 'version': 'test'}
         manager.root = self.root
         manager.boot = Mock(return_value=0)
         manager.child = Mock()

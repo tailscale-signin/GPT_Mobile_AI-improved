@@ -2,11 +2,11 @@ package dev.chungjungsoo.gptmobile.data.retrieval
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
 import java.net.URI
+import java.security.MessageDigest
 import java.util.Locale
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.security.MessageDigest
-import kotlinx.serialization.json.JsonObject
 
 internal enum class RetrievalSourceAuthority { UNKNOWN, SECONDARY, PRIMARY }
 
@@ -240,7 +240,10 @@ internal object RetrievalClaimSelection {
             val best = remaining.sortedWith(compareByDescending<Candidate> { score(it) }.thenBy { it.claim.field("claimId") }).first()
             // Keep at most one additional corroborating passage for a repeated finding.
             if (selected.count { similar(it.terms, best.terms, it.qualifiers, best.qualifiers) } < 2 &&
-                selected.none { similar(it.terms, best.terms, it.qualifiers, best.qualifiers) && it.host.isNotEmpty() && it.host == best.host }) selected += best
+                selected.none { similar(it.terms, best.terms, it.qualifiers, best.qualifiers) && it.host.isNotEmpty() && it.host == best.host }
+            ) {
+                selected += best
+            }
             remaining.remove(best)
         }
         return selected.map { it.claim }

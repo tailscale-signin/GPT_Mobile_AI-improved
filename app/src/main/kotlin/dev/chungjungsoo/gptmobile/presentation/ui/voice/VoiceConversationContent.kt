@@ -213,7 +213,9 @@ internal fun VoiceConversationScreen(state: VoiceConversationUiState, actions: V
                         if (state.translationMode || state.textOnlyReply) {
                             VoiceTranslationReply(state, compact, Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = replyHeight), visible = state.captions || state.textOnlyReply)
                         }
-                        if (!state.translationMode && state.quickReplies && state.session.followUpsReady &&
+                        if (!state.translationMode &&
+                            state.quickReplies &&
+                            state.session.followUpsReady &&
                             state.session.phase in setOf(VoicePhase.PAUSED, VoicePhase.STARTING, VoicePhase.LISTENING)
                         ) {
                             VoiceQuickReplyBar(state.session.reply, actions.sendFollowUp)
@@ -281,8 +283,10 @@ private fun VoiceTranslationReply(state: VoiceConversationUiState, compact: Bool
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                         TextButton(onClick = { fullScreen = false }) { Text("Close") }
-                        if (state.bilingualTranslation) state.session.translationPrompt?.text?.let {
-                            Text(it, style = MaterialTheme.typography.bodyLarge)
+                        if (state.bilingualTranslation) {
+                            state.session.translationPrompt?.text?.let {
+                                Text(it, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                         Text(display.reply, style = androidx.compose.ui.text.TextStyle(fontSize = state.translationTextSize.sp))
                     }

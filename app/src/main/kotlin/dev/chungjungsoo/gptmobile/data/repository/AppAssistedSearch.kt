@@ -499,7 +499,10 @@ internal object AppAssistedSearch {
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         val discovery = contract.discoveryDirections.isNotEmpty()
         val needsSearch = contract.shouldSeekCorroboration(validSources) ||
-            discovery && policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO && !(result.sharedResult && state?.discoveryReused == true) && !contract.acquisitionReady(validSources)
+            discovery &&
+            policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+            !(result.sharedResult && state?.discoveryReused == true) &&
+            !contract.acquisitionReady(validSources)
         // A cache hit needs no search allowance. Admit only genuinely missing
         // follow-up work against the current turn's reader and live tool budget.
         if (reconciliation == null &&
@@ -561,12 +564,18 @@ internal object AppAssistedSearch {
                 ) {
                     val previews = SearchEvidenceContract.distinctEvidence(task, prior.sources + review.sources).take(100)
                     if (AuthoritativeSearchEvidence.reusable(task, previews)) {
-                        evidenceCache.replace(key, prior, prior.copy(
-                            sources = previews,
-                            citedAnswer = AuthoritativeSearchEvidence.corroboratedStatus(task, previews),
-                            explored = policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
-                                discovery && contract.acquisitionReady(sources) && !contract.shouldSeekCorroboration(previews)
-                        ))
+                        evidenceCache.replace(
+                            key,
+                            prior,
+                            prior.copy(
+                                sources = previews,
+                                citedAnswer = AuthoritativeSearchEvidence.corroboratedStatus(task, previews),
+                                explored = policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                                    discovery &&
+                                    contract.acquisitionReady(sources) &&
+                                    !contract.shouldSeekCorroboration(previews)
+                            )
+                        )
                     }
                 }
             }
@@ -578,8 +587,12 @@ internal object AppAssistedSearch {
                 discoveries.remove(key)
                 cacheAccess.chatId?.let { cacheAccess.store?.remove(it, key) }
             }
-            if (leadShown && (reconciliation != null || graph?.conflicts != 0 ||
-                    AuthoritativeSearchEvidence.conflicts(task, sources))
+            if (leadShown &&
+                (
+                    reconciliation != null ||
+                        graph?.conflicts != 0 ||
+                        AuthoritativeSearchEvidence.conflicts(task, sources)
+                    )
             ) {
                 emit(ApiState.Notice("The preliminary finding needs further verification. Later evidence was conflicting or incomplete.", persistent = false))
             }
@@ -595,7 +608,8 @@ internal object AppAssistedSearch {
             // This provisional lead is a progress notice, never a durable model
             // answer. Require two acquired pages and a corroborated status.
             if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
-                !leadShown && receipt.unresolvedReasons.isEmpty() &&
+                !leadShown &&
+                receipt.unresolvedReasons.isEmpty() &&
                 graph?.conflicts == 0 &&
                 reconciliation == null &&
                 !AuthoritativeSearchEvidence.conflicts(task, sources)
@@ -1121,15 +1135,19 @@ internal object AppAssistedSearch {
             if (stale >= 2 || directions.isEmpty() && corroborated) break
             // Avoid repeating a focused search after finding a second origin.
             // Continue with page acquisition even when search discovery stops.
-            if (contract.minimumPageReads == 2 && contract.shouldSeekCorroboration(initial) &&
-                corroborated && graph.conflicts == 0 && AuthoritativeSearchEvidence.focusedLookup(task)
+            if (contract.minimumPageReads == 2 &&
+                contract.shouldSeekCorroboration(initial) &&
+                corroborated &&
+                graph.conflicts == 0 &&
+                AuthoritativeSearchEvidence.focusedLookup(task)
             ) {
                 break
             }
             if (directions.isNotEmpty() &&
                 round >= 2 &&
                 graph.conflicts == 0 &&
-                graph.coverage >= 12 && gain <= 1 &&
+                graph.coverage >= 12 &&
+                gain <= 1 &&
                 corroborated
             ) {
                 break

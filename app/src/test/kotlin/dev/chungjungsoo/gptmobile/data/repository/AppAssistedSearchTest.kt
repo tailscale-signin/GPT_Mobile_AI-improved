@@ -104,7 +104,12 @@ class AppAssistedSearchTest {
         val packet = kotlinx.coroutines.withContext(state + policy) {
             AppAssistedSearch.prepare(
                 listOf(MessageV2(content = "Search online for launch news", platformType = null)),
-                emptyList(), mockk(), "missing-aggregate", 2200, events::add, policy
+                emptyList(),
+                mockk(),
+                "missing-aggregate",
+                2200,
+                events::add,
+                policy
             ) { AppAssistedSearch.Readiness.AGGREGATE_NOT_CREATED }
         }
         assertTrue(requireNotNull(packet).contains("no usable source evidence"))

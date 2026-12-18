@@ -23,14 +23,23 @@ class WebIntelligenceToolTest {
             this.arguments = arguments
             return AgentToolResult(
                 callId,
-                ToolResultContent.Json(buildJsonObject {
-                    put("results", JsonArray(listOf(buildJsonObject {
-                        put("sourceId", "source")
-                        put("contentHash", "hash")
-                        put("finalUrl", "https://example.org/")
-                        put("content", "alpha beta")
-                    })))
-                }),
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put(
+                            "results",
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("sourceId", "source")
+                                        put("contentHash", "hash")
+                                        put("finalUrl", "https://example.org/")
+                                        put("content", "alpha beta")
+                                    }
+                                )
+                            )
+                        )
+                    }
+                ),
                 false
             )
         }

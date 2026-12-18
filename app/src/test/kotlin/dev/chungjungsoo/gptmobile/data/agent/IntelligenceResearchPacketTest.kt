@@ -32,6 +32,7 @@ class IntelligenceResearchPacketTest {
         )
         assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("informe energía", rows, 2))
     }
+
     @Test fun laterRelevantPassagesAndCorrectionsSurviveFitting() {
         val text = "A long introduction about unrelated scenery. ".repeat(15) +
             "The battery estimate was 80 percent. The estimate was later corrected to 60 percent."

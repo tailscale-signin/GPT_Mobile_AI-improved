@@ -2,35 +2,35 @@ package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -129,8 +129,13 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
     val total = remember(data) { values.fold(BigDecimal.ZERO, BigDecimal::add) }
     var selection by rememberSaveable(data) { mutableIntStateOf(-1) }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val colors = (if (dark) listOf(0xFF60A5FA, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFF22D3EE, 0xFFF472B6, 0xFF818CF8, 0xFFA3E635, 0xFFFB923C, 0xFF2DD4BF, 0xFFFCA5A5)
-        else listOf(0xFF1D61B7, 0xFF7043BB, 0xFF087F5B, 0xFF9A5800, 0xFFB72D54, 0xFF087C92, 0xFFAB397D, 0xFF514EB2, 0xFF597B15, 0xFFAD5109, 0xFF087D74, 0xFFAC3A3A)).map { Color(it) }
+    val colors = (
+        if (dark) {
+            listOf(0xFF60A5FA, 0xFFA78BFA, 0xFF34D399, 0xFFFBBF24, 0xFFFB7185, 0xFF22D3EE, 0xFFF472B6, 0xFF818CF8, 0xFFA3E635, 0xFFFB923C, 0xFF2DD4BF, 0xFFFCA5A5)
+        } else {
+            listOf(0xFF1D61B7, 0xFF7043BB, 0xFF087F5B, 0xFF9A5800, 0xFFB72D54, 0xFF087C92, 0xFFAB397D, 0xFF514EB2, 0xFF597B15, 0xFFAD5109, 0xFF087D74, 0xFFAC3A3A)
+        }
+        ).map { Color(it) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (total.signum() == 0) "All listed values are zero." else "Share of listed values", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (total.signum() > 0) {
@@ -141,10 +146,15 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
                     var angle = -90f
                     indices.forEach { index ->
                         val sweep = (values[index].toDouble() / total.toDouble() * 360.0).toFloat()
-                        drawArc(colors[index].copy(alpha = if (selection < 0 || selection == index) 1f else 0.28f),
-                            startAngle = angle, sweepAngle = sweep, useCenter = false,
-                            topLeft = Offset(inset, inset), size = Size(size.width - stroke, size.height - stroke),
-                            style = Stroke(stroke))
+                        drawArc(
+                            colors[index].copy(alpha = if (selection < 0 || selection == index) 1f else 0.28f),
+                            startAngle = angle,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(stroke)
+                        )
                         angle += sweep
                     }
                 }
@@ -155,8 +165,11 @@ internal fun AnswerDistribution(data: AnswerDataset, indices: List<Int>) {
             }
         }
         indices.forEach { index ->
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { selection = if (selection == index) -1 else index }.padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { selection = if (selection == index) -1 else index }.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Canvas(Modifier.size(12.dp).clearAndSetSemantics {}) { drawCircle(colors[index]) }
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                     Text("${data.rows[index][0]} · ${data.displayedValue(index)}", style = MaterialTheme.typography.bodySmall)

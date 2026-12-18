@@ -71,13 +71,25 @@ object GitHubDesignChecklist {
         val block = fence.find(text)?.groupValues?.getOrNull(1) ?: return null
         if (block.length > 256_000) return null
         val design = runCatching { json.decodeFromString<GitHubDesign>(block) }.getOrNull() ?: return null
-        if (!idPattern.matches(design.id) || design.title.isBlank() || design.revision < 1 ||
-            design.features.isEmpty() || design.features.size > 500) return null
+        if (!idPattern.matches(design.id) ||
+            design.title.isBlank() ||
+            design.revision < 1 ||
+            design.features.isEmpty() ||
+            design.features.size > 500
+        ) {
+            return null
+        }
         val ids = design.features.map { it.id }.toSet()
-        if (ids.size != design.features.size || design.features.any {
-                !idPattern.matches(it.id) || it.title.isBlank() || it.dependencies.any { dep -> dep !in ids || dep == it.id } ||
+        if (ids.size != design.features.size ||
+            design.features.any {
+                !idPattern.matches(it.id) ||
+                    it.title.isBlank() ||
+                    it.dependencies.any { dep -> dep !in ids || dep == it.id } ||
                     it.conflicts.any { conflict -> conflict !in ids || conflict == it.id }
-            }) return null
+            }
+        ) {
+            return null
+        }
         val mandatory = design.features.filter { it.mandatory }.map { it.id }
         if (!compatible(design, mandatory).containsAll(mandatory)) return null
         return design
@@ -131,7 +143,8 @@ object GitHubDesignChecklist {
             // A newly chosen alternative replaces the previous alternative when possible.
             val remaining = state.selected.filterNot { selected ->
                 val other = state.design.features.first { it.id == selected }
-                selected in feature.conflicts || id in other.conflicts ||
+                selected in feature.conflicts ||
+                    id in other.conflicts ||
                     (!feature.alternativeGroup.isNullOrBlank() && feature.alternativeGroup == other.alternativeGroup)
             }
             val candidate = change(state, listOf(id) + remaining)
@@ -164,7 +177,8 @@ object GitHubDesignChecklist {
         val merged = design.copy(features = design.features + custom)
         val mandatory = merged.features.filter { it.mandatory }.map { it.id }
         return GitHubDesignSelection(
-            merged, compatible(merged, mandatory + state.selected + additions),
+            merged,
+            compatible(merged, mandatory + state.selected + additions),
             submitted = state.submitted.intersect(merged.features.map { it.id }.toSet()),
             learnPreferences = state.learnPreferences,
             previous = (state.previous + state.design).takeLast(10)

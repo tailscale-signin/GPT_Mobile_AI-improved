@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "b3d345b9e6ac37d296b76a5a43acc9f947e25f4d05cc28b3559c15b96e9320da",
+  "source_digest": "01200399772ef0d6e88e9911e75a0db94b5e6bea0100c22e2b76a94455570b99",
   "file_count": 4132,
-  "indexed_line_count": 736257,
+  "indexed_line_count": 736262,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 128,
-      "indexed_line_count": 31292
+      "indexed_line_count": 31295
     },
     {
       "id": "mcp_plugins",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 17333
+      "indexed_line_count": 17335
     },
     {
       "id": "diagnostics_and_export",
@@ -2071,7 +2071,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "14cb97cb63cbb5d00b07845d644c54f7b507cf102bf2d5c93d1ec0b572a05b74",
+      "sha256": "fe2b215bd926a128166bba98e8b9b18fcd5bec862b2402604bfa066ef4e96651",
       "indexed_lines": 149
     },
     {
@@ -4220,8 +4220,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "801549c2d4ef59b3c24d3b1aecf87280d45d7ec0e2894b627be75ec5dbc23664",
-      "indexed_lines": 259
+      "sha256": "8baaa65e1dfc9eec7e60bcd2865186c7c9af1e0e57b0cf4869193b8cfa5d6d81",
+      "indexed_lines": 262
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
@@ -15553,8 +15553,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "8f1f630e4912188eab20718eac07c3a9c0823a5323787df2ef62827307f40d22",
-      "indexed_lines": 1415
+      "sha256": "795bca41f4b6165d1e768254714c3fef15fff1b486ba8bc69846e3d2801125bf",
+      "indexed_lines": 1417
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",

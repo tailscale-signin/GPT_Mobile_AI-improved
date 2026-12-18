@@ -26,7 +26,7 @@ enum class IntelligenceEffort(
     internal val budget: EffortBudget
         get() = when (this) {
             INSTANT -> EffortBudget(2, 8, 3, 4_096, 768, 3_000L, 1, 0)
-            FAST -> EffortBudget(3, 8, 2, 8_192, 1_536, 6_000L, 2, 1)
+            FAST -> EffortBudget(3, 12, 4, 8_192, 1_536, 6_000L, 2, 1)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4)

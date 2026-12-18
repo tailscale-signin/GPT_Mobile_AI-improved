@@ -261,7 +261,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     suspend fun taskSensitiveDepthGrowsAndStopsAfterEnoughEvidence() {
-        for ((effort, pages) in listOf(IntelligenceEffort.BALANCED to 2, IntelligenceEffort.DEEP to 2, IntelligenceEffort.PRO to 6)) {
+        for ((effort, pages) in listOf(IntelligenceEffort.BALANCED to 2, IntelligenceEffort.DEEP to 6, IntelligenceEffort.PRO to 6)) {
             val initial = (1..6).map { source("https://publisher$it.example/article", "Technology comparison preview $it") }
             var reads = 0
             val search = aggregateSearch("depth-$effort", initial)
@@ -872,7 +872,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
     }
 
     fun evidenceCharacterAllowanceHonorsUtf8AndContextCeilings() {
-        val expected = listOf(3600, 4800, 8000, 14_000, 80_000)
+        val expected = listOf(3600, 4800, 12_000, 28_000, 80_000)
         IntelligenceEffort.entries.forEachIndexed { index, effort ->
             assertEquals(expected[index], AppAssistedSearch.evidenceCharacterBudget(effort, 100_000))
             val budget = AppAssistedSearch.evidenceCharacterBudget(effort, 6000)

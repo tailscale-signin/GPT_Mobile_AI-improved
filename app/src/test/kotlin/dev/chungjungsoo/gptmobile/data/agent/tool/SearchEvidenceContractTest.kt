@@ -34,8 +34,13 @@ class SearchEvidenceContractTest {
         for (effort in IntelligenceEffort.entries) {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val discover = effort == IntelligenceEffort.PRO
-            assertEquals(if (discover) 2 else if (effort == IntelligenceEffort.INSTANT) 1 else 0, resolved.minimumPageReads)
-            assertEquals(discover, resolved.automaticReview)
+            val expectedPages = when (effort) {
+                IntelligenceEffort.INSTANT, IntelligenceEffort.BALANCED -> 1
+                IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> 2
+                else -> 0
+            }
+            assertEquals(expectedPages, resolved.minimumPageReads)
+            assertEquals(effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO), resolved.automaticReview)
             assertEquals(discover, resolved.requiresCorroboration)
         }
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
@@ -100,7 +105,7 @@ class SearchEvidenceContractTest {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
-            assertEquals(effort.title, effort != IntelligenceEffort.PRO && effort != IntelligenceEffort.INSTANT, contract.acquisitionReady(sources))
+            assertEquals(effort.title, effort == IntelligenceEffort.FAST, contract.acquisitionReady(sources))
             assertEquals(effort.title, effort == IntelligenceEffort.PRO, contract.shouldSeekCorroboration(sources))
         }
     }

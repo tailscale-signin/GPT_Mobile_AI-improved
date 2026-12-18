@@ -97,9 +97,28 @@ class AdaptiveWebSearchTest {
         }
     }
 
+    @Test fun intermediateEffortBudgetsIncreaseWithoutExceedingPro() {
+        val budgets = IntelligenceEffort.entries.map { it.budget }
+        for ((lower, higher) in budgets.zipWithNext()) {
+            assertTrue(lower.searches <= higher.searches)
+            assertTrue(lower.pages <= higher.pages)
+            assertTrue(lower.results <= higher.results)
+            assertTrue(lower.output <= higher.output)
+            assertTrue(lower.context <= higher.context)
+            assertTrue(lower.parallelism <= higher.parallelism)
+        }
+        val task = "Is Orion Example dead?"
+        fun directions(effort: IntelligenceEffort) =
+            SearchEvidenceContract.resolve(task, AdaptiveWebSearch.forEffort(effort), emptyList()).discoveryDirections.size
+        assertEquals(0, directions(IntelligenceEffort.FAST))
+        assertEquals(1, directions(IntelligenceEffort.BALANCED))
+        assertEquals(3, directions(IntelligenceEffort.DEEP))
+        assertTrue(directions(IntelligenceEffort.PRO) > directions(IntelligenceEffort.DEEP))
+    }
+
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
         val levels = IntelligenceEffort.entries
-        assertEquals(listOf(8, 8, 20, 40, 100), levels.map { it.budget.results })
+        assertEquals(listOf(8, 12, 20, 40, 100), levels.map { it.budget.results })
         assertEquals(listOf(3, 5, 16, 32, 256), levels.map { it.ordinaryToolCalls })
         assertEquals(listOf(4096, 8192, 16384, 32768, 65536), levels.map { it.budget.generation(1048576, 0, 64).first })
         assertEquals(listOf(768, 1536, 4096, 8192, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })

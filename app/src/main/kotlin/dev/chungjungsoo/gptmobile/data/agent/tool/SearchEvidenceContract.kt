@@ -33,11 +33,12 @@ internal data class SearchEvidenceContract(
                 !conflict &&
                 AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
-            val discover = pro && ClaimEvidenceGraph.directions(task).isNotEmpty()
+            val discover = effort in setOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO) &&
+                ClaimEvidenceGraph.directions(task).isNotEmpty()
             val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
                 effort == IntelligenceEffort.INSTANT -> 1
-                discover && !broad -> 2
+                discover && !broad -> if (deep) 2 else 1
                 elevated && !deep -> 1
                 corroboratedLookup -> 0
                 deep && broad -> if (pro) 3 else 2
@@ -53,12 +54,13 @@ internal data class SearchEvidenceContract(
                 minOf(policy?.pages ?: 2, usefulLimit),
                 policy?.sources ?: 5,
                 when (effort) {
-                    IntelligenceEffort.DEEP -> 2400
+                    IntelligenceEffort.BALANCED -> 2400
+                    IntelligenceEffort.DEEP -> 6000
                     IntelligenceEffort.PRO -> 20000
                     else -> 1600
                 },
                 target,
-                discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
+                pro && discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
                 discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
             )
         }
@@ -129,7 +131,8 @@ internal data class SearchEvidenceContract(
 
     val discoveryDirections: List<String> = when (effort) {
         IntelligenceEffort.PRO -> ClaimEvidenceGraph.directions(task)
-        IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(2).takeIf { minimumPageReads >= 2 }.orEmpty()
+        IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
+        IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
         else -> emptyList()
     }
 

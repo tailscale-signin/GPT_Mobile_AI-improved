@@ -98,8 +98,8 @@ internal object AppAssistedSearch {
         val target = when (effort) {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT -> 3600
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 8000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 14_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 12_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 28_000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 80_000
             null -> 6000
         }
@@ -513,7 +513,7 @@ internal object AppAssistedSearch {
         val discovery = contract.discoveryDirections.isNotEmpty()
         val needsSearch = contract.shouldSeekCorroboration(validSources) ||
             discovery &&
-            policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+            policy != null &&
             !(result.sharedResult && state?.discoveryReused == true) &&
             !contract.acquisitionReady(validSources)
         // A cache hit needs no search allowance. Admit only genuinely missing
@@ -649,6 +649,8 @@ internal object AppAssistedSearch {
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                 "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity.\n"
+            } else if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP) {
+                "Include relevant background, chronology and disagreements supported by the collected passages. Cite distinct findings.\n"
             } else ""
             return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length - deliveryGuidance.length, contract.sourceLimit, graph)) {
                 is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also { state?.preparedEvidence = it }
@@ -817,12 +819,12 @@ internal object AppAssistedSearch {
         traceLock: Mutex? = null,
         parallel: Boolean = true
     ): Enrichment {
-        if (parallel && policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO && reader != null && readLimit > 1) {
-            emit(ApiState.Notice("PRO is opening up to $readLimit discovered pages.", persistent = false))
+        if (parallel && policy?.effort in setOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) && reader != null && readLimit > 1) {
+            emit(ApiState.Notice("Opening up to $readLimit discovered pages.", persistent = false))
             // Bound concurrent readers while attempting every admitted discovery.
             // Serialize trace mutations and deliver UI events on the caller context.
             return coroutineScope {
-                val permits = Semaphore(4)
+                val permits = Semaphore(if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) 4 else 3)
                 val lock = Mutex()
                 val stopped = java.util.concurrent.atomic.AtomicReference<String?>(null)
                 val events = Array(readLimit) { mutableListOf<ApiState>() }

@@ -41,6 +41,20 @@ class CombinedEditorialPreparationTest {
         }
     }
 
+    @Test fun specialistAssignmentsFollowTaskAndEffortWithoutChangingTheRoster() {
+        val roster = (1..8).map { "profile-$it" }
+        val request = CombinedPolicyResolver.accept(ConversationCombinedSettings(effort = 100), roster, emptyMap(), "Explain the history of Portugal", singlePass = true)
+        val roles = roster.map { CombinedSpecialistAssignments.emphasis(request, it) }
+        assertEquals(8, roles.distinct().size)
+        assertTrue(roles.first().contains("chronology"))
+        val fast = request.copy(settings = request.settings.copy(effort = 0))
+        assertEquals(roles[0], CombinedSpecialistAssignments.emphasis(fast, roster[3]))
+        val legacy = request.copy(settings = request.settings.copy(adaptiveContributors = false))
+        assertEquals(roles[0], CombinedSpecialistAssignments.emphasis(legacy, roster[3]))
+        val coding = request.copy(userPrompt = "Fix the code and debug the implementation")
+        assertTrue(CombinedSpecialistAssignments.emphasis(coding, roster[3]).contains("tests"))
+    }
+
     @Test fun editorialRangesKeepOriginalUtf16BodiesAndDoNotEraseFactualCorrectionsOrHeadingScope() {
         val repeated = "The estimate for Café 🌍 is 42 ± 3."
         val correction = "Actually, the estimate is 45 ± 3, and the evidence remains limited."

@@ -58,6 +58,19 @@ class CombinedPresentationTest {
     }
 
     @Test
+    fun previewKeepsDistinctVisibleFindingsAndSkipsCode() {
+        val findings = combinedPreviewFindings(
+            listOf(
+                "a" to "The first source reports a major change.",
+                "b" to "The first source reports a major change. A later study found a different result.",
+                "c" to "```kotlin\nprivate code\n```"
+            )
+        )
+        assertEquals(listOf("a", "b"), findings.map { it.profileUid })
+        assertEquals("A later study found a different result.", findings[1].text)
+    }
+
+    @Test
     fun failureHelpExplainsCommonProblems() {
         assertTrue(combinedFailureHelp("ENDPOINT_RETIRED", null).contains("another model"))
         assertTrue(combinedFailureHelp(null, "request timed out").contains("too long"))

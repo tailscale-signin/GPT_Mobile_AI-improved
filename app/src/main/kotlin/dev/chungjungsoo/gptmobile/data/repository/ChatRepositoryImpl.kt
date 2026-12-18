@@ -6418,7 +6418,8 @@ class ChatRepositoryImpl(
                             scopeId = shareScope,
                             toolIdentity = buildSharedToolIdentity(resolved),
                             shareableReadOnly = sharingEnabled && resolved.shareableReadOnly,
-                            tool = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool
+                            tool = recovery?.reuseCompletedTool(resolved.tool, resolved.realToolName, resolved.connectionUid, resolved.shareableReadOnly, resolved.canReuseResult) ?: resolved.tool,
+                            canReuseResult = resolved.canReuseResult
                         ),
                         approvedReadOnly = resolved.shareableReadOnly,
                         operationEffect = resolved.operationEffect

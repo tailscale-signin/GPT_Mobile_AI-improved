@@ -1,8 +1,5 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +16,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 internal fun combinedFailureHelp(category: String?, details: String?): String = when {
@@ -52,21 +48,24 @@ internal fun CombinedGenerationPreview(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        val findings = remember(profiles) {
+            combinedPreviewFindings(
+                profiles.filter { it.status != CombinedResponseStatus.FAILED }.map { profile ->
+                    profile.uid to dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(profile.message?.content.orEmpty())
+                }
+            )
+        }
+        if (findings.isNotEmpty()) {
+            Text("Findings so far", style = MaterialTheme.typography.titleSmall)
+            findings.forEach { finding ->
+                key(finding.profileUid) {
+                    val name = profiles.firstOrNull { it.uid == finding.profileUid }?.name ?: "Profile"
+                    Text("$name · ${finding.text}", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         profiles.forEach { profile ->
             key(profile.uid) {
-                val content = profile.message?.content.orEmpty()
-                val excerpt = remember(content, profile.status) {
-                    if (profile.status == CombinedResponseStatus.FAILED) {
-                        ""
-                    } else {
-                        val streaming = profile.status == CombinedResponseStatus.GENERATING
-                        val bounded = if (streaming) content.takeLast(3500) else content.take(3500)
-                        combinedPreviewExcerpt(
-                            dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(bounded),
-                            streaming = streaming
-                        )
-                    }
-                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = RoundedCornerShape(16.dp),
@@ -89,21 +88,16 @@ internal fun CombinedGenerationPreview(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        AnimatedVisibility(visible = excerpt.isNotBlank(), enter = fadeIn() + expandVertically()) {
-                            Text(excerpt, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (excerpt.isBlank()) {
-                            Text(
-                                when (profile.status) {
-                                    CombinedResponseStatus.FAILED -> "This profile could not provide a usable reply."
-                                    CombinedResponseStatus.PAUSED -> "This profile is waiting before it can continue."
-                                    CombinedResponseStatus.COMPLETED -> "Reply saved."
-                                    CombinedResponseStatus.GENERATING -> "Waiting for the first finding…"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            when (profile.status) {
+                                CombinedResponseStatus.FAILED -> "This profile could not provide a usable reply."
+                                CombinedResponseStatus.PAUSED -> "This profile is waiting before it can continue."
+                                CombinedResponseStatus.COMPLETED -> "Reply saved."
+                                CombinedResponseStatus.GENERATING -> "Preparing findings for the combined answer."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

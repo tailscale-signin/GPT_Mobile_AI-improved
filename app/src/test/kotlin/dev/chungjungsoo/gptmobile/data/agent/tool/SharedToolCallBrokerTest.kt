@@ -27,6 +27,60 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SharedToolCallBrokerTest {
+    @Test fun sharedReadRechecksCurrentPermissionBeforeReturning() = runTest {
+        val broker = SharedToolCallBroker()
+        var allowed = true
+        var reads = 0
+        val tool = object : dev.chungjungsoo.gptmobile.data.agent.AgentTool {
+            override val definition = dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition("fixture", "Read fixture", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult {
+                reads++
+                return AgentToolResult(callId, ToolResultContent.Text("saved"), false)
+            }
+        }
+        val wrapped = broker.wrap("turn", "fixture", true, tool) { allowed }
+        wrapped.execute("first", buildJsonObject {})
+        allowed = false
+        val denied = runCatching { wrapped.execute("second", buildJsonObject {}) }.exceptionOrNull()
+        assertTrue(denied is SecurityException)
+        assertEquals(1, reads)
+    }
+
+    @Test fun pageResponsesWithoutReusableHttpPolicyAreNotRetained() = runTest {
+        val broker = SharedToolCallBroker(wallMillis = { 100_000L })
+        var reads = 0
+        suspend fun read(id: String) = broker.executeShared("turn", "builtin:read_url", id, buildJsonObject {}) {
+            reads++
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+                put("status", "read")
+                put("url", "https://example.com/page")
+                put("truncated", false)
+                put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "no-store"), 100_000L))
+            }), false)
+        }
+        read("first")
+        read("second")
+        assertEquals(2, reads)
+        assertEquals(0, broker.retention().entries)
+    }
+
+    @Test fun freshPageResponsesReuseWithinTheirHttpLifetime() = runTest {
+        val broker = SharedToolCallBroker(wallMillis = { 100_000L })
+        var reads = 0
+        suspend fun read(id: String) = broker.executeShared("turn", "builtin:read_url", id, buildJsonObject {}) {
+            reads++
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
+                put("status", "read")
+                put("url", "https://example.com/page")
+                put("truncated", false)
+                put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "max-age=60"), 100_000L))
+            }), false)
+        }
+        read("first")
+        assertTrue(read("second").sharedResult)
+        assertEquals(1, reads)
+    }
+
     @Test fun coordinatedPressureEvictsIdleResultsWithoutCancelingTheSharedPhysicalRead() = runTest {
         val broker = SharedToolCallBroker()
         var reads = 0

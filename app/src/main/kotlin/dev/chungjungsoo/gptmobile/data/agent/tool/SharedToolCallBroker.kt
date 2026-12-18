@@ -4,6 +4,7 @@ import dev.chungjungsoo.gptmobile.data.agent.AgentTool
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner
 import dev.chungjungsoo.gptmobile.data.agent.AgentToolResult
 import dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool
+import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -27,7 +28,8 @@ class SharedToolCallBroker(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val maxResultBytes: Long = 1L * 1024 * 1024,
-    private val maxRetainedBytes: Long = 8L * 1024 * 1024
+    private val maxRetainedBytes: Long = 8L * 1024 * 1024,
+    private val wallMillis: () -> Long = System::currentTimeMillis
 ) : dev.chungjungsoo.gptmobile.data.diagnostics.IntelligenceMemoryOwner {
     private data class Key(
         val scopeId: String,
@@ -81,7 +83,8 @@ class SharedToolCallBroker(
         scopeId: String?,
         toolIdentity: String,
         shareableReadOnly: Boolean,
-        tool: AgentTool
+        tool: AgentTool,
+        canReuseResult: (suspend () -> Boolean)? = null
     ): AgentTool {
         if (scopeId.isNullOrBlank() || !shareableReadOnly) return tool
 
@@ -97,8 +100,10 @@ class SharedToolCallBroker(
             override val executionOwner = (tool as? OwnedAgentTool)?.executionOwner ?: AgentToolExecutionOwner.CLIENT
 
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                if (arguments["fresh"] == JsonPrimitive(true) || arguments["no_cache"] == JsonPrimitive(true)) return tool.execute(callId, arguments)
                 if (GitHubOperationTool.operationName(definition.name) != null && !GitHubOperationTool.immutableRead(definition.name, arguments)) return tool.execute(callId, arguments)
-                return executeShared(
+                val result = executeShared(
                     scopeId = scopeId,
                     toolIdentity = toolIdentity,
                     callId = callId,
@@ -106,6 +111,9 @@ class SharedToolCallBroker(
                 ) {
                     tool.execute(callId, arguments)
                 }
+                if (canReuseResult != null && !canReuseResult()) throw SecurityException("Tool permission changed")
+                // A response may forbid reuse even if its URL matched an in-flight read.
+                return if (result.sharedResult && !pageReusable(toolIdentity, result)) tool.execute(callId, arguments) else result
             }
         }
     }
@@ -138,7 +146,7 @@ class SharedToolCallBroker(
                 val producer = CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) {
                     try {
                         val result = execute().copy(statisticsProducerId = context[dev.chungjungsoo.gptmobile.data.telemetry.tool.ToolStatisticsContext]?.invocationId)
-                        val bytes = if (result.isError) {
+                        val bytes = if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted || !pageReusable(toolIdentity, result)) {
                             null
                         } else {
                             SharedToolRetention.bytes(
@@ -192,6 +200,20 @@ class SharedToolCallBroker(
             // Join native/network cleanup before the last subscriber releases its owner.
             if (cancelProducer) withContext(NonCancellable) { entry.result.cancelAndJoin() }
         }
+    }
+
+    private fun pageReusable(toolIdentity: String, result: AgentToolResult): Boolean {
+        if (result.isError || result.outputBudgetExhausted || result.toolCallBudgetExhausted) return false
+        if (!toolIdentity.startsWith("builtin:read_url")) return true
+        val payload = ((result.retainedContent ?: result.content) as? ToolResultContent.Json)?.value as? JsonObject ?: return false
+        if (payload["truncated"] == JsonPrimitive(true) || payload["status"] != JsonPrimitive("read")) return false
+        val url = (payload["url"] as? JsonPrimitive)?.content ?: return false
+        if (runCatching { java.net.URI(url).host.equals("web.archive.org", ignoreCase = true) }.getOrDefault(true)) return false
+        val policy = payload["httpCache"] as? JsonObject ?: return false
+        val now = wallMillis()
+        val retrievedAt = (policy["validatedAt"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() } ?: return false
+        return dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.reusable(retrievedAt, policy, now)
     }
 
     private fun purgeExpired(now: Long) {

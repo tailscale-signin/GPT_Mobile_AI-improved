@@ -1564,12 +1564,15 @@ private fun ChatScreenContent(
                         } else {
                             emptyList()
                         }
-                        val combinedReady = combined && dockTurn >= 0 &&
+                        val combinedReady = if (combined && dockTurn >= 0) {
                             combinedProfileTabsReady(
                                 replies.firstOrNull { it.isCombinedSynthesis() },
                                 frozenProfiles,
                                 agentRunsById
                             )
+                        } else {
+                            false
+                        }
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
                             ChatProfileDock(
                                 enabled = enabled,

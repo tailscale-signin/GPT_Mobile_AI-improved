@@ -738,7 +738,7 @@ class DurablePromptQueue @Inject constructor(
 
     internal fun wake() {
         start()
-        wake.value += 1
+        wake.update { it + 1 }
     }
 
     internal suspend fun hasGatewayWork(): Boolean = database.gatewayJobDao().queuedDispatches().isNotEmpty() ||
@@ -832,6 +832,6 @@ class DurablePromptQueue @Inject constructor(
         // is changed from the chat UI, so use apply(): it updates the in-memory value
         // immediately and persists asynchronously without blocking Compose's main thread.
         preferences.edit().putStringSet("paused_$chatId", uids.toSet()).apply()
-        wake.value += 1
+        wake.update { it + 1 }
     }
 }

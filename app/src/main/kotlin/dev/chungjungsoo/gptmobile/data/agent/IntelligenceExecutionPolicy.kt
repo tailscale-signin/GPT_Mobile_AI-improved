@@ -95,7 +95,11 @@ internal class IntelligenceExecutionPolicy private constructor(
             outputTokens,
             when {
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
-                "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> if ("ATOMIC_FACT_PLAN_SKIPPED" in limitReasons) 768 else 2_048
+                "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> when {
+                    "ATOMIC_REVIEW_COMPACT" in limitReasons -> 768
+                    "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> 1_536
+                    else -> 2_048
+                }
                 "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_536 else 1_024
                 effort == IntelligenceEffort.PRO -> 4_096
                 effort == IntelligenceEffort.DEEP -> 2_048
@@ -259,6 +263,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_STREAM_RESEARCH"
+            if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)

@@ -40,6 +40,9 @@ internal class AssistCoordinator(
 ) {
     private val attempts = AtomicInteger()
     private val sequence = AtomicLong()
+    // An unloaded selected helper cannot perform optional work in this coordinator.
+    // Required acquisition remains independent and its original evidence is preserved.
+    private val unavailableHelper = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun bind(authorized: AgentTool, authority: String = ""): AgentTool = object : PreparableAgentTool, dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool {
         override val executionOwner = (authorized as? dev.chungjungsoo.gptmobile.data.agent.OwnedAgentTool)?.executionOwner ?: dev.chungjungsoo.gptmobile.data.agent.AgentToolExecutionOwner.CLIENT
@@ -51,7 +54,9 @@ internal class AssistCoordinator(
             return {
                 val acquired = prepared()
                 val requested = policy.validated()
-                if (!optionalAdmissionOpen()) {
+                if (unavailableHelper.get()) {
+                    acquired
+                } else if (!optionalAdmissionOpen()) {
                     publish(AssistTaskState(taskId = UUID.randomUUID().toString(), admission = AssistAdmission.INELIGIBLE, execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED"))
                     acquired
                 } else if (requested.optionalWaitSeconds == 0) {
@@ -205,6 +210,7 @@ internal class AssistCoordinator(
         suspend fun preparationStillAdmitted(): Boolean {
             val reason = when {
                 !allowed() -> "PERMISSION_REVOKED"
+                unavailableHelper.get() -> "SELECTED_MODEL_NOT_LOADED"
                 !optionalAdmissionOpen() -> "OPTIONAL_EFFORT_WINDOW_EXPIRED"
                 !attemptAvailable() -> "PHYSICAL_ATTEMPT_ALLOWANCE"
                 else -> return true
@@ -237,6 +243,7 @@ internal class AssistCoordinator(
         var offered = false
 
         fun optionalStopReason(): String? = when {
+            unavailableHelper.get() -> "SELECTED_MODEL_NOT_LOADED"
             !optionalAdmissionOpen() -> "OPTIONAL_EFFORT_WINDOW_EXPIRED"
             !attemptAvailable() -> "PHYSICAL_ATTEMPT_ALLOWANCE"
             else -> null
@@ -283,6 +290,10 @@ internal class AssistCoordinator(
         suspend fun invoke(kind: String, prompt: String, spanIds: List<String> = emptyList()): Pair<String, AssistTaskState>? {
             offered = true
             val current = task.copy(taskId = UUID.randomUUID().toString(), taskType = kind, admission = AssistAdmission.ELIGIBLE, examinedSpanIds = spanIds)
+            if (unavailableHelper.get()) {
+                publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = "SELECTED_MODEL_NOT_LOADED", unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
+                return null
+            }
             if (!optionalAdmissionOpen()) {
                 publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = "OPTIONAL_EFFORT_WINDOW_EXPIRED", unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
                 return null
@@ -303,6 +314,7 @@ internal class AssistCoordinator(
                         generationMillis = policy.validated().taskTimeoutSeconds * 1000L,
                         authorize = {
                             if (!allowed() || runtimeFingerprint() != fingerprint) throw PhysicalAttemptRejected("PERMISSION_OR_RUNTIME_CHANGED")
+                            if (unavailableHelper.get()) throw PhysicalAttemptRejected("SELECTED_MODEL_NOT_LOADED")
                             if (!optionalAdmissionOpen()) throw PhysicalAttemptRejected("OPTIONAL_EFFORT_WINDOW_EXPIRED")
                             if (!reserveAttempt()) throw PhysicalAttemptRejected("PHYSICAL_ATTEMPT_ALLOWANCE")
                             publishStatus(current.copy(execution = AssistExecution.RUNNING, reason = "PHYSICAL_DISPATCH"))
@@ -324,6 +336,7 @@ internal class AssistCoordinator(
                 publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = rejected.reason, unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
                 null
             } catch (rejected: dev.chungjungsoo.gptmobile.data.localruntime.NativeAdmissionRejected) {
+                if (rejected.reason == "SELECTED_MODEL_NOT_LOADED") unavailableHelper.set(true)
                 publishStatus(current.copy(execution = AssistExecution.SKIPPED, reason = rejected.reason, unprocessedSpanIds = spanIds, examinedSpanIds = emptyList()))
                 null
             } catch (cancelled: CancellationException) {

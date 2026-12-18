@@ -143,6 +143,7 @@ internal class ResearchModelCoordinator(
 
     @Volatile private var authorizationStopped = false
     private val rejectedRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     // An optional local worker that failed admission cannot help later stages
     // of this run. A new coordinator rechecks readiness on the next run.
     private val unavailableLocalModels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

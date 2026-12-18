@@ -65,6 +65,7 @@ internal object GitHubResultProjection {
         if (operation == "github_context" && request["action"] == JsonPrimitive("checks") && request["response_detail"] == JsonPrimitive("compact")) {
             val data = GitHubSemanticSummary.data(source)
             val summary = GitHubSemanticSummary.from(operation, request, source)
+
             // Status verification needs the identities and states of every captured row.
             // Keep those fields while removing repeated REST metadata and large output bodies.
             fun details(key: String, rowsKey: String, fields: Set<String>): JsonObject? {

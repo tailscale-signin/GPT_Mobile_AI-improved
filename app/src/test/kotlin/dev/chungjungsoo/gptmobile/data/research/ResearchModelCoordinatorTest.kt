@@ -127,7 +127,11 @@ class ResearchModelCoordinatorTest {
     @Test fun unavailableLocalWorkerIsCheckedOnceAcrossStagesAndRemoteStillRuns() = runTest {
         var checks = 0
         var localGenerations = 0
-        val local = endpoint("local", available = { checks++; false }) {
+        val available = {
+            checks++
+            false
+        }
+        val local = endpoint("local", available = available) {
             localGenerations++
             plan
         }

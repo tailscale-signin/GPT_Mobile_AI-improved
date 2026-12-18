@@ -313,7 +313,9 @@ internal class IntelligenceWorkflowSession(
                 }
                 val repairKey = "repair:$candidateDigest:$evidenceDigest"
                 val targeted = "TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
-                    finalOutputContract.kind == "FREE_FORM" && !scalarCodeOnly && !graphRequired
+                    finalOutputContract.kind == "FREE_FORM" &&
+                        !scalarCodeOnly &&
+                        !graphRequired
                 val correction = privatePass(
                     REPAIR_ROLE,
                     repairKey,
@@ -796,7 +798,9 @@ internal class IntelligenceWorkflowSession(
             validateReview(output, candidateDigest, evidenceDigest)
         }
         REPAIR_ROLE -> if ("TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
-            finalOutputContract.kind == "FREE_FORM" && !scalarCodeOnly && !graphRequired &&
+            finalOutputContract.kind == "FREE_FORM" &&
+                !scalarCodeOnly &&
+                !graphRequired &&
             !ResearchAnswerPatch.validEnvelope(output, key.split(':')[1])
         ) {
             AdvisoryValidation(rejection = AdvisoryRejection.FIELDS_INVALID)

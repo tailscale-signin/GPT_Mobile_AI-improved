@@ -674,8 +674,11 @@ private fun GatewayExclusiveModeRow(
         Column(Modifier.weight(1f)) {
             Text(profile.name.take(120), style = MaterialTheme.typography.titleSmall)
             Text(
-                if (configured) "Run this profile on Gateway. Queue messages while it is offline."
-                else "Choose a Gateway model for this profile first.",
+                if (configured) {
+                    "Run this profile on Gateway. Queue messages while it is offline."
+                } else {
+                    "Choose a Gateway model for this profile first."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

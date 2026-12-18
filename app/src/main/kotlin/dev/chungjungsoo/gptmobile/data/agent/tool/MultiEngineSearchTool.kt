@@ -389,7 +389,9 @@ class MultiEngineSearchTool(
             // the entire unexpired balance, including time saved by early failure.
             val deadline = if (effort?.instant == true && effort.usedSearches == 0 && order.count { blocked(it) == null } > 1) {
                 (recentPerformance(index)?.latencyMillis?.times(2L) ?: 1_800L).coerceIn(900L, 1_800L)
-            } else engineTimeoutMillis
+            } else {
+                engineTimeoutMillis
+            }
             val allowance = minOf(engineTimeoutMillis, remainingMillis(), deadline)
             val attemptStarted = nanoTime()
             if (allowance <= 0) return failure(id, "timeout", "Search phase deadline reached; other sources remain available.")
@@ -578,7 +580,8 @@ class MultiEngineSearchTool(
                     // provider can be replaced within the original deadline.
                     record(index, queuedAttempt(index, ready, false))
                     if (handled.any { terminal(responses[it]) } ||
-                        effort?.instant == true && evidence.isNotEmpty() ||
+                        effort?.instant == true &&
+                            evidence.isNotEmpty() ||
                         AuthoritativeSearchEvidence.sufficient(query, evidence)
                     ) break
                 }

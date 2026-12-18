@@ -133,11 +133,15 @@ class AdaptiveDiscoveryTest {
         val url = "https://publisher.example/report"
         val body = "Orion Example died on July 24. He had a history of atrial fibrillation. " +
             "Investigators later ruled the death natural. The report found no evidence of surgical injury."
-        graph.add(listOf(buildJsonObject {
-            put("url", url)
-            put("title", "Orion Example report")
-            put("pageText", body)
-        }))
+        graph.add(
+            listOf(
+                buildJsonObject {
+                    put("url", url)
+                    put("title", "Orion Example report")
+                    put("pageText", body)
+                }
+            )
+        )
         val excerpt = graph.excerpt(url, body, 1000).orEmpty()
         assertTrue(excerpt.contains("atrial fibrillation"))
         assertTrue(excerpt.contains("ruled the death natural"))

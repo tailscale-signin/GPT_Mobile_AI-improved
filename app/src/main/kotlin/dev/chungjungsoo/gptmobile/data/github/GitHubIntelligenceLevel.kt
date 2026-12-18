@@ -56,15 +56,17 @@ internal data class GitHubEngineeringStrategy(
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> GitHubReasoningEffort.HIGH
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> GitHubReasoningEffort.MAXIMUM
             }
-        } else when (level) {
-            GitHubIntelligenceLevel.INSTANT -> GitHubReasoningEffort.LOW
-            GitHubIntelligenceLevel.INTELLIGENT -> when (complexity) {
-                GitHubTaskComplexity.LOOKUP -> GitHubReasoningEffort.LOW
-                GitHubTaskComplexity.INVESTIGATION -> GitHubReasoningEffort.MEDIUM
-                GitHubTaskComplexity.ENGINEERING -> GitHubReasoningEffort.HIGH
+        } else {
+            when (level) {
+                GitHubIntelligenceLevel.INSTANT -> GitHubReasoningEffort.LOW
+                GitHubIntelligenceLevel.INTELLIGENT -> when (complexity) {
+                    GitHubTaskComplexity.LOOKUP -> GitHubReasoningEffort.LOW
+                    GitHubTaskComplexity.INVESTIGATION -> GitHubReasoningEffort.MEDIUM
+                    GitHubTaskComplexity.ENGINEERING -> GitHubReasoningEffort.HIGH
+                }
+                GitHubIntelligenceLevel.DEEP_ENGINEERING -> GitHubReasoningEffort.HIGH
+                GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE -> GitHubReasoningEffort.MAXIMUM
             }
-            GitHubIntelligenceLevel.DEEP_ENGINEERING -> GitHubReasoningEffort.HIGH
-            GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE -> GitHubReasoningEffort.MAXIMUM
         }
 
     fun explorationRole(task: String, adaptiveCreativity: Boolean): String? {

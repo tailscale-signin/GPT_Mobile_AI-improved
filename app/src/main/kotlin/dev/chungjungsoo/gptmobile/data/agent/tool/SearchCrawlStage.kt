@@ -116,8 +116,11 @@ internal class SearchCrawlStage(
             put("dnsDeferredPages", dnsDeferred.get())
             put("retainedBytes", retainedBytes.get())
             put("results", JsonArray(pages))
-            if (crawlers.isEmpty()) put("notice", "No selected crawler is available for this profile.")
-            else if (dnsDeferred.get() > 0) put("notice", "Some native page reads were deferred during DNS recovery. Retain the search previews and use available sources.")
+            if (crawlers.isEmpty()) {
+                put("notice", "No selected crawler is available for this profile.")
+            } else if (dnsDeferred.get() > 0) {
+                put("notice", "Some native page reads were deferred during DNS recovery. Retain the search previews and use available sources.")
+            }
         }
     }
 

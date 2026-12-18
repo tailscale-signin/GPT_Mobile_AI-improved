@@ -29,9 +29,16 @@ internal object VisualPreferences {
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && !enabled(store, "automatic")) return ""
         val base = AnswerDataset.instruction(request, capacity)
-        val proVisual = if (pro && !explicit && enabled(store, "preferGraphs") &&
-            AnswerDataset.allowsAutomaticVisuals(request) && store.getString("frequency", "Adaptive") != "Minimal"
-        ) AnswerDataset.proVisualInstruction(capacity) else ""
+        val useProVisual = pro &&
+            !explicit &&
+            enabled(store, "preferGraphs") &&
+            AnswerDataset.allowsAutomaticVisuals(request) &&
+            store.getString("frequency", "Adaptive") != "Minimal"
+        val proVisual = if (useProVisual) {
+            AnswerDataset.proVisualInstruction(capacity)
+        } else {
+            ""
+        }
         val verification = if (enabled(store, "verification") && capacity >= 4096) {
             "\nRecalculate differences and percentages from the displayed values, state denominators and units, and preserve study populations and uncertainty. Label estimates and conflicts."
         } else {

@@ -207,8 +207,9 @@ internal data class AnswerDataset(
 
         fun allowsAutomaticVisuals(task: String): Boolean = !textOnly.containsMatchIn(task.take(4096))
 
-        fun proVisualInstruction(capacity: Int): String = if (capacity < 4096) "" else {
-            "\nFor PRO research, actively look for opportunities to show useful interactive visuals even when the user did not request a chart. " +
+        fun proVisualInstruction(capacity: Int): String {
+            if (capacity < 4096) return ""
+            return "\nFor PRO research, actively look for opportunities to show useful interactive visuals even when the user did not request a chart. " +
                 "When evidence contains comparable numbers, ordered observations or meaningful distributions, include a compact native gptmobile-visual fenced JSON block near the relevant finding. " +
                 "Use bars for same-unit comparisons, version 2 line for ordered trends, or distribution for parts of a stated whole. " +
                 "Example structure only: {\"version\":1,\"type\":\"bars\",\"title\":\"Comparison\",\"columns\":[\"Category\",\"Value\"],\"rows\":[[\"A\",\"12\"],[\"B\",\"15\"]]}. " +

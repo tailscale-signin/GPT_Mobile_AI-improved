@@ -40,6 +40,7 @@ internal class AssistCoordinator(
 ) {
     private val attempts = AtomicInteger()
     private val sequence = AtomicLong()
+
     // An unloaded selected helper cannot perform optional work in this coordinator.
     // Required acquisition remains independent and its original evidence is preserved.
     private val unavailableHelper = java.util.concurrent.atomic.AtomicBoolean(false)

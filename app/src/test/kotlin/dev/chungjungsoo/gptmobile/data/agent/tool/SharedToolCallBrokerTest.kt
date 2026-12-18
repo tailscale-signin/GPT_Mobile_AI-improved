@@ -51,12 +51,18 @@ class SharedToolCallBrokerTest {
         var reads = 0
         suspend fun read(id: String) = broker.executeShared("turn", "builtin:read_url", id, buildJsonObject {}) {
             reads++
-            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
-                put("status", "read")
-                put("url", "https://example.com/page")
-                put("truncated", false)
-                put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "no-store"), 100_000L))
-            }), false)
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "read")
+                        put("url", "https://example.com/page")
+                        put("truncated", false)
+                        put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "no-store"), 100_000L))
+                    }
+                ),
+                false
+            )
         }
         read("first")
         read("second")
@@ -69,12 +75,18 @@ class SharedToolCallBrokerTest {
         var reads = 0
         suspend fun read(id: String) = broker.executeShared("turn", "builtin:read_url", id, buildJsonObject {}) {
             reads++
-            AgentToolResult(id, ToolResultContent.Json(buildJsonObject {
-                put("status", "read")
-                put("url", "https://example.com/page")
-                put("truncated", false)
-                put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "max-age=60"), 100_000L))
-            }), false)
+            AgentToolResult(
+                id,
+                ToolResultContent.Json(
+                    buildJsonObject {
+                        put("status", "read")
+                        put("url", "https://example.com/page")
+                        put("truncated", false)
+                        put("httpCache", dev.chungjungsoo.gptmobile.data.crawl.CrawlHttpCache.capture(mapOf("cache-control" to "max-age=60"), 100_000L))
+                    }
+                ),
+                false
+            )
         }
         read("first")
         assertTrue(read("second").sharedResult)

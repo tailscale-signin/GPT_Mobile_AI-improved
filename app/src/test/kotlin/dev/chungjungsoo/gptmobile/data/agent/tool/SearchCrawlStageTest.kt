@@ -100,7 +100,8 @@ class SearchCrawlStageTest {
     @Test fun `a stalled reader leaves time for a healthy alternative`() = runTest {
         val slow = object : AgentTool {
             override val definition = AgentToolDefinition(
-                "read_url", "Read a page",
+                "read_url",
+                "Read a page",
                 buildJsonObject { put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) }) }
             )
             override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {

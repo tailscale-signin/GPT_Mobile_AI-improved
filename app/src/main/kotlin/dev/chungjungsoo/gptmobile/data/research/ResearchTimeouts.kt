@@ -33,7 +33,6 @@ internal object ResearchTimeouts {
     )
 }
 
-
 /** Bounded host observations guide page deadlines without changing provider timeouts. */
 internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private data class Observation(val duration: Long = 0, val successes: Int = 0, val timeouts: Int = 0, val blockedUntil: Long = 0)

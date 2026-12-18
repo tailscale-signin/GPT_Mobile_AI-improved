@@ -34,7 +34,8 @@ internal fun combinedPreviewFindings(profiles: List<Pair<String, String>>): List
             .filter { it.length >= 24 && !it.startsWith("http", ignoreCase = true) }
         val candidate = candidates.firstOrNull { sentence ->
             val current = previewTerms(sentence)
-            current.size >= 4 && terms.none { previous ->
+            if (current.size < 4) return@firstOrNull false
+            terms.none { previous ->
                 val union = (current + previous).size
                 union > 0 && (current intersect previous).size.toDouble() / union >= 0.75
             }

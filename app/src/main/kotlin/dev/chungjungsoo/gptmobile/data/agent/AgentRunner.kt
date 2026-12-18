@@ -3104,7 +3104,9 @@ class AgentRunner(
             }
         val repeatedReadsRequireFinalization = repeatedReadSuppression &&
             !((limits.githubMode || limits.githubTask) && hasActionableGitHubTools && canReadOtherSources)
-        val researchAllowancesExhausted = !limits.githubTask && !limits.githubMode && limits.combined == null &&
+        val researchAllowancesExhausted = !limits.githubTask &&
+            !limits.githubMode &&
+            limits.combined == null &&
             kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch] != null &&
             dev.chungjungsoo.gptmobile.data.agent.tool.SearchAllowanceFinalization.shouldFinalize(
                 exchanges.flatMap { it.results }.map { it.errorCode },

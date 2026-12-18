@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop.dashboard_model import read_snapshot
-from desktop.manager import Supervisor
+from desktop.manager import Supervisor, StartupConfirmationError, startup_failure
 
 
 def response(status=200, body=None):
@@ -50,6 +50,10 @@ class SupervisorStartupTest(unittest.TestCase):
             self.assertTrue(snapshot['managerFresh'])
             self.assertFalse(snapshot['fresh'])
             self.assertFalse(read_snapshot(root, now=121)['managerFresh'])
+
+    def test_startup_failure_preserves_specific_recovery_cause(self):
+        self.assertEqual('RUNTIME_JOURNAL_UNAVAILABLE',
+                         startup_failure(StartupConfirmationError('RUNTIME_JOURNAL_UNAVAILABLE')))
 
 
 if __name__ == '__main__':

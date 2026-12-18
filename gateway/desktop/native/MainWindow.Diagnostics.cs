@@ -87,6 +87,9 @@ public partial class MainWindow
             "RUNTIME_FILES_UNAVAILABLE" => "Gateway could not access its installed files. Check installation permissions.",
             "RUNTIME_PACKAGE_INVALID" => "The installed package could not be verified. Repair or update Gateway.",
             "RUNTIME_STARTUP_TIMEOUT" => "The runtime did not confirm startup. Open Diagnostics for details.",
+            "RUNTIME_CONTROL_UNREACHABLE" => "The local runtime did not answer. Check Diagnostics and the Gateway log.",
+            "RUNTIME_JOURNAL_UNAVAILABLE" => "The job journal is busy or unavailable. Recovery will retry without changing stored jobs.",
+            "RUNTIME_PROTOCOL_MISMATCH" => "The runtime and supervisor versions do not match. Repair or update Gateway.",
             "RUNTIME_ADMISSION_UNCONFIRMED" => "The runtime is checking whether it can accept work.",
             _ => "The supervisor is retrying startup. Open Diagnostics if recovery continues."
         } : running ? "Connect a phone or open a chat to get started." : "Check the connection settings or start the Gateway supervisor.";

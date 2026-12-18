@@ -30,7 +30,7 @@ class StartupHealthTest(unittest.TestCase):
         self.runtime.durable_job_initialized = True
         with self.runtime.durable_job_lock:
             self.assertEqual('busy', journal_status(self.runtime))
-        self.runtime._durable_connect = lambda: (_ for _ in ()).throw(sqlite3.OperationalError())
+        self.runtime.GATEWAY_JOB_DB_PATH = Path('/nonexistent-gateway-test-directory/journal.sqlite3')
         self.assertFalse(startup_health(self.runtime, self.state)['runtimeHealthy'])
         self.assertTrue(self.runtime.durable_job_lock.acquire(blocking=False))
         self.runtime.durable_job_lock.release()
@@ -44,7 +44,16 @@ class StartupHealthTest(unittest.TestCase):
                 conn.execute('CREATE TABLE gateway_jobs (job_id TEXT PRIMARY KEY)')
             self.runtime.GATEWAY_DURABLE_JOBS = True
             self.runtime.durable_job_initialized = True
-            self.runtime._durable_connect = lambda: sqlite3.connect(path)
+            self.runtime.GATEWAY_JOB_DB_PATH = Path(path)
             self.assertEqual('ready', journal_status(self.runtime))
             self.runtime.durable_write_healthy = False
             self.assertEqual('write_failed', journal_status(self.runtime))
+
+    def test_missing_journal_is_not_created_by_startup_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'missing.sqlite3'
+            self.runtime.GATEWAY_DURABLE_JOBS = True
+            self.runtime.durable_job_initialized = True
+            self.runtime.GATEWAY_JOB_DB_PATH = path
+            self.assertEqual('unavailable', journal_status(self.runtime))
+            self.assertFalse(path.exists())

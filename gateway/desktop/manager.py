@@ -33,8 +33,16 @@ RESTART = 75
 MAX_SETTINGS_BACKUP_BYTES = 2 * 1024 * 1024
 
 
+class StartupConfirmationError(TimeoutError):
+    def __init__(self, cause):
+        super().__init__('Gateway startup confirmation timed out: ' + cause)
+        self.cause = cause
+
+
 def startup_failure(error):
     """Public repair causes are typed; host paths and transport errors stay in logs."""
+    if isinstance(error, StartupConfirmationError):
+        return error.cause
     if isinstance(error, OSError) and (error.errno == errno.EADDRINUSE or getattr(error, 'winerror', None) == 10048):
         return 'RUNTIME_PORT_IN_USE'
     if isinstance(error, (TimeoutError, requests.Timeout)):
@@ -491,11 +499,21 @@ class Supervisor:
                     self.log.info('%s', chunk.decode('utf-8', errors='replace').rstrip())
         threading.Thread(target=capture, name='gateway-log', daemon=True).start()
         deadline = time.monotonic() + 45
+        cause = 'RUNTIME_CONTROL_UNREACHABLE'
         while time.monotonic() < deadline:
             if child.poll() is not None:
                 raise RuntimeError('Gateway exited during startup; inspect logs/gateway.log')
             try:
                 health = self.control()
+                if isinstance(health, dict):
+                    checks = health.get('checks')
+                    journal = checks.get('journal') if isinstance(checks, dict) else None
+                    if journal in {'busy', 'unavailable', 'write_failed'}:
+                        cause = 'RUNTIME_JOURNAL_UNAVAILABLE'
+                    elif health.get('version') != number or health.get('protocol') != 1:
+                        cause = 'RUNTIME_PROTOCOL_MISMATCH'
+                    else:
+                        cause = 'RUNTIME_ADMISSION_UNCONFIRMED'
                 if (isinstance(health, dict) and health.get('protocol') == 1
                         and health.get('version') == number and health.get('runtimeHealthy') is True
                         and isinstance(health.get('instanceId'), str) and health['instanceId']
@@ -505,7 +523,7 @@ class Supervisor:
             except (requests.RequestException, ValueError):
                 pass
             time.sleep(.25)
-        raise TimeoutError('Gateway runtime health check exceeded 45 seconds')
+        raise StartupConfirmationError(cause)
 
     def stop(self):
         if self.child is None or self.child.poll() is not None:

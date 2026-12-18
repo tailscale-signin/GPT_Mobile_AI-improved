@@ -1,5 +1,6 @@
 """Small supervisor-only startup observation, independent of model and dashboard probes."""
 import sqlite3
+from pathlib import Path
 
 from v14.journal import SCHEMA_VERSION, schema_version
 
@@ -15,7 +16,11 @@ def journal_status(runtime):
     if not lock.acquire(blocking=False):
         return 'busy'
     try:
-        conn = runtime._durable_connect()
+        # The ordinary runtime connection sets journal_mode=WAL and may wait
+        # for a writer. Startup observation must never change database mode or
+        # create a missing journal. Retry a contended journal on the next poll.
+        uri = Path(runtime.GATEWAY_JOB_DB_PATH).resolve().as_uri() + '?mode=ro'
+        conn = sqlite3.connect(uri, uri=True, timeout=0)
         try:
             conn.execute('PRAGMA busy_timeout=0')
             valid = schema_version(conn) == SCHEMA_VERSION
@@ -23,6 +28,10 @@ def journal_status(runtime):
             return 'ready' if valid and getattr(runtime, 'durable_write_healthy', True) else 'write_failed'
         finally:
             conn.close()
+    except sqlite3.OperationalError as error:
+        if getattr(error, 'sqlite_errorcode', None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return 'busy'
+        return 'unavailable'
     except (OSError, sqlite3.Error, ValueError):
         return 'unavailable'
     finally:

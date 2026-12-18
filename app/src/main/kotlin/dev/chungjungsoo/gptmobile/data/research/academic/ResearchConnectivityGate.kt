@@ -98,6 +98,10 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         healthyHosts.remove(key)
         if (blockedUntil == 0L) failedHosts.entries.removeAll { time - it.value > WINDOW }
         failedHosts[key] = time
+        // A single failed publisher should not be retried on every search round.
+        // In-flight failures do not extend an existing host cooldown.
+        if ((hostCooldowns[key] ?: 0L) <= time) hostCooldowns[key] = time + WINDOW
+        trim(hostCooldowns)
         trim(failedHosts)
         // Requests already in flight can fail after the circuit opens. Do not
         // extend the recovery window for each of those failures.

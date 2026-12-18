@@ -618,7 +618,9 @@ internal object AppAssistedSearch {
                     priority[(it["url"] as? JsonPrimitive)?.content] ?: 0.0
                 }
             }
-            val receipt = observed(sources, reason, attemptedReads)
+            val receipt = observed(sources, reason, attemptedReads).copy(claimCoverage = graph?.coverageReceipt())
+            policy?.observedEvidence(receipt)
+            state?.evidenceReceipt = receipt
             // This provisional lead is a progress notice, never a durable model
             // answer. Require two acquired pages and a corroborated status.
             if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&

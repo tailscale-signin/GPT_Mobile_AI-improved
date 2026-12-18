@@ -48,6 +48,11 @@ class AdaptiveDiscoveryTest {
         assertEquals(0, graph.add(listOf(page("https://d.example/q", sentence.replace("23", "29")))))
         assertEquals(2, graph.conflicts)
         assertEquals(2, graph.pageFindings)
+        val coverage = graph.coverageReceipt()
+        assertEquals(2, coverage.candidateClusters)
+        assertEquals(2, coverage.clustersWithPage)
+        assertEquals(0, coverage.clustersWithMultiplePublishers)
+        assertEquals(2, coverage.potentiallyConflictingClusters)
     }
 
     @Test fun fastPrimaryAvoidsBackupAndSlowOneReleasesResources() = runBlocking {

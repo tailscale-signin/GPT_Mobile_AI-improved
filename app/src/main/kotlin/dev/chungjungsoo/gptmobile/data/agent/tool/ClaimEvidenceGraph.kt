@@ -40,6 +40,13 @@ internal class ClaimEvidenceGraph(task: String) {
     val conflicts get() = findings.count { it.disputed }
     val pageFindings get() = findings.count { finding -> finding.support.any { it.page } }
 
+    fun coverageReceipt() = dev.chungjungsoo.gptmobile.data.diagnostics.SearchClaimCoverage(
+        candidateClusters = findings.size,
+        clustersWithPage = pageFindings,
+        clustersWithMultiplePublishers = findings.count { it.distinctSupport.size > 1 },
+        potentiallyConflictingClusters = conflicts
+    )
+
     // Count a new cluster, a first full passage or a second independent publisher
     // once each. More copies, title-only hits and unresolved conflicts earn no gain.
     val coverage: Int

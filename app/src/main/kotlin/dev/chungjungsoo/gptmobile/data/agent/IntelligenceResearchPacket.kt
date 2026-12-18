@@ -31,11 +31,12 @@ internal object IntelligenceResearchPacket {
      * the statement they qualify, and mark omissions between retained passages.
      * The source observation remains unchanged.
      */
-    fun excerpt(task: String, text: String, limit: Int): String {
+    fun excerpt(task: String, text: String, limit: Int, candidate: String = ""): String {
         if (limit <= 0) return ""
         if (text.length <= limit) return text
         val bounded = text.take(48_000)
         val query = terms(task)
+        val candidateTerms = terms(candidate)
         val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
         iterator.setText(bounded)
         val passages = mutableListOf<String>()
@@ -59,8 +60,16 @@ internal object IntelligenceResearchPacket {
         val separator = " […] "
         val ranked = passages.withIndex()
             .filter { it.value.length <= limit }
-            .map { it to terms(it.value).count(query::contains) }
+            .map { passage ->
+                val passageTerms = terms(passage.value)
+                val queryHits = passageTerms.count(query::contains)
+                val candidateHits = passageTerms.count(candidateTerms::contains)
+                // Prefer evidence that can check the draft's actual claims. Keep
+                // query matches eligible for omissions and preserve source order on ties.
+                passage to (queryHits * 2 + candidateHits)
+            }
             .filter { it.second > 0 }
+            .distinctBy { it.first.value.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") }
             .sortedWith(compareByDescending<Pair<IndexedValue<String>, Int>> { it.second }.thenBy { it.first.index })
         val selected = sortedMapOf<Int, String>()
         var remaining = limit

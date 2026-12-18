@@ -47,6 +47,13 @@ class IntelligenceResearchPacketTest {
         assertEquals("", IntelligenceResearchPacket.excerpt("battery estimate", text, 40))
     }
 
+    @Test fun reviewPrioritizesPassagesCheckingTheDraft() {
+        val text = "Battery colors vary widely. Battery capacity measured 60 watt hours. Battery colors vary widely."
+        val excerpt = IntelligenceResearchPacket.excerpt("battery", text, 50, "Capacity measured 60 watt hours")
+        assertTrue(excerpt.contains("60 watt hours"))
+        assertTrue(!excerpt.contains("colors"))
+    }
+
     @Test fun noMatchPrefixDoesNotSplitSurrogatePairs() {
         val excerpt = IntelligenceResearchPacket.excerpt("unrelated", "a😀b", 2)
         assertEquals("a", excerpt)

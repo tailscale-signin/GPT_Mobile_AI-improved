@@ -269,7 +269,10 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
-            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_STREAM_RESEARCH"
+            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) {
+                reasons += "PRO_STREAM_RESEARCH"
+                reasons += "TARGETED_RESEARCH_REPAIR"
+            }
             if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)

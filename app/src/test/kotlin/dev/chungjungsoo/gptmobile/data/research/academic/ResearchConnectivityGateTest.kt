@@ -7,6 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchConnectivityGateTest {
+    @Test fun singleFailedHostCoolsWithoutBlockingHealthyOrNewPublishers() {
+        var time = 1_000L
+        val gate = ResearchConnectivityGate { time }
+        gate.success("healthy.example")
+        gate.failed("broken.example", UnknownHostException())
+        assertFalse(gate.available("broken.example"))
+        assertEquals(null, gate.acquire("broken.example"))
+        assertTrue(gate.available("healthy.example"))
+        assertTrue(gate.available("new.example"))
+        time += 5_000
+        gate.failed("broken.example", UnknownHostException())
+        assertEquals(10_000L, gate.recoveryDelayMillis("broken.example"))
+        time += 10_000
+        assertTrue(gate.available("broken.example"))
+    }
+
     @Test fun successfulProbeReopensNewHostsWithoutRetryingFailedHosts() {
         var time = 0L
         val gate = ResearchConnectivityGate { time }

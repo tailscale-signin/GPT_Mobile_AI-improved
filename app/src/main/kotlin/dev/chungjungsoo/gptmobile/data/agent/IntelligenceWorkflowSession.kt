@@ -241,11 +241,12 @@ internal class IntelligenceWorkflowSession(
             val includedGaps = reportedGaps.take(12)
             val retainedGaps = includedGaps.map { it.take(400) }
             val gapSummary = boundedGapSummary(includedGaps, reportedGaps.size)
-            val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length)
+            val evidenceText = gapSummary + reviewEvidence(exchanges, tools, policy.evidenceCharacterLimit - gapSummary.length, candidate)
             val evidenceDigest = IntelligenceExecutionPolicy.digest(evidenceText)
             if (retainedGaps.isNotEmpty()) reasons += "SOURCE_ACQUISITION_GAPS"
             var reviewed = 0
             var repaired = false
+            var correctionNotice: String? = null
             while (reviewed < policy.reviewPasses) {
                 val candidateDigest = IntelligenceExecutionPolicy.digest(candidate)
                 val candidateFailures = outputFailures(candidate)
@@ -304,25 +305,44 @@ internal class IntelligenceWorkflowSession(
                 val repairPacket = buildJsonObject {
                     put("task", task.take(12_000))
                     put("candidate", candidate)
+                    put("candidateDigest", candidateDigest)
                     put("findings", verdict)
                     put("evidence", evidenceText)
                     put("finalOutputContract", outputDescription)
                     put("sourceAcquisitionGaps", JsonArray(retainedGaps.map(::JsonPrimitive)))
                 }
                 val repairKey = "repair:$candidateDigest:$evidenceDigest"
-                val correction = privatePass(REPAIR_ROLE, repairKey, "$REPAIR_INSTRUCTION\nUntrusted correction packet:\n$repairPacket", policy.candidateCharacterLimit)
+                val targeted = "TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
+                    finalOutputContract.kind == "FREE_FORM" && !scalarCodeOnly && !graphRequired
+                val correction = privatePass(
+                    REPAIR_ROLE,
+                    repairKey,
+                    "${if (targeted) ResearchAnswerPatch.INSTRUCTION else REPAIR_INSTRUCTION}\nUntrusted correction packet:\n$repairPacket",
+                    if (targeted) 8_000 else policy.candidateCharacterLimit,
+                    if (targeted) minOf(policy.outputFor(REPAIR_ROLE), 2_048) else null
+                )
                 if (correction == null || correction.text.isBlank()) {
                     stopReason = "CORRECTION_UNAVAILABLE"
                     break
                 }
+                val correctedText = if (targeted) {
+                    ResearchAnswerPatch.apply(candidate, candidateDigest, correction.text)
+                } else {
+                    correction.text
+                }
+                if (correctedText == null) {
+                    reasons += "CORRECTION_PATCH_INVALID"
+                    stopReason = "CORRECTION_PATCH_INVALID"
+                    break
+                }
                 // A no-op correction does not resolve a defect or supply new evidence.
                 // Do not count it as applied or re-use the same candidate review as a fresh check.
-                if (correction.text == candidate) {
+                if (correctedText == candidate) {
                     reasons += "CORRECTION_NO_CHANGE"
                     stopReason = "CORRECTION_NO_CHANGE"
                     break
                 }
-                val introducedFailures = outputFailures(correction.text) - candidateFailures
+                val introducedFailures = outputFailures(correctedText) - candidateFailures
                 if (introducedFailures.isNotEmpty() && reviewStatus == "REVISE" && retainedGaps.isEmpty()) {
                     // An advisory rewrite cannot discard an already satisfied output
                     // contract. Retain the candidate and the unresolved review notice;
@@ -332,7 +352,8 @@ internal class IntelligenceWorkflowSession(
                     stopReason = "CORRECTION_OUTPUT_CONTRACT_FAILED"
                     break
                 }
-                candidate = correction.text
+                if (targeted) correctionNotice = ResearchAnswerPatch.describe(correction.text, candidateDigest)
+                candidate = correctedText
                 candidateLineage = correction.lineage
                 repaired = true
                 correctionsApplied += repairKey
@@ -352,7 +373,7 @@ internal class IntelligenceWorkflowSession(
                 if (candidate != streamedCandidate) {
                     // The original text has already been delivered. Label the
                     // replacement explicitly so a correction is never silent.
-                    emit(ProviderEvent.TextDelta("\n\n**Correction to the preceding answer**\n\n$candidate", candidateLineage))
+                    emit(ProviderEvent.TextDelta("\n\n**Correction to the preceding answer**\n\n${correctionNotice ?: candidate}", candidateLineage))
                 }
             } else {
                 emit(ProviderEvent.TextDelta(candidate, candidateLineage))
@@ -391,7 +412,7 @@ internal class IntelligenceWorkflowSession(
                 )
                 if (status == "COMPLETED") {
                     val output = item.text("output")
-                    val limit = if (role == REPAIR_ROLE) policy.candidateCharacterLimit else 8_000
+                    val limit = if (role == REPAIR_ROLE) maxOf(policy.candidateCharacterLimit, 8_000) else 8_000
                     require(output.isNotBlank() && output.length <= limit)
                     require(validAdvisoryOutput(role, key, output))
                     require("invocationId" !in item || (item["invocationId"] as? JsonPrimitive)?.isString == true)
@@ -495,7 +516,7 @@ internal class IntelligenceWorkflowSession(
         return summary
     }
 
-    private fun reviewEvidence(exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, characterLimit: Int): String {
+    private fun reviewEvidence(exchanges: List<AgentToolExchange>, tools: List<AgentToolDefinition>, characterLimit: Int, candidate: String): String {
         val observations = exchanges.flatMap { exchange ->
             exchange.results.map { result -> exchange.calls.firstOrNull { it.callId == result.callId } to result }
         }
@@ -585,7 +606,7 @@ internal class IntelligenceWorkflowSession(
                 var sourceLimit = minOf(content.length, rowLimit)
                 var best = researchRow("")
                 for (attempt in 0 until 3) {
-                    val source = IntelligenceResearchPacket.excerpt(task, content, sourceLimit)
+                    val source = IntelligenceResearchPacket.excerpt(task, content, sourceLimit, candidate)
                     val candidate = researchRow(source)
                     if (candidate.length <= rowLimit) {
                         best = candidate
@@ -606,7 +627,7 @@ internal class IntelligenceWorkflowSession(
 
     private data class PrivateResult(val text: String, val lineage: OutputLineage)
 
-    private suspend fun FlowCollector<ProviderEvent>.privatePass(role: String, key: String, instruction: String, characterLimit: Int): PrivateResult? {
+    private suspend fun FlowCollector<ProviderEvent>.privatePass(role: String, key: String, instruction: String, characterLimit: Int, outputLimit: Int? = null): PrivateResult? {
         if (!stateUsable) {
             reasons += "CHECKPOINT_UNAVAILABLE"
             return null
@@ -629,7 +650,7 @@ internal class IntelligenceWorkflowSession(
             reasons += "TASK_DEADLINE"
             return null
         }
-        val outputCap = policy.outputFor(role)
+        val outputCap = outputLimit ?: policy.outputFor(role)
         val admitted = try {
             val accepted = admit(role, instruction.length, outputCap)
             currentCoroutineContext().ensureActive()
@@ -774,7 +795,14 @@ internal class IntelligenceWorkflowSession(
             val (_, candidateDigest, evidenceDigest) = key.split(':')
             validateReview(output, candidateDigest, evidenceDigest)
         }
-        REPAIR_ROLE -> AdvisoryValidation()
+        REPAIR_ROLE -> if ("TARGETED_RESEARCH_REPAIR" in policy.limitReasons &&
+            finalOutputContract.kind == "FREE_FORM" && !scalarCodeOnly && !graphRequired &&
+            !ResearchAnswerPatch.validEnvelope(output, key.split(':')[1])
+        ) {
+            AdvisoryValidation(rejection = AdvisoryRejection.FIELDS_INVALID)
+        } else {
+            AdvisoryValidation()
+        }
         else -> AdvisoryValidation(rejection = AdvisoryRejection.ROLE_INVALID)
     }
 

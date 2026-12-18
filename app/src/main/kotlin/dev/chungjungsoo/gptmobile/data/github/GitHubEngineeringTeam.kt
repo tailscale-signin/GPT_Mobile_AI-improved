@@ -38,10 +38,10 @@ internal data class GitHubEngineeringTeam(val worker: PlatformV2, val reviewer: 
             return if (saved?.targetProfileUid.orEmpty().isNotBlank() && scoped.targetProfileUid != current.targetProfileUid) scoped.copy(enabled = false) else scoped
         }
 
-        fun configured(context: GitHubConversationContext, profiles: List<PlatformV2>, features: AppFeatureSettings, policy: ModelDelegationSettings = features.delegationFor(context.mainProfileUid)): GitHubEngineeringTeam? {
+        fun configured(context: GitHubConversationContext, profiles: List<PlatformV2>, features: AppFeatureSettings, policy: ModelDelegationSettings = features.delegationFor(context.mainProfileUid), effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null): GitHubEngineeringTeam? {
             val uid = context.mainProfileUid
             val options = features.githubProfileOverrides[uid] ?: return null
-            if (options.intelligenceLevel != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE ||
+            if (options.intelligenceLevel.forControls(effort) != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE ||
                 !options.githubTools ||
                 !features.isToolPluginEnabledForProfile(uid, ToolPluginId.MODEL_DELEGATION)
             ) {
@@ -57,7 +57,7 @@ internal data class GitHubEngineeringTeam(val worker: PlatformV2, val reviewer: 
             return GitHubEngineeringTeam(worker, roles.reviewer, GitHubRepositoryStateStore.digest(binding.joinToString("|")))
         }
 
-        fun admitted(context: GitHubConversationContext, profiles: List<PlatformV2>, features: AppFeatureSettings, policy: ModelDelegationSettings): GitHubEngineeringTeam? =
-            configured(context, profiles, features, policy)?.takeIf { it.consent == features.githubProfileOverrides[context.mainProfileUid]?.engineeringTeamConsent }
+        fun admitted(context: GitHubConversationContext, profiles: List<PlatformV2>, features: AppFeatureSettings, policy: ModelDelegationSettings, effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null): GitHubEngineeringTeam? =
+            configured(context, profiles, features, policy, effort)?.takeIf { it.consent == features.githubProfileOverrides[context.mainProfileUid]?.engineeringTeamConsent }
     }
 }

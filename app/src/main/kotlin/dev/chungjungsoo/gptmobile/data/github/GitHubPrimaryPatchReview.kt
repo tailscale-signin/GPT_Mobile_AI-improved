@@ -24,10 +24,10 @@ internal object GitHubPrimaryPatchReview {
     private val stageId = Regex("[a-f0-9]{64}")
     private val blobId = Regex("[a-f0-9]{40}|[a-f0-9]{64}")
 
-    fun configured(context: GitHubConversationContext, features: AppFeatureSettings, profiles: List<PlatformV2>, policy: ModelDelegationSettings): Reviewer? {
+    fun configured(context: GitHubConversationContext, features: AppFeatureSettings, profiles: List<PlatformV2>, policy: ModelDelegationSettings, effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null): Reviewer? {
         val options = features.githubProfileOverrides[context.mainProfileUid] ?: return null
         if (!options.githubTools ||
-            options.intelligenceLevel !in levels ||
+            options.intelligenceLevel.forControls(effort) !in levels ||
             !policy.enabled ||
             !policy.reviewerEnabled ||
             !features.isToolPluginEnabledForProfile(context.mainProfileUid, ToolPluginId.MODEL_DELEGATION) ||

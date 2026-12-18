@@ -39,7 +39,6 @@ import dev.chungjungsoo.gptmobile.data.github.GatewayAdmissionSetting
 import dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride
 import dev.chungjungsoo.gptmobile.data.github.GitHubCopilotExecutionOwner
 import dev.chungjungsoo.gptmobile.data.github.GitHubDecisionMode
-import dev.chungjungsoo.gptmobile.data.github.GitHubIntelligenceLevel
 import dev.chungjungsoo.gptmobile.data.github.GitHubNextActionMode
 import dev.chungjungsoo.gptmobile.data.model.aiProfileDisplayName
 import dev.chungjungsoo.gptmobile.presentation.common.DetailsSection
@@ -128,7 +127,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                 onSettings(state.profileSettings.copy(sampling = it))
             }
             GitHubRecoveryConsultSetting(state, onSettings)
-            if (state.profileSettings.intelligenceLevel in dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview.levels) {
+            run {
                 val key = state.patchReviewerKey
                 GitHubOverrideSwitch(
                     "Independent patch review",
@@ -138,7 +137,7 @@ internal fun GitHubProgrammerSettings(workspace: GitHubWorkspaceState, state: Gi
                     key != null && state.privacyModeLocked == false
                 ) { enabled -> onSettings(state.profileSettings.copy(primaryPatchReviewConsent = key.takeIf { enabled })) }
             }
-            if (state.profileSettings.intelligenceLevel == GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE) {
+            run {
                 val key = state.engineeringTeamKey
                 GitHubOverrideSwitch(
                     "Engineering team",
@@ -415,7 +414,6 @@ private fun GitHubRecoveryConsultSetting(state: GitHubProgrammerState, onChange:
     val adviceConsent = state.profileSettings.recoveryConsultConsent
     val executionConsent = state.profileSettings.recoveryExecutionConsent
     val consent = executionConsent ?: adviceConsent
-    if (state.profileSettings.intelligenceLevel != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE && consent == null) return
     val executionUnavailableReason = state.profiles.singleOrNull { it.uid == state.profileUid }
         ?.let(dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult::executionUnavailableReason)
     val candidates = if (state.privacyModeLocked == false) state.recoveryAdvisors else emptyMap()
@@ -460,7 +458,6 @@ private fun GitHubRecoveryConsultSetting(state: GitHubProgrammerState, onChange:
 @Composable
 private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Boolean, configuredCallLimit: Int?, onChange: (GitHubChatProfileOverride) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    var intelligenceMenu by remember { mutableStateOf(false) }
     var nextActionMenu by remember { mutableStateOf(false) }
     var workflowMenu by remember { mutableStateOf(false) }
     var contextMenu by remember { mutableStateOf(false) }
@@ -469,22 +466,7 @@ private fun GitHubProfileOverrides(value: GitHubChatProfileOverride, enabled: Bo
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Behavior", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text("Saved for this AI profile · ${engineeringLabel(value.engineeringMode)} budget", style = MaterialTheme.typography.bodySmall)
-            Column {
-                Text("Intelligence level", style = MaterialTheme.typography.titleSmall)
-                OutlinedButton(onClick = { intelligenceMenu = true }, enabled = enabled, modifier = Modifier.testTag("github_intelligence_level")) {
-                    Text(value.intelligenceLevel.title)
-                }
-                DropdownMenu(expanded = intelligenceMenu, onDismissRequest = { intelligenceMenu = false }) {
-                    GitHubIntelligenceLevel.entries.forEach { level ->
-                        DropdownMenuItem(text = { Text(level.title) }, onClick = {
-                            intelligenceMenu = false
-                            onChange(value.copy(intelligenceLevel = level))
-                        })
-                    }
-                }
-                Text(value.intelligenceLevel.description, style = MaterialTheme.typography.bodySmall)
-                Text("Recommended · Intelligent adapts inspection and planning to the task.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            Text("Intelligence follows the chat's Instant to PRO setting. Profile defaults retain the saved GitHub strategy.", style = MaterialTheme.typography.bodySmall)
             GitHubOverrideSwitch("Web search", "Search the web and read source pages.", value.webSearch, enabled) { onChange(value.copy(webSearch = it)) }
             GitHubProfileToolAccess(value, enabled, onChange)
             Column {

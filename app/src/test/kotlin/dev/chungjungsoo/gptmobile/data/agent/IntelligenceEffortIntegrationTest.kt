@@ -6,6 +6,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubReasoningEffort
 import dev.chungjungsoo.gptmobile.data.model.AppFeatureSettings
 import dev.chungjungsoo.gptmobile.data.model.ChatMcpToolConfig
 import dev.chungjungsoo.gptmobile.data.model.ConversationCombinedLifecycle
+import dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveLevel
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -104,5 +105,44 @@ class IntelligenceEffortIntegrationTest {
     fun deletingConversationDoesNotLeaveEffortUnderReusableId() {
         val settings = AppFeatureSettings(conversationIntelligenceEffort = mapOf(4 to IntelligenceEffort.DEEP, 5 to IntelligenceEffort.PRO))
         assertEquals(mapOf(5 to IntelligenceEffort.PRO), ConversationCombinedLifecycle.delete(settings, 4).conversationIntelligenceEffort)
+    }
+
+    @Test
+    fun sharedLevelsResolveCombinedGatewayAndGitHubControls() {
+        val legacy = GitHubIntelligenceLevel.DEEP_ENGINEERING
+        assertEquals(listOf(0, 25, 50, 75, 100), IntelligenceEffort.entries.map { it.combinedStop })
+        assertEquals(
+            listOf("instant", "medium", "high", "extra_high", "pro"),
+            IntelligenceEffort.entries.map { it.gatewayExclusiveLevel() }
+        )
+        assertEquals(legacy, legacy.forControls(null))
+        assertEquals(
+            listOf(
+                GitHubIntelligenceLevel.INSTANT,
+                GitHubIntelligenceLevel.INTELLIGENT,
+                GitHubIntelligenceLevel.INTELLIGENT,
+                GitHubIntelligenceLevel.DEEP_ENGINEERING,
+                GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE
+            ),
+            IntelligenceEffort.entries.map { legacy.forControls(it) }
+        )
+    }
+
+    @Test
+    fun githubReasoningUsesSelectedEffortWithoutReducingEngineeringRequirements() {
+        val expected = listOf(
+            GitHubReasoningEffort.LOW,
+            GitHubReasoningEffort.LOW,
+            GitHubReasoningEffort.MEDIUM,
+            GitHubReasoningEffort.HIGH,
+            GitHubReasoningEffort.MAXIMUM
+        )
+        val investigation = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringStrategy(
+            GitHubIntelligenceLevel.INTELLIGENT,
+            dev.chungjungsoo.gptmobile.data.github.GitHubTaskComplexity.INVESTIGATION
+        )
+        assertEquals(expected, IntelligenceEffort.entries.map { investigation.copy(selectedEffort = it).effort })
+        val engineering = investigation.copy(complexity = dev.chungjungsoo.gptmobile.data.github.GitHubTaskComplexity.ENGINEERING)
+        assertEquals(GitHubReasoningEffort.HIGH, engineering.copy(selectedEffort = IntelligenceEffort.INSTANT).effort)
     }
 }

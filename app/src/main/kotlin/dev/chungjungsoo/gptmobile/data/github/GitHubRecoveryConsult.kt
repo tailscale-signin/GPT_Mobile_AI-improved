@@ -76,10 +76,11 @@ internal object GitHubRecoveryConsult {
         primary: PlatformV2,
         profiles: List<PlatformV2>,
         policy: ModelDelegationSettings,
-        execution: Boolean = false
+        execution: Boolean = false,
+        effort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
     ): Map<String, PlatformV2> {
         if (execution && executionUnavailableReason(primary) != null) return emptyMap()
-        if (!preferences.githubTools || preferences.intelligenceLevel != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE || primary.uid != context.mainProfileUid || !policy.enabled || policy.processingOwnership >= 100) return emptyMap()
+        if (!preferences.githubTools || preferences.intelligenceLevel.forControls(effort) != GitHubIntelligenceLevel.MAXIMUM_INTELLIGENCE || primary.uid != context.mainProfileUid || !policy.enabled || policy.processingOwnership >= 100) return emptyMap()
         if (policy.fallbackPolicy in setOf(DelegationFallback.NONE, DelegationFallback.ASK) || policy.fallbackPolicy == null && !policy.fallbackToAnotherProfile) return emptyMap()
         return profiles.filter { helper ->
             (helper.compatibleType == ClientType.LITERT_LM || execution && policy.remoteWorkersAllowed()) &&

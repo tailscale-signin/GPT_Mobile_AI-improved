@@ -55,21 +55,7 @@ fun CombinedSettingsControls(
             enabled = enabled && normalized.isSupported,
             onChange = { onChange(normalized.copy(collectionBias = it)) }
         )
-        CombinedPolicySlider(
-            title = "Response effort",
-            value = normalized.effort,
-            labels = listOf("Quick", "Efficient", "Balanced", "Thorough", "Full scale"),
-            helpers = listOf(
-                "Use compact drafts and only the checking needed for your request.",
-                "Use targeted checks and useful detail with little extra work.",
-                "Balance research, response detail, and resource use.",
-                "Allow deeper checks, broader research, and more explanation.",
-                "Continue useful research and detail until the task is complete or an actual limit is reached."
-            ).map { "$it Your requested limits still apply." },
-            tag = "combined_response_effort",
-            enabled = enabled && normalized.isSupported,
-            onChange = { onChange(normalized.copy(effort = it)) }
-        )
+        Text("Response effort follows the chat's Instant to PRO setting. Profile defaults retain the saved Combined effort.", style = MaterialTheme.typography.bodySmall)
         val preferences = dev.chungjungsoo.gptmobile.data.agent.CombinedSynthesisPreferences.from(normalized)
         Text("Synthesis preferences · your explicit instructions take precedence", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

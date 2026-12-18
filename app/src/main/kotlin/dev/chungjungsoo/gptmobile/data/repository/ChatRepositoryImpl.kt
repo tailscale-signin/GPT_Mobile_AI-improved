@@ -1530,7 +1530,7 @@ class ChatRepositoryImpl(
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, github, chatId, config.delegation)
         val profiles = settingRepository.fetchPlatformV2s()
         val primary = profiles.singleOrNull { it.enabled && it.uid == platform.uid && it.model == platform.model } ?: return null
-        val target = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.candidates(preferences, github, primary, profiles, policy, execution)[consent] ?: return null
+        val target = dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.candidates(preferences, github, primary, profiles, policy, execution, config.intelligenceEffort)[consent] ?: return null
         if (target.compatibleType != ClientType.LITERT_LM && runId in privateMemoryRuns) return null
         var qualification = JsonObject(emptyMap())
         val availableReads = if (execution) {
@@ -1622,7 +1622,7 @@ class ChatRepositoryImpl(
         val features = settingRepository.getFeatureSettings()
         if (features.conversationGitHub[chatId]?.sameWorkspace(context) != true) return null
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, context, chatId, config.delegation)
-        val reviewer = GitHubPrimaryPatchReview.configured(context, features, settingRepository.fetchPlatformV2s(), policy) ?: return null
+        val reviewer = GitHubPrimaryPatchReview.configured(context, features, settingRepository.fetchPlatformV2s(), policy, config.intelligenceEffort) ?: return null
         if (reviewer.consent != features.githubProfileOverrides[context.mainProfileUid]?.primaryPatchReviewConsent ||
             runId in privateMemoryRuns &&
             reviewer.profile.compatibleType != ClientType.LITERT_LM
@@ -1684,7 +1684,7 @@ class ChatRepositoryImpl(
         val authority = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard] ?: return null
         val features = settingRepository.getFeatureSettings()
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, context, chatId, config.delegation).normalized()
-        val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(context, settingRepository.fetchPlatformV2s(), features, policy) ?: return null
+        val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(context, settingRepository.fetchPlatformV2s(), features, policy, config.intelligenceEffort) ?: return null
         val reviewer = team.reviewer ?: return null
         if (runId in privateMemoryRuns && listOf(team.worker, reviewer).any { it.compatibleType != ClientType.LITERT_LM }) return null
         suspend fun validate() {
@@ -1784,7 +1784,7 @@ class ChatRepositoryImpl(
         val features = settingRepository.getFeatureSettings()
         val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, workspace, chatId, config.delegation)
         val profiles = settingRepository.fetchPlatformV2s()
-        val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(workspace, profiles, features, policy)
+        val team = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(workspace, profiles, features, policy, config.intelligenceEffort)
         val separateGrant = role in setOf(GitHubRecoveryConsult.ROLE, GitHubRecoveryReadSession.ROLE, GitHubPrimaryPatchReview.ROLE)
         val permitted = when (role) {
             GitHubRecoveryConsult.ROLE, GitHubRecoveryReadSession.ROLE -> {
@@ -1801,11 +1801,11 @@ class ChatRepositoryImpl(
                         readConsent = preferences.recoveryExecutionConsent,
                         target = target
                     ) { execution ->
-                        GitHubRecoveryConsult.candidates(preferences, workspace, primary, profiles, policy, execution)
+                        GitHubRecoveryConsult.candidates(preferences, workspace, primary, profiles, policy, execution, config.intelligenceEffort)
                     }
             }
             GitHubPrimaryPatchReview.ROLE -> {
-                val reviewer = GitHubPrimaryPatchReview.configured(workspace, features, profiles, policy)
+                val reviewer = GitHubPrimaryPatchReview.configured(workspace, features, profiles, policy, config.intelligenceEffort)
                 config.githubPatchReviewAllowed &&
                     reviewer != null &&
                     reviewer.profile == target &&
@@ -6237,7 +6237,7 @@ class ChatRepositoryImpl(
             ),
             chatToolConfig?.github,
             chatToolConfig?.github?.takeIf { chatToolConfig.isToolEnabled("delegate_to_model") && invocationLedger != null }?.let {
-                dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped)
+                dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.admitted(it, admittedProfiles, admittedFeatures, scoped, chatToolConfig?.intelligenceEffort)
             }
         )
         val simpleInstant = chatToolConfig?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT &&
@@ -7246,7 +7246,7 @@ class ChatRepositoryImpl(
         val githubPreferences = taskScope.planningPreferences(features.githubProfileOverrides[platform.uid])
             ?.takeIf { chatToolConfig?.github?.mainProfileUid?.let { uid -> uid == platform.uid } != false }
         val intelligencePlan = githubPreferences?.let {
-            GitHubIntelligencePlan(it.copy(intelligenceLevel = it.intelligenceLevel.forEffort(chatToolConfig?.intelligenceEffort, acceptanceRequest)), acceptanceRequest)
+            GitHubIntelligencePlan(it.copy(intelligenceLevel = it.intelligenceLevel.forEffort(chatToolConfig?.intelligenceEffort, acceptanceRequest)), acceptanceRequest, chatToolConfig?.intelligenceEffort)
         }
         val githubStrategy = intelligencePlan?.strategy
         val requestConstraints = RequestConstraints(

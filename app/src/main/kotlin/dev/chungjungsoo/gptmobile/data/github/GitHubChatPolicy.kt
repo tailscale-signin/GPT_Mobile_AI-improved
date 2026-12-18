@@ -211,9 +211,10 @@ internal object GitHubChatPolicy {
                 voicePortuguesePlayback = original?.voicePortuguesePlayback
             )
         }
-        // Effort affects planning, not the saved eligibility and consent gates.
-        val config = settings(features, uid, original?.github) ?: return original
+        // Resolve the chat selection locally. Saved grants and consent remain required.
+        val saved = settings(features, uid, original?.github) ?: return original
         val request = requireNotNull(original)
+        val config = saved.copy(intelligenceLevel = saved.intelligenceLevel.forControls(request.intelligenceEffort))
         val workspace = requireNotNull(request.github)
         val connection = workspace.connectionUid
         val modeTools = config.githubTools && workspace.toolsAutomaticallyAllowed

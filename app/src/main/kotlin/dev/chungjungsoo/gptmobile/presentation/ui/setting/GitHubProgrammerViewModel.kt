@@ -337,17 +337,17 @@ class GitHubProgrammerViewModel @Inject constructor(
                     features.isToolPluginEnabledForProfile(primary.uid, dev.chungjungsoo.gptmobile.data.model.ToolPluginId.MODEL_DELEGATION)
                 ) {
                     val policy = dev.chungjungsoo.gptmobile.data.delegation.DelegationPolicyResolver.resolve(features, primary.uid, features.conversationDelegation[session.chatId])
-                    dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.candidates(features.githubProfileOverrides[primary.uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context, primary, enabled, policy, execution)
+                    dev.chungjungsoo.gptmobile.data.github.GitHubRecoveryConsult.candidates(features.githubProfileOverrides[primary.uid] ?: dev.chungjungsoo.gptmobile.data.github.GitHubChatProfileOverride.newProfile, context, primary, enabled, policy, execution, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
                 } else {
                     emptyMap()
                 }
                 val patchReviewer = context?.takeIf { !session.privacyModeLocked }?.let {
                     val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, it, session.chatId ?: mutable.value.chatId)
-                    dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview.configured(it, features, enabled, policy)
+                    dev.chungjungsoo.gptmobile.data.github.GitHubPrimaryPatchReview.configured(it, features, enabled, policy, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
                 }
                 val team = context?.takeIf { !session.privacyModeLocked }?.let {
                     val policy = dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.policy(features, it, session.chatId ?: mutable.value.chatId)
-                    dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(it, enabled, features, policy)
+                    dev.chungjungsoo.gptmobile.data.github.GitHubEngineeringTeam.configured(it, enabled, features, policy, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
                 }
                 val teamDescription = team?.let {
                     val helper = "Helper: ${it.worker.name} (${it.worker.model})."

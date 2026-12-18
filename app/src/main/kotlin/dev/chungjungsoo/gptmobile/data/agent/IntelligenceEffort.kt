@@ -32,6 +32,15 @@ enum class IntelligenceEffort(
             PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4)
         }
 
+    /** Stable Combined policy stops, independent of enum ordering. */
+    internal val combinedStop: Int get() = when (this) {
+        INSTANT -> 0
+        FAST -> 25
+        BALANCED -> 50
+        DEEP -> 75
+        PRO -> 100
+    }
+
     // Preserve persisted nominal limits for accepted plans. Fresh ordinary chats
     // reserve enough general calls for acquisition and an optional page fallback.
     internal val ordinaryToolCalls: Int get() = when (this) {

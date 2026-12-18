@@ -851,7 +851,7 @@ internal object AppAssistedSearch {
                 Enrichment(
                     updated,
                     outcomes.sumOf { it?.attempts ?: 0 },
-                    stopped.get() ?: "PRO_PAGE_READS_FINISHED",
+                    stopped.get() ?: if (outcomes.any { it?.reason == "DNS_RECOVERY" }) "DNS_RECOVERY" else "PRO_PAGE_READS_FINISHED",
                     outcomes.firstNotNullOfOrNull { it?.unresolved },
                     outcomes.any { it?.leadShown == true }
                 )
@@ -884,6 +884,15 @@ internal object AppAssistedSearch {
                 val index = pendingReads.removeAt(0)
                 val source = usable[index]
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
+                // Consult the shared DNS gate before opening a trace or charging a page attempt.
+                // A known healthy or literal host can still proceed; retained snippets remain usable.
+                if (reader.connectionUid == null && reader.realToolName == "read_url") {
+                    val host = runCatching { java.net.URI(url).host }.getOrNull()
+                    if (!dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(host)) {
+                        stopReason = "DNS_RECOVERY"
+                        continue
+                    }
+                }
                 val readArguments = buildJsonObject { put("url", url) }
                 val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
                 val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)

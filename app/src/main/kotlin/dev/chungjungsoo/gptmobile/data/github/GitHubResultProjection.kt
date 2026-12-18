@@ -65,8 +65,39 @@ internal object GitHubResultProjection {
         if (operation == "github_context" && request["action"] == JsonPrimitive("checks") && request["response_detail"] == JsonPrimitive("compact")) {
             val data = GitHubSemanticSummary.data(source)
             val summary = GitHubSemanticSummary.from(operation, request, source)
+            // Status verification needs the identities and states of every captured row.
+            // Keep those fields while removing repeated REST metadata and large output bodies.
+            fun details(key: String, rowsKey: String, fields: Set<String>): JsonObject? {
+                val details = data[key] as? JsonObject ?: return null
+                val rows = details[rowsKey] as? JsonArray
+                return buildJsonObject {
+                    details["total_count"]?.let { put("total_count", it) }
+                    if (rows != null) {
+                        put(
+                            rowsKey,
+                            JsonArray(
+                                rows.map { row ->
+                                    if (row is JsonObject) {
+                                        val projected = JsonObject(row.filterKeys { it in fields })
+                                        val app = row["app"] as? JsonObject
+                                        if (app != null) {
+                                            JsonObject(projected + ("app" to JsonObject(app.filterKeys { it == "id" })))
+                                        } else {
+                                            projected
+                                        }
+                                    } else {
+                                        row
+                                    }
+                                }
+                            )
+                        )
+                    }
+                }
+            }
             val compact = JsonObject(
                 data.filterKeys { it !in setOf("check_details", "status_details") } + buildJsonObject {
+                    details("check_details", "check_runs", setOf("id", "name", "head_sha", "status", "conclusion", "html_url", "details_url", "app", "required", "required_verified"))?.let { put("check_details", it) }
+                    details("status_details", "statuses", setOf("id", "context", "state", "target_url", "description", "created_at", "updated_at"))?.let { put("status_details", it) }
                     summary["observed_checks"]?.let { put("observed_checks", it) }
                     summary["observed_statuses"]?.let { put("observed_statuses", it) }
                     summary["check_counts"]?.let { put("captured_check_counts", it) }
@@ -76,7 +107,7 @@ internal object GitHubResultProjection {
                         buildJsonObject {
                             put("kind", "CAPTURED_STATUS_COUNTS")
                             put("source_result_sha256", GitHubEvidenceBook.digest(retainedSource.toString()))
-                            put("detail", "Counts describe this captured remote page. Exact check rows remain in the immutable source receipt; follow remote pagination for complete inventory or request response_detail=full for row detail.")
+                            put("detail", "Rows retain identity and state for this captured page. Full metadata remains in the immutable source receipt; follow remote pagination for complete inventory or request response_detail=full for row detail.")
                         }
                     )
                 }

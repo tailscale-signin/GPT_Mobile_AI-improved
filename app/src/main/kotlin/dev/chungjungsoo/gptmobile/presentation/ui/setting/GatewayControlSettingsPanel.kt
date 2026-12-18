@@ -151,16 +151,7 @@ internal fun GatewayControlSettingsDialog(onDismiss: () -> Unit, initialProfileU
                         }
                     }
                     profile?.let {
-                        if (dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(it)) {
-                            val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(it.uid, it.apiUrl)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Use Gateway for this profile", style = MaterialTheme.typography.titleSmall)
-                                    Text("Queue new chats on this device while the Gateway is offline.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                Switch(checked = key in exclusiveConnections, onCheckedChange = { enabled -> model.setExclusive(it, enabled) }, enabled = !busy)
-                            }
-                        }
+                        GatewayExclusiveModeRow(it, exclusiveConnections, busy, model::setExclusive)
                         val choices by model.modelChoices.collectAsStateWithLifecycle()
                         if (it.model.isBlank()) {
                             val options = choices[it.uid to it.apiUrl].orEmpty()
@@ -666,5 +657,56 @@ private fun GatewayHostConnectionEditor(profile: PlatformV2, live: Boolean, busy
                 TextButton(onClick = { revision++ }, enabled = !busy) { Text("Reload connection settings") }
             }
         }
+    }
+}
+
+/** The execution policy is local to this phone and bound to the profile endpoint. */
+@Composable
+private fun GatewayExclusiveModeRow(
+    profile: PlatformV2,
+    connections: Set<String>,
+    busy: Boolean,
+    onChange: (PlatformV2, Boolean) -> Unit
+) {
+    val key = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayExclusiveConnectionKey(profile.uid, profile.apiUrl)
+    val configured = dev.chungjungsoo.gptmobile.data.github.GatewayChatProfilePolicy.configured(profile)
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(profile.name.take(120), style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (configured) "Run this profile on Gateway. Queue messages while it is offline."
+                else "Choose a Gateway model for this profile first.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = key in connections,
+            onCheckedChange = { onChange(profile, it) },
+            enabled = configured && !busy,
+            modifier = Modifier.testTag("gateway_exclusive_${profile.uid}")
+        )
+    }
+}
+
+@Composable
+internal fun GatewayExclusiveModeSettings(model: GatewayControlViewModel = hiltViewModel()) {
+    val profiles by model.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
+    val connections by model.exclusiveConnections.collectAsStateWithLifecycle(initialValue = emptySet())
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val error by model.error.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Gateway Exclusive Mode", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Use your Windows Gateway for a phone AI profile. New messages wait locally when it is offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (profiles.isEmpty()) {
+            Text("Connect a Gateway in Windows Gateways to enable a profile.", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            profiles.forEach { profile -> GatewayExclusiveModeRow(profile, connections, busy, model::setExclusive) }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

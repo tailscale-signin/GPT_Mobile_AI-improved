@@ -232,6 +232,7 @@ fun SettingScreen(
                                 SettingsDestination(Icons.Rounded.SmartToy, "AI Profiles", onNavigateToAiPlatforms)
                                 SettingsDestination(Icons.Rounded.Storage, "Local Models", onNavigateToLocalModels)
                                 SettingsDestination(Icons.Rounded.Storage, "Windows Gateways", { showGateway = true })
+                                GatewayExclusiveModeSettings()
                                 if (githubWorkspaceEnabled) SettingsDestination(Icons.Rounded.Build, "GitHub workspace", onNavigateToWorkspaces)
                             }
                         }

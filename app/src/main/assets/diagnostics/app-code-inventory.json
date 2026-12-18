@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "c2659f2e48ca6d1e87c7a6d658788f09a3c47502f15dff4f7697a79b86a2ad65",
+  "source_digest": "e2a8605235208ebb0076d7bcac7e31ffe2e147aa043149c6322617cbcc8124fb",
   "file_count": 4133,
-  "indexed_line_count": 736309,
+  "indexed_line_count": 736352,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 764,
-      "indexed_line_count": 133730
+      "indexed_line_count": 133773
     },
     {
       "id": "accessibility_and_localization",
@@ -22084,8 +22084,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlSettingsPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "50d19f31095205061f5acfaedd7352e66c9c5dfb54f223115f87eedec62b96ac",
-      "indexed_lines": 670
+      "sha256": "1c7620d0e135ab40d1cb8512554c2f12fc2f3fd6f1dd679cb7ab69ed151aca1a",
+      "indexed_lines": 712
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/GatewayControlViewModel.kt",
@@ -23001,8 +23001,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "ca153f004e3187336857f2100719a26a47c6ec1c74cf771dc29d74d958bcbca8",
-      "indexed_lines": 343
+      "sha256": "4283b058cfbf51471209a4d6f6ffd2f02486e50e2e09c4eaa699199054d306df",
+      "indexed_lines": 344
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/SettingViewModel.kt",

@@ -55,6 +55,17 @@ class CombinedEditorialPreparationTest {
         assertTrue(CombinedSpecialistAssignments.emphasis(coding, roster[3]).contains("tests"))
     }
 
+    @Test fun researchAssignmentsPreferRoutesWithEnabledTools() {
+        val request = CombinedPolicyResolver.accept(ConversationCombinedSettings(effort = 100), listOf("offline", "online"), emptyMap(), "Research the sources", singlePass = true)
+        val caps = listOf(
+            CombinedCapRecord("profileMaxToolCalls", 0, CombinedCapOrigin.PROFILE_CONFIGURED, CombinedCapScope.WORKER_RUN, "Disabled", "offline"),
+            CombinedCapRecord("profileMaxToolCalls", 4, CombinedCapOrigin.PROFILE_CONFIGURED, CombinedCapScope.WORKER_RUN, "Enabled", "online")
+        )
+        val plan = CombinedPolicyResolver.resolve(request, caps = caps)
+        assertTrue(CombinedSpecialistAssignments.emphasis(request, "online", plan).contains("ordered outline"))
+        assertTrue(CombinedSpecialistAssignments.emphasis(request, "offline", plan).contains("causes, consequences"))
+    }
+
     @Test fun editorialRangesKeepOriginalUtf16BodiesAndDoNotEraseFactualCorrectionsOrHeadingScope() {
         val repeated = "The estimate for Café 🌍 is 42 ± 3."
         val correction = "Actually, the estimate is 45 ± 3, and the evidence remains limited."

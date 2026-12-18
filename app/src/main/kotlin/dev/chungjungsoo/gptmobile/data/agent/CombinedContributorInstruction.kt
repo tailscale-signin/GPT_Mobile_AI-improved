@@ -8,7 +8,7 @@ internal fun combinedContributorInstruction(platform: PlatformV2, combined: Comb
     if (accepted.requested.singlePass) {
         val contract = CombinedAnswerPolicy.from(accepted.requested.userPrompt)
         val allowance = ProviderRouteCapacity.output(platform, accepted.plan?.initialDraftOutputTokens ?: 2048)
-        val emphasis = CombinedSpecialistAssignments.emphasis(accepted.requested, accepted.profileUid ?: platform.uid)
+        val emphasis = CombinedSpecialistAssignments.emphasis(accepted.requested, accepted.profileUid ?: platform.uid, accepted.plan)
         val pricing = if (contract.requiresOfficialPrices) {
             "For prices, use the exact requested model, currency and input/output token units with readable official evidence and its date, or explain what could not be verified. Never invent a catalogue entry or substitute another model. "
         } else {
@@ -29,7 +29,7 @@ internal fun combinedContributorInstruction(platform: PlatformV2, combined: Comb
     val allowance = ProviderRouteCapacity.output(platform, accepted.plan?.initialDraftOutputTokens ?: 2048)
     "\nYou are one accepted contributor to a Combined answer. Your provider-adjusted draft allowance is $allowance generation tokens, including any reasoning. " +
         "Give concise factual notes within the current user request and constraints. Preserve qualifications and distinguish evidence from inference. A separate writer will produce the final answer and enforce its word limit; do not repeat introductions or pad this intermediate contribution. " +
-        "Complementary assignment: ${CombinedSpecialistAssignments.emphasis(accepted.requested, accepted.profileUid ?: platform.uid)} " +
+        "Complementary assignment: ${CombinedSpecialistAssignments.emphasis(accepted.requested, accepted.profileUid ?: platform.uid, accepted.plan)} " +
         "Finish each note within your actual allowance; mark any unfinished coverage. Use tools only when exposed and useful."
 }.orEmpty()
 
@@ -79,8 +79,16 @@ internal object CombinedSpecialistAssignments {
         "Summarize implications for the user's stated goal."
     )
 
-    fun emphasis(requested: CombinedRequestedPolicy, profileUid: String): String {
-        val index = requested.participantUids.indexOf(profileUid).coerceAtLeast(0)
+    fun emphasis(requested: CombinedRequestedPolicy, profileUid: String, plan: CombinedWorkPlan? = null): String {
+        val research = requested.acceptedResearch != null || Regex("(?i)\\b(?:research|browse|search|sources|citations)\\b").containsMatchIn(requested.userPrompt)
+        val roster = if (research && requested.settings.adaptiveContributors && plan?.toolsAllowed == true) {
+            val toolCaps = plan.caps.filter { it.name == "profileMaxToolCalls" && it.profileUid != null }.associate { it.profileUid to it.value }
+            // Unknown capabilities retain their original order. Only a known disabled route moves back.
+            requested.participantUids.sortedBy { toolCaps[it] == 0L }
+        } else {
+            requested.participantUids
+        }
+        val index = roster.indexOf(profileUid).coerceAtLeast(0)
         val contract = CombinedTaskContract.from(requested.userPrompt)
         val roles = when (contract.action) {
             "HISTORY" -> history

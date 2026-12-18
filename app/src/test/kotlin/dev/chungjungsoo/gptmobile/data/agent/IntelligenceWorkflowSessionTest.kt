@@ -73,6 +73,28 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun freeFormProResearchStreamsBeforeReviewAndLabelsCorrections() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        fixture.response = { role, instruction ->
+            when (role) {
+                IntelligenceWorkflowSession.PLAN_ROLE -> answer(PLAN)
+                IntelligenceWorkflowSession.REPAIR_ROLE -> answer("corrected answer", "repair-call")
+                else -> answer(verdict(instruction, if (reviewPacket(instruction).text("candidate") == "draft answer") "REVISE" else "CONSISTENT"))
+            }
+        }
+        val visible = mutableListOf<String>()
+        fixture.session().streamRound(emptyList(), emptyList()).collect { event ->
+            if (event is ProviderEvent.TextDelta) {
+                if (visible.isEmpty()) assertFalse(fixture.trace.contains(IntelligenceWorkflowSession.REVIEW_ROLE))
+                visible += event.text
+            }
+        }
+        assertEquals("draft answer", visible.first())
+        assertTrue(visible.last().contains("Correction to the preceding answer"))
+        assertTrue(visible.last().contains("corrected answer"))
+    }
+
+    @Test
     fun proPlansChecksRepairsAndRechecksBeforePublishingAnyAnswer() = runBlocking {
         val fixture = Fixture()
         fixture.response = { role, instruction ->

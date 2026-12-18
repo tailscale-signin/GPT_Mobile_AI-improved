@@ -258,6 +258,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
+            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_STREAM_RESEARCH"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)

@@ -138,6 +138,11 @@ internal class IntelligenceWorkflowSession(
                 }
                 observe(receipt())
             }
+            // Only free-form, tool-free research with retained context can stream
+            // before the optional review. Structured outputs remain atomic.
+            val streamResearch = "PRO_STREAM_RESEARCH" in policy.limitReasons &&
+                tools.isEmpty() && finalOutputContract.kind == "FREE_FORM" &&
+                !scalarCodeOnly && !graphRequired && evidence().isNotBlank() && evidenceGaps().isEmpty()
             val chunks = mutableListOf<ProviderEvent.TextDelta>()
             var characters = 0
             var passthrough = policy.reviewPasses == 0
@@ -148,7 +153,7 @@ internal class IntelligenceWorkflowSession(
             var primaryUsageInvocationId: String? = null
             var primaryUsageConflict = false
             suspend fun flush() {
-                chunks.forEach { emit(it) }
+                if (!streamResearch) chunks.forEach { emit(it) }
                 chunks.clear()
             }
             requireNotNull(prepared).streamRound(tools, exchanges).collect { event ->
@@ -174,6 +179,7 @@ internal class IntelligenceWorkflowSession(
                         } else {
                             chunks += event
                             characters += event.text.length
+                            if (streamResearch) emit(event)
                         }
                     }
                     is ProviderEvent.ToolCall, is ProviderEvent.ToolResult -> {
@@ -225,6 +231,7 @@ internal class IntelligenceWorkflowSession(
                 return@withLock
             }
             var candidate = chunks.joinToString("") { it.text }
+            val streamedCandidate = candidate
             var candidateLineage = chunks.first().lineage
             val reportedGaps = evidenceGaps()
             val includedGaps = reportedGaps.take(12)
@@ -332,7 +339,15 @@ internal class IntelligenceWorkflowSession(
             if (retainedGaps.isNotEmpty() || reviewStatus in setOf("NOT_COMPLETED", "REVISE", "INSUFFICIENT_EVIDENCE", "CORRECTED_NOT_RECHECKED", "CORRECTION_REJECTED")) {
                 emit(ProviderEvent.Notice(if (reviewStatus == "CORRECTED_NOT_RECHECKED") "The answer was corrected from a model check; the correction has not been independently verified." else "The answer check did not establish complete support; remaining limitations are retained.", true))
             }
-            emit(ProviderEvent.TextDelta(candidate, candidateLineage))
+            if (streamResearch) {
+                if (candidate != streamedCandidate) {
+                    // The original text has already been delivered. Label the
+                    // replacement explicitly so a correction is never silent.
+                    emit(ProviderEvent.TextDelta("\n\n**Correction to the preceding answer**\n\n$candidate", candidateLineage))
+                }
+            } else {
+                emit(ProviderEvent.TextDelta(candidate, candidateLineage))
+            }
             emit(ProviderEvent.Completed)
         }
     }

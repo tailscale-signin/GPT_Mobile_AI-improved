@@ -31,6 +31,54 @@ import org.junit.Assert.assertTrue
 
 /** Shared executable cases: only trace persistence is supplied by the Android/JVM test boundary. */
 internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSession) {
+    suspend fun randomizedEffortOrderRecoversOnlyEligibleEvidence() {
+        // Each seed starts an isolated conversation with the same source fixture.
+        for (seed in 0 until 8) {
+            val order = IntelligenceEffort.entries.shuffled(kotlin.random.Random(seed))
+            val query = "ceramic turbine manufacturing"
+            var online = true
+            var dispatches = 0
+            val engine = tool("randomized-$seed", "web_search") { id, _ ->
+                dispatches++
+                if (!online) {
+                    AgentToolResult(id, ToolResultContent.Text("Provider cooldown"), true, errorCode = "PROVIDER_COOLDOWN", dispatched = false)
+                } else {
+                    result(id, listOf(
+                        source("https://first.example/one", "Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."),
+                        source("https://second.example/two", "Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production.")
+                    ))
+                }
+            }
+            val search = ResolvedAgentTool(MultiEngineSearchTool(listOf(engine), policy = SearchMergePolicy(reuseIdenticalRequests = false)), null, "Web", "web_search", "web_search")
+            val access = AppAssistedSearch.CacheAccess("randomized-$seed") { true }
+            suspend fun lookup(level: IntelligenceEffort, cache: AppAssistedSearch.CacheAccess): Pair<String?, AdaptiveWebSearch> {
+                val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
+                val events = mutableListOf<ApiState>()
+                val packet = withContext(policy + AppSearchContext()) {
+                    AppAssistedSearch.prepare(
+                        listOf(MessageV2(content = query, platformType = null)), listOf(search), trace(),
+                        "randomized-$seed-${level.name}", 8_000, { events += it }, policy, cache
+                    )
+                }
+                assertTrue(events.none { it is ApiState.Error })
+                return packet to policy
+            }
+            assertTrue(requireNotNull(lookup(order.first(), access).first).contains("first.example"))
+            online = false
+            val baseline = dispatches
+            for (level in order) {
+                val (packet, policy) = lookup(level, access)
+                assertTrue(requireNotNull(packet).contains("first.example"))
+                assertEquals(1, policy.cacheHits)
+            }
+            assertEquals(baseline, dispatches)
+            // A different scope cannot inherit evidence when the provider is unavailable.
+            val (limited, uncached) = lookup(order.last(), AppAssistedSearch.CacheAccess("other-$seed") { true })
+            assertEquals(0, uncached.cacheHits)
+            assertTrue(requireNotNull(limited).contains("no usable source evidence"))
+        }
+    }
+
     suspend fun authorizedReaderSurvivesProviderSchemaDeferralAndOwnsAcquisition() {
         val dispatches = mutableListOf<String>()
         var reads = 0

@@ -66,35 +66,55 @@ class DevelopmentEnvironmentConcurrencyTest(unittest.TestCase):
             'needs.recipe.outputs.digest': recipe,
         }
 
-    def test_delayed_older_recipe_cannot_cancel_current_candidate(self):
-        for event in ('pull_request', 'push', 'workflow_dispatch'):
-            for profile in self.prepare['strategy']['matrix']['profile']:
-                with self.subTest(event=event, profile=profile):
-                    groups = PendingGroups()
-                    # The current recipe finishes before the earlier dispatched
-                    # workflow, reproducing the observed run 49050646814 race.
-                    for identity, head in (('active-old', 'a' * 40), ('current', 'c' * 40), ('delayed-older', 'b' * 40)):
-                        groups.submit(identity, self.prepare['concurrency'], self.context(head, profile, event))
-                    self.assertNotEqual('cancelled', groups.states['current'])
-                    self.assertNotEqual('cancelled', groups.states['active-old'])
-
-    def test_duplicate_candidate_retains_active_work_and_only_one_pending_retry(self):
-        context = self.context('c' * 40)
-        for policy in (self.workflow['concurrency'], self.prepare['concurrency']):
-            with self.subTest(policy=policy['group']):
-                groups = PendingGroups()
-                for identity in ('active', 'older-pending', 'newer-pending'):
-                    groups.submit(identity, policy, context)
-                self.assertEqual({'active': 'active', 'older-pending': 'cancelled', 'newer-pending': 'pending'}, groups.states)
-
-    def test_profiles_and_recipes_have_independent_admission(self):
-        groups = PendingGroups()
+    def test_workflow_admission_is_independent_of_recipe_completion_order(self):
+        # Admission occurs at workflow dispatch, before the recipe job completes.
+        # A delayed recipe cannot submit a second workflow or cancel the current one.
+        self.assertNotIn('concurrency', self.prepare)
         for profile in self.prepare['strategy']['matrix']['profile']:
-            for recipe in ('d' * 64, 'e' * 64):
-                identity = (profile, recipe)
-                groups.submit(identity, self.prepare['concurrency'], self.context('c' * 40, profile, recipe=recipe))
-        self.assertTrue(groups.states)
-        self.assertEqual({'active'}, set(groups.states.values()))
+            with self.subTest(profile=profile):
+                groups = PendingGroups()
+                groups.submit('old', self.policy(), self.context('a' * 40, profile))
+                groups.submit('current', self.policy(), self.context('c' * 40, profile))
+                self.assertEqual('cancelled', groups.states['old'])
+                self.assertEqual('active', groups.states['current'])
+                # Recipe identities do not participate in workflow admission.
+                self.assertEqual(self.group('c' * 40, profile, recipe='d' * 64),
+                                 self.group('c' * 40, profile, recipe='e' * 64))
+                self.assertEqual('active', groups.states['current'])
+
+    def group(self, head, profile='android', event='pull_request', recipe='d' * 64, run_id='1'):
+        policy = self.policy(event, run_id)
+        return render(policy['group'], self.context(head, profile, event, recipe))
+
+    def policy(self, event='pull_request', run_id='1'):
+        policy = self.workflow['concurrency']
+        # Bind the exact supported Actions expression, keeping unexpected changes visible.
+        self.assertEqual(
+            "${{ github.event_name == 'pull_request' && format('development-pr-{0}', github.event.pull_request.number) || format('development-run-{0}', github.run_id) }}",
+            policy['group']
+        )
+        self.assertEqual("${{ github.event_name == 'pull_request' }}", policy['cancel-in-progress'])
+        group = 'development-pr-2651' if event == 'pull_request' else f'development-run-{run_id}'
+        return {'group': group, 'cancel-in-progress': event == 'pull_request'}
+
+    def test_pr_supersedes_active_but_independent_runs_do_not(self):
+        for event in ('pull_request', 'push', 'workflow_dispatch'):
+            groups = PendingGroups()
+            for identity in ('first', 'second'):
+                groups.submit(identity, self.policy(event, identity), self.context('c' * 40, event=event))
+            self.assertEqual('cancelled' if event == 'pull_request' else 'active', groups.states['first'])
+            self.assertEqual('active', groups.states['second'])
+
+    def test_profiles_share_workflow_admission_and_keep_distinct_artifacts(self):
+        groups = {self.group('c' * 40, profile, recipe=recipe)
+                  for profile in self.prepare['strategy']['matrix']['profile']
+                  for recipe in ('d' * 64, 'e' * 64)}
+        self.assertEqual({'development-pr-2651'}, groups)
+        self.assertNotIn('concurrency', self.prepare)
+        upload = next(step for step in self.prepare['steps'] if step.get('uses', '').startswith('actions/upload-artifact@'))
+        artifacts = {render(upload['with']['name'], self.context('c' * 40, profile))
+                     for profile in self.prepare['strategy']['matrix']['profile']}
+        self.assertEqual(len(self.prepare['strategy']['matrix']['profile']), len(artifacts))
 
     def test_recipe_checkout_execution_checkout_and_artifact_keep_candidate_identity(self):
         jobs = (self.workflow['jobs']['recipe'], self.prepare)

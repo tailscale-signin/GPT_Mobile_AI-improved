@@ -57,17 +57,8 @@ class MultiEngineSearchTool(
 ) : AgentTool,
     ApprovedReadOnlyAgentTool,
     TrustedToolOperation {
-    private data class EnginePerformance(
-        val latencyMillis: Long,
-        val observedAt: Long,
-        val pausedUntil: Long,
-        val reliability: Int,
-        val quality: Int,
-        val failures: Int
-    )
-
     private companion object {
-        val foregroundHealth = java.util.concurrent.ConcurrentHashMap<String, EnginePerformance>()
+        val foregroundHealth = java.util.concurrent.ConcurrentHashMap<String, SearchRoutingPolicy.Performance>()
     }
 
     private val enginePermits = Semaphore(3)
@@ -221,33 +212,19 @@ class MultiEngineSearchTool(
         val revision = configurationRevision()
         fun emptyKey(index: Int) = "$revision|${selected[index].selectionId()}"
         fun healthKey(index: Int) = "$ownerRoute|${selected[index].authorizationIdentity ?: revision}|${selected[index].selectionId()}"
-        fun recentPerformance(index: Int): EnginePerformance? = foregroundHealth[healthKey(index)]?.takeIf {
-            clock.millis() - it.observedAt in 0..300_000L
-        }
+        fun recentPerformance(index: Int) = SearchRoutingPolicy.recent(foregroundHealth[healthKey(index)], clock.millis())
         fun observation(index: Int) = SearchServiceHealth.observations.value[selected[index].connectionUid ?: "builtin-duckduckgo"]
         fun blocked(index: Int): String? {
             val tool = selected[index]
-            tool.searchPreflight?.invoke()?.let { return it }
-            val now = clock.millis()
-            val observed = observation(index)
-            if (tool.searchPreflight == null && observed != null && observed.retryAt > now) {
-                return if (observed.outcome == "AUTH_REQUIRED" || observed.httpStatus == 401) "authentication_failed" else "cooldown"
-            }
-            val history = recentPerformance(index) ?: return null
-            if (observed?.outcome == "SUCCESS" && observed.observedAt > history.observedAt) return null
-            return "cooldown".takeIf { history.pausedUntil > now }
+            return SearchRoutingPolicy.blocked(
+                tool.searchPreflight?.invoke(), tool.searchPreflight != null,
+                observation(index), foregroundHealth[healthKey(index)], clock.millis()
+            )
         }
-        fun rank(index: Int): Long {
-            if (blocked(index) != null) return Long.MAX_VALUE
-            val history = recentPerformance(index)
-            val success = observation(index)?.let { it.outcome == "SUCCESS" && clock.millis() - it.observedAt in 0..300_000L } == true
-            val reliability = history?.reliability ?: if (success) 80 else selected[index].historicalReliability.coerceIn(0, 100)
-            val latency = history?.latencyMillis ?: if (success) 1_000L else 1_500L
-            // A fast empty response must not outrank an untried healthy engine.
-            val usefulLatency = if (history != null && history.quality == 0) maxOf(latency, 1_500L) else latency
-            return usefulLatency + (100 - reliability) * 30L + (history?.failures ?: 0) * 600L -
-                (history?.quality ?: 0) * (if (effort?.sequential == true) 6L else 20L)
-        }
+        fun rank(index: Int): Long = SearchRoutingPolicy.rank(
+            blocked(index), foregroundHealth[healthKey(index)], observation(index),
+            selected[index].historicalReliability, effort?.sequential == true, clock.millis()
+        )
         fun invalid(message: String) = AgentToolResult(callId, ToolResultContent.Text(message), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty().trim()
         if (query.isEmpty()) return@supervisorScope invalid("A search query is required.")
@@ -529,7 +506,7 @@ class MultiEngineSearchTool(
                             "unavailable", "dns_failed", "failed" -> 15_000L
                             else -> 0L
                         }
-                        EnginePerformance(
+                        SearchRoutingPolicy.Performance(
                             if (old == null) elapsed else (old.latencyMillis * 3 + elapsed) / 4,
                             now,
                             now + pause,

@@ -16,6 +16,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
+    @Test fun routingRespectsCooldownPreflightAndFreshRecovery() {
+        val now = 100_000L
+        fun observation(outcome: String, at: Long = now, retry: Long = 0L, status: Int? = null) =
+            SearchServiceObservation("fixture", "", outcome, status, true, false, at, retry, "fixture")
+        val history = SearchRoutingPolicy.Performance(500, now - 2_000, now + 5_000, 30, 0, 2)
+        val challenge = observation("CHALLENGE", retry = now + 60_000)
+        assertEquals("cooldown", SearchRoutingPolicy.blocked(null, false, challenge, history, now))
+        assertEquals("authentication_failed", SearchRoutingPolicy.blocked(null, false, observation("AUTH_REQUIRED", retry = now + 1), null, now))
+        assertEquals("denied", SearchRoutingPolicy.blocked("denied", true, observation("SUCCESS"), history, now))
+        assertEquals("cooldown", SearchRoutingPolicy.blocked(null, true, challenge, history, now))
+        val recovered = observation("SUCCESS")
+        assertNull(SearchRoutingPolicy.blocked(null, true, recovered, history, now))
+        assertEquals(Long.MAX_VALUE, SearchRoutingPolicy.rank("cooldown", history, challenge, 50, true, now))
+        val coldRank = SearchRoutingPolicy.rank(null, null, null, 50, true, now)
+        assertTrue(SearchRoutingPolicy.rank(null, null, recovered, 50, true, now) < coldRank)
+        assertEquals(coldRank, SearchRoutingPolicy.rank(null, null, observation("SUCCESS", now - 300_001), 50, true, now))
+        assertNull(SearchRoutingPolicy.blocked(null, false, challenge, history, now + 60_000))
+        assertNull(SearchRoutingPolicy.recent(history, now + 300_001))
+    }
+
     @Test fun simultaneousAttemptsAcrossAllFiveLevelsObeyTheRunCeilings() = runBlocking {
         val limits = listOf(2 to 1, 3 to 2, 6 to 5, 12 to 12, 32 to 30)
         for ((effort, expected) in IntelligenceEffort.entries.zip(limits)) {

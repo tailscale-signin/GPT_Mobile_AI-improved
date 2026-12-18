@@ -14,6 +14,7 @@ class AppAssistedSearchAcquisitionTest {
         }
     }
 
+    @Test fun randomizedEffortOrderRecoversOnlyEligibleEvidence() = runBlocking { cases().randomizedEffortOrderRecoversOnlyEligibleEvidence() }
     @Test fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() = runBlocking { cases().preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() }
 
     @Test fun healthyColdEngineGetsEnoughTimeAndCooldownExpires() = runBlocking { cases().healthyColdEngineGetsEnoughTimeAndCooldownExpires() }

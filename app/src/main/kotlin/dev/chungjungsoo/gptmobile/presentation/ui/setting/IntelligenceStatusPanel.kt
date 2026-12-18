@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchRoutingPolicy
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceHealth
+import dev.chungjungsoo.gptmobile.data.agent.tool.SearchServiceObservation
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind
 import dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics
 import dev.chungjungsoo.gptmobile.data.diagnostics.SearchEffortReceipt
@@ -52,6 +54,7 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
     var filter by remember { mutableStateOf<IntelligenceEffort?>(null) }
     var previewLevel by remember { mutableStateOf(IntelligenceEffort.PRO) }
     var previewProvider by remember { mutableStateOf(true) }
+    var previewAlternative by remember { mutableStateOf(true) }
     var previewEvidence by remember { mutableStateOf(true) }
     val health by SearchServiceHealth.observations.collectAsState()
     var observedNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -146,13 +149,37 @@ internal fun IntelligenceStatusPanel(runIds: Set<String>) {
             Text("Fresh authorized evidence")
             Switch(checked = previewEvidence, onCheckedChange = { previewEvidence = it })
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Authorized alternative available")
+            Switch(checked = previewAlternative, onCheckedChange = { previewAlternative = it })
+        }
+        // Use the same scheduling rules as the live aggregate with fictional observations.
+        val simulatedNow = 60_000L
+        val primary = SearchServiceObservation(
+            "Primary", "", if (previewProvider) "SUCCESS" else "CHALLENGE",
+            requestSent = true, bodyReceived = previewProvider, observedAt = simulatedNow,
+            retryAt = if (previewProvider) 0L else simulatedNow + 60_000L, message = "Simulation"
+        )
+        val alternative = SearchServiceObservation(
+            "Alternative", "", "SUCCESS", requestSent = true, bodyReceived = true,
+            observedAt = simulatedNow, message = "Simulation"
+        )
+        fun simulatedRank(observation: SearchServiceObservation): Long {
+            val blocked = SearchRoutingPolicy.blocked(null, false, observation, null, simulatedNow)
+            return SearchRoutingPolicy.rank(blocked, null, observation, 50, previewLevel == IntelligenceEffort.INSTANT || previewLevel == IntelligenceEffort.FAST, simulatedNow)
+        }
+        val simulatedSources = listOfNotNull(
+            primary.takeIf { simulatedRank(it) < Long.MAX_VALUE },
+            alternative.takeIf { previewAlternative && simulatedRank(it) < Long.MAX_VALUE }
+        ).sortedBy(::simulatedRank)
+        Text("Eligible simulated routes · ${simulatedSources.joinToString { it.engine }.ifEmpty { "None" }}", style = MaterialTheme.typography.bodySmall)
         Text("Ordinary chat tool ceiling · ${previewLevel.ordinaryToolCalls}")
         Text("Optional specialists · ${previewLevel.optionalSpecialists} · review passes · ${previewLevel.optionalVerificationPasses}")
         Text(
             when {
                 previewEvidence -> "Reuse eligible evidence and complete once requirements are met."
-                previewProvider -> "Acquire evidence within the current allowance."
-                else -> "Use an eligible authorized alternative or report the limitation."
+                simulatedSources.isNotEmpty() -> "Acquire evidence from ${simulatedSources.first().engine} within the current allowance."
+                else -> "Report the source limitation without dispatching a blocked request."
             },
             style = MaterialTheme.typography.bodySmall
         )

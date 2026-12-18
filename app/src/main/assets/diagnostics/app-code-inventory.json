@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "d148fb71b2887ecf6f9f690725c96b2e4ad3623adc10167cdcade95371e3a4a9",
+  "source_digest": "2eb587740368f046233af4a5de5149d1e768955ee9fe34b88f6bd1466d98c968",
   "file_count": 4125,
-  "indexed_line_count": 734701,
+  "indexed_line_count": 734755,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 764,
-      "indexed_line_count": 133648
+      "indexed_line_count": 133675
     },
     {
       "id": "accessibility_and_localization",
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 125,
-      "indexed_line_count": 30776
+      "indexed_line_count": 30803
     },
     {
       "id": "mcp_plugins",
@@ -3975,8 +3975,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "f612121da200fd8f2a9e80f126a0e908afa7356ca5de9beef20f9e703a0af233",
-      "indexed_lines": 989
+      "sha256": "f3cca0c18756eade7bf4edf4f1ed97441d2c9dc8701c75be5cd2471db3048be0",
+      "indexed_lines": 966
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceRecoveryAccess.kt",
@@ -4234,8 +4234,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchServiceHealth.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "24e336880425b47526d5a443d7709a03135441ee86ddd8dedd9431150d2a02cf",
-      "indexed_lines": 35
+      "sha256": "e75b0214191a346628a5edccfaaf128d1c6b7d3b1365613f770871b5e710ad7c",
+      "indexed_lines": 85
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchUrlIdentity.kt",
@@ -22441,8 +22441,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IntelligenceStatusPanel.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c543f32a0b2bd6e82aa4abbec9b8e384e1f7ea13179550a190f1b7dce80f8783",
-      "indexed_lines": 221
+      "sha256": "a691e5a70aa48dbacd824d34b486e3f1ba814ccde77bb0ab3e8c006f187fa516",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/setting/IssueReportHost.kt",

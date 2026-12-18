@@ -61,3 +61,26 @@ device qualification remain required. The broader 50-item proposal includes
 existing capabilities and outstanding work in independent review, durable task
 graphs and controlled quality measurement. This follow-up does not establish
 completion of every proposed item.
+
+## Routing and replay follow-up
+
+- Extract the search scheduler's cooldown, preflight and ranking rules into
+  the shared routing policy. The status simulator uses the same rules with
+  fictional observations and an explicit authorized-alternative switch.
+- Add routing regressions for challenge, authentication refusal, expired
+  observations, fresh success and preflight denial.
+- Replay all five effort levels in eight seeded orders with isolated evidence
+  scopes. The fixture checks reuse during an outage and verifies that a
+  different scope cannot inherit evidence.
+
+These are synthetic acquisition checks. They do not measure live model quality
+or provider availability. Android execution and exact-head CI remain required.
+
+Local canonical fast gate passed with 1,714 tests and 10 skips. The Kotlin
+routing and replay tests are included in the Android/JVM test suites and
+the source-bound search harness. They require separate JVM or Android
+qualification; the fast gate does not execute them.
+
+The concurrent development-environment workflow moved concurrency to workflow
+dispatch. Its regression test now checks that policy and exact artifact
+identities, including superseded PR runs and independent manual/push runs.

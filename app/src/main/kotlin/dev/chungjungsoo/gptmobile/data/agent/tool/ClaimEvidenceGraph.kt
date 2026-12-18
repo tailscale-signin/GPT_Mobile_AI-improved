@@ -58,10 +58,15 @@ internal class ClaimEvidenceGraph(task: String) {
             val page = field("pageText")
             val text = page.ifBlank { field("snippet") }
             val titleMatch = termsOf(field("title").take(300)).count { it in subject }
-            for (sentence in PassageSelection.sentences(text.take(12000)).take(64)) {
+            var relatedWindow = if (titleMatch >= 2) 3 else 0
+            for (sentence in PassageSelection.sentences(text.take(20000)).take(96)) {
                 val words = termsOf(sentence)
                 val hits = words.count { it in subject }
-                if (words.size < 3 || hits == 0 && (page.isEmpty() || titleMatch < 2)) continue
+                // Nearby sentences often use pronouns for the subject. Admit
+                // contextual details only within a short subject-linked window.
+                if (hits > 0) relatedWindow = 3 else relatedWindow = (relatedWindow - 1).coerceAtLeast(0)
+                val contextual = page.isNotEmpty() && relatedWindow > 0 && contextTopics(sentence).isNotEmpty()
+                if (words.size < 3 || hits == 0 && !contextual && (page.isEmpty() || titleMatch < 2)) continue
                 val keys = words.filterNot { polarity.matches(it) || unit.matches(it) || it.all(Char::isDigit) }.toSet()
                 if (keys.size < 3) continue
                 // Retain order and multiplicity. "From 20 to 30" is not "from 30 to 20".
@@ -75,7 +80,7 @@ internal class ClaimEvidenceGraph(task: String) {
                 val near = matching.firstOrNull { it.qualifiers == qualifiers }
                 if (near != null) {
                     if (near.support.size < 12 && near.support.none { it.url == support.url && it.page == support.page }) near.support += support
-                } else if (findings.size < 128) {
+                } else if (findings.size < if (page.isNotEmpty()) 512 else 128) {
                     matching.forEach { it.disputed = true }
                     findings += Finding(
                         keys,
@@ -98,13 +103,24 @@ internal class ClaimEvidenceGraph(task: String) {
     fun excerpt(url: String, body: String, limit: Int): String? {
         val selected = sortedMapOf<Int, String>()
         var remaining = limit
-        for (finding in findings.sortedByDescending { it.score + if (it.disputed) 2.0 else 0.0 }) {
-            val passage = finding.support.firstOrNull { it.page && it.url == url }?.passage ?: continue
-            val cost = passage.length + if (selected.isEmpty()) 0 else 5
-            if (cost > remaining) continue
+        val covered = mutableSetOf<String>()
+        val available = findings.mapNotNull { finding ->
+            val passage = finding.support.firstOrNull { it.page && it.url == url }?.passage ?: return@mapNotNull null
             val offset = body.indexOf(passage)
-            if (offset < 0 || offset in selected) continue
+            if (offset < 0) null else Triple(finding, passage, offset)
+        }.toMutableList()
+        val topics = available.associate { it.second to contextTopics(it.second) }
+        while (available.isNotEmpty() && remaining > 0) {
+            val best = available.maxByOrNull { (finding, passage, _) ->
+                finding.score + (if (finding.disputed) 2.0 else 0.0) +
+                    (topics[passage].orEmpty() - covered).size.coerceAtMost(2) * 0.15
+            } ?: break
+            available.remove(best)
+            val (_, passage, offset) = best
+            val cost = passage.length + if (selected.isEmpty()) 0 else 5
+            if (cost > remaining || offset in selected) continue
             selected[offset] = passage
+            covered.addAll(topics[passage].orEmpty())
             remaining -= cost
         }
         return selected.values.joinToString("\n[…]\n").ifBlank { null }
@@ -122,6 +138,18 @@ internal class ClaimEvidenceGraph(task: String) {
     }
 
     companion object {
+        private val contextPatterns = mapOf(
+            "history" to Regex("""(?i)\b(?:history of|previously|earlier|prior|years before|longstanding|diagnosed|had been)\b"""),
+            "health" to Regex("""(?i)\b(?:heart|cardiac|atrial fibrillation|surgery|surgical|diagnosis|symptoms|hospital|treatment|medical|health|therapy|chemotherapy|dialysis)\b"""),
+            "chronology" to Regex("""(?i)\b(?:weeks? (?:before|after|earlier)|months? (?:before|after|earlier)|days? (?:before|after)|in (?:19|20)\d{2}|on [a-z]+ \d{1,2}|later|subsequently)\b"""),
+            "findings" to Regex("""(?i)\b(?:investigators?|investigation|report concluded|official report|medical examiner|confirmed|ruled|findings|autopsy)\b"""),
+            "uncertainty" to Regex("""(?i)\b(?:unconfirmed|denied|disputed|alleged|speculation|uncertain|no evidence|could not|did not establish|correction|retracted)\b"""),
+            "impact" to Regex("""(?i)\b(?:consequences|impact|led to|resulted in|affected|in response|subsequent|changed)\b"""),
+            "quantities" to Regex("""\b\d+(?:\.\d+)?\s*(?:%|million|billion|years|months|days|percent)""", RegexOption.IGNORE_CASE)
+        )
+
+        fun contextTopics(text: String): Set<String> = contextPatterns.filterValues { it.containsMatchIn(text) }.keys
+
         // Deliberately narrow concepts. Keep original passages, dates and publisher
         // lineage for inspection. Unknown terminology stays in the source language.
         private val aliases = mapOf(
@@ -157,8 +185,16 @@ internal class ClaimEvidenceGraph(task: String) {
             french.containsMatchIn(task) -> listOf("sources primaires", "méthodes et résultats", "limites", "données contradictoires", "évolutions récentes")
             portuguese.containsMatchIn(task) -> listOf("fontes primárias", "métodos e resultados", "limitações", "evidências conflitantes", "desenvolvimentos recentes")
             spanish.containsMatchIn(task) -> listOf("fuentes primarias", "métodos y resultados", "limitaciones", "evidencia contradictoria", "avances recientes")
-            event.containsMatchIn(task) -> listOf("official statement timeline", "investigation findings corrections", "background legacy impact", "primary records cause", "subsequent developments consequences", "independent reporting disputed accounts")
+            event.containsMatchIn(task) -> listOf(
+                "documented prior history and events",
+                "reported health history medical examiner findings", "later investigation findings corrections",
+                "official confirmation date timeline", "timeline preceding the event", "independent reporting disputed accounts",
+                "relevant background and consequences"
+            )
             broad.containsMatchIn(task) -> listOf("primary data methods", "independent comparison limitations", "conflicting evidence corrections", "historical trends", "practical implications", "replication results", "systematic review uncertainty", "recent developments")
+            AuthoritativeSearchEvidence.focusedLookup(task) -> emptyList()
+            Regex("""(?i)\b(?:what|who|why|how|explain|describe|history|background)\b""").containsMatchIn(task) ->
+                listOf("primary source details", "relevant background and timeline", "latest findings limitations")
             else -> emptyList()
         }
     }

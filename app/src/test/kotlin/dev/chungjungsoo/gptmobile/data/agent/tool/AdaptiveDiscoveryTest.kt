@@ -123,6 +123,26 @@ class AdaptiveDiscoveryTest {
         assertTrue(ClaimEvidenceGraph.directions("Briefly, did Orion Example die?").isEmpty())
     }
 
+    @Test fun proFindsDocumentedHistoryAndLaterFindingsWithinSubjectPassages() {
+        val graph = ClaimEvidenceGraph("Orion Example death")
+        val url = "https://publisher.example/report"
+        val body = "Orion Example died on July 24. He had a history of atrial fibrillation. " +
+            "Investigators later ruled the death natural. The report found no evidence of surgical injury."
+        graph.add(listOf(buildJsonObject {
+            put("url", url)
+            put("title", "Orion Example report")
+            put("pageText", body)
+        }))
+        val excerpt = graph.excerpt(url, body, 1000).orEmpty()
+        assertTrue(excerpt.contains("atrial fibrillation"))
+        assertTrue(excerpt.contains("ruled the death natural"))
+        assertTrue(ClaimEvidenceGraph.contextTopics(excerpt).containsAll(setOf("history", "health", "findings", "uncertainty")))
+        val directions = ClaimEvidenceGraph.directions("Is Orion Example dead?")
+        assertTrue(directions.any { it.contains("history") })
+        assertTrue(directions.any { it.contains("investigation") })
+        assertTrue(ClaimEvidenceGraph.directions("Briefly, is Orion Example dead?").isEmpty())
+    }
+
     @Test fun translatedCopiesRetainLineageWithoutIncreasingGain() {
         val graph = ClaimEvidenceGraph("Orion study")
         val versions = listOf(

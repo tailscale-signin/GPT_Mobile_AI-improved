@@ -54,7 +54,7 @@ internal data class SearchEvidenceContract(
                 policy?.sources ?: 5,
                 when (effort) {
                     IntelligenceEffort.DEEP -> 2400
-                    IntelligenceEffort.PRO -> 12000
+                    IntelligenceEffort.PRO -> 20000
                     else -> 1600
                 },
                 target,
@@ -192,7 +192,7 @@ internal data class SearchEvidenceContract(
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
         if (discoveryDirections.isNotEmpty()) {
-            append("Lead with the direct answer. Add distinct relevant findings from the actual passages, with adjacent citations. Separate chronology, causes, consequences and disputed reports where supported. Respect explicit brevity. Never infer causation or count syndicated versions, translations or the same statement as independent confirmation. ")
+            append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
             .append(receipt.publisherCount).append(" publisher groups, ").append(receipt.pagesRead).append(" pages read. ")

@@ -4786,14 +4786,14 @@ class ChatRepositoryImpl(
         if (simpleWriter) {
             exposedTools = emptyList()
             val effort = chatToolConfig?.intelligenceEffort
-            if (effort != null &&
+            if (effort in setOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST) &&
                 platform.systemPrompt.isNullOrBlank() &&
                 projectInstructions.isBlank() &&
                 AppAssistedSearch.instantCandidate(input.effectiveUserMessages) &&
                 dev.chungjungsoo.gptmobile.data.agent.IntelligenceExecutionPolicy.atomicLookup(requestedTask.trim())
             ) {
                 val detail = dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.forRequest(requestedTask, effort, chatToolConfig.answerDetail, voiceResponse = false)
-                limits = limits.copy(outputTokens = effort.budget.lookupOutput(limits.outputTokens, detail))
+                limits = limits.copy(outputTokens = requireNotNull(effort).budget.lookupOutput(limits.outputTokens, detail))
             }
         }
         val compactPrompt = if (simpleWriter) {

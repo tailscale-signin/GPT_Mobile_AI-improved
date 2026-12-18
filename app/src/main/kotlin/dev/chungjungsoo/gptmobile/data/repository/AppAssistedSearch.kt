@@ -100,7 +100,7 @@ internal object AppAssistedSearch {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 8000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 14_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 48_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 80_000
             null -> 6000
         }
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)
@@ -648,7 +648,7 @@ internal object AppAssistedSearch {
             }
             val capacity = maxCharacters.coerceAtLeast(0)
             val deliveryGuidance = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
-                "Use the available space to explain distinct relevant findings across the collected passages. Include specifics, dates, quantities, limitations and disagreements where supported. Cite each finding and avoid repeating the same claim.\n"
+                "Give a comprehensive, relevant answer from the collected sources. After the direct answer, explain documented background, earlier events, chronology, contributing factors, later findings and uncertainties when supported. Include specific dates, quantities and source attribution. Distinguish reported history from established causes. Cite each distinct finding and respect explicit requests for brevity.\n"
             } else ""
             return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length - deliveryGuidance.length, contract.sourceLimit, graph)) {
                 is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also { state?.preparedEvidence = it }
@@ -696,7 +696,15 @@ internal object AppAssistedSearch {
         val combinedSources = if (review.sources.isEmpty()) {
             ranked
         } else {
-            (ranked.take(1) + AuthoritativeSearchEvidence.prioritize(task, review.sources).take(3) + ranked + review.sources).distinctBy { it["url"] }
+            val followups = AuthoritativeSearchEvidence.prioritize(task, review.sources)
+            // Preserve discoveries from later searches when the first search
+            // already filled the source allowance.
+            buildList {
+                for (index in 0 until maxOf(ranked.size, followups.size)) {
+                    ranked.getOrNull(index)?.let(::add)
+                    followups.getOrNull(index)?.let(::add)
+                }
+            }.distinctBy { it["url"] }
         }
         val usable = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
             combinedSources.distinctBy { it["url"] }.take(contract.sourceLimit)
@@ -1203,10 +1211,11 @@ internal object AppAssistedSearch {
             if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED")) break
             if (directions.isNotEmpty() && graph.conflicts > 0 && !checkedConflict) continue
             val corroborated = !contract.shouldSeekCorroboration(initial + additional)
-            if (stale >= 2 || directions.isEmpty() && corroborated) break
+            if (stale >= 2 && round >= minOf(4, directions.size.coerceAtLeast(1)) || directions.isEmpty() && corroborated) break
             // Avoid repeating a focused search after finding a second origin.
             // Continue with page acquisition even when search discovery stops.
-            if (contract.minimumPageReads == 2 &&
+            if (round >= minOf(4, directions.size.coerceAtLeast(1)) &&
+                contract.minimumPageReads == 2 &&
                 contract.shouldSeekCorroboration(initial) &&
                 corroborated &&
                 graph.conflicts == 0 &&
@@ -1215,7 +1224,7 @@ internal object AppAssistedSearch {
                 break
             }
             if (directions.isNotEmpty() &&
-                round >= 2 &&
+                round >= minOf(4, directions.size) &&
                 graph.conflicts == 0 &&
                 graph.coverage >= 12 &&
                 gain <= 1 &&
@@ -1231,7 +1240,7 @@ internal object AppAssistedSearch {
 
     /** Select whole sentences and retain exact text between adjacent spans. */
     internal fun pageExcerpt(task: String, text: String, maximum: Int = 1600): String {
-        val limit = maximum.coerceIn(0, 12000)
+        val limit = maximum.coerceIn(0, 20000)
         if (limit == 0) return ""
         if (text.length <= limit) return text
         val scanned = text.evidencePrefix(48_000)
@@ -1272,7 +1281,14 @@ internal object AppAssistedSearch {
         }
         val selected = java.util.TreeSet<Int>()
         var used = 0
-        for (index in spans.indices.sortedByDescending { evidenceRelevance(scanned.substring(spans[it].start, spans[it].end), terms) }) {
+        val passages = spans.map { scanned.substring(it.start, it.end) }
+        val relevance = passages.map { evidenceRelevance(it, terms) }
+        val ranked = spans.indices.sortedByDescending { index ->
+            val linked = (maxOf(0, index - 2)..minOf(spans.lastIndex, index + 2)).any { relevance[it] > 0 }
+            val context = if (maximum > 4000 && linked) ClaimEvidenceGraph.contextTopics(passages[index]).size else 0
+            relevance[index] * 4 + context * 2
+        }
+        for (index in ranked) {
             val before = selected.lower(index)
             val after = selected.higher(index)
             val added = spans[index].end - spans[index].start + gapLength(before, index) + gapLength(index, after) - gapLength(before, after)
@@ -1364,7 +1380,7 @@ internal object AppAssistedSearch {
                     available
                 }
                 val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
-                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 12000 else 1200))
+                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 20000 else 1200))
                     .ifBlank { pageExcerpt(task, passage, available) }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into

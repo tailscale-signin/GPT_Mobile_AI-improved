@@ -78,6 +78,22 @@ public partial class MainWindow
         body.Children.Add(Ui.Actions(Ui.Button("Connect phone",()=>Navigate("Connect phone"),true),Ui.Button("Test reachability",()=>Run(async()=>{
             await EnsureConnected(true);status.Text="Confirmed Gateway "+identity.Text("gateway_id")+" · "+identity.Text("principal_id");
         }))));
+        var addresses=new StackPanel();
+        body.Children.Add(Ui.Button("Show connection addresses",()=>Run(async()=>{
+            var observed=await Call("workspace-connection-addresses");
+            addresses.Children.Clear();
+            var rows=observed.Array("addresses").OfType<JsonObject>().ToList();
+            if(rows.Count==0) addresses.Children.Add(Ui.Text("No private address is available for the saved listener. Check the listen interface and restart Gateway when idle.",13,"MutedBrush"));
+            foreach(var row in rows){
+                string host=row.Text("address");
+                string port=row.Text("port");
+                addresses.Children.Add(Ui.Actions(
+                    Ui.Text(row.Text("network")+" · "+host+":"+port+(row["local_tcp"]?.GetValue<bool>()==true?" · local TCP open":" · local TCP unavailable"),13,"MutedBrush"),
+                    Ui.Button("Copy IP",()=>{Clipboard.SetText(host);status.Text="Gateway IP copied.";})));
+            }
+            if(rows.Count>0) addresses.Children.Add(Ui.Text("Local TCP checks do not verify access from the phone.",13,"MutedBrush"));
+        })));
+        body.Children.Add(addresses);
         var hostObservation=Ui.Text("Inspect this PC to observe the saved port, routes, VPN adapter signals, startup and firewall rule. No settings are changed.",13,"MutedBrush");
         body.Children.Add(Ui.Button("Inspect this PC",()=>Run(async()=>{
             var observed=await Call("workspace-connection-diagnostics");hostObservation.Text=observed.Text("summary");
@@ -94,9 +110,9 @@ public partial class MainWindow
                 original=saved.Object("settings");status.Text="Saved. Restart when current work finishes to activate the listener.";
             }),true));
             body.Children.Add(Ui.Actions(Ui.Button("Restart when idle",()=>Run(async()=>{await Call("runtime-control",new JsonObject{["action"]="restart"});await RefreshSnapshot();})),
-                Ui.Button("Allow private firewall rule",()=>Run(()=>Firewall(false))),Ui.Button("Remove firewall rule",()=>Run(()=>Firewall(true)))));
-            async Task Firewall(bool remove){if(Confirm(remove?"Remove this Gateway’s private firewall rule?":"Allow the Gateway on this private subnet?")){
-                await Call("workspace-connection-firewall",new JsonObject{["remove"]=remove});status.Text=remove?"Firewall rule removed.":"Private firewall rule applied.";} }
+                Ui.Button("Allow scoped firewall rule",()=>Run(()=>Firewall(false))),Ui.Button("Remove firewall rule",()=>Run(()=>Firewall(true)))));
+            async Task Firewall(bool remove){if(Confirm(remove?"Remove this Gateway’s private firewall rule?":"Allow Gateway traffic on the selected private or overlay interface? Overlay rules permit the overlay address range on all Windows profiles.")){
+                await Call("workspace-connection-firewall",new JsonObject{["remove"]=remove});status.Text=remove?"Firewall rule removed.":"Scoped firewall rule applied.";} }
         });
     }
 }

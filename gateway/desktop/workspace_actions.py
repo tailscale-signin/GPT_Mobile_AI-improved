@@ -109,6 +109,11 @@ def phone_connection_settings(store, principal, command=None):
 
 def connection(root, action, args, *, phone=False):
     fields = CONNECTION_FIELDS
+    if action == 'connection-addresses':
+        if phone or args:
+            raise ValueError('Inspect addresses from this PC.')
+        from desktop.connection_addresses import collect
+        return collect(root)
     if action == 'connection-diagnostics':
         if phone or args:
             raise ValueError('Inspect the saved connection from this PC.')

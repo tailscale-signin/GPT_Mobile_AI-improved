@@ -13,6 +13,8 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubApiOrigins
 import dev.chungjungsoo.gptmobile.data.github.selectVerifiedEngineeringGateway
 import dev.chungjungsoo.gptmobile.data.model.ClientType
 import dev.chungjungsoo.gptmobile.data.network.ProviderRequestConfig
+import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayDirectConnectionException
+import dev.chungjungsoo.gptmobile.data.network.gateway.probeGatewayDirect
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAddressAccountKey
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayConnectionSettingsChanged
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayControlPhase
@@ -193,6 +195,7 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
         val privateAddress = if ('#' in input) privateGatewayAddress(input, System.currentTimeMillis() / 1000) else null
         val uri = gatewayAddressEndpoint(input)
         val endpoint = uri.toString()
+        probeGatewayDirect(uri)?.let { throw GatewayDirectConnectionException(it) }
         val profiles = settings.fetchPlatformV2s()
         val matching = profiles.filter { it.apiUrl.trimEnd('/') == endpoint }
         require(matching.size <= 1) { "Choose the saved profile for this address." }
@@ -368,6 +371,8 @@ internal class GatewayControlViewModel @Inject constructor(private val settings:
                 operation()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: GatewayDirectConnectionException) {
+                mutableError.value = failure.failure.guidance
             } catch (_: GatewayConnectionSettingsChanged) {
                 mutableError.value = "Connection settings changed on the PC. Reload the connection settings and review your edits."
             } catch (_: Exception) {

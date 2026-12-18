@@ -390,7 +390,9 @@ class GatewayAvailabilityRepository internal constructor(
             capabilitiesCheckedAtMillis = probe.capabilitiesCheckedAtMillis,
             readinessCheckedAtMillis = probe.readinessCheckedAtMillis,
             lastReachableAtMillis = listOfNotNull(probe.capabilitiesObservedAtMillis, probe.readiness?.receivedAtMillis, previous.lastReachableAtMillis).maxOrNull(),
-            failedPhase = if (probe.readinessFailure != null) {
+            failedPhase = if (failure?.reasonCode?.startsWith("GATEWAY_TCP_") == true) {
+                "gateway_tcp_listener"
+            } else if (probe.readinessFailure != null) {
                 "gateway_readiness"
             } else if (probe.capabilitiesFailure != null) {
                 "gateway_capabilities"

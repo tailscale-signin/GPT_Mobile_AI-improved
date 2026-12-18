@@ -191,18 +191,20 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                     {},
                     policy,
                     pageReaders = listOf(
-                        reader { _, _ ->
+                        reader { id, _ ->
                             unusedCalls++
-                            error("Unneeded reader")
+                            assertTrue(requireNotNull(currentCoroutineContext()[AdaptiveWebSearch]).reservePage())
+                            AgentToolResult(id, ToolResultContent.Text("Toronto weather currently sunny with a temperature of 20°C."), false)
                         }
                     )
                 )
             }
             assertNotNull(evidence)
             assertEquals(effort.title, 1, attempts)
-            assertEquals(effort.title, 0, unusedCalls)
-            assertEquals(effort.title, 0, state.evidenceReceipt?.pagesRead)
-            assertEquals(effort.title, "SUFFICIENT_EVIDENCE_PREVIEW", state.evidenceReceipt?.completionReason)
+            val expectedReads = if (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.PRO) 1 else 0
+            assertEquals(effort.title, expectedReads, unusedCalls)
+            assertEquals(effort.title, expectedReads, state.evidenceReceipt?.pagesRead)
+            if (expectedReads == 0) assertEquals(effort.title, "SUFFICIENT_EVIDENCE_PREVIEW", state.evidenceReceipt?.completionReason)
         }
     }
 

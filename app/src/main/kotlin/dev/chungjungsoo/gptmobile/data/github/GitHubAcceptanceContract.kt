@@ -93,6 +93,7 @@ internal object GitHubAcceptanceContract {
     private val proofSeparator = Regex("(?i)(?:[.;!?]\\s+|,\\s+(?:and\\s+)?|\\s+(?:and(?:\\s+then)?|then|also)\\s+)(?=(?:please\\s+)?$PROOF_VERB\\b)")
 
     private fun proofParts(text: String): List<String> {
+        if (GitHubDesignVerification.isCriterion(text)) return listOf(text)
         val masked = text.replace(quoted) { " ".repeat(it.value.length) }
         if (!proofStart.containsMatchIn(masked) || masked.trimStart().startsWith(">")) return listOf(text)
         var position = 0
@@ -139,6 +140,7 @@ internal object GitHubAcceptanceContract {
 
     /** Ambiguous conditionals and quoted instructions stay intact; decomposition never grants authority. */
     fun split(text: String): List<String> {
+        if (GitHubDesignVerification.isCriterion(text)) return listOf(text)
         val masked = text.replace(quoted) { " ".repeat(it.value.length) }
         if (!start.containsMatchIn(masked) || conditional.containsMatchIn(masked) || masked.trimStart().startsWith(">")) return listOf(text)
         val cuts = separator.findAll(masked).toList()
@@ -195,6 +197,7 @@ internal object GitHubAcceptanceContract {
     }
 
     fun producer(text: String): Producer {
+        if (GitHubDesignVerification.isCriterion(text)) return Producer.REVISION_AND_TESTS
         val plain = text.replace(quoted) { " ".repeat(it.value.length) }.trim().removePrefix("- ").replaceFirst(politePrefix, "")
         if (GitHubRequestCompletion.implementationCoverageReview(text)) return Producer.SOURCE_OBSERVATION
         if (conditional.containsMatchIn(plain) || proofParts(text).size > 1) return Producer.REQUEST_SPECIFIC

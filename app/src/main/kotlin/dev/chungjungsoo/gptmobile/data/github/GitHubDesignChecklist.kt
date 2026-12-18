@@ -221,8 +221,9 @@ object GitHubDesignChecklist {
             if (feature.paths.isNotEmpty()) append(" Paths to inspect: ").append(feature.paths.joinToString(", "))
             if (feature.issues.isNotEmpty()) append(" Issues: ").append(feature.issues.joinToString(", "))
             append('\n')
+            GitHubDesignVerification.criteria(state.design, feature).forEach { append("- ").append(it).append('\n') }
         }
         append("Excluded optional features: ").append(state.design.features.filterNot { it.id in state.selected }.joinToString(", ") { it.id })
-        append(". Respect exclusions. Use the existing workflow, verify each feature with observed tests, and report remaining work and evidence.")
+        append(". Respect exclusions. Preserve each Implement design criterion line verbatim as a required acceptance criterion. Use the existing workflow, verify each feature with observed tests, and report remaining work and evidence.")
     }
 }

@@ -72,7 +72,7 @@ internal object GitHubRunAcceptance {
     }
 
     /** Called only with the authoritative verdict returned after its durable delivery checkpoint. */
-    fun capture(report: JsonObject, runId: String, fence: Long, chatId: Int, messageId: Int): JsonObject {
+    fun capture(report: JsonObject, runId: String, fence: Long, chatId: Int, messageId: Int, designRequest: String? = null): JsonObject {
         val acceptance = report["acceptance_ledger"] as? JsonObject
         val execution = report["execution_ledger"] as? JsonObject
         val criteria = (acceptance?.get("requirements") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -177,6 +177,8 @@ internal object GitHubRunAcceptance {
             val provenance = report["verdict_evidence_provenance"] as? JsonObject
             if (provenance?.get("run_id") == JsonPrimitive(runId)) put("verdict_evidence_provenance", provenance)
             if (pages != null) put("diagnostic_pages", JsonArray(pages))
+            val designProofs = GitHubDesignVerification.project(report, runId, designRequest)
+            if (designProofs.isNotEmpty()) put("design_criterion_proofs", JsonArray(designProofs.map(::JsonPrimitive)))
         }
     }
 

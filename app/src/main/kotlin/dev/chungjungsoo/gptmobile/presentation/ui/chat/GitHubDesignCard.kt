@@ -32,6 +32,7 @@ import dev.chungjungsoo.gptmobile.data.github.GitHubDesign
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignChecklist
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignFeature
 import dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection
+import dev.chungjungsoo.gptmobile.data.github.GitHubDesignVerification
 import kotlinx.coroutines.launch
 
 /** Each response owns its selection. Loading finishes before edits are enabled. */
@@ -40,7 +41,9 @@ import kotlinx.coroutines.launch
 internal fun GitHubDesignCard(
     design: GitHubDesign,
     storageKey: String,
-    runStatus: String?,
+    run: dev.chungjungsoo.gptmobile.data.database.entity.AgentRun?,
+    response: dev.chungjungsoo.gptmobile.data.database.entity.MessageV2?,
+    loadProof: suspend (String, dev.chungjungsoo.gptmobile.data.database.entity.AgentRun, dev.chungjungsoo.gptmobile.data.database.entity.MessageV2) -> Set<String>,
     learningAllowed: Boolean,
     states: kotlinx.coroutines.flow.StateFlow<Map<String, GitHubDesignSelection>>,
     load: (String, GitHubDesign) -> Unit,
@@ -58,6 +61,11 @@ internal fun GitHubDesignCard(
     var showCustom by remember(storageKey) { mutableStateOf(false) }
     var preview by remember(storageKey) { mutableStateOf(false) }
     var compare by remember(storageKey) { mutableStateOf(false) }
+    var proof by remember(storageKey) { mutableStateOf(emptySet<String>()) }
+    val deliveredResponse = response?.takeIf { run?.completedAt != null }
+    LaunchedEffect(storageKey, run?.runId, run?.ownershipFence, run?.status, deliveredResponse) {
+        proof = if (run != null && deliveredResponse != null) loadProof(storageKey, run, deliveredResponse) else emptySet()
+    }
     LaunchedEffect(storageKey, design) { load(storageKey, design) }
     val current = allStates[storageKey] ?: return
     fun update(next: GitHubDesignSelection) {
@@ -151,12 +159,13 @@ internal fun GitHubDesignCard(
             if (current.submitted.isNotEmpty()) {
                 Text("Implementation requested · ${current.submitted.size} features", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (runStatus == null) "Waiting for a workflow record." else "Workflow status: $runStatus",
+                    if (run == null) "Waiting for a workflow record." else "Workflow status: ${run.status}",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Text("Feature verification is available in the workflow evidence.", style = MaterialTheme.typography.bodySmall)
-                features.filter { it.id in current.submitted }.take(40).forEach {
-                    Text("• ${it.title} · verification pending", style = MaterialTheme.typography.bodySmall)
+                val verified = GitHubDesignVerification.verifiedFeatures(current.design, proof).intersect(current.submitted)
+                Text("${verified.size} of ${current.submitted.size} features verified", style = MaterialTheme.typography.bodySmall)
+                features.filter { it.id in current.submitted }.take(visibleCount).forEach {
+                    Text("• ${it.title} · ${if (it.id in verified) "verified" else "verification pending"}", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (learningAllowed) {

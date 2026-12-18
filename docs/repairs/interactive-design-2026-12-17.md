@@ -22,9 +22,11 @@ chats keep selections in memory.
 
 Implementation requests go through the existing chat execution and permission
 path with selected criteria and exclusions. The card links to observed run
-status when the corresponding user turn and run are available. Individual
-feature verification remains pending until the workflow supplies feature-bound
-proof. A run status alone does not establish acceptance.
+status when the corresponding user turn and run are available. Feature verification uses the protected run acceptance receipt. Each approved
+criterion is bound to its design revision and feature, and requires accepted
+change and validation obligations with linked receipts. The UI checks the run,
+ownership fence, message and response identity. Missing, incomplete or mismatched
+evidence leaves the feature pending. A run status alone does not establish acceptance.
 
 An optional workspace preference setting remembers choices for matching design
 and feature identifiers. Turning it off clears the stored preferences. Revision
@@ -39,3 +41,14 @@ Focused Kotlin tests cover selection constraints, revisions, commands, large
 designs and incomplete output. Android compilation and tests require hosted
 qualification because this environment cannot download the Gradle distribution.
 Host validation is recorded separately from Android qualification.
+
+## Feature verification follow-up
+
+Repository tailscale-signin/GPT_Mobile_AI-improved, base main
+6435462ac6f306d63b720205a9f2aafc33de1e4d, parent PR #2651,
+branch feature/windows-native-benchmark-kit at
+30ac18d13313e6e4d070c0db16d43f086a8f0931.
+
+Intent: project existing run-owned acceptance evidence onto exact approved
+feature criteria, retain proof with the protected run receipt, and render
+verified features only after checking ownership and response identity.

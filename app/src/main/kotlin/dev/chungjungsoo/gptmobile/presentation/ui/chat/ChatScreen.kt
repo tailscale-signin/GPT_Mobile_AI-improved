@@ -464,7 +464,10 @@ private fun ChatScreenContent(
         }.toMap()
         agentRunsById.values.filter { it.chatId == chatRoom.id && it.userMessageId in references }
             .sortedBy { it.createdAt }
-            .associate { references.getValue(it.userMessageId) to it.status }
+            .associate { references.getValue(it.userMessageId) to it }
+    }
+    val designResponses = remember(groupedMessages.assistantMessages) {
+        groupedMessages.assistantMessages.flatten().associateBy { it.id }
     }
     val historyMessageIds = remember(groupedMessages.userMessages) { groupedMessages.userMessages.map { it.id }.toSet() }
     LaunchedEffect(chatRoom.id, githubDecisionScope, featureSettings.conversationIdentities[chatRoom.id], historyMessageIds) {
@@ -1170,6 +1173,8 @@ private fun ChatScreenContent(
                                     designLearningAllowed = !chatRoom.isTemporary && !chatRoom.privacyModeLocked,
                                     gitHubDesignStates = chatViewModel.gitHubDesignStates,
                                     gitHubDesignRuns = designRuns,
+                                    gitHubDesignResponses = designResponses,
+                                    loadGitHubDesignProof = chatViewModel::loadGitHubDesignProof,
                                     loadGitHubDesign = chatViewModel::loadGitHubDesign,
                                     saveGitHubDesign = chatViewModel::saveGitHubDesign,
                                     implementGitHubDesign = chatViewModel::implementGitHubDesign
@@ -2428,7 +2433,9 @@ internal fun ChatMessagePair(
     onContinueClick: () -> Unit = {},
     onActionClick: (String) -> Unit = {},
     designLearningAllowed: Boolean = false,
-    gitHubDesignRuns: Map<String, String> = emptyMap(),
+    gitHubDesignRuns: Map<String, AgentRun> = emptyMap(),
+    gitHubDesignResponses: Map<Int, MessageV2> = emptyMap(),
+    loadGitHubDesignProof: suspend (String, AgentRun, MessageV2) -> Set<String> = { _, _, _ -> emptySet() },
     gitHubDesignStates: kotlinx.coroutines.flow.StateFlow<Map<String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
     loadGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesign) -> Unit = { _, _ -> },
     saveGitHubDesign: (String, dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) -> Unit = { _, _ -> },
@@ -2970,11 +2977,15 @@ internal fun ChatMessagePair(
                 }
                 if (design != null && designWorkspace != null && message.id > 0) {
                     val scopeKey = dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(designWorkspace)
+                    val designKey = "${message.chatId}:$scopeKey:${design.id}"
+                    val designRun = gitHubDesignRuns[designKey]
                     GitHubDesignCard(
                         design = design,
-                        storageKey = "${message.chatId}:$scopeKey:${design.id}",
+                        storageKey = designKey,
                         learningAllowed = designLearningAllowed,
-                        runStatus = gitHubDesignRuns["${message.chatId}:$scopeKey:${design.id}"],
+                        run = designRun,
+                        response = designRun?.let { gitHubDesignResponses[it.assistantMessageId] },
+                        loadProof = loadGitHubDesignProof,
                         states = gitHubDesignStates,
                         load = loadGitHubDesign,
                         save = saveGitHubDesign,

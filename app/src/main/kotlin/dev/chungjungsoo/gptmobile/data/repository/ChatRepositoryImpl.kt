@@ -10975,8 +10975,11 @@ class ChatRepositoryImpl(
         check(owner.currentRunId == runId && owner.ownershipFence == run.ownershipFence && owner.chatId == run.chatId) {
             "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified response no longer owns this message."
         }
+        val designRequest = agentPersistenceDao.recoveryMessage(run.userMessageId)
+            ?.takeIf { it.chatId == run.chatId }?.content
+            ?.takeIf { it.startsWith("Implement the selected GitHub design features") }
         val value = withContext(Dispatchers.Default) {
-            dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.capture(report, runId, run.ownershipFence, run.chatId, run.assistantMessageId)
+            dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.capture(report, runId, run.ownershipFence, run.chatId, run.assistantMessageId, designRequest)
         }
         val key = dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(runId, run.ownershipFence)
         val room = checkNotNull(agentPersistenceDao.getChatRoom(run.chatId)) { "GITHUB_ACCEPTANCE_OWNER_CHANGED: The verified conversation no longer exists." }

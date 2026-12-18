@@ -2343,6 +2343,34 @@ class ChatViewModel @Inject constructor(
         return true
     }
 
+    internal suspend fun loadGitHubDesignProof(
+        key: String,
+        run: dev.chungjungsoo.gptmobile.data.database.entity.AgentRun,
+        response: dev.chungjungsoo.gptmobile.data.database.entity.MessageV2
+    ): Set<String> {
+        val room = _chatRoom.value
+        val workspace = chatToolConfig.value.github ?: return emptySet()
+        val prefix = "${room.id}:${dev.chungjungsoo.gptmobile.data.github.GitHubChatDecisions.workspaceKey(workspace)}:"
+        if (!key.startsWith(prefix) || room.isTemporary || room.privacyModeLocked ||
+            run.chatId != room.id || response.chatId != room.id || run.assistantMessageId != response.id ||
+            response.currentRunId != run.runId || response.ownershipFence != run.ownershipFence
+        ) return emptySet()
+        val request = _groupedMessages.value.userMessages.firstOrNull { it.id == run.userMessageId && it.chatId == room.id } ?: return emptySet()
+        if (request.content.lineSequence().lastOrNull() != "Design tracking: $key") return emptySet()
+        return try {
+            val receipt = diagnosticWorkspace?.protectedSynthesisCheckpoint(
+                dev.chungjungsoo.gptmobile.data.github.GitHubRunAcceptance.key(run.runId, run.ownershipFence)
+            )
+            dev.chungjungsoo.gptmobile.data.github.GitHubDesignVerification.read(
+                receipt, run.runId, run.ownershipFence, room.id, response.id, response.content
+            )
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
     internal fun implementGitHubDesign(key: String, state: dev.chungjungsoo.gptmobile.data.github.GitHubDesignSelection) {
         val room = _chatRoom.value
         val workspace = chatToolConfig.value.github ?: return

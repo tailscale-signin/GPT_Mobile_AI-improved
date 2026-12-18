@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "46ef6248aa334bbbddfe8b815cc35b6a802b9d99b2ef6f4db0b02ba241d62b42",
+  "source_digest": "48aa3449753a27b79bb834341a91b0406f90272d82859f48c3168df3d24d10d0",
   "file_count": 4135,
-  "indexed_line_count": 736577,
+  "indexed_line_count": 736605,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 766,
-      "indexed_line_count": 133998
+      "indexed_line_count": 134026
     },
     {
       "id": "accessibility_and_localization",
@@ -19816,8 +19816,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatProfileDock.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "c448dfbd52ed45dba2b9fb559670c5531e0dbf7dab15de99dcfe1e79a8e7c47a",
-      "indexed_lines": 168
+      "sha256": "2628b2da9dedde401f68a3a555290b6f0439682a95bbaf9df0ea93e014f9da4f",
+      "indexed_lines": 173
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatProfileManagementDialog.kt",
@@ -19872,8 +19872,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreen.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "30dbaf36abe26aff1a9f3bda9a4d01edfbc07592dc0874934346bb55207a1102",
-      "indexed_lines": 4207
+      "sha256": "e65b391a87df5e7489e0ae12220086a3353ba0053a05980862f360d290e6b9d3",
+      "indexed_lines": 4223
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/ChatScreenObservations.kt",
@@ -20012,8 +20012,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedGenerationPreview.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "407b3cdb179c157626f23704d7f8cf385d74ce53e10f2c765a27644fd3fe7680",
-      "indexed_lines": 105
+      "sha256": "78306c1930edf9205c8b4bfd56d428391e2f260ec0f1b65d40d63612d40cdb14",
+      "indexed_lines": 112
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/CombinedMemberToggleRow.kt",

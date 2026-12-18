@@ -129,6 +129,11 @@ internal fun ChatProfileDock(
                         } else {
                             (if (uid == null) combinedLabel else responseLabels[uid]) ?: "Ready"
                         }
+                        val borderColor = when {
+                            failed && combined && uid != null -> colors.outline
+                            active -> colors.primary
+                            else -> colors.secondary.copy(alpha = 0.4f)
+                        }
                         Surface(
                             color = itemColor,
                             contentColor = if (failed && combined && uid != null) {
@@ -143,7 +148,7 @@ internal fun ChatProfileDock(
                             shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(
                                 if (active) 2.dp else 1.dp,
-                                if (failed && combined && uid != null) colors.outline else if (active) colors.primary else colors.secondary.copy(alpha = 0.4f)
+                                borderColor
                             ),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)

@@ -1564,9 +1564,12 @@ private fun ChatScreenContent(
                         } else {
                             emptyList()
                         }
-                        val combinedReady = combined && dockTurn >= 0 && combinedProfileTabsReady(
-                            replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById
-                        )
+                        val combinedReady = combined && dockTurn >= 0 &&
+                            combinedProfileTabsReady(
+                                replies.firstOrNull { it.isCombinedSynthesis() },
+                                frozenProfiles,
+                                agentRunsById
+                            )
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
                             ChatProfileDock(
                                 enabled = enabled,
@@ -2488,9 +2491,12 @@ internal fun ChatMessagePair(
         }
     }
     val hasCombinedTabs = combinedMode && (combinedSynthesisIndex >= 0 || combinedProfiles.isNotEmpty())
-    val combinedTabsReady = combinedMode && combinedProfileTabsReady(
-        assistantMessages.getOrNull(combinedSynthesisIndex), combinedProfiles, agentRunsById
-    )
+    val combinedTabsReady = combinedMode &&
+        combinedProfileTabsReady(
+            assistantMessages.getOrNull(combinedSynthesisIndex),
+            combinedProfiles,
+            agentRunsById
+        )
     val tabProfiles = if (combinedMode) {
         val byUid = combinedProfiles.associateBy { it.uid }
         val failed = combinedProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid }
@@ -2753,7 +2759,13 @@ internal fun ChatMessagePair(
                     .responseProfileSwipe(
                         count = if (combinedMode) (if (combinedTabsReady) combinedProfiles.size + 1 else 1) else enabledPlatformsInChat.size,
                         selected = if (combinedMode) tabProfiles.indexOfFirst { it.uid == selectedProfile?.uid } + 1 else displayPlatformIndex,
-                        select = { next -> if (combinedMode) { if (combinedTabsReady) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid) } else onPlatformClick(messageIndex, next) }
+                        select = { next ->
+                            if (combinedMode) {
+                                if (combinedTabsReady) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid)
+                            } else {
+                                onPlatformClick(messageIndex, next)
+                            }
+                        }
                     )
             ) {
                 if (isCombinedConversation && (combinedStatus == CombinedResponseStatus.GENERATING || combinedStatus == CombinedResponseStatus.PAUSED) && combinedProfiles.isNotEmpty()) {
@@ -2766,8 +2778,12 @@ internal fun ChatMessagePair(
                 if (isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED) {
                     val failure = remember(selectedProfile, agentRunsById, message.content) {
                         combinedProfileFailures(
-                            message.id, message.content, listOfNotNull(selectedProfile.message),
-                            agentRunsById, mapOf(selectedProfile.uid to selectedProfile.name), emptyMap()
+                            message.id,
+                            message.content,
+                            listOfNotNull(selectedProfile.message),
+                            agentRunsById,
+                            mapOf(selectedProfile.uid to selectedProfile.name),
+                            emptyMap()
                         ).firstOrNull()
                     }
                     val details = selectedProfile.message?.effectiveRunId()?.let(agentRunsById::get)?.terminalError

@@ -44,8 +44,11 @@ internal fun CombinedGenerationPreview(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Combined activity", style = MaterialTheme.typography.titleMedium)
         Text(
-            if (synthesizing) "The combined writer is organizing the available findings."
-            else "Profiles are preparing their replies. Findings appear here as they arrive.",
+            if (synthesizing) {
+                "The combined writer is organizing the available findings."
+            } else {
+                "Profiles are preparing their replies. Findings appear here as they arrive."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -53,12 +56,16 @@ internal fun CombinedGenerationPreview(
             key(profile.uid) {
                 val content = profile.message?.content.orEmpty()
                 val excerpt = remember(content, profile.status) {
-                    if (profile.status == CombinedResponseStatus.FAILED) "" else combinedPreviewExcerpt(
-                        dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(
-                            if (profile.status == CombinedResponseStatus.GENERATING) content.takeLast(3500) else content.take(3500)
-                        ),
-                        streaming = profile.status == CombinedResponseStatus.GENERATING
-                    )
+                    if (profile.status == CombinedResponseStatus.FAILED) {
+                        ""
+                    } else {
+                        val streaming = profile.status == CombinedResponseStatus.GENERATING
+                        val bounded = if (streaming) content.takeLast(3500) else content.take(3500)
+                        combinedPreviewExcerpt(
+                            dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(bounded),
+                            streaming = streaming
+                        )
+                    }
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,

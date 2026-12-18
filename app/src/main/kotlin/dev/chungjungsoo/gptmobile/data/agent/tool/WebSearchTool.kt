@@ -359,8 +359,8 @@ class WebSearchTool(
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
         val localFirst = (effort?.sequential == true || effort != null && AuthoritativeSearchEvidence.focusedLookup(request.query)) &&
             config.allowLocalSearch &&
-                config.safeSearch != SearchSafeSearch.STRICT &&
-                config.endpointUrl.isNotBlank()
+            config.safeSearch != SearchSafeSearch.STRICT &&
+            config.endpointUrl.isNotBlank()
         if (localFirst) {
             val results = try {
                 withTimeoutOrNull(2_000) { tryTermuxMcpSearch(request) }

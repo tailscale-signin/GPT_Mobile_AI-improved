@@ -252,9 +252,9 @@ internal class OutputLimitRecoverySession(
                 (
                     isRecoverableStreamFailure(failedEvent.message) ||
                         failedEvent.errorCode in setOf("INCOMPLETE_PROVIDER_STREAM", "STREAM_INTERRUPTED") &&
-                            (answer.isNotBlank() || evidence.isNotEmpty()) ||
+                        (answer.isNotBlank() || evidence.isNotEmpty()) ||
                         failedEvent.progressDeadline?.deadline == "GENERATION_STALLED"
-                ) &&
+                    ) &&
                 transientRetries < 2
             if (failure != null && !limitFailure && !transientFailure) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")

@@ -506,7 +506,9 @@ internal object AppAssistedSearch {
         val discovered = settledReads ?: searchSources(result)
         val discoveredSources = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
             discovered.distinctBy { it["url"] }
-        } else SearchEvidenceContract.distinctEvidence(task, discovered)
+        } else {
+            SearchEvidenceContract.distinctEvidence(task, discovered)
+        }
         val validSources = if (policy?.instant == true) InstantSourceSelection.select(task, discoveredSources) else discoveredSources
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null

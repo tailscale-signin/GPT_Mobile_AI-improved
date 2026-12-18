@@ -581,9 +581,11 @@ class MultiEngineSearchTool(
                     record(index, queuedAttempt(index, ready, false))
                     if (handled.any { terminal(responses[it]) } ||
                         effort?.instant == true &&
-                            evidence.isNotEmpty() ||
+                        evidence.isNotEmpty() ||
                         AuthoritativeSearchEvidence.sufficient(query, evidence)
-                    ) break
+                    ) {
+                        break
+                    }
                 }
                 responses
             } else {

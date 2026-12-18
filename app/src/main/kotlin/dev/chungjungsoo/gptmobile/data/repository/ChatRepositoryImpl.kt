@@ -6545,19 +6545,19 @@ class ChatRepositoryImpl(
                 tools.isNotEmpty(),
                 recovery?.action?.name,
                 dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction(),
-                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens)
+                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens, config?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
             )
         } else if (compact) {
             dev.chungjungsoo.gptmobile.data.context.LocalRequestPrompt.build(platform.systemPrompt, projectInstructions, tools.isNotEmpty(), recovery?.action?.name) +
                 "\n" + dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(task).instruction() +
-                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens) +
+                dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, user?.effectiveContent().orEmpty(), contextTokens, config?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) +
                 dev.chungjungsoo.gptmobile.data.agent.toolStageInstructions(
                     dev.chungjungsoo.gptmobile.data.agent.toolProgressInstructions(githubMode = true, compact = true) + "\nUse the attached schemas and authorized discovery. " +
                         "Read repository guidance and pinned source before edits. Reconcile uncertain writes and cite verification receipts. " +
                         if (tools.any { it.realToolName == "delegate_to_model" }) "Use enabled reviewers for material edits. Only report independent review with a receipt." else ""
                 )
         } else {
-            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled && config?.voiceResponsePolicy == null, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null)
+            buildPrimarySystemPrompt(platform, tools, resolvedTools.isNotEmpty(), localResearch, processingOwnership, synthesisRun, config?.combined, user, contextTokens, quickRepliesEnabled && config?.voiceResponsePolicy == null, projectInstructions, recovery, reviewUnavailable, config?.research?.researchToggle == true, workspace != null, config?.intelligenceEffort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO)
         }
         val prompt = buildString {
             append(core)
@@ -6599,9 +6599,10 @@ class ChatRepositoryImpl(
         taskRecovery: dev.chungjungsoo.gptmobile.data.agent.ResolvedTaskRecovery?,
         reviewedPreparationUnavailable: Boolean,
         researchReport: Boolean,
-        githubMode: Boolean
+        githubMode: Boolean,
+        pro: Boolean
     ): String {
-        val datasetInstruction = dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, latestUser?.effectiveContent().orEmpty(), contextTokens)
+        val datasetInstruction = dev.chungjungsoo.gptmobile.data.model.VisualPreferences.instruction(context, latestUser?.effectiveContent().orEmpty(), contextTokens, pro)
         if (platform.compatibleType == ClientType.FREE && !synthesisRun && !researchReport && !hasTools) {
             return dev.chungjungsoo.gptmobile.data.agent.CurrentRequestContract.from(taskRecovery?.originalRequest ?: latestUser?.content.orEmpty()).instruction() + "\n" + freeTextSystemPrompt(platform.systemPrompt, dev.chungjungsoo.gptmobile.data.agent.CombinedTurnContext.capture(latestUser?.createdAt ?: java.time.Instant.now().epochSecond), projectInstructions) + datasetInstruction + dev.chungjungsoo.gptmobile.data.agent.combinedContributorInstruction(platform, combined)
         }

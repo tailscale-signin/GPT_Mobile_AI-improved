@@ -205,6 +205,17 @@ internal data class AnswerDataset(
                 !Regex("""(?i)\b(?:code|implementation|design plan|how to|example code|chart library|renderer)\b""").containsMatchIn(current)
         }
 
+        fun allowsAutomaticVisuals(task: String): Boolean = !textOnly.containsMatchIn(task.take(4096))
+
+        fun proVisualInstruction(capacity: Int): String = if (capacity < 4096) "" else {
+            "\nFor PRO research, actively look for opportunities to show useful interactive visuals even when the user did not request a chart. " +
+                "When evidence contains comparable numbers, ordered observations or meaningful distributions, include a compact native gptmobile-visual fenced JSON block near the relevant finding. " +
+                "Use bars for same-unit comparisons, version 2 line for ordered trends, or distribution for parts of a stated whole. " +
+                "Example structure only: {\"version\":1,\"type\":\"bars\",\"title\":\"Comparison\",\"columns\":[\"Category\",\"Value\"],\"rows\":[[\"A\",\"12\"],[\"B\",\"15\"]]}. " +
+                "Replace every example value with verified source data. Include source URLs and scope, dates and units where available. Label estimates and projections. " +
+                "Use separate visuals for different units. Never invent numbers, imply causation or chart unsupported speculation. Explain the finding in prose. Respect explicit format and brevity requests."
+        }
+
         fun isVisualFence(language: String?): Boolean = language?.trim()?.lowercase(java.util.Locale.ROOT) in setOf("gpt-ui", "gptmobile-visual")
 
         fun number(text: String): BigDecimal? = text.takeIf(numericLiteral::matches)?.toBigDecimalOrNull()

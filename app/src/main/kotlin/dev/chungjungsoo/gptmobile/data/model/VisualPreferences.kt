@@ -24,24 +24,27 @@ internal object VisualPreferences {
     fun store(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("visual_intelligence", Context.MODE_PRIVATE)
     fun enabled(store: SharedPreferences, key: String): Boolean = store.getBoolean(key, key != "haptics")
 
-    fun instruction(context: Context, request: String, capacity: Int): String {
+    fun instruction(context: Context, request: String, capacity: Int, pro: Boolean = false): String {
         val store = store(context)
         val explicit = AnswerDataset.requiresGraph(request)
         if (!explicit && !enabled(store, "automatic")) return ""
         val base = AnswerDataset.instruction(request, capacity)
+        val proVisual = if (pro && !explicit && enabled(store, "preferGraphs") &&
+            AnswerDataset.allowsAutomaticVisuals(request) && store.getString("frequency", "Adaptive") != "Minimal"
+        ) AnswerDataset.proVisualInstruction(capacity) else ""
         val verification = if (enabled(store, "verification") && capacity >= 4096) {
             "\nRecalculate differences and percentages from the displayed values, state denominators and units, and preserve study populations and uncertainty. Label estimates and conflicts."
         } else {
             ""
         }
         if (explicit) return base + VisualIntentPlanner.instruction(request) + verification
-        if (base.isBlank()) return base
+        if (base.isBlank()) return proVisual
         val frequency = store.getString("frequency", "Adaptive")
         return when {
             frequency == "Minimal" -> ""
-            frequency == "Rich" && capacity >= 4096 -> base + "\nWhen supported by the evidence, prefer an interactive chart or comparison dashboard. Use separate compact visual blocks for distinct units."
+            frequency == "Rich" && capacity >= 4096 -> base + proVisual + "\nWhen supported by the evidence, prefer an interactive chart or comparison dashboard. Use separate compact visual blocks for distinct units."
             !enabled(store, "preferGraphs") -> base
-            else -> base + VisualIntentPlanner.instruction(request) + verification + "\nChoose line for ordered trends, grouped bars for comparisons and distribution for parts of a whole. Use prose when data is insufficient."
+            else -> base + proVisual + VisualIntentPlanner.instruction(request) + verification + "\nChoose line for ordered trends, grouped bars for comparisons and distribution for parts of a whole. Use prose when data is insufficient."
         }
     }
 }

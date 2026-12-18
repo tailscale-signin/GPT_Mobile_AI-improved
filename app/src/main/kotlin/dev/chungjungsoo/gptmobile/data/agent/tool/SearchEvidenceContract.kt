@@ -130,7 +130,7 @@ internal data class SearchEvidenceContract(
     }
 
     val discoveryDirections: List<String> = when (effort) {
-        IntelligenceEffort.PRO -> ClaimEvidenceGraph.directions(task)
+        IntelligenceEffort.PRO -> ProResearchPresentation.directions(task, ClaimEvidenceGraph.directions(task))
         IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(3)
         IntelligenceEffort.BALANCED -> ClaimEvidenceGraph.directions(task).take(1)
         else -> emptyList()
@@ -194,6 +194,7 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
+        if (effort == IntelligenceEffort.PRO) append(ProResearchPresentation.guidance(task))
         if (discoveryDirections.isNotEmpty()) {
             append("Lead with the direct answer. Develop all material, distinct findings supported by the retained passages. Include documented prior history, dated events, relevant symptoms or conditions, later investigations, corrections, consequences and remaining questions when applicable. Attribute reported claims to their sources. Separate observed history from proven causes. Do not infer warning signs or causation from a later outcome. Respect explicit brevity. Never count syndicated versions, translations or the same statement as independent confirmation. ")
         }

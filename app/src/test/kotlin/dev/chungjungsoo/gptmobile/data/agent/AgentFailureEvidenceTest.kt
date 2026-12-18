@@ -22,6 +22,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AgentFailureEvidenceTest {
+    @Test fun gatewayReservationFailureRetainsLocalNonDispatchEvidence() {
+        val failure = IllegalStateException("wrapped", dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure())
+        val event = requireNotNull(AgentFailureEvidence.exception(failure))
+        assertEquals("LOCAL_STORAGE_FAILURE", event.errorCode)
+        assertEquals(JsonPrimitive(false), event.failureDetails?.get("dispatched"))
+        assertEquals(JsonPrimitive("NO"), event.failureDetails?.get("remote_acceptance"))
+    }
+
     @Test fun wrappedRecoveryFailureKeepsItsOriginalInterruptionAndRefusesReplay() {
         val original = buildJsonObject {
             put("invocation_id", "original-invocation")

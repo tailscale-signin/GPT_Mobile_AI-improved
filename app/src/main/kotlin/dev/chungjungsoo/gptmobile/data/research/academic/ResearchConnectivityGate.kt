@@ -81,7 +81,9 @@ internal class ResearchConnectivityGate(private val now: () -> Long = { System.n
         if (blockedUntil == 0L) failedHosts.entries.removeAll { time - it.value > WINDOW }
         failedHosts[key] = time
         trim(failedHosts)
-        if (failedHosts.size >= 2) {
+        // Requests already in flight can fail after the circuit opens. Do not
+        // extend the recovery window for each of those failures.
+        if (failedHosts.size >= 2 && (time >= blockedUntil || probeLease != null)) {
             blockedUntil = time + backoff
             backoff = (backoff * 2).coerceAtMost(120_000L)
         }

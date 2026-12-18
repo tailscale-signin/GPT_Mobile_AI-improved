@@ -143,6 +143,10 @@ internal class ResearchModelCoordinator(
 
     @Volatile private var authorizationStopped = false
     private val rejectedRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // An optional local worker that failed admission cannot help later stages
+    // of this run. A new coordinator rechecks readiness on the next run.
+    private val unavailableLocalModels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private fun localIdentity(target: ResearchModelEndpoint) = "${target.profileUid}:${target.modelKey}"
     private val stageTraces = java.util.concurrent.ConcurrentHashMap<String, ResearchStageTrace>()
     private val successfulStages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val incompleteStages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -246,6 +250,7 @@ internal class ResearchModelCoordinator(
         val deferred = mutableListOf<dev.chungjungsoo.gptmobile.data.network.ProviderLimitDecision>()
         for (target in candidates) {
             if (!stillEnabled()) return null
+            if (target.local && localIdentity(target) in unavailableLocalModels) continue
             val previousRoute = selectedRoutes.put(stage, target.profileUid)
             val routeChanged = previousRoute != null && previousRoute != target.profileUid
             val event = ResearchModelEvent(UUID.randomUUID().toString(), stage.name, target.profileUid, target.model, target.local, "QUEUED", wallClock(), inputTokensEstimate = dev.chungjungsoo.gptmobile.data.context.ContextBudgetService.estimate(prompt), requestDigest = researchHash("${runCatching { target.requestBudget(cap) }.getOrNull()}:$cap:$prompt"))
@@ -348,6 +353,9 @@ internal class ResearchModelCoordinator(
                 target.admission?.invoke() ?: if (target.available()) ResearchAdmission.ADMITTED else ResearchAdmission.MODEL_NOT_ADMITTED
             } ?: ResearchAdmission.READINESS_TIMEOUT
             if (admission != ResearchAdmission.ADMITTED) {
+                if (target.local && admission in setOf(ResearchAdmission.MODEL_NOT_ADMITTED, ResearchAdmission.MODEL_CAPABILITY_UNAVAILABLE)) {
+                    unavailableLocalModels.add(localIdentity(target))
+                }
                 trace.phase(ResearchTracePhase.ADMISSION, ResearchTraceOutcome.BLOCKED)
                 val limit = if (admission == ResearchAdmission.PROVIDER_COOLDOWN) target.providerLimit?.invoke() else null
                 if (limit?.knownNotAccepted == true) {

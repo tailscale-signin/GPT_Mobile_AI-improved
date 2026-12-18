@@ -35,6 +35,18 @@ class ResearchConnectivityGateTest {
         assertEquals(null, gate.acquire("third.example"))
     }
 
+    @Test fun inFlightFailuresDoNotExtendAnOpenRecoveryWindow() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a", UnknownHostException())
+        gate.failed("b", UnknownHostException())
+        time = 10_000
+        repeat(10) { gate.failed("other-$it", UnknownHostException()) }
+        assertEquals(5_000L, gate.recoveryDelayMillis())
+        time = 15_000
+        assertTrue(gate.available())
+    }
+
     @Test fun distinctDnsFailuresOpenOneRecoveryWindow() {
         var now = 0L
         val gate = ResearchConnectivityGate { now }

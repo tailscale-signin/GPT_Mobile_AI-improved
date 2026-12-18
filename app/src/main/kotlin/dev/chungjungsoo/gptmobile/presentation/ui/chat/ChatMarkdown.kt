@@ -792,27 +792,51 @@ private fun ChatMarkdownContent(
                     }
                 } else {
                     Column {
-                        if (awaitingContent && formattingProgress.isNotEmpty()) {
+                        if (awaitingContent && streaming && content.isNotBlank()) {
+                            // Show the current display text while the Markdown parser prepares
+                            // the same snapshot. Never display provider reasoning here.
+                            val visible = dev.chungjungsoo.gptmobile.data.conversation.ConversationSubject.withoutMetadata(content)
+                            val plain = rememberPrivacyProtectedText(
+                                remember(visible) { AnnotatedString(visible) },
+                                sourceText = visible
+                            )
+                            val drawn = contentDrawCallback(
+                                outputTrace.takeIf { visible == content },
+                                remember(visible) { dev.chungjungsoo.gptmobile.data.research.researchHash(visible) },
+                                null
+                            )
                             Text(
-                                "$formattingProgress · ${content.length} characters received",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                plain,
+                                style = answerBodyStyle(),
+                                color = normalTextColor,
+                                modifier = modifier.drawWithContent {
+                                    drawContent()
+                                    if (size.width > 0 && size.height > 0 && visible.isNotBlank()) drawn()
+                                }
+                            )
+                        } else {
+                            if (awaitingContent && formattingProgress.isNotEmpty()) {
+                                Text(
+                                    "$formattingProgress · ${content.length} characters received",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                )
+                            }
+                            Markdown(
+                                markdownState = markdownState,
+                                inlineContent = markdownInlineContent(inlineContent),
+                                annotator = annotator,
+                                components = components,
+                                typography = markdownTextStyle,
+                                animations = animations,
+                                modifier = modifier.then(measurementModifier).drawWithContent {
+                                    drawContent()
+                                    if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
+                                        contentDrawn()
+                                    }
+                                }
                             )
                         }
-                        Markdown(
-                            markdownState = markdownState,
-                            inlineContent = markdownInlineContent(inlineContent),
-                            annotator = annotator,
-                            components = components,
-                            typography = markdownTextStyle,
-                            animations = animations,
-                            modifier = modifier.then(measurementModifier).drawWithContent {
-                                drawContent()
-                                if (size.width > 0 && size.height > 0 && interactionOwner.accepts(renderedDigest) && !awaitingContent && parserState is MarkdownParseState.Success && combinedMarkdown.isNotBlank()) {
-                                    contentDrawn()
-                                }
-                            }
-                        )
                     }
                 }
             }

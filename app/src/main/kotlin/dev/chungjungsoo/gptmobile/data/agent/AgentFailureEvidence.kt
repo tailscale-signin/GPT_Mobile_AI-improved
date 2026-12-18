@@ -70,6 +70,22 @@ internal object AgentFailureEvidence {
     }
 
     private fun directException(error: Throwable, partialOutput: Boolean): ProviderEvent.Failed? {
+        if (error is dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure) {
+            return ProviderEvent.Failed(
+                error.message.orEmpty(),
+                errorCode = "LOCAL_STORAGE_FAILURE",
+                taskOutcome = if (partialOutput) "PARTIAL" else "BLOCKED",
+                failureDetails = buildJsonObject {
+                    put("failed_stage", "local_reservation")
+                    put("failure_origin", "APPLICATION")
+                    put("dispatched", false)
+                    put("remote_acceptance", "NO")
+                    put("request_replay_allowed", false)
+                    put("retryable", false)
+                    put("partial_output_preserved", partialOutput)
+                }
+            )
+        }
         if (error is ProviderRecoveryFailure) return error.event()
         if (error is dev.chungjungsoo.gptmobile.data.workspace.WorkspaceEvidenceConflict) return error.event()
         if (error is GitHubTargetSelectionRequired) {

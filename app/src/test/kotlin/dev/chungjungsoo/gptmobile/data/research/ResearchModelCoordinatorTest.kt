@@ -124,6 +124,25 @@ class ResearchModelCoordinatorTest {
         }
     }
 
+    @Test fun unavailableLocalWorkerIsCheckedOnceAcrossStagesAndRemoteStillRuns() = runTest {
+        var checks = 0
+        var localGenerations = 0
+        val local = endpoint("local", available = { checks++; false }) {
+            localGenerations++
+            plan
+        }
+        val remote = ResearchModelEndpoint("remote", "remote", "remote", false, { true }) { stage, _, _ ->
+            ResearchModelReply(if (stage == ResearchModelStage.PLAN) plan else """{"claims":[]}""", "remote")
+        }
+        val coordinator = ResearchModelCoordinator(listOf(local, remote))
+        for (stage in listOf(ResearchModelStage.PLAN, ResearchModelStage.EXTRACT, ResearchModelStage.EXTRACT)) {
+            assertNotNull(coordinator.generate(stage, "source", 256))
+        }
+        assertEquals(1, checks)
+        assertEquals(0, localGenerations)
+        assertEquals(1, coordinator.events.count { it.local })
+    }
+
     @Test fun providerCooldownAdmissionNeverCreatesRunningGeneration() = runTest {
         var attempts = 0
         val endpoint = ResearchModelEndpoint("limited", "model", "route", false, { true }, admission = { ResearchAdmission.PROVIDER_COOLDOWN }) { _, _, _ ->

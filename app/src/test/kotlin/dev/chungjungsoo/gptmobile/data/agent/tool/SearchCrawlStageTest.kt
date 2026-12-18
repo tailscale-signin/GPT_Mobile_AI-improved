@@ -35,6 +35,18 @@ class SearchCrawlStageTest {
     }
     private fun source(url: String) = buildJsonObject { put("url", url) }
 
+    @Test fun `page ranking favors matching titles and excerpts while retaining ties`() {
+        fun lead(title: String, snippet: String) = buildJsonObject {
+            put("title", title)
+            put("snippet", snippet)
+        }
+        val unrelated = lead("Sports news", "A football match")
+        val relevant = lead("Hulk Hogan death", "Medical examiner findings")
+        val excerpt = lead("News", "Hulk Hogan was a wrestler")
+        assertEquals(listOf(relevant, excerpt, unrelated), rankPageCandidates("Is Hulk Hogan dead?", listOf(unrelated, excerpt, relevant)))
+        assertEquals(listOf(unrelated, relevant), rankPageCandidates("the is", listOf(unrelated, relevant)))
+    }
+
     @Test fun `crawling is app owned and never assigns research to a reviewer`() = runTest {
         val calls = mutableListOf<String>()
         val stage = SearchCrawlStage(listOf(crawler(calls)), 2)

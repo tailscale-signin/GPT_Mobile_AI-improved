@@ -52,7 +52,7 @@ internal class SearchCrawlStage(
 
     suspend fun execute(callId: String, sources: List<JsonObject>, query: String = ""): JsonObject = coroutineScope {
         val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        val urls = sources.mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
+        val urls = rankPageCandidates(query, sources).mapNotNull { (it["url"] as? JsonPrimitive)?.contentOrNull }
             .mapNotNull { runCatching { dev.chungjungsoo.gptmobile.data.crawl.CrawlPolicy.url(it) }.getOrNull() }
             .distinctBy(::canonicalSearchUrl).take(minOf(pageLimit, effort?.pages ?: pageLimit))
         val acquisitionOnly = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.crawl.CrawlerAcquisitionOnly] != null
@@ -218,4 +218,21 @@ internal class SearchCrawlStage(
         put("status", "failed")
         put("content", reason)
     }
+}
+
+/** Prefer excerpts and titles that cover the requested subject before spending a page read.
+ * Keep original order on ties and retain unmatched leads for broad research.
+ */
+internal fun rankPageCandidates(query: String, sources: List<JsonObject>): List<JsonObject> {
+    val words = Regex("[\\p{L}\\p{N}]+")
+    val stop = setOf("the", "is", "are", "was", "were", "a", "an", "of", "to", "in", "for", "and", "what", "who", "when", "why", "how", "about", "does", "please")
+    val terms = words.findAll(query.lowercase()).map { it.value }.filter { it !in stop }.toSet()
+    if (terms.isEmpty()) return sources
+    fun fields(source: JsonObject, vararg keys: String) = keys.mapNotNull { (source[it] as? JsonPrimitive)?.contentOrNull }.joinToString(" ").lowercase()
+    fun score(source: JsonObject): Int {
+        val title = words.findAll(fields(source, "title")).map { it.value }.toSet()
+        val excerpt = words.findAll(fields(source, "snippet", "description", "content")).map { it.value }.toSet()
+        return terms.count { it in title } * 3 + terms.count { it in excerpt }
+    }
+    return sources.sortedByDescending(::score)
 }

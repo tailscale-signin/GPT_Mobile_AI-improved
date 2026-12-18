@@ -448,12 +448,13 @@ fun OpponentChatBubble(
                 exit = fadeOut(animationSpec = tween(650))
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = bubbleColor,
-                            shape = RoundedCornerShape(32.dp)
-                        )
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (effectiveExecutionTrace && activityExpanded) {
+                            Modifier.background(bubbleColor, RoundedCornerShape(32.dp))
+                        } else {
+                            Modifier
+                        }
+                    )
                 ) {
                     AnimatedVisibility(
                         visible = effectiveExecutionTrace && activityExpanded && generationTiming != null,
@@ -832,6 +833,15 @@ fun OpponentChatBubble(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
+                if (!isLoading && !isError && !holdGitHubAnswer && displayedText.isNotBlank()) {
+                    IconButton(onClick = onCopyClick) {
+                        Icon(
+                            ImageVector.vectorResource(R.drawable.ic_copy),
+                            contentDescription = stringResource(R.string.copy_text),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 if (!isLoading && showSourceBar) {
                     ChatResponseSources(
                         answer = text,

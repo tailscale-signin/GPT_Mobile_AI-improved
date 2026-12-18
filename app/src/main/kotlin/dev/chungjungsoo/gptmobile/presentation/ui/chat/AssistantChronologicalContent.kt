@@ -148,7 +148,7 @@ internal fun AssistantChronologicalContent(
         sourceItems.any {
             it.type == AssistantTimelineItemType.TEXT && it.content.isNotEmpty() && ResponseSourceAppearance.isGateway(it.responseSource)
         }
-    CompositionLocalProvider(LocalAnswerSurface provides responseSurface) {
+    CompositionLocalProvider(LocalAnswerSurface provides responseSurface, LocalCompleteMarkdownContent provides true) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             if (responseIcon != null || effectiveExecutionTrace || isLoading && !progressLivesInHeader) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,13 +254,11 @@ internal fun AssistantChronologicalContent(
                                         } else {
                                             if (requiresPagedAssistantResponse(response.length)) {
                                                 BoundedInlineAssistantDocument("$answerIdentity:$rendererIndex", response, combinedWording, proseColor, preparedTrace?.copy(partId = "$index"), articleCards, streaming = isLoading)
-                                            } else if (isLoading) {
-                                                ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = true, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
                                             } else {
-                                                if (!splitForPassageIndicators && !debugSettings.researchFeature.articleCards) {
+                                                if (isLoading || !splitForPassageIndicators && !debugSettings.researchFeature.articleCards) {
                                                     // Standard and Combined replies without citation cards use
                                                     // one Markdown tree: no paragraph splitting or extra work.
-                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = false, modifier = Modifier.padding(vertical = 8.dp))
+                                                    ChatMarkdown(adaptiveAnswerLength = totalAnswerLength, wording = combinedWording, outputTrace = preparedTrace?.copy(partId = "$index"), proseColor = proseColor, memoryValues = recalledSources.map { it.value }, content = response, contentIdentity = "$answerIdentity:$rendererIndex", streaming = isLoading, animateStreaming = animateResponse, modifier = Modifier.padding(vertical = 8.dp))
                                                 } else {
                                                     val prepared by produceState<PreparedResearchBlocks?>(null, response, splitForPassageIndicators) {
                                                         value = withContext(Dispatchers.Default) {

@@ -129,7 +129,7 @@ data class ResearchDeliveryPacket(
                         put("claims", JsonArray(claimsFor(source).map { it.json() }))
                         if (!minimalMetadata) put("validatedStudyFields", studyFieldsFor(source))
                         // Never split an extracted claim from its quote or its citation.
-                        put("unreviewedPassage", if (claimsFor(source).isEmpty()) (passageExcerpts[source.id] ?: source.passage.take(2400)) else "")
+                        put("unreviewedPassage", passageExcerpts[source.id] ?: source.passage.take(2400))
                     }
                 }
             )
@@ -264,7 +264,7 @@ data class ResearchDeliveryPacket(
                 // Fixed metadata can leave less than 150 characters at the smallest accepted
                 // handoff budget. Keep a whole captured quote before dropping its source; never
                 // truncate the quote itself, alter its capture identity or enlarge the budget.
-                val excerptLimits = listOf(2400, 1200, 600, 300, 150) + listOfNotNull(firstQuote?.length?.takeIf { it in 20 until 150 })
+                val excerptLimits = (if (detail == ResearchReportDetail.COMPREHENSIVE) listOf(6000, 3600) else emptyList()) + listOf(2400, 1200, 600, 300, 150) + listOfNotNull(firstQuote?.length?.takeIf { it in 20 until 150 })
                 for (excerptLimit in excerptLimits) {
                     val start = firstQuote?.let { source.passage.indexOf(it).coerceAtLeast(0) } ?: 0
                     val excerpt = source.passage.substring(start).take(excerptLimit).let {

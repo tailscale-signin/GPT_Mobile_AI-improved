@@ -99,8 +99,8 @@ class AdaptiveWebSearchTest {
 
     @Test fun workingWindowsAndOutputCeilingsScaleAndRespectHardLimits() {
         val levels = IntelligenceEffort.entries
-        assertEquals(listOf(3, 8, 20, 40, 100), levels.map { it.budget.results })
-        assertEquals(listOf(3, 5, 16, 32, 64), levels.map { it.ordinaryToolCalls })
+        assertEquals(listOf(8, 8, 20, 40, 100), levels.map { it.budget.results })
+        assertEquals(listOf(3, 5, 16, 32, 256), levels.map { it.ordinaryToolCalls })
         assertEquals(listOf(4096, 8192, 16384, 32768, 65536), levels.map { it.budget.generation(1048576, 0, 64).first })
         assertEquals(listOf(768, 1536, 4096, 8192, 16384), levels.map { it.budget.generation(1048576, 0, 64).second })
         for (level in levels) {

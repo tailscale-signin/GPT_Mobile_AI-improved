@@ -36,6 +36,7 @@ internal data class SearchEvidenceContract(
             val discover = pro && ClaimEvidenceGraph.directions(task).isNotEmpty()
             val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
+                effort == IntelligenceEffort.INSTANT -> 1
                 discover && !broad -> 2
                 elevated && !deep -> 1
                 corroboratedLookup -> 0
@@ -53,7 +54,7 @@ internal data class SearchEvidenceContract(
                 policy?.sources ?: 5,
                 when (effort) {
                     IntelligenceEffort.DEEP -> 2400
-                    IntelligenceEffort.PRO -> 3600
+                    IntelligenceEffort.PRO -> 12000
                     else -> 1600
                 },
                 target,
@@ -154,6 +155,9 @@ internal data class SearchEvidenceContract(
         val reasons = buildList {
             if (sources.isEmpty()) add("NO_SOURCES")
             if (distinctPages < minimumPageReads) add("PAGE_EVIDENCE_MISSING")
+            if (effort == IntelligenceEffort.INSTANT && distinctPages > 0 && !InstantSourceSelection.enough(task, sources)) {
+                add("RELEVANT_PAGE_EVIDENCE_MISSING")
+            }
             if (requiresCorroboration && supportedPublishers(sources) < 2) add("CORROBORATING_PUBLISHER_MISSING")
             if (requiresCorroboration &&
                 minimumPageReads >= 2 &&
@@ -200,5 +204,56 @@ internal data class SearchEvidenceContract(
             append("State a relevant limitation when the retained evidence cannot support the requested fact; do not describe the answer as independently verified. ")
         }
         append("Acquisition completion is not factual verification.\n")
+    }
+}
+
+/** Select one publisher for a quick lookup. Search results are discovery leads;
+ * only the selected site's pages are opened. Explicit verification still reports
+ * missing independent evidence through the normal evidence contract.
+ */
+internal object InstantSourceSelection {
+    private val news = Regex("""(?i)\b(?:news|breaking|today|latest|died|dead|alive|election)\b""")
+    private val newsHosts = setOf("reuters.com", "apnews.com", "bbc.com", "cbc.ca")
+    private val terms = Regex("""[\p{L}\p{N}]{3,}""")
+    private val stop = setOf("what", "when", "where", "which", "how", "why", "the", "and", "for", "does", "is", "are", "about", "latest", "current", "today", "verify", "whether")
+
+    fun host(source: JsonObject): String? = runCatching {
+        val uri = URI((source["url"] as? JsonPrimitive)?.content.orEmpty())
+        uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.")?.removeSuffix(".")
+            ?.takeIf { uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") && uri.userInfo == null }
+    }.getOrNull()
+
+    fun enough(task: String, sources: List<JsonObject>): Boolean {
+        val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
+        if (query.isEmpty() || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
+        return sources.any { source ->
+            val page = (source["pageText"] as? JsonPrimitive)?.content.orEmpty()
+            val words = terms.findAll(page.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            page.length >= 40 && query.count { it in words } >= minOf(2, query.size)
+        }
+    }
+
+    fun select(task: String, sources: List<JsonObject>): List<JsonObject> {
+        val query = terms.findAll(task.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
+        val official = AuthoritativeSearchEvidence.preferredDomains(task)
+        fun matches(host: String, domain: String) = host == domain || host.endsWith(".$domain")
+        fun score(source: JsonObject): Int {
+            val host = host(source) ?: return Int.MIN_VALUE
+            val text = listOf("title", "snippet").joinToString(" ") { (source[it] as? JsonPrimitive)?.content.orEmpty() }
+            val words = terms.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toSet()
+            val relevance = query.count { it in words }
+            if (relevance == 0 && query.isNotEmpty()) return 0
+            val authority = when {
+                official.any { matches(host, it) } -> 30
+                news.containsMatchIn(task) && newsHosts.any { matches(host, it) } -> 25
+                matches(host, "wikipedia.org") && !news.containsMatchIn(task) -> 20
+                else -> 0
+            }
+            return relevance * 10 + authority + if (text.length >= 64) 2 else 0
+        }
+        val ranked = sources.take(100).filter { host(it) != null }.sortedByDescending(::score)
+        val selected = ranked.firstOrNull() ?: return emptyList()
+        val publisher = host(selected)
+        return ranked.filter { host(it) == publisher }
     }
 }

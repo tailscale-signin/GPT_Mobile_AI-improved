@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1abe3fc32f77363be3cf783219541a6d86de444063fb1643329ef15441b9104a",
+  "source_digest": "08d31f1f82430a30dfe3bdc0137caccb96a637da876d2ad023deadb170a19a4c",
   "file_count": 4132,
-  "indexed_line_count": 736109,
+  "indexed_line_count": 736205,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 128,
-      "indexed_line_count": 31233
+      "indexed_line_count": 31256
     },
     {
       "id": "mcp_plugins",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 17244
+      "indexed_line_count": 17317
     },
     {
       "id": "diagnostics_and_export",
@@ -2071,14 +2071,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "a07145b29f4bca3101597c9e3e595124543ac2f8d3b878e673f61841397c9d5c",
+      "sha256": "14cb97cb63cbb5d00b07845d644c54f7b507cf102bf2d5c93d1ec0b572a05b74",
       "indexed_lines": 149
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "cdb86f08998b1e1b68d0e8496a5e90821ae94f1132cba7dae80cac932074660f",
+      "sha256": "0da8bcd5e23d42e3dac6beebcf1983fe0f9592b72e3f34fc389522e2163374dc",
       "indexed_lines": 292
     },
     {
@@ -3415,7 +3415,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/ClaimEvidenceGraph.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "00b5d6fc5c669f2f1124bf2ba2428daa36b0f741bf3375bc7ad2c2d0b55e68cc",
+      "sha256": "9fd7804f654fdb89ec9a02447d8a5211667c18b7f8895e9d224d4b139ca4febe",
       "indexed_lines": 165
     },
     {
@@ -3996,8 +3996,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/MultiEngineSearchTool.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "537a4cd16028951880662fc1436d1a19a05996111ecf3b7d40543153f535aa8b",
-      "indexed_lines": 1023
+      "sha256": "8654c4657a9e7a02b93124ef97f8a652c848b3f0fd8efd043a62b77f39ad5cda",
+      "indexed_lines": 991
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/NativeMarketplaceRecoveryAccess.kt",
@@ -4220,8 +4220,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceContract.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "a5ca241ac9ebee03f6ffe58f34d0faaa2fc4385efb104a850e56aebfba9150e8",
-      "indexed_lines": 204
+      "sha256": "a8e1981d97eb7391f7032f1dfc8b8508ae096ff6ea8c2588af208b5d7b79a5d3",
+      "indexed_lines": 259
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/SearchEvidenceOutcome.kt",
@@ -15553,8 +15553,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "ee87624eedfa7b3116ce5703f5522c5873650546169a8f6e1a64ea104798eaeb",
-      "indexed_lines": 1326
+      "sha256": "f2d2190ada85b62c62a7fa17df62bee5ac539401ea6d37d07477e1c1a1b2828e",
+      "indexed_lines": 1399
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -16323,7 +16323,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/delivery/ResearchDeliveryPacket.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "f98f5933b548c0f4252d0fbc5b39cee1481ffd55deeb09d8ce95f260541ddfc6",
+      "sha256": "6620c37cf8086db267632d04608e0d94d166026ccdaf961bf2a6e71abd49e4ea",
       "indexed_lines": 299
     },
     {

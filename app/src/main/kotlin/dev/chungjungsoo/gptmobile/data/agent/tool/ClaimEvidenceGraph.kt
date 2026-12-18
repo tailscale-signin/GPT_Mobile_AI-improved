@@ -58,7 +58,7 @@ internal class ClaimEvidenceGraph(task: String) {
             val page = field("pageText")
             val text = page.ifBlank { field("snippet") }
             val titleMatch = termsOf(field("title").take(300)).count { it in subject }
-            for (sentence in PassageSelection.sentences(text.take(4000)).take(16)) {
+            for (sentence in PassageSelection.sentences(text.take(12000)).take(64)) {
                 val words = termsOf(sentence)
                 val hits = words.count { it in subject }
                 if (words.size < 3 || hits == 0 && (page.isEmpty() || titleMatch < 2)) continue

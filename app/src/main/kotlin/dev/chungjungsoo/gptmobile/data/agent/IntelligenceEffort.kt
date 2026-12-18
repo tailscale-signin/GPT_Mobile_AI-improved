@@ -25,11 +25,11 @@ enum class IntelligenceEffort(
 
     internal val budget: EffortBudget
         get() = when (this) {
-            INSTANT -> EffortBudget(2, 3, 1, 4_096, 768, 3_600L, 2, 0)
+            INSTANT -> EffortBudget(2, 8, 3, 4_096, 768, 3_000L, 1, 0)
             FAST -> EffortBudget(3, 8, 2, 8_192, 1_536, 6_000L, 2, 1)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
-            PRO -> EffortBudget(32, 100, 30, 65_536, 16_384, 12_000L, 6, 4)
+            PRO -> EffortBudget(32, 100, 100, 65_536, 16_384, 12_000L, 6, 4)
         }
 
     // Preserve persisted nominal limits for accepted plans. Fresh ordinary chats
@@ -39,7 +39,7 @@ enum class IntelligenceEffort(
         FAST -> 5
         BALANCED -> 16
         DEEP -> 32
-        PRO -> 64
+        PRO -> 256
     }
 
     val targetLabel: String

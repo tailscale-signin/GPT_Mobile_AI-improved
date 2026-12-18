@@ -67,7 +67,7 @@ internal class IntelligenceExecutionPolicy private constructor(
     val id: String = digest(payload().toString())
     val active: Boolean get() = owner == IntelligenceExecutionOwner.ORDINARY && (planningEnabled || reviewPasses > 0)
     val candidateCharacterLimit: Int get() = (outputTokens.toLong() * 6L).coerceIn(4_096L, 65_536L).toInt()
-    val evidenceCharacterLimit: Int get() = if (effort == IntelligenceEffort.PRO) 16_000 else 8_000
+    val evidenceCharacterLimit: Int get() = if (effort == IntelligenceEffort.PRO) 32_000 else 8_000
 
     init {
         require(taskDigest.matches(HASH) && routeDigest.matches(HASH))

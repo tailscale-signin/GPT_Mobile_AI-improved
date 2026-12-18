@@ -388,10 +388,8 @@ class MultiEngineSearchTool(
             // Give a cold engine a realistic first window. A fallback can spend
             // the entire unexpired balance, including time saved by early failure.
             val deadline = if (effort?.instant == true && effort.usedSearches == 0 && order.count { blocked(it) == null } > 1) {
-                (recentPerformance(index)?.latencyMillis?.times(2L) ?: 2_100L).coerceIn(1_900L, 2_300L)
-            } else {
-                engineTimeoutMillis
-            }
+                (recentPerformance(index)?.latencyMillis?.times(2L) ?: 1_800L).coerceIn(900L, 1_800L)
+            } else engineTimeoutMillis
             val allowance = minOf(engineTimeoutMillis, remainingMillis(), deadline)
             val attemptStarted = nanoTime()
             if (allowance <= 0) return failure(id, "timeout", "Search phase deadline reached; other sources remain available.")
@@ -576,43 +574,13 @@ class MultiEngineSearchTool(
                         if (response.result.dispatched) dispatched++
                         evidence += accepted(response)
                     }
-                    val backup = if (effort?.instant == true &&
-                        operationEffect == ToolOperationEffect.READ_ONLY &&
-                        ready.effectiveCount > 0 &&
-                        focusLimit - dispatched >= 2 &&
-                        remainingMillis() > 650L &&
-                        selected[index].tool.executionOwner() == AgentToolExecutionOwner.CLIENT
-                    ) {
-                        order.firstOrNull { it != index && it !in handled && blocked(it) == null }
-                    } else {
-                        null
-                    }
-                    if (backup == null) {
-                        record(index, queuedAttempt(index, ready, false))
-                    } else {
-                        val delay = (recentPerformance(index)?.latencyMillis ?: 480L).coerceIn(250L, 800L)
-                        val startedMembers = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-                        suspend fun run(member: Int, request: Prepared): Response =
-                            queuedAttempt(member, request, false, onDispatch = { startedMembers.add(member) })
-                        val (first, second) = raceReads(
-                            delay,
-                            { run(index, ready) },
-                            { run(backup, prepare(backup, fetchRequest, false)) }
-                        ) { response ->
-                            terminal(response) || AuthoritativeSearchEvidence.sufficient(query, evidence + accepted(response))
-                        }
-                        fun cancelled(member: Int) = failure(
-                            attemptId(member, false),
-                            "superseded",
-                            "Optional read cancelled after sibling completion.",
-                            dispatched = member in startedMembers,
-                            effect = ToolOperationEffect.READ_ONLY,
-                            code = "SEARCH_SUPERSEDED"
-                        )
-                        record(index, first ?: cancelled(index))
-                        if (second != null || backup in startedMembers) record(backup, second ?: cancelled(backup))
-                    }
-                    if (handled.any { terminal(responses[it]) } || AuthoritativeSearchEvidence.sufficient(query, evidence)) break
+                    // Instant uses one physical search at a time. A failed or empty
+                    // provider can be replaced within the original deadline.
+                    record(index, queuedAttempt(index, ready, false))
+                    if (handled.any { terminal(responses[it]) } ||
+                        effort?.instant == true && evidence.isNotEmpty() ||
+                        AuthoritativeSearchEvidence.sufficient(query, evidence)
+                    ) break
                 }
                 responses
             } else {

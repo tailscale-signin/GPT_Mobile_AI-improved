@@ -34,11 +34,33 @@ class SearchEvidenceContractTest {
         for (effort in IntelligenceEffort.entries) {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val discover = effort == IntelligenceEffort.PRO
-            assertEquals(if (discover) 2 else 0, resolved.minimumPageReads)
+            assertEquals(if (discover) 2 else if (effort == IntelligenceEffort.INSTANT) 1 else 0, resolved.minimumPageReads)
             assertEquals(discover, resolved.automaticReview)
             assertEquals(discover, resolved.requiresCorroboration)
         }
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
+    }
+
+    @Test fun instantSelectsOneRelevantPublisherAndRejectsInvalidUrls() {
+        val sources = listOf(
+            source("https://en.wikipedia.org/wiki/Titan", "Titan is the largest moon of Saturn."),
+            source("https://example.org/titan", "Titan is the largest moon of Saturn."),
+            source("https://en.wikipedia.org/wiki/Titan_atmosphere", "Titan has a thick nitrogen atmosphere."),
+            source("https://user@example.org/unsafe", "Titan Saturn")
+        )
+        val selected = InstantSourceSelection.select("What is Titan moon Saturn", sources)
+        assertEquals(2, selected.size)
+        assertTrue(selected.all { InstantSourceSelection.host(it) == "en.wikipedia.org" })
+        assertTrue(InstantSourceSelection.select("Titan", listOf(sources.last())).isEmpty())
+    }
+
+    @Test fun instantReadsOnePageAndDoesNotClaimIndependentVerification() {
+        val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71."))
+        val contract = contract(IntelligenceEffort.INSTANT, "Verify whether Orion Example is dead", sources)
+        assertEquals(1, contract.minimumPageReads)
+        assertFalse(contract.acquisitionReady(sources))
+        val page = JsonObject(sources.first() + ("pageText" to JsonPrimitive("Orion Example has died at age 71.")))
+        assertTrue(contract.assess(listOf(page)).unresolvedReasons.contains("CORROBORATING_PUBLISHER_MISSING"))
     }
 
     @Test fun sourceHealthRetainsObservedOutcomesAndDropsUnrecognizedText() {
@@ -78,7 +100,7 @@ class SearchEvidenceContractTest {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
-            assertEquals(effort.title, effort != IntelligenceEffort.PRO, contract.acquisitionReady(sources))
+            assertEquals(effort.title, effort != IntelligenceEffort.PRO && effort != IntelligenceEffort.INSTANT, contract.acquisitionReady(sources))
             assertEquals(effort.title, effort == IntelligenceEffort.PRO, contract.shouldSeekCorroboration(sources))
         }
     }

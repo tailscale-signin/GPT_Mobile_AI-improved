@@ -9,6 +9,7 @@ import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
 import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
+import dev.chungjungsoo.gptmobile.data.agent.tool.InstantSourceSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
 import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
@@ -30,6 +31,13 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -92,7 +100,7 @@ internal object AppAssistedSearch {
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.FAST -> 4800
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED -> 8000
             dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP -> 14_000
-            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 22_000
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO -> 48_000
             null -> 6000
         }
         return minOf(target, availableBytes.coerceAtLeast(0) / 3)
@@ -409,10 +417,11 @@ internal object AppAssistedSearch {
                 // evidence. Never use this path for disabled or unbound tools.
                 val retained = if (policy != null && cacheAccess != null) retainedEvidence(cacheAccess, task) else null
                 if (retained != null && policy != null) {
-                    val contract = SearchEvidenceContract.resolve(task, policy, retained.sources)
-                    val receipt = contract.assess(retained.sources, stopReason = "RETAINED_SOURCE_EVIDENCE")
+                    val retainedSources = if (policy.instant) InstantSourceSelection.select(task, retained.sources) else retained.sources
+                    val contract = SearchEvidenceContract.resolve(task, policy, retainedSources)
+                    val receipt = contract.assess(retainedSources, stopReason = "RETAINED_SOURCE_EVIDENCE")
                     val guidance = contract.guidance(receipt)
-                    val packet = compactEvidenceResult(task, retained.sources, maxCharacters - guidance.length, contract.sourceLimit)
+                    val packet = compactEvidenceResult(task, retainedSources, maxCharacters - guidance.length, contract.sourceLimit)
                     if (packet is EvidenceCompaction.Ready) {
                         val evidence = guidance + packet.packet
                         policy.reused(retained.dispatches)
@@ -494,7 +503,11 @@ internal object AppAssistedSearch {
         trace.finish(call, result)?.let { emit(it) }
         policy?.observedSources(searchProviderPayload(searchPayload(result)))
         val settledReads = settledReadEvidence.sourcesFor(result)
-        val validSources = SearchEvidenceContract.distinctEvidence(task, settledReads ?: searchSources(result))
+        val discovered = settledReads ?: searchSources(result)
+        val discoveredSources = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+            discovered.distinctBy { it["url"] }
+        } else SearchEvidenceContract.distinctEvidence(task, discovered)
+        val validSources = if (policy?.instant == true) InstantSourceSelection.select(task, discoveredSources) else discoveredSources
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
         val discovery = contract.discoveryDirections.isNotEmpty()
@@ -519,6 +532,7 @@ internal object AppAssistedSearch {
         }
         val review = if (reconciliation == null &&
             policy != null &&
+            !policy.instant &&
             contract.automaticReview &&
             validSources.isNotEmpty() &&
             !result.isError &&
@@ -579,7 +593,7 @@ internal object AppAssistedSearch {
                     }
                 }
             }
-            val graph = if (discovery) ClaimEvidenceGraph(task).apply { add(sources) } else null
+            val graph = if (discovery || policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) ClaimEvidenceGraph(task).apply { add(sources) } else null
             // Unresolved conflicts in acquired pages must not accelerate a later turn.
             if (graph != null && graph.conflicts > 0 && cacheAccess != null) {
                 val key = cacheAccess.key(task)
@@ -633,8 +647,11 @@ internal object AppAssistedSearch {
                 }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length, contract.sourceLimit, graph)) {
-                is EvidenceCompaction.Ready -> (guidance + compacted.packet).also { state?.preparedEvidence = it }
+            val deliveryGuidance = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+                "Use the available space to explain distinct relevant findings across the collected passages. Include specifics, dates, quantities, limitations and disagreements where supported. Cite each finding and avoid repeating the same claim.\n"
+            } else ""
+            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length - deliveryGuidance.length, contract.sourceLimit, graph)) {
+                is EvidenceCompaction.Ready -> (guidance + deliveryGuidance + compacted.packet).also { state?.preparedEvidence = it }
                 EvidenceCompaction.InsufficientCapacity -> {
                     state?.cachedStatus = null
                     state?.preparedEvidence = ""
@@ -681,10 +698,12 @@ internal object AppAssistedSearch {
         } else {
             (ranked.take(1) + AuthoritativeSearchEvidence.prioritize(task, review.sources).take(3) + ranked + review.sources).distinctBy { it["url"] }
         }
-        val usable = SearchEvidenceContract.distinctEvidence(task, combinedSources).take(contract.sourceLimit)
+        val usable = if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
+            combinedSources.distinctBy { it["url"] }.take(contract.sourceLimit)
+        } else SearchEvidenceContract.distinctEvidence(task, combinedSources).take(contract.sourceLimit)
         val reader = pageReaders.firstOrNull { it.realToolName == "read_url" && it.connectionUid == null }
         val readingBlocked = reconciliation != null || result.toolCallBudgetExhausted || result.outputBudgetExhausted || result.combinedWorkBudgetExhausted || review.budgetExhausted
-        val readLimit = if (reader == null || readingBlocked || contract.acquisitionReady(usable)) 0 else minOf(usable.size, contract.pageLimit, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
+        val readLimit = if (reader == null || readingBlocked || contract.acquisitionReady(usable) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) 0 else minOf(usable.size, contract.pageLimit, (policy?.let { it.pages - it.usedPages } ?: contract.pageLimit).coerceAtLeast(0))
         policy?.plannedPages(readLimit)
         state?.sourceCount = usable.size
         dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_SEARCH_OUTCOME · run=$runId · dispatched=${result.dispatched} · reused=${result.sharedResult} · durationMs=${(System.nanoTime() - retrievalStarted) / 1_000_000L} · sources=${usable.size} · task=${if (usable.isEmpty()) "UNAVAILABLE" else "EVIDENCE_ACQUIRED"}")
@@ -751,9 +770,10 @@ internal object AppAssistedSearch {
             emit(ApiState.Notice("Verification reached this turn's tool budget. Search snippets are retained; optional page enrichment was not started.", true))
             return completedEvidence(usable, "VERIFICATION_BUDGET_EXHAUSTED")
         }
+        // PRO attempts every admitted result even when the previews already suffice.
         // Title-only results caused the local writer to ask the user to read the pages.
         // Only the authorized, budget-bound native reader is invoked; never bypass its policy.
-        if (contract.acquisitionReady(usable)) {
+        if (contract.acquisitionReady(usable) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
             return completedEvidence(usable, "SUFFICIENT_EVIDENCE_PREVIEW")
         }
         // The acquisition owner receives an authorized/budget-bound reader separately.
@@ -784,10 +804,52 @@ internal object AppAssistedSearch {
         policy: AdaptiveWebSearch?,
         trace: ToolTraceSession,
         runId: String,
-        emit: suspend (ApiState) -> Unit
+        emit: suspend (ApiState) -> Unit,
+        indexOffset: Int = 0,
+        traceLock: Mutex? = null,
+        parallel: Boolean = true
     ): Enrichment {
+        if (parallel && policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO && reader != null && readLimit > 1) {
+            emit(ApiState.Notice("PRO is opening up to $readLimit discovered pages.", persistent = false))
+            // Bound concurrent readers while attempting every admitted discovery.
+            // Serialize trace mutations and deliver UI events on the caller context.
+            return coroutineScope {
+                val permits = Semaphore(4)
+                val lock = Mutex()
+                val stopped = java.util.concurrent.atomic.AtomicReference<String?>(null)
+                val events = Array(readLimit) { mutableListOf<ApiState>() }
+                val outcomes = (0 until readLimit).map { index ->
+                    async {
+                        permits.withPermit {
+                            if (stopped.get() != null) return@withPermit null
+                            val outcome = enrichPages(
+                                listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
+                                { events[index].add(it) }, indexOffset + index, lock, false
+                            )
+                            if (outcome.unresolved != null || outcome.reason in setOf("READER_PERMISSION_DENIED", "PAGE_BUDGET_EXHAUSTED", "JAVA_HEAP_PRESSURE")) {
+                                stopped.compareAndSet(null, outcome.reason)
+                            }
+                            outcome
+                        }
+                    }
+                }.awaitAll()
+                events.forEach { batch -> batch.forEach { emit(it) } }
+                val updated = usable.toMutableList()
+                outcomes.forEachIndexed { index, outcome ->
+                    if (outcome != null) updated[index] = outcome.sources.first()
+                }
+                Enrichment(
+                    updated,
+                    outcomes.sumOf { it?.attempts ?: 0 },
+                    stopped.get() ?: "PRO_PAGE_READS_FINISHED",
+                    outcomes.firstNotNullOfOrNull { it?.unresolved },
+                    outcomes.any { it?.leadShown == true }
+                )
+            }
+        }
         val enriched = usable.toMutableList()
         var attemptedReads = 0
+        val instantReadStarted = System.nanoTime()
         var stopReason = if (reader == null) "READER_UNAVAILABLE" else "PAGE_LIMIT_REACHED"
         if (reader != null) {
             val firstPublishers = HashSet<String>()
@@ -802,18 +864,26 @@ internal object AppAssistedSearch {
                 policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
             val pendingReads = ordered.take(readLimit).toMutableList()
             while (pendingReads.isNotEmpty()) {
+                val instantRemaining = if (policy?.instant == true) {
+                    1500L - (System.nanoTime() - instantReadStarted) / 1_000_000L
+                } else Long.MAX_VALUE
+                if (instantRemaining <= 0) {
+                    stopReason = "INSTANT_READ_DEADLINE"
+                    break
+                }
                 val index = pendingReads.removeAt(0)
                 val source = usable[index]
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
                 val readArguments = buildJsonObject { put("url", url) }
-                val readCall = ProviderEvent.ToolCall("$runId:app-read:$index", reader.modelToolName, readArguments)
-                emit(ApiState.ToolCall(trace.start(readCall).sequence))
+                val readCall = ProviderEvent.ToolCall("$runId:app-read:${indexOffset + index}", reader.modelToolName, readArguments)
+                val started = if (traceLock != null) traceLock.withLock { trace.start(readCall) } else trace.start(readCall)
+                emit(ApiState.ToolCall(started.sequence))
                 val pageStarted = System.nanoTime()
                 attemptedReads++
                 val page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
-                            withTimeoutOrNull(if (policy.instant) 850L else policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
+                            withTimeoutOrNull(if (policy.instant) minOf(850L, instantRemaining) else policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
                                 ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
                         }
                     } else {
@@ -824,7 +894,8 @@ internal object AppAssistedSearch {
                 } catch (error: Exception) {
                     AgentToolResult(readCall.callId, ToolResultContent.Text(error.message ?: "Page unavailable"), true)
                 }
-                trace.finish(readCall, page)?.let { emit(it) }
+                val finished = if (traceLock != null) traceLock.withLock { trace.finish(readCall, page) } else trace.finish(readCall, page)
+                finished?.let { emit(it) }
                 dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "APP_PAGE_READ · run=$runId · index=$index · elapsedMs=${(System.nanoTime() - pageStarted) / 1_000_000L} · success=${!page.isError}")
                 if (SearchFailureRecovery.requiresReconciliation(page)) {
                     return Enrichment(enriched, attemptedReads, "RECONCILIATION_REQUIRED", PendingReconciliation(readCall, page, "read_url"), leadShown)
@@ -878,7 +949,7 @@ internal object AppAssistedSearch {
                     stopReason = "READER_PERMISSION_DENIED"
                     break
                 }
-                if (contract.acquisitionReady(enriched)) {
+                if (contract.acquisitionReady(enriched) && policy?.effort != dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) {
                     // Spend at most two more reads on leads that are still adding
                     // useful evidence. Never publish raw scraped text as a finding.
                     if (explore && pendingReads.isNotEmpty() && extraReads < 2) {
@@ -1160,7 +1231,7 @@ internal object AppAssistedSearch {
 
     /** Select whole sentences and retain exact text between adjacent spans. */
     internal fun pageExcerpt(task: String, text: String, maximum: Int = 1600): String {
-        val limit = maximum.coerceIn(0, 4000)
+        val limit = maximum.coerceIn(0, 12000)
         if (limit == 0) return ""
         if (text.length <= limit) return text
         val scanned = text.evidencePrefix(48_000)
@@ -1259,9 +1330,10 @@ internal object AppAssistedSearch {
                 .thenBy { it.index }
         ).take(100)
         val records = mutableListOf<String>()
+        var pagesWritten = 0
         // Reserve room for other acquired pages before spending the entire
         // packet on the first article. A complete passage can exceed its share.
-        val pageTarget = if (graph == null) 0 else minOf(4, sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
+        val pageTarget = if (graph == null) 0 else minOf(sourceLimit, candidates.count { it.value.text("pageText").isNotBlank() })
         var used = header.length
         for ((index, source) in candidates) {
             if (records.size >= sourceLimit) break
@@ -1286,13 +1358,13 @@ internal object AppAssistedSearch {
                 "Title only; page not read."
             } else {
                 val share = if (page != null && graph != null) {
-                    val slots = (pageTarget - records.size).coerceAtLeast(1)
+                    val slots = (pageTarget - pagesWritten).coerceAtLeast(1)
                     ((limit - used) / slots - base.length - prefix.length - partialMarker.length - 2).coerceIn(0, available)
                 } else {
                     available
                 }
                 val selected = if (page != null && share < page.length) graph?.excerpt(url, page, share) else null
-                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 3600 else 800))
+                selected ?: pageExcerpt(task, passage, minOf(share, if (page != null) 12000 else 1200))
                     .ifBlank { pageExcerpt(task, passage, available) }
             }
             // Do not turn a cut sentence into a factual claim, or a long URL into
@@ -1302,6 +1374,7 @@ internal object AppAssistedSearch {
             val record = base + (if (partial) partialMarker else "") + prefix + excerpt + "\n"
             if (used + separator + record.length <= limit) {
                 records += record
+                if (page != null) pagesWritten++
                 used += separator + record.length
             }
         }

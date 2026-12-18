@@ -149,6 +149,31 @@ internal object ToolReconciliationEvidence {
         }
     }
 
+    /** Restore identities for diagnostics without granting permission to dispatch. */
+    fun retainedObservations(recovery: ToolBatchRecoverySnapshot?, replayableRead: (ProviderEvent.ToolCall) -> Boolean): Map<String, JsonObject> {
+        if (recovery == null) return emptyMap()
+        val observations = linkedMapOf<String, JsonObject>()
+        fun retain(call: ProviderEvent.ToolCall, result: AgentToolResult) {
+            val signature = call.name + ":" + ScopedToolGrant.canonicalHash(call.arguments)
+            observations.putIfAbsent(signature, observation(call, result))
+        }
+        val completed = (recovery.completedExchanges + listOfNotNull(recovery.pendingCompletedExchange))
+            .flatMap { it.results }.associateBy { it.callId }
+        recovery.unsettledCalls.filterNot(replayableRead).forEach { call ->
+            val result = completed[call.callId]?.takeIf { requiresReconciliation(it) }
+                ?: ToolResultEnvelope.error(call.callId, "RECONCILIATION_REQUIRED", "The saved operation has no confirmed result.")
+            retain(call, result)
+        }
+        (recovery.completedExchanges + listOfNotNull(recovery.pendingCompletedExchange)).forEach { exchange ->
+            val results = exchange.results.associateBy { it.callId }
+            exchange.calls.forEach { call ->
+                val result = results[call.callId]
+                if (result != null && requiresReconciliation(result, replayableRead(call))) retain(call, result)
+            }
+        }
+        return observations
+    }
+
     fun blocked(callId: String, original: JsonObject): AgentToolResult = ToolResultEnvelope.error(
         callId,
         "RECONCILIATION_REQUIRED",

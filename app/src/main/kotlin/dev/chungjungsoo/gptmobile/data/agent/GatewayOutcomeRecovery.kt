@@ -33,8 +33,13 @@ internal object GatewayOutcomeRecovery {
     fun requiresReconciliation(message: String, errorCode: String? = null): Boolean =
         errorCode.equals(ERROR_CODE, ignoreCase = true) ||
             errorCode.equals(LEGACY_CATEGORY, ignoreCase = true) ||
-            message.contains(ERROR_CODE, ignoreCase = true) ||
-            message.contains(LEGACY_CATEGORY, ignoreCase = true)
+            // Persisted legacy failures start with the code. Quoted source,
+            // tool documentation and provider prose can mention it incidentally.
+            message.trimStart().let { text ->
+                listOf(ERROR_CODE, LEGACY_CATEGORY).any { code ->
+                    text.equals(code, ignoreCase = true) || text.startsWith("$code:", ignoreCase = true)
+                }
+            }
 
     /** Read persisted task identity and receipts; a Resume/Retry descriptor cannot grant replay permission. */
     fun requireTaskReconciled(chatId: Int, sourceMessageId: Int, messages: List<MessageV2>, runs: List<AgentRun>, waitingHandoff: dev.chungjungsoo.gptmobile.data.network.gateway.GatewayContinuationBinding? = null) {

@@ -13,6 +13,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolReconciliationEvidenceTest {
+    @Test fun restoredUnknownCallsRetainIdentityWithoutClaimingDispatch() {
+        val call = ProviderEvent.ToolCall("saved-call", "remote-write", buildJsonObject { put("id", "private") })
+        val snapshot = ToolBatchRecoverySnapshot(
+            pending = listOf(call),
+            dispatchedCount = 0,
+            pendingDispatchedIds = emptySet(),
+            pendingRetainedIds = setOf(call.callId),
+            loadMillis = 0,
+            objectiveMillis = null,
+            objectiveStatus = "NOT_CONFIGURED",
+            unsettledCalls = listOf(call)
+        )
+        val observations = ToolReconciliationEvidence.retainedObservations(snapshot) { false }
+        val evidence = observations.values.single()
+        assertTrue(ToolReconciliationEvidence.matchesOriginal(evidence, call.callId, call.name, call.arguments))
+        assertNull(evidence["reconciliation_original_dispatched"])
+        assertEquals(JsonPrimitive(1), ToolReconciliationEvidence.summary(observations.values)["reconciliation_tracked_operation_count"])
+        assertTrue(ToolReconciliationEvidence.retainedObservations(snapshot) { true }.isEmpty())
+    }
+
+    @Test fun gatewayUncertaintyRequiresACodeOrLeadingLegacyMarker() {
+        assertTrue(GatewayOutcomeRecovery.requiresReconciliation(" GATEWAY_OUTCOME_UNKNOWN: disconnected"))
+        assertTrue(GatewayOutcomeRecovery.requiresReconciliation("provider failed", "REMOTE_OUTCOME_UNKNOWN"))
+        assertFalse(GatewayOutcomeRecovery.requiresReconciliation("Documentation mentions GATEWAY_OUTCOME_UNKNOWN: example"))
+        assertFalse(GatewayOutcomeRecovery.requiresReconciliation("REMOTE_OUTCOME_UNKNOWN_EXTRA: example"))
+    }
+
     @Test fun unsupportedOutcomeCannotSettleAReadAndCompletionRetainsExplicitRecovery() {
         val result = ToolResultEnvelope.error("read", "SOURCE_UNAVAILABLE", "Source unavailable", dispatched = true)
             .copy(executionReceipt = buildJsonObject { put(ObservedExecutionOutcome.FIELD, "unsupported") })

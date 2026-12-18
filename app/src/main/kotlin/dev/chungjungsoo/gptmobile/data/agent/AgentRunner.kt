@@ -366,6 +366,7 @@ class AgentRunner(
         val ciInvestigation = GitHubCiInvestigationRecovery(limits.githubTaskRequest)
         ciInvestigation.restoreAuthorizedHistory(recoveredInvestigationExchanges)
         val state = LoopState(initialExecutableToolByName, initialExposedDefinitions, initialRounds, initialToolCallCount, initialToolMayHaveExecuted, initialRetriedWithoutTools, recovery, retainedUnknownOutcome, diagnosticRunId, limits.githubTaskRequest.orEmpty(), recoveredInvestigationExchanges, savedPageRecoveryMemory)
+        state.unknownOutcomes.putAll(ToolReconciliationEvidence.retainedObservations(recovery) { call -> replayableRead(call, toolByName[call.name]) })
         if (state.restoredCalls.isNotEmpty() && recovery != null) {
             AppLogRecorder.record("Recovery", "TOOL_BATCH_RESTORED · checkpointVersion=1 · pendingCalls=${state.restoredCalls.size} · previouslyDispatched=${state.restoredDispatched.size} · completed=${recovery.completedCount} · failed=${recovery.failedCount} · uncertain=${recovery.unknownCount} · queued=${recovery.queuedCount} · rejected=${recovery.rejectedCount} · snapshotLoadMs=${recovery.loadMillis} · objectiveMs=${recovery.objectiveMillis ?: "none"} · objectiveStatus=${recovery.objectiveStatus} · measurement=checkpoint_load_only")
         }
@@ -2189,7 +2190,9 @@ class AgentRunner(
             emit(
                 AgentRunEvent.Provider(
                     ProviderEvent.Failed(
-                        "RECONCILIATION_REQUIRED: Saved remote operations have uncertain outcomes ($unknownSignatureCount tracked). Inspect their receipts and remote state before continuing; the failed model request did not authorize repeating them.",
+                        "RECONCILIATION_REQUIRED: Saved operations have uncertain outcomes" +
+                            (if (unknownSignatureCount > 0) " ($unknownSignatureCount tracked)" else " (identity unavailable)") +
+                            ". Inspect their receipts and remote state before continuing; the failed model request did not authorize repeating them.",
                         errorCode = "RECONCILIATION_REQUIRED",
                         taskOutcome = "PARTIAL",
                         failureDetails = JsonObject(
@@ -3101,6 +3104,12 @@ class AgentRunner(
             }
         val repeatedReadsRequireFinalization = repeatedReadSuppression &&
             !((limits.githubMode || limits.githubTask) && hasActionableGitHubTools && canReadOtherSources)
+        val researchAllowancesExhausted = !limits.githubTask && !limits.githubMode && limits.combined == null &&
+            kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch] != null &&
+            dev.chungjungsoo.gptmobile.data.agent.tool.SearchAllowanceFinalization.shouldFinalize(
+                exchanges.flatMap { it.results }.map { it.errorCode },
+                allResults
+            )
         val finalResponseReason = when {
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } -> GitHubIntegrationFinalization.Reason.USER_STOP
             combinedWorkBudgetExhausted -> GitHubIntegrationFinalization.Reason.COMBINED_WORK_BUDGET_EXHAUSTED
@@ -3116,6 +3125,7 @@ class AgentRunner(
             else -> null
         }
         val mustFinalize = unavailableCallsOnly ||
+            researchAllowancesExhausted ||
             argumentRepairStalled ||
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } ||
             repeatedReadsRequireFinalization ||
@@ -3129,6 +3139,8 @@ class AgentRunner(
         // Select the notice before suspending. Keeping a single emission site avoids
         // duplicating the coroutine continuation and its live locals for every reason.
         val finalizationNotice = when {
+            researchAllowancesExhausted ->
+                AgentRunEvent.Notice("Search and page allowances are exhausted. Finishing with the evidence already collected.", persistent = false)
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } ->
                 AgentRunEvent.Notice("Stopped at your decision. Retained work is available for review.", persistent = true)
             combinedWorkBudgetExhausted -> {
@@ -3193,6 +3205,7 @@ class AgentRunner(
 
         if (mustFinalize && allResults.isNotEmpty()) {
             allResults[allResults.lastIndex] = when {
+                researchAllowancesExhausted -> appendInstruction(allResults.last(), "Both shared research allowances are exhausted. Answer from retained evidence now. Cite observed sources, identify gaps and avoid unsupported claims. Do not request more tools.")
                 unavailableCallsOnly && repeatLimited -> appendInstruction(allResults.last(), "Repeated identical calls reached their safety limit. This does not establish that GitHub read or write tools are disabled. Report completed work and remaining actions accurately; do not claim edits or commits without successful tool receipts. Finish this response from retained evidence.")
                 unavailableCallsOnly -> appendInstruction(allResults.last(), "These tools are disabled or unavailable. Use successful findings already collected to answer now. Do not request more tools in this response.")
                 argumentRepairStalled -> appendInstruction(allResults.last(), "The same argument constraints remained invalid after the bounded correction attempt. Finish with verified results and identify the unresolved fields from validation_errors. No operation was dispatched for these rejections; do not claim a provider outage or disabled GitHub permissions.")

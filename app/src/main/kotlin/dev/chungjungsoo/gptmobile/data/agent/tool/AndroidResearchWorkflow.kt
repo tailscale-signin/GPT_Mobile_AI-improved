@@ -87,7 +87,7 @@ internal class AndroidResearchWorkflow(
 
     @Volatile private var acquisitionExhausted = false
     private fun collecting(): Boolean = budget.ledger?.tick(monotonicMs()) != false && rootRuntime?.let { runCatching { it.requireAdmission(allowPaused = true) }.isSuccess } != false
-    private fun acquiring(): Boolean = !acquisitionExhausted && collecting() && budget.ledger?.discoveryAllowed() != false
+    private fun acquiring(): Boolean = !acquisitionExhausted && collecting() && budget.ledger?.acquisitionAllowed() != false
     private var rawBytes = 0
 
     private val included = researchDomains(options.includeDomains)

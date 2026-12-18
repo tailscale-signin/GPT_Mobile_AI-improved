@@ -238,7 +238,8 @@ internal class OutputLimitRecoverySession(
                 retainedFailure(ProviderEvent.Failed("OUTPUT_CONTINUATION_NO_VISIBLE_PROGRESS: Two output-limited requests produced negligible visible output. The partial answer and evidence are saved. Check the profile's reasoning and output settings before explicitly retrying."))
                 return@flow
             }
-            val transientFailure = failure != null &&
+            val failedEvent = failure
+            val transientFailure = failedEvent != null &&
                 !limitFailure &&
                 recoverTransientFailures &&
                 // A watchdog expiry with no saved answer or evidence cannot resume anything.
@@ -246,7 +247,11 @@ internal class OutputLimitRecoverySession(
                 (failure?.progressDeadline == null || answer.isNotBlank() || evidence.isNotEmpty()) &&
                 (tools.isEmpty() || continuing) &&
                 pendingCalls.isEmpty() &&
-                (isRecoverableStreamFailure(requireNotNull(failure).message) || failure?.progressDeadline?.deadline == "GENERATION_STALLED") &&
+                failedEvent.providerLimit == null &&
+                failedEvent.failureDetails?.get("request_replay_allowed") != kotlinx.serialization.json.JsonPrimitive(false) &&
+                (isRecoverableStreamFailure(failedEvent.message) ||
+                    failedEvent.errorCode in setOf("INCOMPLETE_PROVIDER_STREAM", "STREAM_INTERRUPTED") && (answer.isNotBlank() || evidence.isNotEmpty()) ||
+                    failedEvent.progressDeadline?.deadline == "GENERATION_STALLED") &&
                 transientRetries < 2
             if (failure != null && !limitFailure && !transientFailure) {
                 saveProgress(answer.toString(), continuations, effectiveOutputCap, if (answer.isNotEmpty()) "PARTIAL" else "FAILED")

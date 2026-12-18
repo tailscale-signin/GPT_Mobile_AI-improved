@@ -327,6 +327,12 @@ class ResearchRunLedger(
 
     @Synchronized fun snapshot() = state
 
+    /** Required source acquisition may use its protected lane after optional discovery stops. */
+    @Synchronized fun acquisitionAllowed(): Boolean = state.limitReason == null &&
+        state.downloaded < minOf(limits.maxDownloadedBytes ?: SAFETY_BYTES, SAFETY_BYTES) &&
+        state.activeMillis < minOf(limits.maxActiveMillis ?: SAFETY_MILLIS, SAFETY_MILLIS) &&
+        AcquisitionLane.entries.any { acquisitionAvailable(it) > 0 }
+
     @Synchronized fun discoveryAllowed(): Boolean = state.limitReason == null &&
         state.physical < minOf(limits.maxRequests ?: SAFETY_REQUESTS, SAFETY_REQUESTS) * 3 / 4 &&
         state.downloaded < minOf(limits.maxDownloadedBytes ?: SAFETY_BYTES, SAFETY_BYTES) * 3 / 4 &&

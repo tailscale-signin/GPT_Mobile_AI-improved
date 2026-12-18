@@ -5,21 +5,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.chungjungsoo.gptmobile.data.agent.CombinedDocumentBlock
@@ -239,11 +246,50 @@ private fun DocumentViewport(
             }
         }
     } else {
-        val state = rememberLazyListState(initialFirstVisibleItemIndex = initialBlock.coerceIn(0, count - 1))
-        LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(viewport).testTag("combined_document")) {
-            items(count = count, key = { "$identity:block:$it" }, contentType = { "answer-block" }) { index ->
-                renderPage(index)
+        // The conversation owns scrolling. Keep off-screen pages as measured
+        // placeholders so archived answers do not retain every Markdown tree.
+        Column(Modifier.fillMaxWidth().testTag("combined_document")) {
+            repeat(count) { index ->
+                key(identity, index) {
+                    VisibleDocumentPage(viewport, index == initialBlock && initialBlock in 1 until count) {
+                        renderPage(index)
+                    }
+                }
             }
+        }
+    }
+}
+
+/** Retain page height while its content is outside the conversation viewport. */
+@Composable
+private fun VisibleDocumentPage(
+    estimatedHeight: androidx.compose.ui.unit.Dp,
+    reveal: Boolean,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    var visible by remember { mutableStateOf(false) }
+    var measuredHeight by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(reveal) {
+        if (reveal) requester.bringIntoView()
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                visible = bounds.width > 0f && bounds.height > 0f
+            }
+    ) {
+        if (visible || reveal) {
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { size ->
+                    measuredHeight = with(density) { size.height.toDp() }
+                }
+            ) { content() }
+        } else {
+            Box(Modifier.fillMaxWidth().height(measuredHeight ?: estimatedHeight))
         }
     }
 }

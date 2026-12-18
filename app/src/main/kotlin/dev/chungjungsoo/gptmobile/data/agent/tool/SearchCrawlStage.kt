@@ -136,18 +136,23 @@ internal class SearchCrawlStage(
     }
 
     private suspend fun read(callId: String, url: String, query: String, acquisitionOnly: Boolean): CapturedPage? {
-        for (reader in crawlers) {
+        val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
+        val deadline = (effort?.timeoutMillis ?: 30_000L).coerceIn(1L, 30_000L)
+        // Divide the page deadline across alternatives so a stalled reader cannot
+        // consume the entire allowance before a healthy reader gets a chance.
+        val candidates = crawlers.take(4)
+        val attemptDeadline = (deadline / candidates.size.coerceAtLeast(1)).coerceAtLeast(1L)
+        for (reader in candidates) {
             if (!stillEnabled()) break
             if (reader.canReuseResult != null && !reusable(reader)) continue
             val baseArguments = crawlerArguments(reader.tool.definition, url) ?: continue
             val managed = reader.connectionUid == null && reader.realToolName == "crawler"
             val arguments = if (managed) JsonObject(baseArguments + ("query" to JsonPrimitive(query.take(4000)))) else baseArguments
-            val effort = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
             // The native reader reserves after validating the URL. Each external reader is a separate attempt.
             val native = reader.connectionUid == null && reader.realToolName in setOf("read_url", "crawler")
             if (!native && effort?.reservePage() == false) break
             val result = try {
-                withTimeoutOrNull(30_000) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
+                withTimeoutOrNull(attemptDeadline) { reader.tool.execute(callId + ":" + reader.modelToolName, arguments) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

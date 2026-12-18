@@ -106,6 +106,17 @@ class ResearchRunLedgerTest {
         }
     }
 
+    @Test fun protectedReadsRemainAvailableAfterOptionalDiscoveryStops() {
+        val ledger = ResearchRunLedger("protected", ResearchUserLimits(maxRequests = 20))
+        ledger.configureAcquisition(4)
+        assertTrue(ledger.charge(physical = 15))
+        assertFalse(ledger.discoveryAllowed())
+        assertTrue(ledger.acquisitionAllowed())
+        assertTrue(ledger.chargeAcquisition(ResearchRunLedger.AcquisitionLane.READ, 1))
+        assertTrue(ledger.charge(physical = 4))
+        assertFalse(ledger.acquisitionAllowed())
+    }
+
     @Test fun sharedSafetyCeilingsSurviveRestoreAndReserveReview() {
         val ledger = ResearchRunLedger("policy", ResearchUserLimits())
         assertTrue(ledger.charge(physical = 1800))

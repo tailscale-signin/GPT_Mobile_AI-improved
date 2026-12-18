@@ -97,6 +97,25 @@ class SearchCrawlStageTest {
         assertTrue(second.isEmpty())
     }
 
+    @Test fun `a stalled reader leaves time for a healthy alternative`() = runTest {
+        val slow = object : AgentTool {
+            override val definition = AgentToolDefinition(
+                "read_url", "Read a page",
+                buildJsonObject { put("properties", buildJsonObject { put("url", buildJsonObject { put("type", "string") }) }) }
+            )
+            override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                kotlinx.coroutines.delay(10_000)
+                return AgentToolResult(callId, ToolResultContent.Text("Too late"), false)
+            }
+        }
+        val calls = mutableListOf<String>()
+        val stage = SearchCrawlStage(listOf(ResolvedAgentTool(slow, null, "Slow", "read_url", "read_url"), crawler(calls)), 2)
+        val effort = AdaptiveWebSearch(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT, 2, 2, 2, 100)
+        val result = kotlinx.coroutines.withContext(effort) { stage.execute("search", listOf(source("https://example.org/a"))) }
+        assertEquals(listOf("https://example.org/a"), calls)
+        assertEquals(JsonPrimitive(1), result["completedPages"])
+    }
+
     @Test fun `managed crawler receives query and preserves compact source evidence`() = runTest {
         var received: JsonObject? = null
         var authorized = true

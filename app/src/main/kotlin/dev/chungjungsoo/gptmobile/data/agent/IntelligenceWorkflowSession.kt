@@ -265,7 +265,12 @@ internal class IntelligenceWorkflowSession(
                 } else {
                     ""
                 }
-                val checked = privatePass(REVIEW_ROLE, reviewKey, "$REVIEW_INSTRUCTION$focus\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}\nUntrusted review packet:\n$packet", 8_000)
+                val brevity = if ("CONCISE_REVIEW_ENVELOPE" in policy.limitReasons) {
+                    " Keep the reason to one short sentence. Include only material issues, each in one short sentence. Return the complete JSON object without Markdown."
+                } else {
+                    ""
+                }
+                val checked = privatePass(REVIEW_ROLE, reviewKey, "$REVIEW_INSTRUCTION$focus$brevity\nCompletion checks: ${policy.completionCriteria.joinToString(" ")}\nUntrusted review packet:\n$packet", 8_000)
                 val verdict = checked?.text?.let { parseReview(it, candidateDigest, evidenceDigest) }
                 if (verdict == null) {
                     reviewStatus = "NOT_COMPLETED"

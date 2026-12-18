@@ -95,6 +95,12 @@ internal class IntelligenceExecutionPolicy private constructor(
             outputTokens,
             when {
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
+                "CONCISE_REVIEW_ENVELOPE" in limitReasons -> when {
+                    "ATOMIC_REVIEW_COMPACT" in limitReasons -> 1_536
+                    "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> 4_096
+                    effort == IntelligenceEffort.PRO -> 4_096
+                    else -> 2_048
+                }
                 "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> when {
                     "ATOMIC_REVIEW_COMPACT" in limitReasons -> 768
                     "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> 1_536
@@ -261,6 +267,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (eligible && desiredReviews > reviews) reasons += "ADVISORY_CALL_LIMIT"
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
+            if (reviews > 0) reasons += "CONCISE_REVIEW_ENVELOPE"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "PRO_STREAM_RESEARCH"
             if (reviews > 0 && effort == IntelligenceEffort.PRO && atomicVitalStatusLookup(lookupQuery(task), taskKind)) reasons += "ATOMIC_REVIEW_COMPACT"

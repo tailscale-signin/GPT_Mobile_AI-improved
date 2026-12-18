@@ -114,16 +114,20 @@ class RetrievalDeliveryTest {
         assertEquals(JsonPrimitive("ACQUISITION_FAILED"), observed.executionReceipt!!.getValue("retrieval").jsonObject["state"])
     }
 
-    @Test fun laterSuccessfulWorkerCannotEraseFailureOrLeakItIntoTheNextCall() = runBlocking {
+    @Test fun unavailableWorkerStopsItsCallWithoutLeakingIntoTheNextCall() = runBlocking {
+        var calls = 0
         val worker = runtime(stageMillis = 1000, generate = { stage, _, _ ->
+            calls++
             if (stage == RetrievalStage.PLAN) null else RetrievalModelOutput("{}", "local", "model")
         })
         withContext(RetrievalCallProgress()) {
             assertNull(worker.infer(RetrievalStage.PLAN, "{}"))
-            assertTrue(worker.infer(RetrievalStage.EXTRACT, "{}") != null)
+            assertNull(worker.infer(RetrievalStage.EXTRACT, "{}"))
+            assertEquals(1, calls)
             assertEquals(JsonPrimitive("MODEL_UNAVAILABLE"), worker.receipt("COMPLETE")["state"])
         }
         withContext(RetrievalCallProgress()) {
+            assertTrue(worker.infer(RetrievalStage.EXTRACT, "{}") != null)
             assertEquals(JsonPrimitive("READY"), worker.receipt("COMPLETE")["state"])
         }
     }

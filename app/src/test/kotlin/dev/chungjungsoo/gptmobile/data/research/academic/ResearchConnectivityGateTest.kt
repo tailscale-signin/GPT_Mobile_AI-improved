@@ -7,6 +7,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchConnectivityGateTest {
+    @Test fun successfulProbeReopensNewHostsWithoutRetryingFailedHosts() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a.example", UnknownHostException())
+        gate.failed("b.example", UnknownHostException())
+        time = 15_000
+        val probe = requireNotNull(gate.acquire("c.example"))
+        gate.success("c.example")
+        gate.release(probe)
+        assertTrue(gate.available("new.example"))
+        assertFalse(gate.available("a.example"))
+        assertEquals(null, gate.acquire("b.example"))
+        assertEquals(15_000L, gate.recoveryDelayMillis("a.example"))
+        time += 15_000
+        assertTrue(gate.available("a.example"))
+    }
+
+    @Test fun unrelatedInflightFailureDoesNotExtendProbeBackoff() {
+        var time = 0L
+        val gate = ResearchConnectivityGate { time }
+        gate.failed("a", UnknownHostException())
+        gate.failed("b", UnknownHostException())
+        time = 15_000
+        val probe = requireNotNull(gate.acquire("probe"))
+        gate.failed("old", UnknownHostException())
+        gate.release(probe)
+        assertTrue(gate.available("new"))
+        assertEquals(0L, gate.recoveryDelayMillis("new"))
+    }
+
     @Test fun abandonedDiscoveryProbeReportsBoundedDelayAndCannotReleaseItsReplacement() {
         var time = 0L
         val gate = ResearchConnectivityGate { time }

@@ -44,6 +44,7 @@ internal class SearchCrawlStage(
     private val cache = ConcurrentHashMap<String, CapturedPage>()
     private val locks = Array(64) { Mutex() }
     private val attemptedPages = AtomicInteger()
+    private val dnsDeferred = AtomicInteger()
     private val reusedPages = AtomicInteger()
     private val retainedBytes = AtomicInteger()
     private val pageLimit = maxPages.coerceIn(0, pageLimitCeiling.coerceIn(0, 200))
@@ -79,7 +80,15 @@ internal class SearchCrawlStage(
                             }
                         }
                         permits.withPermit {
-                            if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages) || !reservePage()) return@withPermit null
+                            // Do not spend a page slot on a native-only route
+                            // that the shared DNS gate cannot currently admit.
+                            // Other configured readers remain eligible.
+                            if (!stillEnabled() || effort?.searchAllowed == false || (effort != null && effort.usedPages >= effort.pages)) return@withPermit null
+                            if (crawlers.isNotEmpty() && crawlers.all { it.connectionUid == null && it.realToolName == "read_url" } && !nativeDnsAvailable(url)) {
+                                dnsDeferred.incrementAndGet()
+                                return@withPermit null
+                            }
+                            if (!reservePage()) return@withPermit null
                             val page = read("$callId:crawl:$index", url, query, acquisitionOnly)
                             if (!stillEnabled()) return@withPermit null
                             if (page != null) {
@@ -104,9 +113,11 @@ internal class SearchCrawlStage(
             put("effectivePageLimit", pageLimit)
             put("acquisitionWorkers", workers)
             put("cacheHits", reusedPages.get())
+            put("dnsDeferredPages", dnsDeferred.get())
             put("retainedBytes", retainedBytes.get())
             put("results", JsonArray(pages))
             if (crawlers.isEmpty()) put("notice", "No selected crawler is available for this profile.")
+            else if (dnsDeferred.get() > 0) put("notice", "Some native page reads were deferred during DNS recovery. Retain the search previews and use available sources.")
         }
     }
 
@@ -144,6 +155,7 @@ internal class SearchCrawlStage(
         val attemptDeadline = (deadline / candidates.size.coerceAtLeast(1)).coerceAtLeast(1L)
         for (reader in candidates) {
             if (!stillEnabled()) break
+            if (reader.connectionUid == null && reader.realToolName == "read_url" && !nativeDnsAvailable(url)) continue
             if (reader.canReuseResult != null && !reusable(reader)) continue
             val baseArguments = crawlerArguments(reader.tool.definition, url) ?: continue
             val managed = reader.connectionUid == null && reader.realToolName == "crawler"
@@ -205,6 +217,11 @@ internal class SearchCrawlStage(
             )
         }
         return null
+    }
+
+    private fun nativeDnsAvailable(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return false
+        return dev.chungjungsoo.gptmobile.data.research.academic.ResearchConnectivityGate.shared.available(host)
     }
 
     /** Structured diagnostics are not page evidence; ordinary Markdown can still contain source links. */

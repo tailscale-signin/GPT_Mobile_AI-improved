@@ -820,21 +820,23 @@ internal object AppAssistedSearch {
         parallel: Boolean = true
     ): Enrichment {
         if (parallel && policy?.effort in setOf(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.DEEP, dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) && reader != null && readLimit > 1) {
+            val selected = pageReadOrder(usable, task, contract).take(readLimit)
             emit(ApiState.Notice("Opening up to $readLimit discovered pages.", persistent = false))
-            // Bound concurrent readers while attempting every admitted discovery.
+            // Rank before launching workers so parallel reads use the same
+            // publisher diversity and claim priorities as sequential reads.
             // Serialize trace mutations and deliver UI events on the caller context.
             return coroutineScope {
                 val permits = Semaphore(if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO) 4 else 3)
                 val lock = Mutex()
                 val stopped = java.util.concurrent.atomic.AtomicReference<String?>(null)
                 val events = Array(readLimit) { mutableListOf<ApiState>() }
-                val outcomes = (0 until readLimit).map { index ->
+                val outcomes = selected.mapIndexed { index, sourceIndex ->
                     async {
                         permits.withPermit {
                             if (stopped.get() != null) return@withPermit null
                             val outcome = enrichPages(
-                                listOf(usable[index]), reader, 1, task, contract, policy, trace, runId,
-                                { events[index].add(it) }, indexOffset + index, lock, false
+                                listOf(usable[sourceIndex]), reader, 1, task, contract, policy, trace, runId,
+                                { events[index].add(it) }, indexOffset + sourceIndex, lock, false
                             )
                             if (outcome.unresolved != null || outcome.reason in setOf("READER_PERMISSION_DENIED", "PAGE_BUDGET_EXHAUSTED", "JAVA_HEAP_PRESSURE")) {
                                 stopped.compareAndSet(null, outcome.reason)
@@ -846,7 +848,7 @@ internal object AppAssistedSearch {
                 events.forEach { batch -> batch.forEach { emit(it) } }
                 val updated = usable.toMutableList()
                 outcomes.forEachIndexed { index, outcome ->
-                    if (outcome != null) updated[index] = outcome.sources.first()
+                    if (outcome != null) updated[selected[index]] = outcome.sources.first()
                 }
                 Enrichment(
                     updated,
@@ -862,11 +864,8 @@ internal object AppAssistedSearch {
         val instantReadStarted = System.nanoTime()
         var stopReason = if (reader == null) "READER_UNAVAILABLE" else "PAGE_LIMIT_REACHED"
         if (reader != null) {
-            val firstPublishers = HashSet<String>()
             val priorities = if (contract.discoveryDirections.isEmpty()) emptyMap<String, Double>() else ClaimEvidenceGraph(task).apply { add(usable) }.priorities()
-            val indices = usable.indices.sortedByDescending { priorities[(usable[it]["url"] as? JsonPrimitive)?.content] ?: 0.0 }
-            val preferred = indices.filter { index -> SearchEvidenceContract.publisher(usable[index])?.let(firstPublishers::add) == true }
-            val ordered = preferred + indices.filterNot { it in preferred }
+            val ordered = pageReadOrder(usable, task, contract, priorities)
             var leadShown = false
             var previousCoverage = 0
             var extraReads = 0
@@ -1000,6 +999,18 @@ internal object AppAssistedSearch {
             return Enrichment(enriched, attemptedReads, stopReason, leadShown = leadShown)
         }
         return Enrichment(enriched, attemptedReads, stopReason)
+    }
+
+    private fun pageReadOrder(
+        sources: List<JsonObject>,
+        task: String,
+        contract: SearchEvidenceContract,
+        priorities: Map<String, Double> = if (contract.discoveryDirections.isEmpty()) emptyMap() else ClaimEvidenceGraph(task).apply { add(sources) }.priorities()
+    ): List<Int> {
+        val publishers = HashSet<String>()
+        val ranked = sources.indices.sortedByDescending { priorities[(sources[it]["url"] as? JsonPrimitive)?.content] ?: 0.0 }
+        val first = ranked.filter { SearchEvidenceContract.publisher(sources[it])?.let(publishers::add) == true }
+        return first + ranked.filterNot { it in first }
     }
 
     private fun limitationEvidence(task: String, message: String, failureCode: String): String = buildString {

@@ -63,6 +63,14 @@ internal class RetrievalCallProgress : AbstractCoroutineContextElement(Key) {
     @Volatile var state = "READY"
         private set
 
+    @Volatile var modelUnavailable = false
+        private set
+
+    fun stopUnavailableModel() {
+        modelUnavailable = true
+        observe("MODEL_UNAVAILABLE")
+    }
+
     @Synchronized
     fun observe(value: String) {
         val previous = failures.indexOf(state)
@@ -172,6 +180,7 @@ internal class RetrievalRuntime(
     private suspend fun inferWithinBudget(stage: RetrievalStage, data: String): JsonObject? = permits.withPermit {
         sharedInference.withPermit inference@{
             if (helperStopReason != null) return@inference null
+            if (currentCoroutineContext()[RetrievalCallProgress]?.modelUnavailable == true) return@inference null
             if (!isAllowed()) {
                 observe("POLICY_CHANGED")
                 return@inference null
@@ -204,7 +213,11 @@ internal class RetrievalRuntime(
                 requestedWorkers.incrementAndGet()
                 val result = generate(stage, prompt, if (stage == RetrievalStage.EXTRACT) 1800 else 900)
                 if (result == null) {
-                    observe("MODEL_UNAVAILABLE")
+                    // The route owner has already tried the authorized profiles.
+                    // Avoid repeating the same unavailable admission for every
+                    // extraction batch and subsequent stage in this turn.
+                    currentCoroutineContext()[RetrievalCallProgress]?.stopUnavailableModel()
+                        ?: observe("MODEL_UNAVAILABLE")
                     return@inference null
                 }
                 workers.incrementAndGet()
@@ -223,7 +236,8 @@ internal class RetrievalRuntime(
                 observe("CANCELLED")
                 throw cancelled
             } catch (_: Exception) {
-                observe("MODEL_UNAVAILABLE")
+                currentCoroutineContext()[RetrievalCallProgress]?.stopUnavailableModel()
+                    ?: observe("MODEL_UNAVAILABLE")
                 null
             } finally {
                 running.decrementAndGet()
@@ -248,7 +262,7 @@ internal class RetrievalRuntime(
         put("completedWorkerCalls", workers.get())
         put("timedOutWorkerStages", timedOutWorkers.get())
         put("workerCountBasis", "COMPLETED_MODEL_RESPONSES")
-        helperStopReason?.let { put("optionalWorkStopReason", it) }
+        (helperStopReason ?: "MODEL_UNAVAILABLE".takeIf { call?.modelUnavailable == true })?.let { put("optionalWorkStopReason", it) }
         put("reusedWorkerResults", reusedWorkers.get())
         put("requestedInferenceSlots", settings.inferenceSlots)
         put("configuredMaximumPages", settings.maxPages)

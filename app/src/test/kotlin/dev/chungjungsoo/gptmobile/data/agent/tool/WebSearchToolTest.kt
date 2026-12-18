@@ -54,6 +54,26 @@ class WebSearchToolTest {
         }
     }
 
+    @Test fun localFirstSearchFallsBackToAuthorizedWebAfterFailureOrEmptyResult() = runBlocking {
+        for ((status, body) in listOf(503 to "unavailable", 200 to """{"results":[]}""")) {
+            val local = server("/local", body, status)
+            val web = server("/web", """<html><a href="https://allowed.example/page" class='result-link'>Reference</a></html>""")
+            val client = NetworkClient(CIO).also { networkClients += it }
+            val search = WebSearchTool(
+                WebSearchProviderConfig(WebSearchProvider.AUTO, "", local.url("/local"), allowLocalSearch = true),
+                client,
+                clock,
+                autoSearchEndpointTemplates = listOf(web.url("/web?q={query}")),
+                autoSearchBlockedUntilMs = AtomicLong(0)
+            ).owned()
+            val effort = AdaptiveWebSearch.forEffort(dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT)!!
+            val result = kotlinx.coroutines.withContext(effort) { search.execute("fallback", arguments()) }
+            assertTrue(!result.isError)
+            assertEquals(1, local.requestCount)
+            assertEquals(1, web.requestCount)
+        }
+    }
+
     @Test fun strictFilterRejectsUnqualifiedProvidersBeforeNetworkOrCost() = runBlocking {
         val endpoint = server("/strict", """{"results":[]}""")
         for (provider in listOf(WebSearchProvider.EXA, WebSearchProvider.FIRECRAWL, WebSearchProvider.PERPLEXITY)) {

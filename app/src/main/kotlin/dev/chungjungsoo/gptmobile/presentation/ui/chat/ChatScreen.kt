@@ -1564,16 +1564,20 @@ private fun ChatScreenContent(
                         } else {
                             emptyList()
                         }
+                        val combinedReady = combined && dockTurn >= 0 && combinedProfileTabsReady(
+                            replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById
+                        )
                         ChatStartupControlReveal(startup, slide = true) { enabled ->
                             ChatProfileDock(
                                 enabled = enabled,
-                                profileUids = if (combined) activePlatformUids else chatViewModel.enabledPlatformsInChat,
+                                profileUids = if (combined) frozenProfiles.map { it.uid } else chatViewModel.enabledPlatformsInChat,
+                                combinedProfilesReady = combinedReady,
                                 names = enabledPlatformLookup.mapValues { it.value.name } + frozenProfiles.associate { it.uid to it.name },
-                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { inspectedCombinedTurn == dockKey } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
+                                selectedUid = if (combined) inspectedCombinedProfileUid.takeIf { combinedReady && inspectedCombinedTurn == dockKey } else chatViewModel.enabledPlatformsInChat.getOrNull(indexStates.getOrElse(dockTurn) { 0 }),
                                 pausedUids = disabledPlatformUids,
                                 generatingUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.GENERATING }.mapTo(hashSetOf()) { it.uid } else chatViewModel.enabledPlatformsInChat.filterIndexed { index, _ -> dockTurn == lastMessageIndex && loadingStates.getOrNull(index) == ChatViewModel.LoadingState.Loading }.toSet(),
                                 combined = combined,
-                                combinedWaiting = combined && frozenProfiles.any { it.status != CombinedResponseStatus.COMPLETED },
+                                combinedWaiting = combined && dockTurn >= 0 && !combinedReady,
                                 combinedGenerating = combined && dockTurn >= 0 && combinedAnswerStatus(replies.firstOrNull { it.isCombinedSynthesis() }, frozenProfiles, agentRunsById) == CombinedResponseStatus.GENERATING,
                                 onSelect = { uid ->
                                     isHoldingEntryCenter = false
@@ -1588,7 +1592,7 @@ private fun ChatScreenContent(
                                     }
                                 },
                                 onPause = chatViewModel::togglePlatformDisabled,
-                                failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } + combinedFailures.filter { it.userMessageId == dockMessage?.id }.map { it.profileUid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
+                                failedUids = if (combined) frozenProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid } else replies.filter { response -> response.currentRunId?.let(agentRunsById::get)?.status in setOf(AgentRunStatus.FAILED, AgentRunStatus.CANCELED, AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING, AgentRunStatus.BLOCKED) }.mapNotNull { it.platformType }.toSet(),
                                 responseLabels = frozenProfiles.associate { profile ->
                                     profile.uid to when {
                                         profile.message?.content.isNullOrBlank() -> "No response"
@@ -2483,10 +2487,20 @@ internal fun ChatMessagePair(
             }
         }
     }
-    val hasCombinedTabs = combinedMode && (combinedSynthesisIndex >= 0 || combinedProfiles.size > 1)
-    val selectedProfile = combinedProfiles.firstOrNull { it.uid == selectedCombinedProfileUid }.takeIf { hasCombinedTabs }
+    val hasCombinedTabs = combinedMode && (combinedSynthesisIndex >= 0 || combinedProfiles.isNotEmpty())
+    val combinedTabsReady = combinedMode && combinedProfileTabsReady(
+        assistantMessages.getOrNull(combinedSynthesisIndex), combinedProfiles, agentRunsById
+    )
+    val tabProfiles = if (combinedMode) {
+        val byUid = combinedProfiles.associateBy { it.uid }
+        val failed = combinedProfiles.filter { it.status == CombinedResponseStatus.FAILED }.mapTo(hashSetOf()) { it.uid }
+        combinedProfileTabOrder(combinedProfiles.map { it.uid }, failed).mapNotNull(byUid::get)
+    } else {
+        combinedProfiles
+    }
+    val selectedProfile = combinedProfiles.firstOrNull { it.uid == selectedCombinedProfileUid }.takeIf { hasCombinedTabs && combinedTabsReady }
     val isSourceResponse = selectedProfile != null
-    val isCombinedConversation = hasCombinedTabs && !isSourceResponse
+    val isCombinedConversation = combinedMode && !isSourceResponse
     // Keep profile-coloured prose visible in chat; verbose match diagnostics are opt-in and debug-only.
     val combinedStatus = combinedAnswerStatus(assistantMessages.getOrNull(combinedSynthesisIndex), combinedProfiles, agentRunsById)
     val targetAssistantIndex = assistantMessages.indexOfFirst { targetMessageId > 0 && it.id == targetMessageId }
@@ -2530,6 +2544,7 @@ internal fun ChatMessagePair(
         rawAssistantContent.isBlank() && isCombinedConversation && combinedStatus == CombinedResponseStatus.PAUSED && !waitingForProvider -> stringResource(R.string.provider_wait_saved)
         isCombinedConversation && !synthesisStarted && combinedStatus == CombinedResponseStatus.FAILED -> stringResource(R.string.combined_all_profiles_failed)
         isCombinedConversation && !synthesisStarted -> ""
+        isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED && isAssistantErrorMessage(rawAssistantContent) -> ""
         isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED && selectedAssistantMessage?.content.isNullOrBlank() -> stringResource(R.string.combined_profile_no_response)
         isCombinedConversation -> combinedVisibleAnswer(rawAssistantContent, debugMode = false)
         else -> if (LocalChatProgressInHeader.current) rawAssistantContent.trimStart('\n', '\r') else rawAssistantContent
@@ -2736,11 +2751,37 @@ internal fun ChatMessagePair(
                 modifier = Modifier
                     .fillMaxWidth()
                     .responseProfileSwipe(
-                        count = if (hasCombinedTabs) combinedProfiles.size + 1 else enabledPlatformsInChat.size,
-                        selected = if (hasCombinedTabs) combinedProfiles.indexOfFirst { it.uid == selectedCombinedProfileUid } + 1 else displayPlatformIndex,
-                        select = { next -> if (hasCombinedTabs) onCombinedProfileClick(combinedProfiles.getOrNull(next - 1)?.uid) else onPlatformClick(messageIndex, next) }
+                        count = if (combinedMode) (if (combinedTabsReady) combinedProfiles.size + 1 else 1) else enabledPlatformsInChat.size,
+                        selected = if (combinedMode) tabProfiles.indexOfFirst { it.uid == selectedProfile?.uid } + 1 else displayPlatformIndex,
+                        select = { next -> if (combinedMode) { if (combinedTabsReady) onCombinedProfileClick(tabProfiles.getOrNull(next - 1)?.uid) } else onPlatformClick(messageIndex, next) }
                     )
             ) {
+                if (isCombinedConversation && (combinedStatus == CombinedResponseStatus.GENERATING || combinedStatus == CombinedResponseStatus.PAUSED) && combinedProfiles.isNotEmpty()) {
+                    CombinedGenerationPreview(
+                        profiles = combinedProfiles,
+                        synthesizing = combinedSynthesisIndex >= 0,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
+                if (isSourceResponse && selectedProfile.status == CombinedResponseStatus.FAILED) {
+                    val failure = remember(selectedProfile, agentRunsById, message.content) {
+                        combinedProfileFailures(
+                            message.id, message.content, listOfNotNull(selectedProfile.message),
+                            agentRunsById, mapOf(selectedProfile.uid to selectedProfile.name), emptyMap()
+                        ).firstOrNull()
+                    }
+                    val details = selectedProfile.message?.effectiveRunId()?.let(agentRunsById::get)?.terminalError
+                    Surface(
+                        color = Color(0xFF353535),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("This profile couldn't finish", color = Color(0xFFF1F1F1), style = MaterialTheme.typography.titleSmall)
+                            Text(combinedFailureHelp(failure?.category, details), color = Color(0xFFF1F1F1), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 if (isCombinedConversation && combinedSynthesisIndex < 0) {
                     val unavailable = assistantMessages.flatMap { it.timeline }.lastOrNull { it.combinedTurn?.deliveryStatus == "MERGE_UNAVAILABLE" }?.combinedTurn
                     if (unavailable != null) {

@@ -157,12 +157,37 @@ internal fun combinedAnswerStatus(
     runsById: Map<String, AgentRun>
 ): CombinedResponseStatus {
     if (synthesis != null) return combinedResponseStatus(synthesis.copy(content = synthesis.effectiveContent()), synthesis.effectiveRunId()?.let(runsById::get))
+    if (profiles.any { it.status == CombinedResponseStatus.GENERATING }) return CombinedResponseStatus.GENERATING
     if (profiles.any { it.status == CombinedResponseStatus.PAUSED } && profiles.none { it.status == CombinedResponseStatus.GENERATING }) return CombinedResponseStatus.PAUSED
     return if (profiles.any { runsById[it.message?.currentRunId]?.status == AgentRunStatus.CANCELED } || profiles.isNotEmpty() && profiles.all { it.status == CombinedResponseStatus.FAILED }) {
         CombinedResponseStatus.FAILED
     } else {
         // The combined answer is still waiting for its synthesis run, even if every source just completed.
         CombinedResponseStatus.GENERATING
+    }
+}
+
+internal fun combinedProfileTabOrder(profileUids: List<String>, failedUids: Set<String>): List<String> =
+    profileUids.filterNot { it in failedUids } + profileUids.filter { it in failedUids }
+
+/** Profile inspection opens only after the whole turn has settled. A paused run can still resume. */
+internal fun combinedProfileTabsReady(
+    synthesis: MessageV2?,
+    profiles: List<CombinedResponseProfile>,
+    runsById: Map<String, AgentRun>
+): Boolean {
+    if (profiles.isEmpty() || profiles.any { it.status == CombinedResponseStatus.GENERATING }) return false
+    if (synthesis == null) {
+        if (profiles.any { it.status == CombinedResponseStatus.PAUSED }) return false
+        return combinedAnswerStatus(null, profiles, runsById) == CombinedResponseStatus.FAILED
+    }
+    val run = synthesis.effectiveRunId()?.let(runsById::get)
+    return when (run?.status) {
+        AgentRunStatus.COMPLETED, AgentRunStatus.FAILED, AgentRunStatus.CANCELED,
+        AgentRunStatus.INTERRUPTED, AgentRunStatus.PARTIAL, AgentRunStatus.EVIDENCE_MISSING,
+        AgentRunStatus.BLOCKED -> true
+        null -> synthesis.effectiveRunId().isNullOrBlank() && synthesis.effectiveContent().isNotBlank()
+        else -> false
     }
 }
 

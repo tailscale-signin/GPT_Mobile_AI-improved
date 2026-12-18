@@ -31,6 +31,7 @@ internal fun isDeterministicDelegateConfigurationFailure(message: String): Boole
     "Serializer for class",
     "LOCAL_CONTEXT_EXHAUSTED",
     "LOCAL_CONTEXT_UNVERIFIED",
+    "SELECTED_MODEL_NOT_LOADED",
     "NATIVE_SESSION_QUARANTINED",
     "NATIVE_ARTIFACT_QUARANTINED",
     "interrupted inside native code"

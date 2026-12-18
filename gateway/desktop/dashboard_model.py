@@ -22,7 +22,9 @@ def read_snapshot(root, now=None):
     status = read('status.json')
     stamp = result.get('capturedAt', 0)
     fresh = isinstance(stamp, (int, float)) and 0 <= now - stamp <= 10 and status.get('state') == 'running'
-    return dict(result, manager=status, fresh=fresh)
+    updated = status.get('updatedAt')
+    manager_fresh = isinstance(updated, (int, float)) and 0 <= now - updated <= 20
+    return dict(result, manager=status, fresh=fresh, managerFresh=manager_fresh)
 
 
 def rows(snapshot, page, query=''):

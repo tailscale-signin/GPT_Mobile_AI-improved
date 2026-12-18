@@ -1302,7 +1302,7 @@
 "gateway/desktop/native/Core/JobControlHistory.cs":"814eb24f742e8658b0079b8da6191d6baf1f9c7e",
 "gateway/desktop/native/Core/JobQueuePresentation.cs":"3068ae5b10475d119bbb797374733e32f8affa9d",
 "gateway/desktop/native/MainWindow.Control.cs":"6025bb538cb36e7650b37694cb070a9140c6aa50",
-"gateway/desktop/native/MainWindow.Diagnostics.cs":"b3304afc74a72a0329c7c94893ddf0dfd4485222",
+"gateway/desktop/native/MainWindow.Diagnostics.cs":"770f7bc075f3a5e229a430d22e1129a71c1179a1",
 "gateway/desktop/native/MainWindow.Jobs.cs":"cbe41a6ff286f55168e4b9cad01e865c413c5fc3",
 "gateway/desktop/native/MainWindow.Preferences.cs":"261e8b4966852d0bba260b2f307ec54bbeb0dc03",
 "gateway/desktop/native/MainWindow.Schedules.cs":"a752ca1fd5f0122820cd925e72189db6ad95d698",

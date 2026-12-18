@@ -424,12 +424,23 @@ class Supervisor:
         atomic_json(self.root / 'response.json', payload, retry_windows_sharing=True)
 
     def control(self, action=None):
-        url = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/maintenance'
-        response = self.http.request('POST' if action else 'GET', url,
-            headers={'X-Gateway-Management': self.token}, json={'action': action} if action else None,
-            timeout=(2, 8), allow_redirects=False)
-        response.raise_for_status()
-        return response.json()
+        # Startup admission must remain independent of backend, usage and
+        # dashboard observations. Older installed releases use maintenance.
+        base = 'http://' + authority(control_host(self.cfg), self.cfg['port']) + '/gateway/admin/'
+        headers = {'X-Gateway-Management': self.token}
+        if action is None:
+            response = self.http.get(base + 'startup', headers=headers, timeout=(2, 3), allow_redirects=False)
+            if response.status_code == 404:
+                response.close()
+                response = self.http.get(base + 'maintenance', headers=headers, timeout=(2, 8), allow_redirects=False)
+        else:
+            response = self.http.post(base + 'maintenance', headers=headers, json={'action': action},
+                                      timeout=(2, 8), allow_redirects=False)
+        try:
+            response.raise_for_status()
+            return response.json()
+        finally:
+            response.close()
 
     def export_diagnostics(self):
         """Fetch a consistent live snapshot with the existing local manager identity."""
@@ -858,6 +869,13 @@ class Supervisor:
         next_settings = 0
         crashes, retry_at = [], None
         while True:
+            # Recovery may back off for minutes. Keep the desktop's supervisor
+            # observation current while preserving the original retry deadline.
+            if self.status.get('state') == 'recovering' and time.time() - self.status.get('updatedAt', time.time()) >= 10:
+                try:
+                    self.publish()
+                except OSError:
+                    self.log.warning('Gateway recovery heartbeat could not be published')
             if self.child is None or self.child.poll() is not None:
                 self._pending_resume = None
                 now = time.monotonic()

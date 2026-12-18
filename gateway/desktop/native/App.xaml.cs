@@ -52,16 +52,16 @@ public partial class App : Application
     {
         var colors = new Dictionary<string, string>
         {
-            ["CanvasBrush"] = "#001219", ["PanelBrush"] = "#0B2028", ["RaisedBrush"] = "#103239",
-            ["PrimaryBrush"] = "#00FFDE", ["PrimaryTextBrush"] = "#001219", ["SecondaryBrush"] = "#CC00FF", ["TextBrush"] = "#E0F4F7",
-            ["MutedBrush"] = "#A3C4CD", ["LineBrush"] = "#24464E"
+            ["CanvasBrush"] = "#17191D", ["PanelBrush"] = "#202329", ["RaisedBrush"] = "#2A2E35",
+            ["PrimaryBrush"] = "#8BB8FF", ["PrimaryTextBrush"] = "#17191D", ["SecondaryBrush"] = "#A9C7FF", ["TextBrush"] = "#F0F1F4",
+            ["MutedBrush"] = "#ADB3BF", ["LineBrush"] = "#383D46"
         };
         bool light = Appearance=="Light" || Appearance=="System" && Microsoft.Win32.Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is int v && v!=0;
         if(light) {
-            colors["CanvasBrush"]="#EFF6F7";colors["PanelBrush"]="#FFFFFF";colors["RaisedBrush"]="#DCF0F2";
-            colors["PrimaryBrush"]="#00695E";colors["PrimaryTextBrush"]="#FFFFFF";colors["SecondaryBrush"]="#762894";
-            colors["TextBrush"]="#102D37";colors["MutedBrush"]="#405C65";colors["LineBrush"]="#A4BEC4";
+            colors["CanvasBrush"]="#F4F5F7";colors["PanelBrush"]="#FFFFFF";colors["RaisedBrush"]="#E8EDF5";
+            colors["PrimaryBrush"]="#2459A6";colors["PrimaryTextBrush"]="#FFFFFF";colors["SecondaryBrush"]="#375E9B";
+            colors["TextBrush"]="#20242C";colors["MutedBrush"]="#505967";colors["LineBrush"]="#C5CBD4";
         }
         foreach (var (key, color) in colors)
             Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));

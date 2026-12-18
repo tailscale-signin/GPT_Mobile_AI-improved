@@ -40,6 +40,22 @@ public partial class MainWindow : Window
     private readonly TextBlock connection = Ui.Text("Connecting", 13, "MutedBrush");
     private readonly ScrollViewer pageScroll;
     private readonly Dictionary<string, Button> navigation = [];
+    private Button? moreNavigation;
+    private bool expandedNavigation, compactNavigation;
+    private void UpdateNavigationVisibility()
+    {
+        foreach (var (name, button) in navigation)
+        {
+            bool secondary = name is "Saved" or "Tools" or "Diagnostics" or "Connect phone";
+            button.Visibility = !secondary || expandedNavigation || name == selectedPage
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (moreNavigation is null) return;
+        moreNavigation.ContentTemplate = null;
+        moreNavigation.Content = Ui.NavigationLabel("\uE712", compactNavigation ? null : expandedNavigation ? "Less" : "More");
+        moreNavigation.ToolTip = expandedNavigation ? "Show fewer pages" : "Show more pages";
+        System.Windows.Automation.AutomationProperties.SetName(moreNavigation, moreNavigation.ToolTip.ToString()!);
+    }
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly double openedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000d;
     private JsonObject snapshot = [];
@@ -92,7 +108,7 @@ public partial class MainWindow : Window
         var glyphs = new Dictionary<string, string>
         {
             ["Overview"] = "\uE80F", ["Chat"] = "\uE8F2", ["Saved"] = "\uE734", ["Jobs"] = "\uE9F9",
-            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713"
+            ["Diagnostics"] = "\uE9D9", ["Tools"] = "\uE90F", ["Settings"] = "\uE713", ["Connect phone"] = "\uE8CC"
         };
         bool compact = Width < 1000;
         var collapse = new Button();
@@ -102,6 +118,8 @@ public partial class MainWindow : Window
         void SetRail(bool small)
         {
             compact = small;
+            compactNavigation = small;
+            UpdateNavigationVisibility();
             layout.ColumnDefinitions[0].Width = new GridLength(small ? 80 : 202);
             rail.Margin = new Thickness(small ? 10 : 14, 18, small ? 10 : 14, 14);
             brand.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
@@ -126,6 +144,10 @@ public partial class MainWindow : Window
             navigation[name] = button;
             rail.Children.Add(button);
         }
+        moreNavigation = Ui.Button("More", () => { expandedNavigation = !expandedNavigation; UpdateNavigationVisibility(); });
+        moreNavigation.Margin = new Thickness(0, 8, 0, 2);
+        rail.Children.Add(moreNavigation);
+        UpdateNavigationVisibility();
         SizeChanged += (_, e) =>
         {
             if ((e.PreviousSize.Width < 1000) != (e.NewSize.Width < 1000)) SetRail(e.NewSize.Width < 1000);
@@ -209,6 +231,7 @@ public partial class MainWindow : Window
             views[route] = (page, pageScroll.Content, pageScroll.VerticalOffset);
         bool repeat = next == route;
         route = next; epoch++; selectedPage = destination;
+        UpdateNavigationVisibility();
         heading.Text = destination == "Overview" ? "Home" : destination;
         foreach (var (key, button) in navigation)
         {
@@ -270,8 +293,8 @@ public partial class MainWindow : Window
                 Run(RefreshCatalog);
             if (selectedPage == "Chat") Run(RefreshChatActivity);
             if (selectedPage == "Diagnostics") RefreshDiagnosticValues();
-            if (selectedPage == "Overview") RefreshReadinessIfDue();
-            connection.Text = snapshot.Flag("fresh") ? "●  Live" : "○  Offline · last known status";
+            // Detailed readiness is loaded by its own settings/diagnostic surfaces.
+            connection.Text = snapshot.Flag("managerFresh") ? "●  " + snapshot.Object("manager").Text("state", "unknown") : "○  Gateway status unavailable";
             if (selectedPage == "Overview")
             {
                 overviewRefreshPending |= !JsonNode.DeepEquals(previous, OverviewData(snapshot));
@@ -286,7 +309,8 @@ public partial class MainWindow : Window
     private bool overviewRefreshPending;
     private static JsonArray OverviewData(JsonObject data) => new(
         data.Object("manager")["state"]?.DeepClone(), data.Object("manager")["backend"]?.DeepClone(),
-        data["fresh"]?.DeepClone(), data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
+        data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
+        data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
         data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());
 

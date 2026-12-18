@@ -219,13 +219,20 @@ class MultiEngineSearchTool(
         fun blocked(index: Int): String? {
             val tool = selected[index]
             return SearchRoutingPolicy.blocked(
-                tool.searchPreflight?.invoke(), tool.searchPreflight != null,
-                observation(index), foregroundHealth[healthKey(index)], clock.millis()
+                tool.searchPreflight?.invoke(),
+                tool.searchPreflight != null,
+                observation(index),
+                foregroundHealth[healthKey(index)],
+                clock.millis()
             )
         }
         fun rank(index: Int): Long = SearchRoutingPolicy.rank(
-            blocked(index), foregroundHealth[healthKey(index)], observation(index),
-            selected[index].historicalReliability, effort?.sequential == true, clock.millis()
+            blocked(index),
+            foregroundHealth[healthKey(index)],
+            observation(index),
+            selected[index].historicalReliability,
+            effort?.sequential == true,
+            clock.millis()
         )
         fun invalid(message: String) = AgentToolResult(callId, ToolResultContent.Text(message), true, errorCode = "INVALID_ARGUMENTS", dispatched = false)
         val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull.orEmpty().trim()
@@ -552,23 +559,34 @@ class MultiEngineSearchTool(
                     }
                     val targeted = if (domains.isEmpty()) fetchRequest else JsonObject(fetchRequest + ("includeDomains" to JsonArray(domains.map(::JsonPrimitive))))
                     val ready = prepare(index, targeted, false)
-                    fun accepted(response: Response) = if (response.result.isError) emptyList() else {
+                    fun accepted(response: Response) = if (response.result.isError) {
+                        emptyList()
+                    } else {
                         resultSources(response.result).filter { source ->
                             matchesSearchDomains((source["url"] as? JsonPrimitive)?.contentOrNull.orEmpty(), includes, excludes)
                         }
                     }
                     fun terminal(response: Response) = SearchFailureRecovery.requiresReconciliation(response.result) ||
-                        response.result.toolCallBudgetExhausted || response.result.outputBudgetExhausted || response.result.combinedWorkBudgetExhausted
+                        response.result.toolCallBudgetExhausted ||
+                        response.result.outputBudgetExhausted ||
+                        response.result.combinedWorkBudgetExhausted
                     fun record(member: Int, response: Response) {
                         responses[member] = response
                         handled += member
                         if (response.result.dispatched) dispatched++
                         evidence += accepted(response)
                     }
-                    val backup = if (effort?.instant == true && operationEffect == ToolOperationEffect.READ_ONLY &&
-                        ready.effectiveCount > 0 && focusLimit - dispatched >= 2 && remainingMillis() > 650L &&
+                    val backup = if (effort?.instant == true &&
+                        operationEffect == ToolOperationEffect.READ_ONLY &&
+                        ready.effectiveCount > 0 &&
+                        focusLimit - dispatched >= 2 &&
+                        remainingMillis() > 650L &&
                         selected[index].tool.executionOwner() == AgentToolExecutionOwner.CLIENT
-                    ) order.firstOrNull { it != index && it !in handled && blocked(it) == null } else null
+                    ) {
+                        order.firstOrNull { it != index && it !in handled && blocked(it) == null }
+                    } else {
+                        null
+                    }
                     if (backup == null) {
                         record(index, queuedAttempt(index, ready, false))
                     } else {
@@ -584,8 +602,12 @@ class MultiEngineSearchTool(
                             terminal(response) || AuthoritativeSearchEvidence.sufficient(query, evidence + accepted(response))
                         }
                         fun cancelled(member: Int) = failure(
-                            attemptId(member, false), "superseded", "Optional read cancelled after sibling completion.",
-                            dispatched = member in startedMembers, effect = ToolOperationEffect.READ_ONLY, code = "SEARCH_SUPERSEDED"
+                            attemptId(member, false),
+                            "superseded",
+                            "Optional read cancelled after sibling completion.",
+                            dispatched = member in startedMembers,
+                            effect = ToolOperationEffect.READ_ONLY,
+                            code = "SEARCH_SUPERSEDED"
                         )
                         record(index, first ?: cancelled(index))
                         if (second != null || backup in startedMembers) record(backup, second ?: cancelled(backup))

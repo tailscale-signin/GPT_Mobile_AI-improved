@@ -107,6 +107,19 @@ internal object AppAssistedSearch {
 
     private data class CachedEvidence(val storedAt: Long, val ttlNanos: Long, val sources: List<JsonObject>, val citedAnswer: String?, val dispatches: Int) {
         fun fresh(now: Long) = now - storedAt in 0 until ttlNanos
+
+        // The entry is keyed by the exact question and grant scope. Discard this
+        // derived index with the snapshot. Never persist or combine page bodies.
+        @Volatile private var index: Map<String, Double>? = null
+
+        fun select(task: String, maximum: Int): List<JsonObject> {
+            val ordered = AuthoritativeSearchEvidence.prioritize(task, sources)
+            if (maximum <= 1 || ordered.size <= maximum || sources.size > 100) return ordered.take(maximum)
+            // Keep the authoritative leader, then favor new passages over title-only hits.
+            val rankedClaims = index ?: ClaimEvidenceGraph(task).apply { add(sources) }.priorities().also { index = it }
+            val rest = ordered.drop(1).sortedByDescending { rankedClaims[(it["url"] as? JsonPrimitive)?.content] ?: 0.0 }
+            return ordered.take(1) + rest.take(maximum - 1)
+        }
     }
 
     private val evidenceCache = java.util.concurrent.ConcurrentHashMap<String, CachedEvidence>()
@@ -131,7 +144,9 @@ internal object AppAssistedSearch {
             withTimeoutOrNull(CACHE_IO_TIMEOUT_MILLIS) {
                 access.store?.read(access.chatId, key, ttlMillis, access.canReuse)
             }
-        } else null
+        } else {
+            null
+        }
         if (retained == null || !access.canReuse()) return null
         val ageMillis = System.currentTimeMillis() - retained.capturedAt
         val sources = SearchEvidenceContract.distinctEvidence(task, retained.sources)
@@ -162,7 +177,10 @@ internal object AppAssistedSearch {
             kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.reused(entry.dispatches)
             kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]?.observedRecovery(
                 dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
-                    TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name, null, false, false
+                    TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name,
+                    null,
+                    false,
+                    false
                 )
             )
             kotlinx.coroutines.currentCoroutineContext()[AppSearchContext]?.cachedStatus = entry.citedAnswer.takeIf { policy.instant }
@@ -170,7 +188,7 @@ internal object AppAssistedSearch {
                 callId,
                 ToolResultContent.Json(
                     buildJsonObject {
-                        put("results", JsonArray(AuthoritativeSearchEvidence.prioritize(task, entry.sources).take(policy.sources)))
+                        put("results", JsonArray(entry.select(task, policy.sources)))
                     }
                 ),
                 false,
@@ -394,7 +412,10 @@ internal object AppAssistedSearch {
                         policy.reused(retained.dispatches)
                         policy.observedRecovery(
                             dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
-                                TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name, "SEARCH_AGGREGATE_UNAVAILABLE", false, false
+                                TaskRecoveryDecision.REUSE_FRESH_EVIDENCE.name,
+                                "SEARCH_AGGREGATE_UNAVAILABLE",
+                                false,
+                                false
                             )
                         )
                         policy.observedEvidence(receipt)
@@ -413,7 +434,10 @@ internal object AppAssistedSearch {
                 state?.preparedEvidence = evidence
                 policy?.observedRecovery(
                     dev.chungjungsoo.gptmobile.data.diagnostics.SearchRecoveryReceipt(
-                        TaskRecoveryDecision.QUALIFIED_ANSWER.name, "SEARCH_AGGREGATE_UNAVAILABLE", false, false
+                        TaskRecoveryDecision.QUALIFIED_ANSWER.name,
+                        "SEARCH_AGGREGATE_UNAVAILABLE",
+                        false,
+                        false
                     )
                 )
                 emit(ApiState.Notice("Search could not be prepared. I’ll explain the limitation.", persistent = false))
@@ -544,14 +568,20 @@ internal object AppAssistedSearch {
                 cacheAccess.chatId?.let { cacheAccess.store?.remove(it, key) }
             }
             val priority = graph?.priorities().orEmpty()
-            val ordered = if (priority.isEmpty()) sources else sources.sortedByDescending {
-                priority[(it["url"] as? JsonPrimitive)?.content] ?: 0.0
+            val ordered = if (priority.isEmpty()) {
+                sources
+            } else {
+                sources.sortedByDescending {
+                    priority[(it["url"] as? JsonPrimitive)?.content] ?: 0.0
+                }
             }
             val receipt = observed(sources, reason, attemptedReads)
             // This provisional lead is a progress notice, never a durable model
             // answer. Require two acquired pages and a corroborated status.
             if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
-                receipt.unresolvedReasons.isEmpty() && graph?.conflicts == 0 && reconciliation == null &&
+                receipt.unresolvedReasons.isEmpty() &&
+                graph?.conflicts == 0 &&
+                reconciliation == null &&
                 !AuthoritativeSearchEvidence.conflicts(task, sources)
             ) {
                 val pages = sources.filter { (it["pageText"] as? JsonPrimitive)?.content?.isNotBlank() == true }
@@ -1026,9 +1056,14 @@ internal object AppAssistedSearch {
             }
             if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED")) break
             if (stale >= 2 || directions.isEmpty() && !contract.shouldSeekCorroboration(initial + additional)) break
-            if (directions.isNotEmpty() && round >= 2 && graph.conflicts == 0 && graph.findings.size >= 12 &&
+            if (directions.isNotEmpty() &&
+                round >= 2 &&
+                graph.conflicts == 0 &&
+                graph.findings.size >= 12 &&
                 !contract.shouldSeekCorroboration(initial + additional)
-            ) break
+            ) {
+                break
+            }
         }
         return ProReview(additional, attempts = attempts)
     }

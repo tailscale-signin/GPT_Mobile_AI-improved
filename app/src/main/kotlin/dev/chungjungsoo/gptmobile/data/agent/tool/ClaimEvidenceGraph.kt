@@ -56,8 +56,12 @@ internal class ClaimEvidenceGraph(task: String) {
                 } else if (findings.size < 128) {
                     matching.forEach { it.disputed = true }
                     findings += Finding(
-                        keys, qualifiers, dates.findAll(sentence).map { it.value }.toList(),
-                        hits.toDouble() / subject.size.coerceAtLeast(1), mutableListOf(support), matching.isNotEmpty()
+                        keys,
+                        qualifiers,
+                        dates.findAll(sentence).map { it.value }.toList(),
+                        hits.toDouble() / subject.size.coerceAtLeast(1),
+                        mutableListOf(support),
+                        matching.isNotEmpty()
                     )
                 }
             }

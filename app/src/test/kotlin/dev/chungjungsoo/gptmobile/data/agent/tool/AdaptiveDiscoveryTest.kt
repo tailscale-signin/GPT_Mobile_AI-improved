@@ -65,12 +65,18 @@ class AdaptiveDiscoveryTest {
     }
 
     @Test fun weakHedgeCannotCancelUsefulPrimary() = runBlocking {
-        val pair = raceReads(5, { delay(40); "complete" }, { "title" }) { it == "complete" }
+        val pair = raceReads(5, {
+            delay(40)
+            "complete"
+        }, { "title" }) { it == "complete" }
         assertEquals("complete" to "title", pair)
     }
 
     @Test fun freshnessAndSourceDirectivesLimitReuse() {
         assertFalse(AuthoritativeSearchEvidence.cacheable(listOf(buildJsonObject { put("Cache-Control", "no-store") })))
+        val privateCapture = buildJsonObject { put("pageCapture", buildJsonObject { put("httpCache", buildJsonObject { put("noStore", true) }) }) }
+        assertFalse(AuthoritativeSearchEvidence.cacheable(listOf(privateCapture)))
+        assertEquals(15_000L, AuthoritativeSearchEvidence.freshnessMillis("live news and prices"))
         assertEquals(0L, AuthoritativeSearchEvidence.freshnessMillis("latest GitHub branch"))
         assertEquals(15_000L, AuthoritativeSearchEvidence.freshnessMillis("live price"))
     }

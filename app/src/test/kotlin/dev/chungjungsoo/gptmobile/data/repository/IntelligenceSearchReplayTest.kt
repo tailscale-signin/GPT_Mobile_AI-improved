@@ -30,12 +30,16 @@ class IntelligenceSearchReplayTest {
         val vault = object : SecretVault {
             private val values = mutableMapOf<String, ByteArray>()
             var readDelay = 0L
-            override suspend fun put(secretRef: String, secret: ByteArray) { values[secretRef] = secret.copyOf() }
+            override suspend fun put(secretRef: String, secret: ByteArray) {
+                values[secretRef] = secret.copyOf()
+            }
             override suspend fun read(secretRef: String): ByteArray? {
                 delay(readDelay)
                 return values[secretRef]?.copyOf()
             }
-            override suspend fun delete(secretRef: String) { values.remove(secretRef) }
+            override suspend fun delete(secretRef: String) {
+                values.remove(secretRef)
+            }
         }
         val scope = java.util.UUID.randomUUID().toString()
         val query = "ceramic turbine manufacturing"
@@ -43,10 +47,15 @@ class IntelligenceSearchReplayTest {
             """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://first.example/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
         ) as JsonObject
         val store = ScopedSearchEvidenceStore(vault)
-        store.save(7, ScopedSearchEvidenceStore.Entry(
-            researchHash("$scope\n$query"), System.currentTimeMillis(),
-            (sources.getValue("results") as kotlinx.serialization.json.JsonArray).map { it as JsonObject }, 1
-        )) { true }
+        store.save(
+            7,
+            ScopedSearchEvidenceStore.Entry(
+                researchHash("$scope\n$query"),
+                System.currentTimeMillis(),
+                (sources.getValue("results") as kotlinx.serialization.json.JsonArray).map { it as JsonObject },
+                1
+            )
+        ) { true }
         vault.readDelay = 100
         var dispatches = 0
         val engine = object : AgentTool {
@@ -65,7 +74,12 @@ class IntelligenceSearchReplayTest {
             AppAssistedSearch.prepare(
                 listOf(MessageV2(content = query, platformType = null)),
                 listOf(ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")),
-                trace, "slow-vault", 8_000, {}, policy, AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { true }
+                trace,
+                "slow-vault",
+                8_000,
+                {},
+                policy,
+                AppAssistedSearch.CacheAccess(scope, chatId = 7, store = store) { true }
             )
         }
         assertTrue(requireNotNull(packet).contains("first.example"))
@@ -79,7 +93,13 @@ class IntelligenceSearchReplayTest {
             val result = withContext(next + AppSearchContext()) {
                 AppAssistedSearch.prepare(
                     listOf(MessageV2(content = query, platformType = null)),
-                    emptyList(), trace, "missing-aggregate", 8_000, {}, next, access
+                    emptyList(),
+                    trace,
+                    "missing-aggregate",
+                    8_000,
+                    {},
+                    next,
+                    access
                 )
             }
             return result to next
@@ -115,9 +135,14 @@ class IntelligenceSearchReplayTest {
         val access = AppAssistedSearch.CacheAccess(java.util.UUID.randomUUID().toString()) { true }
         val tool = ResolvedAgentTool(engine, null, "Web", "web_search", "web_search")
         val levels = listOf(
-            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST, IntelligenceEffort.BALANCED,
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO, IntelligenceEffort.INSTANT,
-            IntelligenceEffort.DEEP, IntelligenceEffort.PRO
+            IntelligenceEffort.INSTANT,
+            IntelligenceEffort.FAST,
+            IntelligenceEffort.BALANCED,
+            IntelligenceEffort.DEEP,
+            IntelligenceEffort.PRO,
+            IntelligenceEffort.INSTANT,
+            IntelligenceEffort.DEEP,
+            IntelligenceEffort.PRO
         )
         for ((index, level) in levels.withIndex()) {
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(level))
@@ -126,7 +151,13 @@ class IntelligenceSearchReplayTest {
             val packet = withContext(policy + state) {
                 AppAssistedSearch.prepare(
                     listOf(MessageV2(content = "Is Orion Example dead?", platformType = null)),
-                    listOf(tool), trace, "replay-$index", 8_000, { events += it }, policy, access
+                    listOf(tool),
+                    trace,
+                    "replay-$index",
+                    8_000,
+                    { events += it },
+                    policy,
+                    access
                 )
             }
             assertTrue(requireNotNull(packet).contains("https://apnews.com/one"))
@@ -135,6 +166,7 @@ class IntelligenceSearchReplayTest {
         }
         assertEquals(1 + levels.count { it == IntelligenceEffort.PRO }, dispatches)
     }
+
     @Test fun generalEvidenceIsReusedButRevokedAuthorityCannotReuseIt() = runBlocking {
         var dispatches = 0
         var authorized = true
@@ -148,9 +180,11 @@ class IntelligenceSearchReplayTest {
                 }
                 return AgentToolResult(
                     callId,
-                    ToolResultContent.Json(Json.parseToJsonElement(
-                        """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://first.example/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
-                    )),
+                    ToolResultContent.Json(
+                        Json.parseToJsonElement(
+                            """{"results":[{"title":"Ceramic turbine manufacturing","url":"https://first.example/one","snippet":"Ceramic turbine manufacturing uses controlled sintering and precision finishing processes."},{"title":"Ceramic turbine manufacturing methods","url":"https://second.example/two","snippet":"Ceramic turbine manufacturing requires specialized tooling and temperature monitoring during production."}]}"""
+                        )
+                    ),
                     false
                 )
             }
@@ -165,7 +199,13 @@ class IntelligenceSearchReplayTest {
             val packet = withContext(policy + AppSearchContext()) {
                 AppAssistedSearch.prepare(
                     listOf(MessageV2(content = "ceramic turbine manufacturing", platformType = null)),
-                    listOf(tool), trace, "general-${level.name}", 8_000, {}, policy, access
+                    listOf(tool),
+                    trace,
+                    "general-${level.name}",
+                    8_000,
+                    {},
+                    policy,
+                    access
                 )
             }
             return packet to policy
@@ -181,5 +221,4 @@ class IntelligenceSearchReplayTest {
         assertEquals(2, dispatches)
         assertTrue(requireNotNull(limited).contains("no usable source evidence"))
     }
-
 }

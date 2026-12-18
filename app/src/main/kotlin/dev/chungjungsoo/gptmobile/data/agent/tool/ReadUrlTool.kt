@@ -354,6 +354,7 @@ class ReadUrlTool(
                 val extractionIncomplete = boundedBody.truncated || document?.note != null || document?.warnings.orEmpty().isNotEmpty()
                 fun resultForText(plainText: String): dev.chungjungsoo.gptmobile.data.research.ResearchDocumentResult {
                     val displayTruncated = plainText != remainingText
+                    val selectedPassages = displayTruncated && selection != null && !remainingText.startsWith(plainText)
                     val partial = extractionIncomplete || displayTruncated || documentTextOffset > 0
                     val nextArguments = if (document != null && (displayTruncated && plainText.isNotEmpty() || !displayTruncated && document.nextPage != null)) {
                         buildJsonObject {
@@ -381,13 +382,13 @@ class ReadUrlTool(
                         sourceBytesExpected = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()?.takeIf { it >= 0 },
                         sourceComplete = !extractionIncomplete,
                         sourceSha256 = documentSha256,
-                        textStartOffset = documentTextOffset,
-                        textEndOffset = documentTextOffset + plainText.length,
+                        textStartOffset = if (selectedPassages) null else documentTextOffset,
+                        textEndOffset = if (selectedPassages) null else documentTextOffset + plainText.length,
                         extractedTextCharacters = normalizedText.length,
                         truncationReasons = buildList {
                             if (boundedBody.truncated) add("SOURCE_BYTE_LIMIT: bytes after ${boundedBody.bytes.size} were not read.")
                             document?.note?.let { add("DOCUMENT_RANGE: $it") }
-                            if (displayTruncated && selection != null && !remainingText.startsWith(plainText)) {
+                            if (selectedPassages) {
                                 add("OUTPUT_LIMIT: selected non-contiguous passages. Omitted text was not delivered.")
                             } else if (displayTruncated) {
                                 add(
@@ -414,8 +415,13 @@ class ReadUrlTool(
                     )
                 }
                 val note = "\n[Source excerpt truncated; the full document was not examined.]"
-                val selected = if (selection != null && research == null && !includeLinks && !extractDocument &&
-                    document == null && documentTextOffset == 0 && remainingText.toByteArray().size > outputCap
+                val selected = if (selection != null &&
+                    research == null &&
+                    !includeLinks &&
+                    !extractDocument &&
+                    document == null &&
+                    documentTextOffset == 0 &&
+                    remainingText.toByteArray().size > outputCap
                 ) {
                     selection.excerpt(remainingText, outputCap - note.toByteArray().size)
                 } else {

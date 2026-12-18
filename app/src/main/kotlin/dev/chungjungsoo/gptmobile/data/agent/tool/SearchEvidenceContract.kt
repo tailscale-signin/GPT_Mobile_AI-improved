@@ -28,7 +28,9 @@ internal data class SearchEvidenceContract(
             val explicit = AuthoritativeSearchEvidence.verificationRequested(task)
             val conflict = AuthoritativeSearchEvidence.conflicts(task, initial)
             val sufficient = AuthoritativeSearchEvidence.sufficient(task, initial)
-            val corroboratedLookup = focused && !explicit && !conflict &&
+            val corroboratedLookup = focused &&
+                !explicit &&
+                !conflict &&
                 AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
             val discover = pro && ClaimEvidenceGraph.directions(task).isNotEmpty()

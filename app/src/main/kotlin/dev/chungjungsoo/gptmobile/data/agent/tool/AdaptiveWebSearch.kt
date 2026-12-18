@@ -387,12 +387,14 @@ internal object AuthoritativeSearchEvidence {
     // A third-party expiry or validator cannot be reproduced by our snapshot.
     // Decline reuse whenever the response asks the client to enforce one.
     fun cacheable(sources: List<JsonObject>): Boolean = sources.all { source ->
-        listOfNotNull(source, source["headers"] as? JsonObject, source["pageCapture"] as? JsonObject).all { fields ->
+        val capture = source["pageCapture"] as? JsonObject
+        listOfNotNull(source, source["headers"] as? JsonObject, capture, capture?.get("headers") as? JsonObject).all { fields ->
             fields.none { (key, value) ->
                 when (key.lowercase(Locale.ROOT).replace("-", "").replace("_", "")) {
                     "cachecontrol", "expires", "pragma", "setcookie", "vary" -> true
-                    "cacheable", "allowcache" -> value == JsonPrimitive(false)
-                    "nostore", "nocache" -> value == JsonPrimitive(true)
+                    "httpcache" -> value is JsonObject
+                    "cacheable", "allowcache" -> (value as? JsonPrimitive)?.content != "true"
+                    "nostore", "nocache" -> (value as? JsonPrimitive)?.content != "false"
                     else -> false
                 }
             }
@@ -401,8 +403,8 @@ internal object AuthoritativeSearchEvidence {
 
     fun freshnessMillis(query: String): Long = when {
         Regex("""(?i)\b(?:commit|branch|pull request|github|dosage|treatment|medical advice|legal advice|portfolio)\b""").containsMatchIn(query) -> 0L
-        Regex("""(?i)\b(?:news|breaking|headlines)\b""").containsMatchIn(query) -> 60_000L
         Regex("\\b(?:weather|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L
+        Regex("""(?i)\b(?:news|breaking|headlines)\b""").containsMatchIn(query) -> 60_000L
         lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT)) -> 300_000L
         else -> 30_000L
     }

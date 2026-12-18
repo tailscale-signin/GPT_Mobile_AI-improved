@@ -3369,13 +3369,23 @@ class ChatRepositoryImpl(
                             }
                         }
                         // Only an isolated numeric request with no instructions, context or alternate owner.
-                        if (ordinaryTurn && !verificationOnlyRequested && !explicitResearch && !resumeWriterOnly &&
-                            chatToolConfig?.intelligenceEffort != null && chatToolConfig.voiceResponsePolicy == null &&
+                        if (ordinaryTurn &&
+                            !verificationOnlyRequested &&
+                            !explicitResearch &&
+                            !resumeWriterOnly &&
+                            chatToolConfig?.intelligenceEffort != null &&
+                            chatToolConfig.voiceResponsePolicy == null &&
                             chatToolConfig.answerDetail != dev.chungjungsoo.gptmobile.data.agent.ResponseDetail.DETAILED &&
-                            platform.systemPrompt.isNullOrBlank() && projectInstructions.isBlank() &&
-                            effectiveUserMessages.size == 1 && latestUser != null && latestUser.attachments.isEmpty() &&
-                            assistantMessages.flatten().isEmpty() && recalled.facts.isEmpty() && researchMemory.text.isBlank() &&
-                            documentContext.isBlank() && connectedMemoryTools.isEmpty()
+                            platform.systemPrompt.isNullOrBlank() &&
+                            projectInstructions.isBlank() &&
+                            effectiveUserMessages.size == 1 &&
+                            latestUser != null &&
+                            latestUser.attachments.isEmpty() &&
+                            assistantMessages.flatten().isEmpty() &&
+                            recalled.facts.isEmpty() &&
+                            researchMemory.text.isBlank() &&
+                            documentContext.isBlank() &&
+                            connectedMemoryTools.isEmpty()
                         ) {
                             val exact = dev.chungjungsoo.gptmobile.data.agent.AdaptiveAnswer.calculate(latestUser.content)
                             if (exact != null) {

@@ -25,9 +25,13 @@ internal class PassageSelection(val question: String) : AbstractCoroutineContext
                 if (end == BreakIterator.DONE) break
                 val sentence = bounded.substring(start, end).trim()
                 start = end
-                if (sentence.length !in 20..1200 || sentence.last() !in ".!?。！？" ||
-                    sentence.endsWith("...") || noise.containsMatchIn(sentence)
-                ) continue
+                if (sentence.length !in 20..1200 ||
+                    sentence.last() !in ".!?。！？" ||
+                    sentence.endsWith("...") ||
+                    noise.containsMatchIn(sentence)
+                ) {
+                    continue
+                }
                 yield(sentence)
             }
         }

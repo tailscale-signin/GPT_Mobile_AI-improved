@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "1bfc9b2dce6cbb55e8acf61207856c2a4d21597254156114748a09f08d2bc30e",
+  "source_digest": "56215e26713014a52c87815cd2f85b9aa1e0b00fe571dd1838e7d693a697969c",
   "file_count": 4135,
-  "indexed_line_count": 736608,
+  "indexed_line_count": 736646,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 766,
-      "indexed_line_count": 134029
+      "indexed_line_count": 134044
     },
     {
       "id": "accessibility_and_localization",
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31327
+      "indexed_line_count": 31328
     },
     {
       "id": "mcp_plugins",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 17335
+      "indexed_line_count": 17344
     },
     {
       "id": "diagnostics_and_export",
@@ -181,7 +181,7 @@
       "id": "external_integrations",
       "label": "External integration servers",
       "file_count": 66,
-      "indexed_line_count": 7566
+      "indexed_line_count": 7579
     },
     {
       "id": "other_production",
@@ -3478,8 +3478,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationFailureClassification.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "69edb0f1f752f5419cc297406329e4382f8eeb35ad60bcc9a73e7e184aa214de",
-      "indexed_lines": 37
+      "sha256": "7f4fcce14ed726002bb9322712ed4993dbf0173255df74d05e11bb09cf9d950c",
+      "indexed_lines": 38
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/DelegationGitHubPolicy.kt",
@@ -4542,8 +4542,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistCoordinator.kt",
       "area_id": "external_integrations",
       "kind": "source",
-      "sha256": "267d6310bae3d015553e85213cc3522fbde538ce3053f9560fb91b2da53a0b51",
-      "indexed_lines": 436
+      "sha256": "870a92a2b32cb514b08f1cc76173a32783ac3437fbd2d90d5b3dc7264d505166",
+      "indexed_lines": 449
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/assist/AssistEngineAdmission.kt",
@@ -15560,8 +15560,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "14f4f4bcfc4bd78b86e94deac813dd6adc11dc13ea8bfad342e9996b018445c1",
-      "indexed_lines": 1417
+      "sha256": "346655e5ee0014a8e23f9f354a1f0cd8831faff88fe0bc1e55d39befec5ed837",
+      "indexed_lines": 1426
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -19648,8 +19648,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BoundedAssistantDocument.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "8a491a3803da3969d092a6c2c5b0aca16a99db88d17d7dadd8d596218fb12241",
-      "indexed_lines": 234
+      "sha256": "8a42b0c8a915f2bb2cffc8fbf1e43ffa705cc2da272e55fce9c46436a8b0ac9b",
+      "indexed_lines": 249
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/BubbleActionMenu.kt",

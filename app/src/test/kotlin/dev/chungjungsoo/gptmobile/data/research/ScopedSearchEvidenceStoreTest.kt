@@ -37,6 +37,20 @@ class ScopedSearchEvidenceStoreTest {
         assertEquals(entry, restarted.read(7, "key", 30_000) { true })
     }
 
+    @Test fun restrictiveReplacementInvalidatesOnlyItsOwnKey() = runBlocking {
+        val vault = Vault()
+        val store = ScopedSearchEvidenceStore(vault)
+        val entry = ScopedSearchEvidenceStore.Entry(
+            "one", System.currentTimeMillis(), listOf(buildJsonObject { put("url", "https://example.org/a") }), 1
+        )
+        store.save(7, entry) { true }
+        store.save(7, entry.copy(key = "two")) { true }
+        store.save(7, entry.copy(sources = listOf(buildJsonObject { put("Cache-Control", "no-store") }))) { true }
+        val restarted = ScopedSearchEvidenceStore(vault)
+        assertNull(restarted.read(7, "one", 30_000) { true })
+        assertEquals(entry.copy(key = "two"), restarted.read(7, "two", 30_000) { true })
+    }
+
     @Test fun revokedAuthorityCannotPersistOrRead() = runBlocking {
         val store = ScopedSearchEvidenceStore(Vault())
         val entry = ScopedSearchEvidenceStore.Entry("key", System.currentTimeMillis(), emptyList(), 0)

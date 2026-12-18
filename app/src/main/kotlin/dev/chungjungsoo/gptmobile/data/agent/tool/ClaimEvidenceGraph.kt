@@ -12,28 +12,41 @@ internal class ClaimEvidenceGraph(task: String) {
         val mentions: List<String>,
         val relevance: Double,
         val support: MutableList<Support>,
+        val newTermShare: Double,
         var disputed: Boolean = false
     ) {
         val score: Double
             get() {
                 val quality = if (support.any { it.page }) 1.0 else 0.35
                 val origins = support.map { it.publisher }.distinct().size
-                val novelty = 1.0 / support.size
+                // Syndication must not dilute a corroborated finding or manufacture novelty.
+                val novelty = if (disputed) 0.0 else newTermShare
                 return 0.30 * relevance + 0.25 * quality + 0.25 * novelty +
                     0.10 * (origins.coerceAtMost(2) / 2.0) + if (mentions.isEmpty()) 0.0 else 0.10
             }
     }
 
     private val subject = PassageSelection.words(task.take(1200))
+    private val vocabulary = mutableSetOf<String>()
     val findings = mutableListOf<Finding>()
     val conflicts get() = findings.count { it.disputed }
     val pageFindings get() = findings.count { finding -> finding.support.any { it.page } }
+
+    // Count a new cluster, a first full passage or a second independent publisher
+    // once each. More copies, title-only hits and unresolved conflicts earn no gain.
+    val coverage: Int
+        get() = findings.filterNot { it.disputed }.sumOf { finding ->
+            val passages = finding.support
+            1 + (if (passages.any { it.page }) 1 else 0) +
+                (if (passages.distinctBy { it.publisher }.size > 1 && passages.distinctBy { it.passage.lowercase() }.size > 1) 1 else 0)
+        }
 
     fun add(sources: List<JsonObject>): Int {
         val before = findings.size
         for (source in sources.take(100)) {
             fun field(key: String) = (source[key] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
             val publisher = SearchEvidenceContract.publisher(source) ?: continue
+            if (field("url").isBlank()) continue
             val page = field("pageText")
             val text = page.ifBlank { field("snippet") }
             val titleMatch = PassageSelection.words(field("title").take(300)).count { it in subject }
@@ -41,7 +54,8 @@ internal class ClaimEvidenceGraph(task: String) {
                 val words = PassageSelection.words(sentence)
                 val hits = words.count { it in subject }
                 if (words.size < 4 || hits == 0 && (page.isEmpty() || titleMatch < 2)) continue
-                val keys = words.filterNot { polarity.matches(it) || it.any(Char::isDigit) }.toSet()
+                val keys = words.filterNot { polarity.matches(it) || it.all(Char::isDigit) }
+                    .map { aliases[it] ?: it }.toSet()
                 if (keys.size < 3) continue
                 val qualifiers = qualifier.findAll(sentence.lowercase()).map { it.value }.toSet()
                 val support = Support(field("url"), publisher, field("publishedDate"), sentence, page.isNotBlank())
@@ -61,8 +75,10 @@ internal class ClaimEvidenceGraph(task: String) {
                         dates.findAll(sentence).map { it.value }.toList(),
                         hits.toDouble() / subject.size.coerceAtLeast(1),
                         mutableListOf(support),
+                        keys.count { it !in vocabulary }.toDouble() / keys.size,
                         matching.isNotEmpty()
                     )
+                    vocabulary.addAll(keys)
                 }
             }
         }
@@ -79,17 +95,21 @@ internal class ClaimEvidenceGraph(task: String) {
     }
 
     companion object {
+        private val aliases = mapOf(
+            "participants" to "subjects", "investigation" to "inquiry",
+            "reported" to "announced", "fatalities" to "deaths", "approximately" to "roughly"
+        )
         private val polarity = Regex("""not|no|never|denied|false|without|unconfirmed""")
         private val qualifier = Regex("""\b(?:not|no|never|denied|false|without|unconfirmed)\b|\d+(?:[.,]\d+)*%?""")
         private val dates = Regex("""\b(?:19|20)\d{2}(?:-\d\d-\d\d)?\b""")
-        private val broad = Regex("""(?i)\b(?:compare|comparison|research|investigate|analysis|analy[sz]e|alternatives|comprehensive|impact|causes|timeline)\b""")
+        private val broad = Regex("""(?i)\b(?:compare|comparison|research|investigate|analysis|analy[sz]e|alternatives|comprehensive|impact|pros and cons|versus|trade-offs|evidence for|systematic review|causes|timeline)\b""")
         private val event = Regex("""(?i)\b(?:died|death|die|dead|passed away|incident|event)\b""")
         private val compact = Regex("""(?i)\b(?:briefly|only|concise|yes or no|short answer)\b""")
 
         fun directions(task: String): List<String> = when {
             compact.containsMatchIn(task) -> emptyList()
-            event.containsMatchIn(task) -> listOf("official statement timeline", "investigation findings corrections", "background legacy impact")
-            broad.containsMatchIn(task) -> listOf("primary data methods", "independent comparison limitations", "conflicting evidence corrections", "historical trends", "practical implications")
+            event.containsMatchIn(task) -> listOf("official statement timeline", "investigation findings corrections", "background legacy impact", "primary records cause", "subsequent developments consequences", "independent reporting disputed accounts")
+            broad.containsMatchIn(task) -> listOf("primary data methods", "independent comparison limitations", "conflicting evidence corrections", "historical trends", "practical implications", "replication results", "systematic review uncertainty", "recent developments")
             else -> emptyList()
         }
     }

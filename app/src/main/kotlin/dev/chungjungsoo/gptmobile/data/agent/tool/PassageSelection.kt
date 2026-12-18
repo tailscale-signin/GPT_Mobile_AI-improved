@@ -11,12 +11,14 @@ internal class PassageSelection(val question: String) : AbstractCoroutineContext
         private val tokens = Regex("""[\p{L}\p{N}]{2,}""")
         private val stop = setOf("is", "what", "who", "how", "did", "was", "and", "the", "are", "for", "from", "with", "search", "online", "web", "about", "please")
         private val noise = Regex("""(?i)\b(?:subscribe|sign in|share this|cookie settings|advertisement|all rights reserved|photo credit|skip to content|click here|image caption)\b""")
+        private val navigation = Regex("""(?i)(?:subscribe(?: for updates)?|sign in|share(?: this)?|cookie settings|advertisement|skip to content|menu|home|print|photo credit: .{1,100}|image caption: .{1,140})""")
         private val signal = Regex("""(?i)\b(?:\d{4}|confirmed|according to|reported|died|published|found|concluded|released|announced)\b""")
 
         fun words(text: String) = tokens.findAll(text.lowercase(Locale.ROOT)).map { it.value }.filterNot { it in stop }.toSet()
 
         fun sentences(text: String): Sequence<String> = sequence {
-            val bounded = text.take(48_000)
+            // Strip standalone chrome before splitting, including initials in photo credits.
+            val bounded = text.take(48_000).lineSequence().filterNot { navigation.matches(it.trim()) }.joinToString("\n")
             val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
             iterator.setText(bounded)
             var start = iterator.first()

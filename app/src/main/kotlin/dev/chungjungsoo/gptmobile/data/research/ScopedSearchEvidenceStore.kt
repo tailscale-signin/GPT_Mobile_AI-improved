@@ -6,15 +6,18 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 
 /** Bounded encrypted, conversation-scoped source snapshots. Access is checked on every use. */
 @Singleton
 class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVault) {
-    @Serializable
     data class Entry(val key: String, val capturedAt: Long, val sources: List<JsonObject>, val dispatches: Int)
 
     private val lock = Mutex()
@@ -22,10 +25,36 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
     private val json = Json { ignoreUnknownKeys = true }
     private fun reference(chatId: Int) = "search_evidence_v1_$chatId"
 
+    // Preserve the v1 wire format. Validate each snapshot separately so that
+    // one malformed or non-cacheable entry cannot disable the entire vault.
+    private fun Entry.eligible() = key.isNotBlank() && capturedAt > 0 && dispatches >= 0 &&
+        sources.size in 1..100 && dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence.cacheable(sources)
+
+    private fun encode(entries: List<Entry>): ByteArray = JsonArray(
+        entries.map { entry ->
+            buildJsonObject {
+                put("key", entry.key)
+                put("capturedAt", entry.capturedAt)
+                put("sources", JsonArray(entry.sources))
+                put("dispatches", entry.dispatches)
+            }
+        }
+    ).toString().encodeToByteArray()
+
     private suspend fun entries(chatId: Int): List<Entry> {
         val bytes = vault.read(reference(chatId)) ?: return emptyList()
         return try {
-            json.decodeFromString<List<Entry>>(bytes.decodeToString())
+            if (bytes.size > 60_000) return emptyList()
+            val rows = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonArray ?: return emptyList()
+            rows.take(12).mapNotNull { item ->
+                val row = item as? JsonObject ?: return@mapNotNull null
+                val key = (row["key"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+                val timestamp = (row["capturedAt"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+                val count = (row["dispatches"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                val sources = row["sources"] as? JsonArray ?: return@mapNotNull null
+                if (sources.any { it !is JsonObject }) return@mapNotNull null
+                Entry(key, timestamp, sources.filterIsInstance<JsonObject>(), count).takeIf { it.eligible() }
+            }
         } finally {
             bytes.fill(0)
         }
@@ -44,13 +73,17 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
         lock.withLock {
             if (chatId in revoked || !allowed()) return@withLock
             val now = System.currentTimeMillis()
+            if (!entry.eligible()) {
+                removeLocked(chatId, entry.key)
+                return@withLock
+            }
             val previous = entries(chatId).filter { it.key != entry.key && now - it.capturedAt in 0..300_000L }
             val candidates = (listOf(entry) + previous).take(12).toMutableList()
-            var encoded = json.encodeToString(candidates).encodeToByteArray()
+            var encoded = encode(candidates)
             while (encoded.size > 60_000 && candidates.isNotEmpty()) {
                 encoded.fill(0)
                 candidates.removeAt(candidates.lastIndex)
-                encoded = json.encodeToString(candidates).encodeToByteArray()
+                encoded = encode(candidates)
             }
             try {
                 if (candidates.isNotEmpty() && allowed()) {
@@ -65,19 +98,21 @@ class ScopedSearchEvidenceStore @Inject constructor(private val vault: SecretVau
     }
 
     suspend fun remove(chatId: Int, key: String) = safely {
-        lock.withLock {
-            val previous = entries(chatId)
-            val next = previous.filterNot { it.key == key }
-            if (next.size != previous.size) {
-                val bytes = json.encodeToString(next).encodeToByteArray()
-                try {
-                    if (next.isEmpty()) vault.delete(reference(chatId)) else vault.put(reference(chatId), bytes)
-                } finally {
-                    bytes.fill(0)
-                }
+        lock.withLock { removeLocked(chatId, key) }
+    }
+
+    private suspend fun removeLocked(chatId: Int, key: String) {
+        val previous = entries(chatId)
+        val next = previous.filterNot { it.key == key }
+        if (next.size != previous.size) {
+            val bytes = encode(next)
+            try {
+                if (next.isEmpty()) vault.delete(reference(chatId)) else vault.put(reference(chatId), bytes)
+            } finally {
+                bytes.fill(0)
             }
-            Unit
         }
+        Unit
     }
 
     suspend fun forgetChat(chatId: Int) = lock.withLock {

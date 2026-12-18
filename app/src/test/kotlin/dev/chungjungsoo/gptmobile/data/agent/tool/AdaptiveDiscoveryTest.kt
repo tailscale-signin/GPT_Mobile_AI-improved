@@ -94,4 +94,32 @@ class AdaptiveDiscoveryTest {
         val data = (1..100).map { row.copy(elapsedMillis = 500L + it) }
         assertEquals(DiscoveryBenchmark.Percentiles(550, 590, 595), DiscoveryBenchmark.summarize(data).values.single().latency)
     }
+
+    @Test fun fastEmptyResultStartsBackupWithoutWaitingForStagger() = runBlocking {
+        assertEquals("empty" to "ok", raceReads(5000, { "empty" }, { "ok" }) { it == "ok" })
+    }
+
+    @Test fun navigationCannotHideTheFirstBodySentence() {
+        val claim = "Orion Example did not win the election in 2025."
+        val page = "Menu\nSubscribe\nSign in\nPhoto credit: A. Photographer\n" + claim
+        assertEquals(claim, PassageSelection("Did Orion Example win?").excerpt(page, 90))
+    }
+
+    @Test fun coverageRewardsPagesButNotCopiesOrConflicts() {
+        val graph = ClaimEvidenceGraph("Orion study")
+        fun source(host: String, field: String, count: Int = 23) = buildJsonObject {
+            put("url", "https://$host.example/news")
+            put(field, "Orion study enrolled $count volunteer participants in 2025.")
+        }
+        graph.add(listOf(source("one", "snippet")))
+        assertEquals(1, graph.coverage)
+        graph.add(listOf(source("two", "snippet")))
+        assertEquals(1, graph.coverage)
+        graph.add(listOf(source("one", "pageText")))
+        assertEquals(2, graph.coverage)
+        graph.add(listOf(source("three", "pageText", 29)))
+        assertEquals(0, graph.coverage)
+        assertTrue(ClaimEvidenceGraph.directions("Did Orion Example die?").size >= 5)
+        assertTrue(ClaimEvidenceGraph.directions("Briefly, did Orion Example die?").isEmpty())
+    }
 }

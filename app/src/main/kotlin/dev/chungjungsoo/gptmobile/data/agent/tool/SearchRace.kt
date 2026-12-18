@@ -19,7 +19,10 @@ internal suspend fun <T : Any> raceReads(
     var second: T? = null
     val lead = async(start = CoroutineStart.UNDISPATCHED) { primary().also { first = it } }
     val early = withTimeoutOrNull(staggerMillis) { lead.await() }
-    if (early != null) return@coroutineScope early to null
+    if (early != null) {
+        // A fast empty result must not suppress the authorized backup.
+        return@coroutineScope early to if (sufficient(early)) null else backup()
+    }
     val hedge = async(start = CoroutineStart.UNDISPATCHED) { backup().also { second = it } }
     select<Unit> {
         lead.onAwait { if (sufficient(it)) hedge.cancelAndJoin() else hedge.await() }

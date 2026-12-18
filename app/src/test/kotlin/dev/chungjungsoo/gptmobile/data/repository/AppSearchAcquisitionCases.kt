@@ -256,7 +256,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             val reader = reader { id, _ ->
                 assertTrue(requireNotNull(currentCoroutineContext()[AdaptiveWebSearch]).reservePage())
                 reads++
-                AgentToolResult(id, ToolResultContent.Text("Battery comparison evidence from the full source. ".repeat(100)), false)
+                AgentToolResult(id, ToolResultContent.Text("Battery comparison evidence from study $reads. ".repeat(100)), false)
             }
             val state = AppSearchContext()
             val policy = requireNotNull(AdaptiveWebSearch.forEffort(effort))
@@ -1232,7 +1232,11 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             val search = tool("web_search", "web_search") { id, _ ->
                 if (":verify:" in id) {
                     verificationSearches++
-                    result(id, listOf(second)).copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+                    if (duringVerification) {
+                        result(id, listOf(second)).copy(executionReceipt = buildJsonObject { put("requires_reconciliation", true) })
+                    } else {
+                        result(id, listOf(first, second))
+                    }
                 } else {
                     initialSearches++
                     result(id, if (duringVerification && initialSearches == 1) listOf(first) else listOf(first, second))
@@ -1261,7 +1265,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             assertEquals(null, evidence)
             assertEquals("RECONCILIATION_REQUIRED", events.filterIsInstance<ApiState.Error>().single().errorCode)
             assertEquals("BLOCKED", state.evidenceReceipt?.evidenceStatus)
-            assertEquals(if (duringVerification) 1 else 0, verificationSearches)
+            assertEquals(if (duringVerification) 1 else 2, verificationSearches)
             assertEquals(if (duringVerification) 0 else 1, reads)
             assertTrue(state.preparedEvidence.contains("https://apnews.com/retained"))
             val nextPolicy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
@@ -1331,7 +1335,8 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
                 assertEquals("SOURCE_GAPS", state.evidenceReceipt?.evidenceStatus)
             }
         }
-        assertEquals(1, dispatches)
+        // One cold fetch, then two low-gain PRO directions. Instant reused the evidence.
+        assertEquals(3, dispatches)
     }
 
     suspend fun preflightHealthAndUnsentRequestsPreserveBothPhysicalSlots() {
@@ -1410,7 +1415,12 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
         val page = reader { id, args ->
             assertTrue(policy.reservePage())
             reads += args["url"].toString()
-            AgentToolResult(id, ToolResultContent.Text("Orion Example has died. Publisher report ${reads.size} and an additional passage."), false)
+            val report = if (reads.size == 1) {
+                "Orion Example has died. His family released a public statement confirming his death."
+            } else {
+                "Orion Example died yesterday. His publicist independently confirmed the news to reporters."
+            }
+            AgentToolResult(id, ToolResultContent.Text(report), false)
         }
         val cache = AppAssistedSearch.CacheAccess("two-origins-${System.nanoTime()}") { true }
         withContext(policy + state) {

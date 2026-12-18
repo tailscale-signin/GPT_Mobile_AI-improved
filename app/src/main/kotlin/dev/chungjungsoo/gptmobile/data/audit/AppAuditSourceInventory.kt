@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "2de4938964565d8537620b4dc0c3a62f7bb0bcff8e7ab6d9a7f13f1fe99f1e3b"
+    val sourceDigest: String = "44ff6da1e9a6d9cb6a438beda5941baeb9accfb685130248f46f94cfb5b254a3"
     val fileCount: Int = 4131
-    val lineCount: Int = 735690
+    val lineCount: Int = 735769
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -37,12 +37,12 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("model_providers", "Model providers and adapters", 80, 11494),
         AppAuditSourceArea("models_and_profiles", "Model profiles and settings", 57, 5509),
         AppAuditSourceArea("local_inference", "Local inference and admission", 116, 15239),
-        AppAuditSourceArea("gateway_client", "Android gateway client", 53, 9253),
+        AppAuditSourceArea("gateway_client", "Android gateway client", 53, 9259),
         AppAuditSourceArea("network", "Networking and readiness", 128, 13565),
         AppAuditSourceArea("github", "GitHub and engineering workspace", 509, 96207),
-        AppAuditSourceArea("research", "Research and source acquisition", 169, 22734),
+        AppAuditSourceArea("research", "Research and source acquisition", 169, 22806),
         AppAuditSourceArea("memory_and_rag", "Memory, retrieval and indexing", 50, 5295),
-        AppAuditSourceArea("persistence", "Databases, backup and storage", 116, 17225),
+        AppAuditSourceArea("persistence", "Databases, backup and storage", 116, 17226),
         AppAuditSourceArea("diagnostics_and_export", "Diagnostics, statistics and sharing", 144, 23107),
         AppAuditSourceArea("benchmark", "Benchmarks and app audit", 198, 35621),
         AppAuditSourceArea("auth_and_security", "Permissions, privacy and credentials", 60, 8816),

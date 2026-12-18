@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "2de4938964565d8537620b4dc0c3a62f7bb0bcff8e7ab6d9a7f13f1fe99f1e3b",
+  "source_digest": "44ff6da1e9a6d9cb6a438beda5941baeb9accfb685130248f46f94cfb5b254a3",
   "file_count": 4131,
-  "indexed_line_count": 735690,
+  "indexed_line_count": 735769,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -97,7 +97,7 @@
       "id": "gateway_client",
       "label": "Android gateway client",
       "file_count": 53,
-      "indexed_line_count": 9253
+      "indexed_line_count": 9259
     },
     {
       "id": "network",
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 169,
-      "indexed_line_count": 22734
+      "indexed_line_count": 22806
     },
     {
       "id": "memory_and_rag",
@@ -127,7 +127,7 @@
       "id": "persistence",
       "label": "Databases, backup and storage",
       "file_count": 116,
-      "indexed_line_count": 17225
+      "indexed_line_count": 17226
     },
     {
       "id": "diagnostics_and_export",
@@ -2071,14 +2071,14 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceEffort.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "87f2afe7b58a67e8e1455702a45c857d675510a37fc15b39ff812cb4f0ae90de",
+      "sha256": "a07145b29f4bca3101597c9e3e595124543ac2f8d3b878e673f61841397c9d5c",
       "indexed_lines": 149
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/IntelligenceExecutionPolicy.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "d03eb40006bb0eac6484723a2659110f83288ec2e5e203d101d8d04d0c3f5634",
+      "sha256": "b7ba13615294b0e34f6b1950eb42619c759ef238a44ad954aa85ee5c41faa2a3",
       "indexed_lines": 286
     },
     {
@@ -14447,15 +14447,15 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobObservation.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "7a7de19fb3b28ad2eb172f405038f8ce44d3b9397e8d84ec60a325056f8bea81",
+      "sha256": "d8e70d95d51ee73c4ab59f8c4904f42066b4d19c053eae3ba005298ad9bc0bcb",
       "indexed_lines": 25
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayJobPollCoordinator.kt",
       "area_id": "gateway_client",
       "kind": "source",
-      "sha256": "1efb09a182be303eb67b33b298c58528d961cd0fb41ffb73cb04a0cf96aab262",
-      "indexed_lines": 467
+      "sha256": "1dfe30a1da9ec4adc6b06789042d2e0b41223b53f2c166a792b27966ee0c361a",
+      "indexed_lines": 473
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/gateway/GatewayModelPreparationAPI.kt",
@@ -15546,8 +15546,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AppAssistedSearch.kt",
       "area_id": "persistence",
       "kind": "source",
-      "sha256": "a58852488180080138a94227b89f37df2f5406827fd68605b36838ad15c3151f",
-      "indexed_lines": 1307
+      "sha256": "f5e913a0ce04b6b688df2c3da32fbf7f7387213a59a753eef9060543ce754bf9",
+      "indexed_lines": 1308
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/repository/AttachmentUploadCoordinator.kt",
@@ -16757,8 +16757,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalEvidenceRanker.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "1d5ec9f2e710253e2fb2a04a83e295574be47eb38e8b83d58533e207a26cc7b2",
-      "indexed_lines": 183
+      "sha256": "99db0295af15893c64e485b94299c7599f2f61cc5845be07a84ed22990e7abfc",
+      "indexed_lines": 248
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalGatewayReadiness.kt",
@@ -16771,8 +16771,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalIntelligenceTool.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "7cbe6603f2b7e981e941f9def46339d62d37fe990a218da983e9af6a9a28edd1",
-      "indexed_lines": 688
+      "sha256": "24453e600cb3db40e83fe17d5612a1e6ee057277691a3d760d86f695a63a3481",
+      "indexed_lines": 695
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/retrieval/RetrievalPageAdmission.kt",

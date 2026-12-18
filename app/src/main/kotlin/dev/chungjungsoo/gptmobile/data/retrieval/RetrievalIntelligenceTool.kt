@@ -475,7 +475,14 @@ internal class RetrievalIntelligenceTool(
         val trial = currentCoroutineContext()[RetrievalTrialReceipt]
         ranked.forEach { trial?.source(it.canonicalUrl, JsonPrimitive(it.candidate.content.ifBlank { it.candidate.snippet })) }
         val retainedSources = acquired?.let { RetrievalEvidenceRanker.rank(it, System.currentTimeMillis(), 200) } ?: ranked
-        val selectedSources = ranked.take(24)
+        val deep = runtime.settings.strategy == RetrievalStrategy.DEEP ||
+            currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO
+        val projectedClaims = RetrievalClaimSelection.select(userQuery, claims, ranked, if (deep) 32 else 12)
+        // Keep the source passages for selected findings even when their search rank is low.
+        val claimSources = projectedClaims.map { it.string("sourceId") }.distinct()
+        val rankedById = ranked.associateBy { it.sourceId }
+        val selectedSources = (claimSources.mapNotNull(rankedById::get) + ranked)
+            .distinctBy { it.sourceId }.take(if (deep) 40 else 24)
         val receipt = JsonObject(
             runtime.receipt("COMPLETE", ranked.size, verification) + mapOf(
                 "retainedSourceCount" to JsonPrimitive(retainedSources.size),
@@ -484,7 +491,7 @@ internal class RetrievalIntelligenceTool(
         )
         runtime.publish("COMPLETE", ranked.size, verification)
         val ids = selectedSources.map { it.sourceId }.toSet()
-        val selectedClaims = claims.filter { it.string("sourceId") in ids }.take(12)
+        val selectedClaims = projectedClaims.filter { it.string("sourceId") in ids }
         val content = buildJsonObject {
             put("sourceContract", "normalized_search_sources_v1")
             put("sources", JsonArray(selectedSources.map { evidence(it, 500) }))

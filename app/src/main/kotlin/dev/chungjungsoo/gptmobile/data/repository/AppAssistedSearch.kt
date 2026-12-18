@@ -134,7 +134,7 @@ internal object AppAssistedSearch {
         return dev.chungjungsoo.gptmobile.data.research.researchHash("$scope\n$identity")
     }
 
-    private suspend fun retainedEvidence(access: CacheAccess, task: String): CachedEvidence? {
+    private suspend fun retainedEvidence(access: CacheAccess, task: String, diskTimeoutMillis: Long = CACHE_IO_TIMEOUT_MILLIS): CachedEvidence? {
         val key = access.key(task)
         if (AuthoritativeSearchEvidence.freshnessMillis(task) == 0L || !access.canReuse()) return null
         evidenceCache[key]?.takeIf { it.fresh(access.nowNanos()) }?.let {
@@ -142,7 +142,7 @@ internal object AppAssistedSearch {
         }
         val ttlMillis = AuthoritativeSearchEvidence.freshnessMillis(task)
         val retained = if (access.chatId != null) {
-            withTimeoutOrNull(CACHE_IO_TIMEOUT_MILLIS) {
+            withTimeoutOrNull(diskTimeoutMillis) {
                 access.store?.read(access.chatId, key, ttlMillis, access.canReuse)
             }
         } else {
@@ -210,7 +210,8 @@ internal object AppAssistedSearch {
             return if (shared != null && access.canReuse() && shared.fresh(access.nowNanos())) reuse(shared) else execute()
         }
         try {
-            val cached = retainedEvidence(access, task)
+            // An optional disk lookup must not delay an Instant network request for a full second.
+            val cached = retainedEvidence(access, task, if (policy.instant) 150L else CACHE_IO_TIMEOUT_MILLIS)
             if (cached != null) {
                 flight.complete(cached)
                 return reuse(cached)

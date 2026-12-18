@@ -44,11 +44,11 @@ enum class IntelligenceEffort(
 
     val targetLabel: String
         get() = when (this) {
-            INSTANT -> "1–5 sec"
+            INSTANT -> "1–3 sec (simple tasks)"
             FAST -> "5–15 sec"
             BALANCED -> "15–45 sec"
             DEEP -> "45 sec–3 min"
-            PRO -> "3–15+ min"
+            PRO -> "10–30 sec initial answer target"
         }
 
     val description: String

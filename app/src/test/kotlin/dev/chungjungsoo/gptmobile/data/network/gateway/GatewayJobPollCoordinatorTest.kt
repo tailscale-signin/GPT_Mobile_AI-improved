@@ -25,6 +25,27 @@ class GatewayJobPollCoordinatorTest {
     private val pending = GatewayJobResult("saved", "running")
     private val complete = GatewayJobResult("saved", "completed", "Saved answer", "complete", terminal = true, continuationAllowed = false)
 
+    @Test fun expiredSavedResultStopsReadsUntilRuntimeChanges() = runTest {
+        val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 0L })
+        var runtime = "first"
+        var reads = 0
+        assertNull(coordinator.read("route", "saved", { runtime }) { received ->
+            reads++
+            received(GatewayJobPollResponse(410, null))
+            null
+        })
+        advanceTimeBy(60_000)
+        assertNull(coordinator.read("route", "saved", { runtime }) { reads++; pending })
+        assertEquals(1, reads)
+        val observation = coordinator.snapshot("route", "saved", runtime)
+        assertEquals(GatewayJobWaitReason.RESULT_EXPIRED, observation.waitReason)
+        assertFalse(observation.terminal)
+        assertFalse(coordinator.beginStream("route", "saved", runtime))
+        runtime = "second"
+        assertEquals(pending, coordinator.read("route", "saved", { runtime }) { reads++; pending })
+        assertEquals(2, reads)
+    }
+
     @Test fun retainedObserverSeparatesHeartbeatFromProgressAndPreservesServerCooldown() = runTest {
         val coordinator = GatewayJobPollCoordinator({ testScheduler.currentTime }, { 10_000L + testScheduler.currentTime })
         assertNull(coordinator.snapshot("route", "saved", "runtime").heartbeatAgeMillis)

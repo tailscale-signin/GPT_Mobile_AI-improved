@@ -1,6 +1,10 @@
 package dev.chungjungsoo.gptmobile.data.retrieval
 
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchUrlIdentity
+import java.net.URI
+import java.util.Locale
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonObject
 
@@ -180,4 +184,65 @@ internal object RetrievalEvidenceRanker {
 
     private fun hash(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Selects a bounded projection of captured claims. Similarity is a conservative
+ * text heuristic, and does not establish truth or independent reporting.
+ */
+internal object RetrievalClaimSelection {
+    private val words = Regex("""[\p{L}\p{N}]+""")
+    private val stop = setOf("the", "a", "an", "of", "in", "on", "to", "and", "is", "was", "were", "what", "which", "for", "by", "at", "did")
+    private val qualifiers = setOf("no", "not", "never", "without", "before", "after", "than", "only", "alleged", "reported")
+
+    private fun JsonObject.field(name: String): String = (get(name) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    private fun tokens(text: String): Set<String> = words.findAll(text.lowercase(Locale.ROOT))
+        .map { it.value }.filter { it !in stop }.take(160).toSet()
+
+    private fun qualifiersOf(text: String): List<String> = words.findAll(text.lowercase(Locale.ROOT))
+        .map { it.value }.filter { it.any(Char::isDigit) || it in qualifiers }.take(32).toList()
+
+    private fun similar(left: Set<String>, right: Set<String>, leftQualifiers: List<String>, rightQualifiers: List<String>): Boolean {
+        if (left.isEmpty() || right.isEmpty() || leftQualifiers != rightQualifiers) return false
+        return left.intersect(right).size.toDouble() / left.union(right).size >= 0.80
+    }
+
+    fun select(query: String, claims: List<JsonObject>, sources: List<RankedRetrievalEvidence>, limit: Int): List<JsonObject> {
+        require(limit in 0..80)
+        val byId = sources.associateBy { it.sourceId }
+        val queryWords = tokens(query)
+        data class Candidate(val claim: JsonObject, val terms: Set<String>, val qualifiers: List<String>, val host: String, val base: Double)
+        val remaining = claims.asSequence().take(200).filter { it.field("quoteVerified") == "true" }
+            .distinctBy { it.field("claimId") }.mapNotNull { claim ->
+                val source = byId[claim.field("sourceId")] ?: return@mapNotNull null
+                val terms = tokens(claim.field("text"))
+                if (terms.isEmpty() || claim.field("review") == "UNSUPPORTED") return@mapNotNull null
+                val relevance = if (queryWords.isEmpty()) 0.0 else terms.intersect(queryWords).size.toDouble() / queryWords.size
+                val authority = when (source.authority) {
+                    RetrievalSourceAuthority.PRIMARY -> 0.20
+                    RetrievalSourceAuthority.SECONDARY -> 0.05
+                    else -> 0.0
+                }
+                val host = runCatching { URI(source.canonicalUrl).host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+                Candidate(claim, terms, qualifiersOf(claim.field("text")), host, relevance + authority + if (claim.field("sourceKind") == "CAPTURED_PASSAGE") 0.10 else 0.0)
+            }.toMutableList()
+        val selected = mutableListOf<Candidate>()
+        while (selected.size < limit && remaining.isNotEmpty()) {
+            fun score(candidate: Candidate): Double {
+                val duplicates = selected.filter { similar(it.terms, candidate.terms, it.qualifiers, candidate.qualifiers) }
+                val sameOrigin = duplicates.any { it.host.isNotEmpty() && it.host == candidate.host }
+                return candidate.base - when {
+                    sameOrigin -> 2.0
+                    duplicates.isNotEmpty() -> 0.65
+                    else -> 0.0
+                }
+            }
+            val best = remaining.sortedWith(compareByDescending<Candidate> { score(it) }.thenBy { it.claim.field("claimId") }).first()
+            // Keep at most one additional corroborating passage for a repeated finding.
+            if (selected.count { similar(it.terms, best.terms, it.qualifiers, best.qualifiers) } < 2 &&
+                selected.none { similar(it.terms, best.terms, it.qualifiers, best.qualifiers) && it.host.isNotEmpty() && it.host == best.host }) selected += best
+            remaining.remove(best)
+        }
+        return selected.map { it.claim }
+    }
 }

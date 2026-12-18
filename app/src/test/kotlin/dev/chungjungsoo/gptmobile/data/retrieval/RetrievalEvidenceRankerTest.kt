@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.retrieval
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -162,5 +164,43 @@ class RetrievalEvidenceRankerTest {
     @Test(expected = IllegalArgumentException::class)
     fun overlargeInputFailsInsteadOfSilentlyDroppingCoverage() {
         RetrievalEvidenceRanker.rank(List(65) { list("q$it", "e", candidate("one")) }, now)
+    }
+}
+
+class RetrievalClaimSelectionTest {
+    private fun source(host: String): RankedRetrievalEvidence =
+        RetrievalEvidenceRanker.rank(
+            listOf(RetrievalRankedList("q", "engine", listOf(RetrievalEvidenceCandidate("https://$host/article")))),
+            1_800_000_000_000L
+        ).single()
+
+    private fun claim(id: String, source: RankedRetrievalEvidence, text: String, review: String = "UNREVIEWED") = buildJsonObject {
+        put("claimId", id)
+        put("sourceId", source.sourceId)
+        put("text", text)
+        put("quoteVerified", true)
+        put("review", review)
+        put("sourceKind", "CAPTURED_PASSAGE")
+    }
+
+    @Test fun distinctFindingsAndConflictingNumbersSurviveRepeatedReports() {
+        val a = source("one.example")
+        val b = source("two.example")
+        val c = source("three.example")
+        val claims = listOf(
+            claim("a", a, "The release shipped on 12 December with 120 fixes"),
+            claim("b", b, "The release shipped on 12 December with 120 fixes"),
+            claim("c", c, "The release shipped on 12 December with 121 fixes"),
+            claim("d", a, "The release adds offline search for documents")
+        )
+        val selected = RetrievalClaimSelection.select("release fixes offline search", claims, listOf(a, b, c), 3)
+        assertEquals(setOf("a", "c", "d"), selected.map { (it["claimId"] as kotlinx.serialization.json.JsonPrimitive).content }.toSet())
+    }
+
+    @Test fun unsupportedAndUncapturedSourcesAreNotProjected() {
+        val a = source("one.example")
+        val b = source("two.example")
+        val selected = RetrievalClaimSelection.select("release", listOf(claim("a", a, "release", "UNSUPPORTED"), claim("b", b, "release")), listOf(a), 12)
+        assertTrue(selected.isEmpty())
     }
 }

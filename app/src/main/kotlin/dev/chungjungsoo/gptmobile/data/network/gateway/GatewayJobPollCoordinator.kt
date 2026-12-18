@@ -37,6 +37,7 @@ internal class GatewayJobPollCoordinator(
         var observation: Observation? = null
         val changes = MutableStateFlow(0L)
         var readers = 0
+        var resultExpired = false
         var invalidated = false
         var resultReadDeferred = false
         var progressRevision: Int? = null
@@ -77,7 +78,7 @@ internal class GatewayJobPollCoordinator(
                 val readRuntime = runtime()
                 synchronized(lock) {
                     refreshRuntime(entry, readRuntime)
-                    if (entry.transportRetryAt > elapsedMillis()) return@withLock null
+                    if (entry.resultExpired || entry.transportRetryAt > elapsedMillis()) return@withLock null
                     val observation = entry.observation
                     if (observation != null && (observation.terminal || entry.nextAllowedAt > elapsedMillis())) return@withLock observation.result
                 }
@@ -155,6 +156,8 @@ internal class GatewayJobPollCoordinator(
                         result.status.lowercase() in setOf("completed", "failed", "cancelled", "canceled", "interrupted") &&
                         result.terminal != false &&
                         result.continuationAllowed != true
+                    // HTTP 410 retires this saved endpoint, without proving the job succeeded.
+                    entry.resultExpired = responseStatus == 410
                     entry.observation = Observation(result, terminal, retainedWeight)
                     entry.invalidated = false
                     changed(entry)
@@ -201,6 +204,7 @@ internal class GatewayJobPollCoordinator(
         forEachRouteEntry(identity, jobId) { entry ->
             entry.revision++
             entry.observation = null
+            entry.resultExpired = false
             entry.invalidated = true
             changed(entry)
         }
@@ -257,7 +261,7 @@ internal class GatewayJobPollCoordinator(
     fun beginStream(identity: String, jobId: String, runtime: String): Boolean = synchronized(lock) {
         val entry = entries["$identity|$jobId"] ?: return@synchronized false
         refreshRuntime(entry, runtime)
-        if (entry.observation?.terminal == true || entry.streamState in setOf(GatewayJobStreamState.CONNECTING, GatewayJobStreamState.ACTIVE)) return@synchronized false
+        if (entry.resultExpired || entry.observation?.terminal == true || entry.streamState in setOf(GatewayJobStreamState.CONNECTING, GatewayJobStreamState.ACTIVE)) return@synchronized false
         if (entry.streamAttemptRuntime == runtime && entry.streamRetryAt > elapsedMillis()) return@synchronized false
         entry.streamAttemptRuntime = runtime
         entry.streamState = GatewayJobStreamState.CONNECTING
@@ -355,6 +359,7 @@ internal class GatewayJobPollCoordinator(
     private fun refreshRuntime(entry: Entry, runtime: String) {
         if (entry.runtime != null && entry.runtime != runtime) {
             entry.observation = null
+            entry.resultExpired = false
             entry.transportRetryAt = Long.MIN_VALUE
             entry.consecutiveTransportFailures = 0
             clearProgress(entry)
@@ -384,13 +389,14 @@ internal class GatewayJobPollCoordinator(
     private fun snapshot(entry: Entry): GatewayJobObservation {
         val now = elapsedMillis()
         val terminal = entry.observation?.terminal == true
-        val remaining = if (terminal) 0L else ProviderRetryPolicy.remainingMillis(maxOf(entry.nextAllowedAt, entry.transportRetryAt), now)
+        val remaining = if (terminal || entry.resultExpired) 0L else ProviderRetryPolicy.remainingMillis(maxOf(entry.nextAllowedAt, entry.transportRetryAt), now)
         return GatewayJobObservation(
             progressRevision = entry.progressRevision,
             generationHash = entry.generation?.let(::researchHash),
             heartbeatAgeMillis = entry.heartbeatAt?.let { (now - it).coerceAtLeast(0) },
             progressAgeMillis = entry.progressAt?.let { (now - it).coerceAtLeast(0) },
             waitReason = when {
+                entry.resultExpired -> GatewayJobWaitReason.RESULT_EXPIRED
                 terminal -> GatewayJobWaitReason.TERMINAL
                 entry.streamState in setOf(GatewayJobStreamState.CONNECTING, GatewayJobStreamState.ACTIVE) -> GatewayJobWaitReason.STREAMING
                 entry.transportRetryAt > now -> GatewayJobWaitReason.TRANSPORT_BACKOFF

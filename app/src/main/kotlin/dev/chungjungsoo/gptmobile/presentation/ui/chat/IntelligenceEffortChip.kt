@@ -176,6 +176,9 @@ internal fun ConversationResponseSettings(
                 )
             }
         }
+        effort?.let { selected ->
+            Text(selected.description, style = MaterialTheme.typography.bodySmall)
+        }
         Text(stringResource(R.string.composer_answer_length), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(

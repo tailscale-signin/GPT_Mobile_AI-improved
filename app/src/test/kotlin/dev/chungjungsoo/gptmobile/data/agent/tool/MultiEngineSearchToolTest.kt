@@ -34,6 +34,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MultiEngineSearchToolTest {
+    @Test fun sufficientDelayedBackupCancelsOnlyTheOptionalRead() = runBlocking {
+        var released = false
+        val slow = engine("race-slow") { _, _ ->
+            try {
+                awaitCancellation()
+            } finally {
+                released = true
+            }
+        }
+        val backup = engine("race-fast") { id, _ ->
+            AgentToolResult(id, ToolResultContent.Text("Title: Orion Example has died\nURL: https://apnews.com/article/orion\nDescription: AP reports that Orion Example has died at age 71."), false)
+        }
+        val engines = listOf(slow, backup).map { it.copy(operationEffect = dev.chungjungsoo.gptmobile.data.agent.ToolOperationEffect.READ_ONLY) }
+        val policy = requireNotNull(AdaptiveWebSearch.forEffort(IntelligenceEffort.INSTANT))
+        val result = withContext(policy) {
+            MultiEngineSearchTool(engines).execute("race", buildJsonObject { put("query", "Is Orion Example dead?") })
+        }
+        assertFalse(result.isError)
+        assertTrue(released)
+        assertEquals(2, policy.usedSearches)
+        assertEquals(2, policy.enginePermits.availablePermits)
+        assertTrue(result.content.toString().contains("superseded"))
+    }
+
     @Test fun focusedTransientReadCanRecoverWithinTheOriginalAllowance() = runBlocking {
         var calls = 0
         val reader = engine("focused-recovery") { id, _ ->

@@ -106,7 +106,7 @@ internal class AdaptiveWebSearch(
 
     fun observedSources(payload: JsonObject?) {
         val engines = payload?.get("engines") as? kotlinx.serialization.json.JsonArray ?: return
-        val outcomes = setOf("success", "partial_success", "empty", "challenge", "timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "authentication_failed", "denied", "access_blocked", "budget_exhausted", "effort_exhausted", "policy_skipped", "malformed_response", "failed", "unstructured", "invalid_request", "empty_budget", "duplicate")
+        val outcomes = setOf("success", "superseded", "partial_success", "empty", "challenge", "timeout", "dns_failed", "unavailable", "cooldown", "rate_limited", "authentication_failed", "denied", "access_blocked", "budget_exhausted", "effort_exhausted", "policy_skipped", "malformed_response", "failed", "unstructured", "invalid_request", "empty_budget", "duplicate")
         sourceHealth = engines.take(32).mapIndexedNotNull { index, item ->
             val engine = item as? JsonObject ?: return@mapIndexedNotNull null
             val outcome = (engine["outcome"] as? JsonPrimitive)?.content?.takeIf { it in outcomes } ?: "unknown"
@@ -369,6 +369,7 @@ internal object AuthoritativeSearchEvidence {
      * publishers with substantive passages. The normal review contract still applies.
      */
     fun reusable(query: String, sources: List<JsonObject>): Boolean {
+        if (!cacheable(sources)) return false
         if (sufficient(query, sources)) return true
         if (preferredDomains(query).isNotEmpty() || conflicts(query, sources)) return false
         val terms = words.findAll(query.lowercase(Locale.ROOT)).map { it.value }
@@ -383,7 +384,24 @@ internal object AuthoritativeSearchEvidence {
         return publishers.size >= 2
     }
 
+    // A third-party expiry or validator cannot be reproduced by our snapshot.
+    // Decline reuse whenever the response asks the client to enforce one.
+    fun cacheable(sources: List<JsonObject>): Boolean = sources.all { source ->
+        listOfNotNull(source, source["headers"] as? JsonObject, source["pageCapture"] as? JsonObject).all { fields ->
+            fields.none { (key, value) ->
+                when (key.lowercase(Locale.ROOT).replace("-", "").replace("_", "")) {
+                    "cachecontrol", "expires", "pragma", "setcookie", "vary" -> true
+                    "cacheable", "allowcache" -> value == JsonPrimitive(false)
+                    "nostore", "nocache" -> value == JsonPrimitive(true)
+                    else -> false
+                }
+            }
+        }
+    }
+
     fun freshnessMillis(query: String): Long = when {
+        Regex("""(?i)\b(?:commit|branch|pull request|github|dosage|treatment|medical advice|legal advice|portfolio)\b""").containsMatchIn(query) -> 0L
+        Regex("""(?i)\b(?:news|breaking|headlines)\b""").containsMatchIn(query) -> 60_000L
         Regex("\\b(?:weather|prices?|scores?|live|stocks?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) -> 15_000L
         lifeStatus.containsMatchIn(query.lowercase(Locale.ROOT)) -> 300_000L
         else -> 30_000L
@@ -391,6 +409,8 @@ internal object AuthoritativeSearchEvidence {
 
     /** Only an unambiguous affirmative headline corroborated by a second publisher is replayable. */
     fun corroboratedStatus(query: String, sources: List<JsonObject>): String? {
+        val canonical = Regex("""(?i)^Did ([\p{L}][\p{L} ’'-]{1,90}) die\??$""").matchEntire(query.trim())
+        if (canonical != null) return corroboratedStatus("Is ${canonical.groupValues[1]} dead?", sources)
         val subject = Regex("^Is ([\\p{L}][\\p{L} ’'-]{1,90}) (dead|alive)\\??$", RegexOption.IGNORE_CASE)
             .matchEntire(query.trim()) ?: return null
         // A non-preferred publisher cannot establish a cached answer, but its

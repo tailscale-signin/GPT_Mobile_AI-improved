@@ -21,7 +21,7 @@ class SearchEvidenceContractTest {
         assertFalse(AuthoritativeSearchEvidence.reusable(query, listOf(first, source("https://second.example/two", "A short title"))))
     }
 
-    @Test fun corroboratedFocusedLookupCompletesAtEveryLevelUnlessVerificationIsRequested() {
+    @Test fun corroboratedFocusedLookupSettlesExceptWhenProSeeksAdditionalContext() {
         fun headline(url: String, title: String, snippet: String) = buildJsonObject {
             put("url", JsonPrimitive(url))
             put("title", JsonPrimitive(title))
@@ -33,9 +33,10 @@ class SearchEvidenceContractTest {
         )
         for (effort in IntelligenceEffort.entries) {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
-            assertEquals(0, resolved.minimumPageReads)
-            assertFalse(resolved.automaticReview)
-            assertFalse(resolved.requiresCorroboration)
+            val discover = effort == IntelligenceEffort.PRO
+            assertEquals(if (discover) 2 else 0, resolved.minimumPageReads)
+            assertEquals(discover, resolved.automaticReview)
+            assertEquals(discover, resolved.requiresCorroboration)
         }
         assertTrue(contract(IntelligenceEffort.PRO, "Verify whether Orion Example is dead", sources).requiresCorroboration)
     }

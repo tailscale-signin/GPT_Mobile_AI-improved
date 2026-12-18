@@ -25,7 +25,7 @@ enum class IntelligenceEffort(
 
     internal val budget: EffortBudget
         get() = when (this) {
-            INSTANT -> EffortBudget(2, 3, 1, 4_096, 768, 3_600L, 1, 0)
+            INSTANT -> EffortBudget(2, 3, 1, 4_096, 768, 3_600L, 2, 0)
             FAST -> EffortBudget(3, 8, 2, 8_192, 1_536, 6_000L, 2, 1)
             BALANCED -> EffortBudget(6, 20, 5, 16_384, 4_096, 10_000L, 3, 2)
             DEEP -> EffortBudget(12, 40, 12, 32_768, 8_192, 12_000L, 4, 3)
@@ -53,11 +53,11 @@ enum class IntelligenceEffort(
 
     val description: String
         get() = when (this) {
-            INSTANT -> "Prioritize a direct answer."
+            INSTANT -> "Answer directly, with extra checks for uncertain facts."
             FAST -> "Use lightweight reasoning and targeted checks."
-            BALANCED -> "Adapt effort to the task."
-            DEEP -> "Allow more planning, evidence and review."
-            PRO -> "Allow extended planning, evidence and answer checking. Independent review requires a configured reviewer."
+            BALANCED -> "Balance response time with source coverage and review."
+            DEEP -> "Explore multiple perspectives and check competing evidence."
+            PRO -> "Seek distinct findings, compare sources and check conflicts. Independent review requires a configured reviewer."
         }
 
     companion object {

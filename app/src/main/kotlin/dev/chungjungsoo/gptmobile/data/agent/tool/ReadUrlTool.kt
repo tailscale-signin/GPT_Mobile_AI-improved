@@ -255,6 +255,7 @@ class ReadUrlTool(
 
     private suspend fun read(callId: String, start: URI, includeLinks: Boolean, includeDomains: List<String>, excludeDomains: List<String>, extractDocument: Boolean, documentPageStart: Int, documentPageLimit: Int, documentTextOffset: Int, expectedDocumentSha256: String?, onResponseReceived: () -> Unit): AgentToolResult {
         val outputAllowance = kotlinx.coroutines.currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.ToolOutputAllowance]?.bytes
+        val selection = kotlinx.coroutines.currentCoroutineContext()[PassageSelection]
         val outputCap = minOf(outputLimitBytes, outputAllowance ?: outputLimitBytes).coerceAtLeast(0)
         val crawlerPolicy = kotlinx.coroutines.currentCoroutineContext()[CrawlerRequestPolicy]
         val robotsRequest = kotlinx.coroutines.currentCoroutineContext()[CrawlerRobotsRequest]
@@ -386,7 +387,9 @@ class ReadUrlTool(
                         truncationReasons = buildList {
                             if (boundedBody.truncated) add("SOURCE_BYTE_LIMIT: bytes after ${boundedBody.bytes.size} were not read.")
                             document?.note?.let { add("DOCUMENT_RANGE: $it") }
-                            if (displayTruncated) {
+                            if (displayTruncated && selection != null && !remainingText.startsWith(plainText)) {
+                                add("OUTPUT_LIMIT: selected non-contiguous passages. Omitted text was not delivered.")
+                            } else if (displayTruncated) {
                                 add(
                                     "OUTPUT_LIMIT: characters $documentTextOffset–${documentTextOffset + plainText.length} of ${normalizedText.length} were delivered; ${if (nextArguments != null) {
                                         "follow nextReadArguments for remaining text before later pages"
@@ -410,7 +413,15 @@ class ReadUrlTool(
                         )
                     )
                 }
-                var plainText = truncateUtf8(remainingText, outputCap)
+                val note = "\n[Source excerpt truncated; the full document was not examined.]"
+                val selected = if (selection != null && research == null && !includeLinks && !extractDocument &&
+                    document == null && documentTextOffset == 0 && remainingText.toByteArray().size > outputCap
+                ) {
+                    selection.excerpt(remainingText, outputCap - note.toByteArray().size)
+                } else {
+                    null
+                }
+                var plainText = selected ?: truncateUtf8(remainingText, outputCap)
                 var documentResult = resultForText(plainText)
                 if (outputAllowance != null && (includeLinks || extractDocument || document != null)) {
                     // Leave space for the exact cursor, source identity and evidence qualifications.
@@ -437,7 +448,6 @@ class ReadUrlTool(
                 val content = if (includeLinks || extractDocument || document != null) {
                     ToolResultContent.Json(documentResult.toJson())
                 } else {
-                    val note = "\n[Source excerpt truncated; the full document was not examined.]"
                     ToolResultContent.Text(if (documentResult.truncated) truncateUtf8(plainText, (outputCap - note.toByteArray().size).coerceAtLeast(0)) + note.takeIf { outputCap >= it.toByteArray().size }.orEmpty() else plainText)
                 }
                 AgentToolResult(

@@ -101,7 +101,7 @@ class IntelligenceExecutionPolicyTest {
 
     @Test
     fun atomicMaterialStatusLookupSkipsOnlyPlanningAndRetainsReview() {
-        for (task in listOf("Ia Orion Example dead?", "Is hulk hogan dead?", "Has Hulk Hogan died?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
+        for (task in listOf("Ia Orion Example dead?", "Is hulk hogan dead?", "Has Hulk Hogan died?", "Did Orion Example die?", "Is João da Silva alive?", "Had John O’Connor passed away?")) {
             for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
                 val policy = accept(effort, task)
                 assertEquals(IntelligenceTaskKind.RESEARCH, policy.taskKind)
@@ -225,7 +225,7 @@ class IntelligenceExecutionPolicyTest {
         assertEquals(1_024, policy(IntelligenceEffort.BALANCED, complex).outputFor(role))
         assertEquals(2_048, policy(IntelligenceEffort.DEEP, complex).outputFor(role))
         assertEquals(4_096, policy(IntelligenceEffort.PRO, complex).outputFor(role))
-        assertEquals(1_536, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").outputFor(role))
+        assertEquals(768, policy(IntelligenceEffort.PRO, "Is Orion Example alive?").outputFor(role))
         assertEquals(600, policy(IntelligenceEffort.PRO, complex, 600).outputFor(role))
         val accepted = policy(IntelligenceEffort.PRO, complex)
         assertEquals(accepted.outputFor(role), IntelligenceExecutionPolicy.restore(accepted.receipt()).outputFor(role))

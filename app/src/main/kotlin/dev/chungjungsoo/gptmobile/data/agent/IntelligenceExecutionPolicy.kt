@@ -95,6 +95,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             outputTokens,
             when {
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
+                "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> if ("ATOMIC_FACT_PLAN_SKIPPED" in limitReasons) 768 else 1_536
                 "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_536 else 1_024
                 effort == IntelligenceEffort.PRO -> 4_096
                 effort == IntelligenceEffort.DEEP -> 2_048
@@ -140,7 +141,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         private val research = Regex("(?i)\\b(?:research|investigate|sources|papers|studies|literature|cross.check|fact.check)\\b")
         private val reasoning = Regex("(?i)\\b(?:solve|prove|calculate|derive|equation|compare|design|plan|evaluate|trade.offs?|pros and cons|constraints|logic)\\b")
         private val composition = Regex("(?i)^(?:please\\s+)?(?:write|draft|compose|rewrite|translate|summari[sz]e)\\b")
-        private val material = Regex("""(?i)\b(?:dead|died|alive|passed away|disputed|controversial|retracted|safety|recall|medical|dosage|legal|financial|investment|election|verify|corroborate)\b""")
+        private val material = Regex("""(?i)\b(?:dead|die|died|alive|passed away|disputed|controversial|retracted|safety|recall|medical|dosage|legal|financial|investment|election|verify|corroborate)\b""")
         private val fact = Regex("(?i)^(?:is|are|was|were|who|when|where|what|how many)\\b")
 
         // Keep explicit freshness and additional question clauses out of the direct-fact shortcut.
@@ -159,7 +160,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         internal fun atomicLookup(task: String): Boolean =
             atomicVitalStatusLookup(lookupQuery(task), classify(task))
 
-        private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away))\??$""")
+        private val atomicVitalStatusQuestion = Regex("""(?i)^(?:(?:is|was)\s+(.+?)\s+(?:dead|alive)|(?:has|had)\s+(.+?)\s+(?:died|passed away)|did\s+(.+?)\s+die)\??$""")
         private val atomicSubject = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]{0,119}""")
         private val compoundSubject = Regex("""(?i)\b(?:and|or|but|if|unless|whether|also|then|with|without|explain|send|post|edit|delete|because|why|how|when|where|who|what|which|versus|vs|not|safe|to|after|before|during)\b""")
 
@@ -197,7 +198,7 @@ internal class IntelligenceExecutionPolicy private constructor(
         private fun atomicVitalStatusLookup(task: String, taskKind: IntelligenceTaskKind): Boolean {
             if (taskKind != IntelligenceTaskKind.RESEARCH || task.length > 160 || task.any { it == '\n' || it == '\r' }) return false
             val match = atomicVitalStatusQuestion.matchEntire(task.trim()) ?: return false
-            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: return false
+            val subject = match.groups[1]?.value ?: match.groups[2]?.value ?: match.groups[3]?.value ?: return false
             return atomicSubject.matches(subject) &&
                 !compoundSubject.containsMatchIn(subject) &&
                 listOf(material, research, reasoning, code, document).none { it.containsMatchIn(subject) }
@@ -256,6 +257,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             if (eligible && desiredReviews > reviews) reasons += "ADVISORY_CALL_LIMIT"
             // Freeze the allocation strategy in new receipts; legacy accepted runs keep their caps.
             if (reviews > 0) reasons += "ADAPTIVE_REVIEW_OUTPUT"
+            if (reviews > 0 && effort == IntelligenceEffort.PRO && taskKind == IntelligenceTaskKind.RESEARCH) reasons += "FOCUSED_EVIDENCE_REVIEW"
             if (planning) reasons += "ADAPTIVE_PLAN_OUTPUT"
             val target = acceptedAtMillis + minOf(effort.targetSeconds.last * 1_000L, Long.MAX_VALUE - acceptedAtMillis)
             val deadline = minOf(target, hardDeadlineMillis?.coerceAtLeast(acceptedAtMillis) ?: Long.MAX_VALUE)

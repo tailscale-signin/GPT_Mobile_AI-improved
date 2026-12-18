@@ -133,7 +133,7 @@ class IntelligenceSearchReplayTest {
             assertTrue(events.none { it is ApiState.Error })
             if (index > 0) assertEquals(1, policy.cacheHits)
         }
-        assertEquals(1, dispatches)
+        assertEquals(1 + levels.count { it == IntelligenceEffort.PRO }, dispatches)
     }
     @Test fun generalEvidenceIsReusedButRevokedAuthorityCannotReuseIt() = runBlocking {
         var dispatches = 0

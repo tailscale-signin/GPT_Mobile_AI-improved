@@ -38,7 +38,8 @@ class NetworkClient @Inject constructor(
 
     private val client by lazy { createClient(idleConnectionPool) }
     private val foregroundSearch by lazy {
-        createClient(ConnectionPool(4, 5, TimeUnit.MINUTES), foregroundSearch = true)
+        // Isolate search dispatch queues while reusing eligible idle provider sockets.
+        createClient(idleConnectionPool, foregroundSearch = true)
     }
 
     internal suspend fun searchClient(): HttpClient =

@@ -31,7 +31,11 @@ internal data class SearchEvidenceContract(
             val corroboratedLookup = focused && !explicit && !conflict &&
                 AuthoritativeSearchEvidence.corroboratedStatus(task, initial) != null
             val broad = Regex("\\b(?:compare|comparison|research|investigate|analysis|analyze|analyse|alternatives|comprehensive)\\b", RegexOption.IGNORE_CASE).containsMatchIn(task)
+            val discover = pro && ClaimEvidenceGraph.directions(task).isNotEmpty()
+            val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
+                discover && !broad -> 2
+                elevated && !deep -> 1
                 corroboratedLookup -> 0
                 deep && broad -> if (pro) 3 else 2
                 material || deep && (explicit || conflict) -> if (pro) 2 else 1
@@ -51,8 +55,8 @@ internal data class SearchEvidenceContract(
                     else -> 1600
                 },
                 target,
-                !corroboratedLookup && (explicit || conflict || material || deep && broad),
-                !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
+                discover || elevated || !corroboratedLookup && (explicit || conflict || material || deep && broad),
+                discover || elevated || conflict || explicit || !corroboratedLookup && (deep || effort == IntelligenceEffort.BALANCED || effort == IntelligenceEffort.FAST && (explicit || conflict))
             )
         }
 
@@ -120,6 +124,12 @@ internal data class SearchEvidenceContract(
         private fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     }
 
+    val discoveryDirections: List<String> = when (effort) {
+        IntelligenceEffort.PRO -> ClaimEvidenceGraph.directions(task)
+        IntelligenceEffort.DEEP -> ClaimEvidenceGraph.directions(task).take(2).takeIf { minimumPageReads >= 2 }.orEmpty()
+        else -> emptyList()
+    }
+
     fun shouldSeekCorroboration(sources: List<JsonObject>): Boolean =
         sources.isNotEmpty() &&
             (requiresCorroboration || automaticReview && !AuthoritativeSearchEvidence.sufficient(task, sources)) &&
@@ -175,6 +185,9 @@ internal data class SearchEvidenceContract(
     fun acquisitionReady(sources: List<JsonObject>): Boolean = assess(sources).unresolvedReasons.isEmpty()
 
     fun guidance(receipt: SearchEvidenceReceipt): String = buildString {
+        if (discoveryDirections.isNotEmpty()) {
+            append("Lead with the direct answer. Add distinct relevant findings from the actual passages, with adjacent citations. Separate chronology, causes, consequences and disputed reports where supported. Respect explicit brevity. Never infer causation or count syndicated versions, translations or the same statement as independent confirmation. ")
+        }
         append("Acquired evidence before context fitting: ").append(receipt.sourceCount).append(" URLs, ")
             .append(receipt.publisherCount).append(" publisher groups, ").append(receipt.pagesRead).append(" pages read. ")
         append("Different URLs and publisher groups do not establish independent reporting; check shared origins and syndication. ")

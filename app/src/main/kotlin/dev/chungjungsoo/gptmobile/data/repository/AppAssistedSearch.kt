@@ -8,7 +8,9 @@ import dev.chungjungsoo.gptmobile.data.agent.ToolResultContent
 import dev.chungjungsoo.gptmobile.data.agent.tool.AdaptiveWebSearch
 import dev.chungjungsoo.gptmobile.data.agent.tool.AppOwnsPageEnrichment
 import dev.chungjungsoo.gptmobile.data.agent.tool.AuthoritativeSearchEvidence
+import dev.chungjungsoo.gptmobile.data.agent.tool.ClaimEvidenceGraph
 import dev.chungjungsoo.gptmobile.data.agent.tool.OfficialDiscovery
+import dev.chungjungsoo.gptmobile.data.agent.tool.PassageSelection
 import dev.chungjungsoo.gptmobile.data.agent.tool.ResolvedAgentTool
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchEvidenceContract
 import dev.chungjungsoo.gptmobile.data.agent.tool.SearchFailureRecovery
@@ -120,7 +122,7 @@ internal object AppAssistedSearch {
 
     private suspend fun retainedEvidence(access: CacheAccess, task: String): CachedEvidence? {
         val key = access.key(task)
-        if (!access.canReuse()) return null
+        if (AuthoritativeSearchEvidence.freshnessMillis(task) == 0L || !access.canReuse()) return null
         evidenceCache[key]?.takeIf { it.fresh(access.nowNanos()) }?.let {
             return it.takeIf { access.canReuse() && it.fresh(access.nowNanos()) }
         }
@@ -149,7 +151,7 @@ internal object AppAssistedSearch {
         execute: suspend () -> AgentToolResult
     ): AgentToolResult {
         val policy = kotlinx.coroutines.currentCoroutineContext()[AdaptiveWebSearch]
-        if (access == null || policy == null || !policy.searchAllowed) return execute()
+        if (access == null || policy == null || !policy.searchAllowed || AuthoritativeSearchEvidence.freshnessMillis(task) == 0L) return execute()
         val key = access.key(task)
         if (!access.canReuse()) {
             evidenceCache.remove(key)
@@ -219,8 +221,10 @@ internal object AppAssistedSearch {
                             discoveries[key] = Discovery(now, domains)
                         }
                     }
+                    // Followers revalidate their own grants. Do not make them wait for vault I/O.
+                    flight.complete(entry)
                     if (access.chatId != null) {
-                        withTimeoutOrNull(CACHE_IO_TIMEOUT_MILLIS) {
+                        withTimeoutOrNull(if (policy.instant) 150L else CACHE_IO_TIMEOUT_MILLIS) {
                             access.store?.save(
                                 access.chatId,
                                 dev.chungjungsoo.gptmobile.data.research.ScopedSearchEvidenceStore.Entry(key, receivedAtMillis, sources, dispatched),
@@ -228,8 +232,6 @@ internal object AppAssistedSearch {
                             )
                         }
                     }
-                    // An insufficient or expired response cannot satisfy another admitted turn.
-                    flight.complete(entry)
                 }
             }
             return result
@@ -466,6 +468,8 @@ internal object AppAssistedSearch {
         val validSources = SearchEvidenceContract.distinctEvidence(task, settledReads ?: searchSources(result))
         val contract = SearchEvidenceContract.resolve(task, policy, validSources)
         var reconciliation = if (SearchFailureRecovery.requiresReconciliation(result)) PendingReconciliation(call, result, "web_search") else null
+        val discovery = contract.discoveryDirections.isNotEmpty()
+        val needsSearch = contract.shouldSeekCorroboration(validSources) || discovery && !contract.acquisitionReady(validSources)
         // A cache hit needs no search allowance. Admit only genuinely missing
         // follow-up work against the current turn's reader and live tool budget.
         if (reconciliation == null &&
@@ -473,7 +477,7 @@ internal object AppAssistedSearch {
             policy != null &&
             (
                 contract.automaticReview &&
-                    contract.shouldSeekCorroboration(validSources) ||
+                    needsSearch ||
                     pageReaders.isNotEmpty() &&
                     !contract.acquisitionReady(validSources)
                 )
@@ -488,7 +492,7 @@ internal object AppAssistedSearch {
             !result.toolCallBudgetExhausted &&
             !result.outputBudgetExhausted &&
             !result.combinedWorkBudgetExhausted &&
-            contract.shouldSeekCorroboration(validSources)
+            needsSearch
         ) {
             verifyProSources(task, validSources, arguments, search, trace, runId, policy, emit)
         } else {
@@ -514,7 +518,7 @@ internal object AppAssistedSearch {
                 val key = cacheAccess.key(task)
                 val prior = evidenceCache[key]
                 val conflict = AuthoritativeSearchEvidence.conflicts(task, sources + review.sources)
-                if (reconciliation != null || conflict || !cacheAccess.canReuse()) {
+                if (reconciliation != null || conflict || !AuthoritativeSearchEvidence.cacheable(review.sources) || !cacheAccess.canReuse()) {
                     state?.cachedStatus = null
                     evidenceCache.remove(key)
                     discoveries.remove(key)
@@ -526,20 +530,51 @@ internal object AppAssistedSearch {
                     prior.sources.any { old -> validSources.any { it["url"] == old["url"] } }
                 ) {
                     val previews = SearchEvidenceContract.distinctEvidence(task, prior.sources + review.sources).take(100)
-                    if (AuthoritativeSearchEvidence.sufficient(task, previews)) {
+                    if (AuthoritativeSearchEvidence.reusable(task, previews)) {
                         evidenceCache.replace(key, prior, prior.copy(sources = previews, citedAnswer = AuthoritativeSearchEvidence.corroboratedStatus(task, previews)))
                     }
                 }
             }
+            val graph = if (discovery) ClaimEvidenceGraph(task).apply { add(sources) } else null
+            // Unresolved conflicts in acquired pages must not accelerate a later turn.
+            if (graph != null && graph.conflicts > 0 && cacheAccess != null) {
+                val key = cacheAccess.key(task)
+                evidenceCache.remove(key)
+                discoveries.remove(key)
+                cacheAccess.chatId?.let { cacheAccess.store?.remove(it, key) }
+            }
+            val priority = graph?.priorities().orEmpty()
+            val ordered = if (priority.isEmpty()) sources else sources.sortedByDescending {
+                priority[(it["url"] as? JsonPrimitive)?.content] ?: 0.0
+            }
             val receipt = observed(sources, reason, attemptedReads)
+            // This provisional lead is a progress notice, never a durable model
+            // answer. Require two acquired pages and a corroborated status.
+            if (policy?.effort == dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.PRO &&
+                receipt.unresolvedReasons.isEmpty() && graph?.conflicts == 0 && reconciliation == null &&
+                !AuthoritativeSearchEvidence.conflicts(task, sources)
+            ) {
+                val pages = sources.filter { (it["pageText"] as? JsonPrimitive)?.content?.isNotBlank() == true }
+                    .map { JsonObject(it + ("snippet" to it.getValue("pageText"))) }
+                AuthoritativeSearchEvidence.corroboratedStatus(task, pages)?.let { lead ->
+                    emit(ApiState.Notice("Initial finding from two publishers — $lead", persistent = false))
+                }
+            }
+            if (graph != null) {
+                dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("Search", "DISCOVERY · run=$runId · clusters=${graph.findings.size} · pageClusters=${graph.pageFindings} · possibleConflicts=${graph.conflicts}")
+            }
             val partialGuidance = if (settledReads != null) "Only completed read-only sources are included. Another read outcome is unresolved; do not claim all searches finished or replay it.\n" else ""
             val guidance = partialGuidance + if (maxCharacters < 2_000) {
                 "Read " + receipt.pagesRead + " pages. Previews do not verify facts. Gaps: " + receipt.unresolvedReasons.joinToString() + "\n"
             } else {
-                contract.guidance(receipt)
+                contract.guidance(receipt) + if (graph != null && graph.conflicts > 0) {
+                    "Similar passages differ in numbers or polarity. Check original wording and dates before resolving discrepancies.\n"
+                } else {
+                    ""
+                }
             }
             val capacity = maxCharacters.coerceAtLeast(0)
-            return when (val compacted = compactEvidenceResult(task, sources, capacity - guidance.length, contract.sourceLimit)) {
+            return when (val compacted = compactEvidenceResult(task, ordered, capacity - guidance.length, contract.sourceLimit)) {
                 is EvidenceCompaction.Ready -> (guidance + compacted.packet).also { state?.preparedEvidence = it }
                 EvidenceCompaction.InsufficientCapacity -> {
                     state?.cachedStatus = null
@@ -696,8 +731,10 @@ internal object AppAssistedSearch {
         var stopReason = if (reader == null) "READER_UNAVAILABLE" else "PAGE_LIMIT_REACHED"
         if (reader != null) {
             val firstPublishers = HashSet<String>()
-            val preferred = usable.indices.filter { index -> SearchEvidenceContract.publisher(usable[index])?.let(firstPublishers::add) == true }
-            val ordered = preferred + usable.indices.filterNot { it in preferred }
+            val priorities = if (contract.discoveryDirections.isEmpty()) emptyMap<String, Double>() else ClaimEvidenceGraph(task).apply { add(usable) }.priorities()
+            val indices = usable.indices.sortedByDescending { priorities[(usable[it]["url"] as? JsonPrimitive)?.content] ?: 0.0 }
+            val preferred = indices.filter { index -> SearchEvidenceContract.publisher(usable[index])?.let(firstPublishers::add) == true }
+            val ordered = preferred + indices.filterNot { it in preferred }
             for (index in ordered.take(readLimit)) {
                 val source = usable[index]
                 val url = (source["url"] as? JsonPrimitive)?.content.orEmpty()
@@ -708,7 +745,7 @@ internal object AppAssistedSearch {
                 attemptedReads++
                 val page = try {
                     if (policy != null) {
-                        withContext(policy) {
+                        withContext(policy + PassageSelection(task)) {
                             withTimeoutOrNull(if (policy.instant) 850L else policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
                                 ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
                         }
@@ -740,8 +777,9 @@ internal object AppAssistedSearch {
                     }
                     if (text.isNotBlank() && !looksLikeConsentOrScriptShell(text)) {
                         val capture = (page.content as? ToolResultContent.Json)?.value as? JsonObject
-                        val excerpt = pageExcerpt(task, text, contract.pageExcerptCharacters)
-                        val pagePartial = capture?.get("truncated") == JsonPrimitive(true) || capture?.get("partial") == JsonPrimitive(true)
+                        val body = text.removeSuffix("\n[Source excerpt truncated; the full document was not examined.]")
+                        val excerpt = pageExcerpt(task, body, contract.pageExcerptCharacters)
+                        val pagePartial = text.endsWith("[Source excerpt truncated; the full document was not examined.]") || capture?.get("truncated") == JsonPrimitive(true) || capture?.get("partial") == JsonPrimitive(true)
                         val excerptPartial = text != excerpt
                         val partial = pagePartial || excerptPartial
                         if (excerpt.isBlank()) {
@@ -935,12 +973,26 @@ internal object AppAssistedSearch {
         var attempts = 0
         val contract = SearchEvidenceContract.resolve(task, policy, initial)
         val tried = mutableSetOf<JsonObject>()
-        // Vary the domain scope, then seek a primary report or the opposing claim.
-        for (round in 1..policy.effort.optionalVerificationPasses) {
+        val directions = contract.discoveryDirections
+        val graph = ClaimEvidenceGraph(task)
+        graph.add(initial)
+        var stale = 0
+        val rounds = maxOf(policy.effort.optionalVerificationPasses, directions.size, 1)
+        for (round in 1..rounds) {
             if (policy.usedSearches >= policy.dispatches) break
             val origins = (initial + additional).mapNotNull(SearchEvidenceContract::publisher).distinct().take(8)
             val preferred = AuthoritativeSearchEvidence.preferredDomains(task) - origins.toSet()
             val request = when {
+                round <= directions.size -> {
+                    val objective = if (graph.conflicts > 0 && round == 1) "correction primary evidence" else directions[round - 1]
+                    val query = JsonPrimitive(task.take(1300) + " " + objective)
+                    val scope = if (round == 1 && contract.shouldSeekCorroboration(initial)) {
+                        mapOf("excludeDomains" to JsonArray(listOf(JsonPrimitive(leadHost))))
+                    } else {
+                        emptyMap()
+                    }
+                    JsonObject(arguments + scope + ("query" to query))
+                }
                 // Some engines only accept plain text. Keep each wire query distinct
                 // even when the adapter has to apply domain filters locally.
                 round == 1 -> JsonObject(arguments + ("query" to JsonPrimitive(task.take(1300) + " independent report")) + ("excludeDomains" to JsonArray(listOf(JsonPrimitive(leadHost)))))
@@ -962,15 +1014,21 @@ internal object AppAssistedSearch {
                 AgentToolResult(call.callId, ToolResultContent.Text("Verification source unavailable."), true)
             }
             trace.finish(call, result)?.let { emit(it) }
-            if (!result.isError) additional += searchSources(result)
+            val incoming = if (result.isError) emptyList() else searchSources(result)
+            additional += incoming
+            val gain = graph.add(incoming)
+            stale = if (gain == 0) stale + 1 else 0
             if (SearchFailureRecovery.requiresReconciliation(result)) {
                 return ProReview(additional, attempts = attempts, reconciliation = PendingReconciliation(call, result, "web_search"))
             }
             if (result.outputBudgetExhausted || result.toolCallBudgetExhausted || result.combinedWorkBudgetExhausted) {
                 return ProReview(additional, budgetExhausted = true, attempts = attempts)
             }
-            if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED")) break
-            if (!contract.shouldSeekCorroboration(initial + additional)) break
+            if (result.errorCode in setOf("PERMISSION_DENIED", "AUTH_REQUIRED", "PROVIDER_COOLDOWN", "RATE_LIMITED")) break
+            if (stale >= 2 || directions.isEmpty() && !contract.shouldSeekCorroboration(initial + additional)) break
+            if (directions.isNotEmpty() && round >= 2 && graph.conflicts == 0 && graph.findings.size >= 12 &&
+                !contract.shouldSeekCorroboration(initial + additional)
+            ) break
         }
         return ProReview(additional, attempts = attempts)
     }
@@ -1081,10 +1139,12 @@ internal object AppAssistedSearch {
             val url = source.text("url")
             if (url.isBlank()) continue
             val title = source.text("title").evidencePrefix(if (limit < 2_000) 60 else 100)
+            val publication = source.text("publishedDate").takeIf { it.isNotBlank() && it.length <= 64 }
             val base = if (limit < 2_000) {
                 "[S" + (index + 1) + "] " + url + "\n" + title + " — "
             } else {
-                "[S" + (index + 1) + "] " + title + "\n" + url + "\nPublisher group: " + (SearchEvidenceContract.publisher(source) ?: "unknown") + "\n"
+                "[S" + (index + 1) + "] " + title + "\n" + url + "\nPublisher group: " + (SearchEvidenceContract.publisher(source) ?: "unknown") + "\n" +
+                    publication?.let { "Reported publication date: $it\n" }.orEmpty()
             }
             val page = source.text("pageText").takeIf(String::isNotBlank)
             val passage = page ?: source.text("snippet")

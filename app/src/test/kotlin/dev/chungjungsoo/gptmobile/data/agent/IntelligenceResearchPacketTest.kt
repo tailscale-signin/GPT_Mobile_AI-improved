@@ -32,4 +32,22 @@ class IntelligenceResearchPacketTest {
         )
         assertEquals(listOf(0, 1), IntelligenceResearchPacket.select("informe energía", rows, 2))
     }
+    @Test fun laterRelevantPassagesAndCorrectionsSurviveFitting() {
+        val text = "A long introduction about unrelated scenery. ".repeat(15) +
+            "The battery estimate was 80 percent. The estimate was later corrected to 60 percent."
+        val excerpt = IntelligenceResearchPacket.excerpt("battery estimate", text, 110)
+        assertTrue(excerpt.length <= 110)
+        assertTrue(excerpt.contains("80 percent"))
+        assertTrue(excerpt.contains("60 percent"))
+    }
+
+    @Test fun correctionThatCannotFitDoesNotLeaveUnqualifiedClaim() {
+        val text = "The battery estimate was 80 percent. Correction: the estimate was 60 percent."
+        assertEquals("", IntelligenceResearchPacket.excerpt("battery estimate", text, 40))
+    }
+
+    @Test fun noMatchPrefixDoesNotSplitSurrogatePairs() {
+        val excerpt = IntelligenceResearchPacket.excerpt("unrelated", "a😀b", 2)
+        assertEquals("a", excerpt)
+    }
 }

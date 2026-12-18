@@ -551,6 +551,38 @@ internal class IntelligenceWorkflowSession(
                 fieldLimit /= 2
                 encoded = row()
             }
+            if (policy.effort == IntelligenceEffort.PRO && policy.taskKind == IntelligenceTaskKind.RESEARCH &&
+                result.dispatched && !result.isError && result.content is ToolResultContent.Text
+            ) {
+                // Spend unused row space on relevant source passages. Measure the
+                // serialized row because JSON escaping can expand source text.
+                fun researchRow(source: String): String = buildJsonObject {
+                    put("callId", result.callId.take(160))
+                    put("tool", call?.name.orEmpty().take(160))
+                    put("isError", false)
+                    put("dispatched", true)
+                    put("arguments", arguments.take(320))
+                    put("argumentsTruncated", arguments.length > 320)
+                    put("executionReceipt", execution.take(480))
+                    put("executionReceiptTruncated", execution.length > 480)
+                    put("content", source)
+                    put("contentTruncated", source != content)
+                    put("contentRepresentation", "SELECTED_SOURCE_PASSAGES")
+                }.toString()
+                // Retry only a few times when escaping expands the selected text.
+                var sourceLimit = minOf(content.length, rowLimit)
+                var best = researchRow("")
+                for (attempt in 0 until 3) {
+                    val source = IntelligenceResearchPacket.excerpt(task, content, sourceLimit)
+                    val candidate = researchRow(source)
+                    if (candidate.length <= rowLimit) {
+                        best = candidate
+                        break
+                    }
+                    sourceLimit = (sourceLimit - (candidate.length - rowLimit) - 16).coerceAtLeast(0)
+                }
+                if (best.length <= rowLimit) encoded = best
+            }
             if (encoded.length > remaining - 1) break
             toolText.append(encoded).append('\n')
             included++

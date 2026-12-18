@@ -1,6 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
 import java.net.URI
+import java.text.BreakIterator
 import java.util.Locale
 
 /**
@@ -20,6 +21,68 @@ internal object IntelligenceResearchPacket {
     private fun hosts(text: String): Set<String> = urls.findAll(text.take(12_000)).mapNotNull {
         runCatching { URI(it.value.trimEnd('.', ',', ')', ']', '}')).host?.lowercase(Locale.ROOT)?.removePrefix("www.") }.getOrNull()
     }.take(16).toSet()
+
+    private val correction = Regex(
+        """(?i)^(?:\s*(?:however|correction|erratum|rectificatif|corrección|correção)\b|\s*(?:this|that|the (?:claim|report|figure|estimate)) (?:was|is|has been) (?:later |subsequently )?(?:incorrect|false|wrong|retracted|withdrawn|disputed|revised|corrected|unconfirmed)\b)"""
+    )
+
+    /**
+     * Fit a text observation to the review budget. Keep adjacent corrections with
+     * the statement they qualify, and mark omissions between retained passages.
+     * The source observation remains unchanged.
+     */
+    fun excerpt(task: String, text: String, limit: Int): String {
+        if (limit <= 0) return ""
+        if (text.length <= limit) return text
+        val bounded = text.take(48_000)
+        val query = terms(task)
+        val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+        iterator.setText(bounded)
+        val passages = mutableListOf<String>()
+        var sawCorrection = false
+        var start = iterator.first()
+        var end = iterator.next()
+        while (end != BreakIterator.DONE) {
+            val sentence = bounded.substring(start, end).trim()
+            if (sentence.isNotEmpty()) {
+                val isCorrection = correction.containsMatchIn(sentence)
+                sawCorrection = sawCorrection || isCorrection
+                if (isCorrection && passages.isNotEmpty()) {
+                    passages[passages.lastIndex] = passages.last() + " " + sentence
+                } else {
+                    passages += sentence
+                }
+            }
+            start = end
+            end = iterator.next()
+        }
+        val separator = " […] "
+        val ranked = passages.withIndex()
+            .filter { it.value.length <= limit }
+            .map { it to terms(it.value).count(query::contains) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<IndexedValue<String>, Int>> { it.second }.thenBy { it.first.index })
+        val selected = sortedMapOf<Int, String>()
+        var remaining = limit
+        for ((passage, _) in ranked) {
+            val cost = passage.value.length + if (selected.isEmpty()) 0 else separator.length
+            if (cost > remaining) continue
+            selected[passage.index] = passage.value
+            remaining -= cost
+        }
+        if (selected.isEmpty()) {
+            // Avoid presenting an unpaired statement when a correction was seen.
+            if (sawCorrection) return ""
+            return safePrefix(text, limit)
+        }
+        return selected.values.joinToString(separator)
+    }
+
+    private fun safePrefix(text: String, limit: Int): String {
+        val end = minOf(text.length, limit)
+        val safeEnd = if (end > 0 && Character.isHighSurrogate(text[end - 1])) end - 1 else end
+        return text.substring(0, safeEnd)
+    }
 
     /** Return indices in priority order. Input order is newest first. */
     fun select(task: String, observations: List<Observation>, limit: Int = 12): List<Int> {

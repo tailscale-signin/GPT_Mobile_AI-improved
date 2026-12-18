@@ -532,6 +532,17 @@ internal fun NavGraphBuilder.chatScreenNavigation(navController: NavHostControll
     }
 }
 
+// A destination can still be composed during a pop after its graph owner has
+// been removed. Accessing its ViewModelStore then throws on the main thread.
+@androidx.compose.runtime.Composable
+private fun settingsGraphViewModel(navController: NavHostController): SettingViewModelV2? {
+    val owner = remember(navController) {
+        runCatching { navController.getBackStackEntry(Route.SETTING_ROUTE) }.getOrNull()
+    } ?: return null
+    if (owner.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.DESTROYED) return null
+    return hiltViewModel(owner)
+}
+
 fun NavGraphBuilder.settingNavigation(
     navController: NavHostController,
     toolConnectionsViewModel: ToolConnectionsViewModel,
@@ -549,10 +560,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.SETTINGS) {
-            val parentEntry = remember(it) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             val toolState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()
             val githubConnection = dev.chungjungsoo.gptmobile.presentation.ui.setting.gitHubModeConnection(toolState)
             SettingScreen(
@@ -672,10 +680,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.ADVANCED_SETTINGS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) {
-            val parentEntry = remember(it) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             AdvancedSettingsScreen(
                 viewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -702,10 +707,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.DEBUG_DIAGNOSTICS + "?focus={focus}", arguments = listOf(navArgument("focus") { defaultValue = "" })) {
-            val parentEntry = remember(it) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             DebugDiagnosticsScreen(
                 settingViewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -718,10 +720,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.AI_PLATFORMS) {
-            val parentEntry = remember(it) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             AiPlatformsScreen(
                 settingViewModel = settingViewModel,
                 onNavigationClick = { navController.navigateUp() },
@@ -743,10 +742,7 @@ fun NavGraphBuilder.settingNavigation(
             Route.PROVIDER_CONNECTION_SETTINGS,
             arguments = listOf(navArgument("connectionUid") { type = NavType.StringType })
         ) { backStackEntry ->
-            val parentEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             ProviderConnectionSettingsScreen(
                 connectionUid = backStackEntry.arguments?.getString("connectionUid").orEmpty(),
                 settingViewModel = settingViewModel,
@@ -756,10 +752,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.ADD_PLATFORM) {
-            val parentEntry = remember(it) {
-                navController.getBackStackEntry(Route.SETTING_ROUTE)
-            }
-            val settingViewModel: SettingViewModelV2 = hiltViewModel(parentEntry)
+            val settingViewModel = settingsGraphViewModel(navController) ?: return@composable
             val providerConnections by settingViewModel.providerConnections.collectAsStateWithLifecycle()
             val profiles by settingViewModel.platformState.collectAsStateWithLifecycle()
             val reusableLabels = remember(profiles) {
@@ -858,7 +851,7 @@ fun NavGraphBuilder.settingNavigation(
             )
         }
         composable(Route.MCP_MARKETPLACE) { entry ->
-            val settings: SettingViewModelV2 = hiltViewModel(remember(entry) { navController.getBackStackEntry(Route.SETTING_ROUTE) })
+            val settings = settingsGraphViewModel(navController) ?: return@composable
             val profiles by settings.platformState.collectAsStateWithLifecycle()
             var installedName by remember { mutableStateOf<String?>(null) }
             val uiState by toolConnectionsViewModel.uiState.collectAsStateWithLifecycle()

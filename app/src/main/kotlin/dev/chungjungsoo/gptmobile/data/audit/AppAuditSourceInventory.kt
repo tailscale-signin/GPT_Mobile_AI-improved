@@ -10,9 +10,9 @@ object AppAuditSourceInventory {
     val schemaVersion: Int = 1
     const val VALIDATOR_SOURCE_DIGEST: String = "6aaec9a7ce5e0cc6f3ec01e3d429af2f35fb889977f1c0c1fdeb4eb1cc85bc27"
     val assetPath: String = "diagnostics/app-code-inventory.json"
-    val sourceDigest: String = "916e6cc4d13fda3f592fcda702fb7db9c21eb3a8fcb8a6e15421df21ba04345d"
-    val fileCount: Int = 4131
-    val lineCount: Int = 735804
+    val sourceDigest: String = "ab69ba612ad9f20a9198d46bac706451fa4a2d4b54c089083a97865bf50d9185"
+    val fileCount: Int = 4132
+    val lineCount: Int = 735947
     val lineCoverageAvailable: Boolean = false
     internal val sourceRootPrefixes: List<String> = listOf(
         "app/src/main/",
@@ -28,9 +28,9 @@ object AppAuditSourceInventory {
     )
     val areas: List<AppAuditSourceArea> = listOf(
         AppAuditSourceArea("android_shell", "Android application and lifecycle", 78, 9344),
-        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 764, 133678),
+        AppAuditSourceArea("chat_ui", "Chat, rendering and interaction", 764, 133671),
         AppAuditSourceArea("accessibility_and_localization", "Accessibility, themes and UI resources", 210, 9514),
-        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 357, 70247),
+        AppAuditSourceArea("agent_execution", "Agent execution and recovery", 358, 70396),
         AppAuditSourceArea("agent_tools", "Built-in tool routing and execution", 128, 31230),
         AppAuditSourceArea("mcp_plugins", "MCP connections and tool catalogues", 32, 5192),
         AppAuditSourceArea("marketplace_plugins", "Plugin marketplace", 13, 1733),
@@ -49,7 +49,7 @@ object AppAuditSourceInventory {
         AppAuditSourceArea("voice_and_media", "Voice and media", 293, 51061),
         AppAuditSourceArea("portable_domain", "Portable domain contracts", 3, 100),
         AppAuditSourceArea("native_bridge", "Native runtime bridge and policies", 40, 5288),
-        AppAuditSourceArea("gateway_software", "Companion gateway software", 395, 140441),
+        AppAuditSourceArea("gateway_software", "Companion gateway software", 395, 140442),
         AppAuditSourceArea("authentication_service", "Authentication broker software", 10, 3357),
         AppAuditSourceArea("external_integrations", "External integration servers", 66, 7566),
         AppAuditSourceArea("other_production", "Additional production source", 62, 2909)

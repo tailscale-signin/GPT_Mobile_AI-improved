@@ -95,7 +95,7 @@ internal class IntelligenceExecutionPolicy private constructor(
             outputTokens,
             when {
                 "ADAPTIVE_REVIEW_OUTPUT" !in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_024 else 768
-                "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> if ("ATOMIC_FACT_PLAN_SKIPPED" in limitReasons) 1_536 else 2_048
+                "FOCUSED_EVIDENCE_REVIEW" in limitReasons -> if ("ATOMIC_FACT_PLAN_SKIPPED" in limitReasons) 768 else 2_048
                 "ATOMIC_FACT_PLAN_SKIPPED" in limitReasons -> if (effort == IntelligenceEffort.PRO) 1_536 else 1_024
                 effort == IntelligenceEffort.PRO -> 4_096
                 effort == IntelligenceEffort.DEEP -> 2_048

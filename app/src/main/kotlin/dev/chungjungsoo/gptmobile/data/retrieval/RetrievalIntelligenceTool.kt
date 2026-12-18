@@ -133,8 +133,10 @@ internal class RetrievalIntelligenceTool(
         val acquisition = Semaphore(runtime.limits.workers)
         val observations = Mutex()
         var acquired = initial
+        val instant = currentCoroutineContext()[dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope]?.effort ==
+            dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
         val complete = runtime.optionalWork {
-            if (runtime.limits.queries > 1) {
+            if (!instant && runtime.limits.queries > 1) {
                 val plan = runtime.infer(
                     RetrievalStage.PLAN,
                     buildJsonObject {
@@ -193,6 +195,10 @@ internal class RetrievalIntelligenceTool(
                         ranked = RetrievalEvidenceRanker.rank(lists, System.currentTimeMillis(), runtime.limits.sources)
                     }
                 }
+                // Instant can deliver the acquired, ranked evidence directly.
+                // Keep page acquisition available when needed, while avoiding
+                // optional ranking, extraction and review model round trips.
+                if (instant) break
                 ranked = rerank(query, ranked)
                 runtime.publish("EXTRACTION", ranked.size)
                 val evidence = ranked.map(::evidence)

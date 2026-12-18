@@ -70,6 +70,24 @@ class RetrievalDeliveryTest {
     private fun body(result: AgentToolResult) = (result.content as ToolResultContent.Json).value.jsonObject
     private fun arguments() = buildJsonObject { put("query", "project evidence") }
 
+    @Test fun instantReturnsRankedSourcesWithoutOptionalModelCalls() = runBlocking {
+        var calls = 0
+        val worker = runtime(stageMillis = 1000, optionalMillis = 2000, generate = { _, _, _ ->
+            calls++
+            null
+        })
+        withContext(
+            dev.chungjungsoo.gptmobile.data.agent.AcceptedIntelligenceEffortScope(
+                dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.INSTANT
+            )
+        ) {
+            val observed = RetrievalIntelligenceTool(tool { _, _ -> result("first") }, worker, "project evidence", true)
+                .execute("first", arguments())
+            assertEquals(0, calls)
+            assertTrue(normalizedSearchSources(body(observed)).isNotEmpty())
+        }
+    }
+
     @Test fun rawResultsAndNestedNormalizedSourcesPreserveTheSameMetadata() {
         val original = source()
         val normalized = JsonObject(original - "snippet" + ("passage" to original.getValue("snippet")))

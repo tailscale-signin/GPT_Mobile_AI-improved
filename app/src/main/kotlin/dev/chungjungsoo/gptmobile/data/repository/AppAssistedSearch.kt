@@ -875,7 +875,7 @@ internal object AppAssistedSearch {
             val pendingReads = ordered.take(readLimit).toMutableList()
             while (pendingReads.isNotEmpty()) {
                 val instantRemaining = if (policy?.instant == true) {
-                    1500L - (System.nanoTime() - instantReadStarted) / 1_000_000L
+                    900L - (System.nanoTime() - instantReadStarted) / 1_000_000L
                 } else Long.MAX_VALUE
                 if (instantRemaining <= 0) {
                     stopReason = "INSTANT_READ_DEADLINE"
@@ -893,7 +893,7 @@ internal object AppAssistedSearch {
                 val page = try {
                     if (policy != null) {
                         withContext(policy + PassageSelection(task)) {
-                            withTimeoutOrNull(if (policy.instant) minOf(850L, instantRemaining) else policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
+                            withTimeoutOrNull(if (policy.instant) minOf(600L, instantRemaining) else policy.timeoutMillis) { reader.tool.execute(readCall.callId, readArguments) }
                                 ?: AgentToolResult(readCall.callId, ToolResultContent.Text("Page reading reached its time budget."), true, errorCode = "TIMEOUT")
                         }
                     } else {

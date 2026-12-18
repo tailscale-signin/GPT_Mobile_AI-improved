@@ -201,7 +201,7 @@ internal class AppSearchAcquisitionCases(private val trace: () -> ToolTraceSessi
             }
             assertNotNull(evidence)
             assertEquals(effort.title, 1, attempts)
-            val expectedReads = if (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.PRO) 1 else 0
+            val expectedReads = if (effort == IntelligenceEffort.PRO) 1 else 0
             assertEquals(effort.title, expectedReads, unusedCalls)
             assertEquals(effort.title, expectedReads, state.evidenceReceipt?.pagesRead)
             if (expectedReads == 0) assertEquals(effort.title, "SUFFICIENT_EVIDENCE_PREVIEW", state.evidenceReceipt?.completionReason)

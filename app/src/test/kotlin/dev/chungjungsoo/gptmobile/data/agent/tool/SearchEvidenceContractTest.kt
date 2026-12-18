@@ -35,7 +35,7 @@ class SearchEvidenceContractTest {
             val resolved = contract(effort, "Is Orion Example dead?", sources)
             val discover = effort == IntelligenceEffort.PRO
             val expectedPages = when (effort) {
-                IntelligenceEffort.INSTANT, IntelligenceEffort.BALANCED -> 1
+                IntelligenceEffort.BALANCED -> 1
                 IntelligenceEffort.DEEP, IntelligenceEffort.PRO -> 2
                 else -> 0
             }
@@ -57,6 +57,14 @@ class SearchEvidenceContractTest {
         assertEquals(2, selected.size)
         assertTrue(selected.all { InstantSourceSelection.host(it) == "en.wikipedia.org" })
         assertTrue(InstantSourceSelection.select("Titan", listOf(sources.last())).isEmpty())
+    }
+
+    @Test fun instantSkipsPageReadsForSufficientTrustedPreviews() {
+        val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
+        val resolved = contract(IntelligenceEffort.INSTANT, "Is Orion Example dead?", sources)
+        assertEquals(0, resolved.minimumPageReads)
+        assertTrue(resolved.acquisitionReady(sources))
+        assertEquals(2, IntelligenceEffort.INSTANT.budget.pages)
     }
 
     @Test fun instantReadsOnePageAndDoesNotClaimIndependentVerification() {
@@ -105,7 +113,7 @@ class SearchEvidenceContractTest {
         val sources = listOf(source("https://apnews.com/one", "Orion Example has died at age 71, according to his family."))
         for (effort in IntelligenceEffort.entries) {
             val contract = contract(effort, "Is Orion Example dead?", sources)
-            assertEquals(effort.title, effort == IntelligenceEffort.FAST, contract.acquisitionReady(sources))
+            assertEquals(effort.title, effort in setOf(IntelligenceEffort.INSTANT, IntelligenceEffort.FAST), contract.acquisitionReady(sources))
             assertEquals(effort.title, effort == IntelligenceEffort.PRO, contract.shouldSeekCorroboration(sources))
         }
     }

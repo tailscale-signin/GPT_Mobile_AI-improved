@@ -37,7 +37,7 @@ internal data class SearchEvidenceContract(
                 ClaimEvidenceGraph.directions(task).isNotEmpty()
             val elevated = Regex("""(?i)\b(?:dosage|contraindication|treatment|medical|legal|financial|investment)\b""").containsMatchIn(task)
             val target = when {
-                effort == IntelligenceEffort.INSTANT -> 1
+                effort == IntelligenceEffort.INSTANT -> if (sufficient && !explicit && !conflict && !elevated) 0 else 1
                 discover && !broad -> if (deep) 2 else 1
                 elevated && !deep -> 1
                 corroboratedLookup -> 0
@@ -231,6 +231,9 @@ internal object InstantSourceSelection {
         if (query.isEmpty() || AuthoritativeSearchEvidence.conflicts(task, sources)) return false
         return sources.any { source ->
             val page = (source["pageText"] as? JsonPrimitive)?.content.orEmpty()
+            if (AuthoritativeSearchEvidence.focusedLookup(task)) {
+                return@any AuthoritativeSearchEvidence.sufficient(task, listOf(JsonObject(source + ("snippet" to JsonPrimitive(page)))))
+            }
             val words = terms.findAll(page.lowercase(Locale.ROOT)).map { it.value }.toSet()
             page.length >= 40 && query.count { it in words } >= minOf(2, query.size)
         }

@@ -594,6 +594,7 @@ class UpdateTransactionTests(unittest.TestCase):
         bundle(self.root/'releases'/'15.0.1')
         atomic_json(self.root/'current.json',{'version':'15.0.0'})
         self.manager=Supervisor.__new__(Supervisor)
+        self.manager.status = {'version': '15.0.0', 'state': 'starting'}
         self.manager._request_claimed = self.manager._request_busy = False
         self.manager.root = self.root
         for method in ('stop','backup','spawn','control','publish','discard_failed_start'):

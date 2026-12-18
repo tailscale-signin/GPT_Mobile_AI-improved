@@ -163,6 +163,7 @@ REQUIRED.add('desktop/windows_job.py')
 REQUIRED.update({'v14/web_intelligence.py', 'v14/web_intelligence_routes.py', 'v14/web_render_worker.py', 'install_web_intelligence.ps1'})
 REQUIRED.update({'v14/crawler_contracts.py', 'v14/crawler_ledger.py', 'v14/crawler_inference.py', 'v14/crawler_routes.py'})
 REQUIRED.add('v14/retrieval_local.py')
+REQUIRED.add('v14/academic.py')
 
 
 def validate_package(root):

@@ -133,7 +133,9 @@ jobs:
           # assemble ran lint after R8's process exited, then ApkFlinger exhausted
           # the 4 GiB heap reading native libraries. Preserve lint and release its
           # analysis process before allocating the packaging buffers.
-          python3 scripts/gradle_retry.py -- :app:lintVitalNativeSmoke -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m'
+          # Hosted lint exhausted the 4 GiB heap while resolving Kotlin symbols.
+          # Use the same bounded heap as the production compilation step.
+          python3 scripts/gradle_retry.py -- :app:lintVitalNativeSmoke -PnativeMemorySmoke=true --no-daemon --max-workers=1 --console=plain --stacktrace '-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+ParallelRefProcEnabled -Dfile.encoding=UTF-8'
       # ApkFlinger uses the common pool, independently of --max-workers. Serialize
       # native-library compression so simultaneous byte buffers cannot exhaust the heap.
       - name: Package the minified native test app in a fresh process

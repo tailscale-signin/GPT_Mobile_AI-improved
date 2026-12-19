@@ -55,6 +55,22 @@ public partial class MainWindow
             var panel=Ui.Column(Ui.Text("Appearance",21,bold:true));
             var theme=Ui.Select(panel,"Color theme",GatewayPalette.Names,preferences.Text("theme","Midnight") switch { "Dark" => "Midnight", "Light" => "Daylight", var value => value });
             var accent=Ui.Field(panel,"Custom accent (#RRGGBB, leave empty for theme)",preferences.Text("accent",""));
+            var preview = new WrapPanel { Margin = new Thickness(0, 6, 0, 12) };
+            panel.Children.Add(preview);
+            void PreviewTheme()
+            {
+                preview.Children.Clear();
+                var colors = GatewayPalette.Resolve(theme.SelectedItem?.ToString() ?? "Midnight", accent.Text.Trim(), false, App.SystemLight());
+                foreach (string key in new[] { "CanvasBrush", "PanelBrush", "PrimaryBrush", "SecondaryBrush" })
+                {
+                    var brush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(colors[key])!;
+                    preview.Children.Add(new Border { Width = 48, Height = 26, CornerRadius = new CornerRadius(7),
+                        Margin = new Thickness(0, 0, 6, 0), Background = brush, ToolTip = key.Replace("Brush", "") });
+                }
+            }
+            PreviewTheme();
+            theme.SelectionChanged += (_, _) => PreviewTheme();
+            accent.TextChanged += (_, _) => PreviewTheme();
             var translucent=Ui.Toggle(panel,"Subtle panel transparency",preferences.Flag("translucent"));
             var comfortable=Ui.Toggle(panel,"Comfortable job rows",preferences.Flag("comfortable"));
             var reduced=Ui.Toggle(panel,"Reduce motion",preferences.Flag("reduceMotion"));

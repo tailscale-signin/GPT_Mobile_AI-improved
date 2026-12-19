@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Include the integrated Windows guided setup, themes, pairing and local backend discovery, and queued model admission and health recovery paths.",
     "Include the Engine 15 qualification ledger as an exact scoped documentation path. The ledger records outstanding evidence and does not certify release acceptance.",
     "Preserve authorized work in budget wrap-up guidance and disclose the exact policy and test paths. Continuation remains subject to the execution controller.",
     "Disclose the exact additional paths for adaptive answer documents, GitHub saved evidence and engineering, research acquisition, privacy checks, Gateway recovery, and their tests and repair records. Preserve scoped qualification and all publication gates.",
@@ -738,6 +739,15 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "gateway/v14/health.py",
+    "gateway/tests/test_gateway_setup_experience.py",
+    "gateway/desktop/native/tests/Gateway.Native.Contracts.csproj",
+    "gateway/desktop/native/Ui.cs",
+    "gateway/desktop/native/MainWindow.GatewayExperience.cs",
+    "gateway/desktop/native/GatewayPalette.cs",
+    "gateway/desktop/gateway_setup.py",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueModelAdmissionTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/queue/GatewayQueueModelAdmission.kt",
     "docs/architecture/execution-intelligence-15-qualification.md",
     "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetPolicy.kt",
     "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBudgetPolicyTest.kt",

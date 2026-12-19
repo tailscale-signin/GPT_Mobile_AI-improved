@@ -182,7 +182,10 @@ public partial class MainWindow
     private void BuildConnectPhone()
     {
         int viewEpoch = epoch;
-        var form = Ui.Column(Ui.Text("Connect your phone", 22, bold: true));
+        var form = Ui.Column(Ui.Text("Connect your phone", 26, bold: true),
+            Ui.Text("1  Open GPT Mobile AI on your phone.", 15),
+            Ui.Text("2  Open Gateway settings and scan the pairing code.", 15),
+            Ui.Text("3  Keep both devices on the same private network or authorized VPN.", 15));
         var hint = Ui.Text("Checking this PC's private connection…", 15, "MutedBrush");
         form.Children.Add(hint);
         if (setupStep == 1)

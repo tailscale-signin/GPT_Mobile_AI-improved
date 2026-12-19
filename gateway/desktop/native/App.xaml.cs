@@ -62,12 +62,20 @@ public partial class App : Application
     internal string CustomAccent { get; set; } = "";
     internal bool Translucent { get; set; }
 
+    internal static bool SystemLight()
+    {
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is int value && value != 0;
+        }
+        catch (System.Security.SecurityException) { return false; }
+    }
+
     internal void ApplyContrast(bool? highContrast = null)
     {
-        var palette = GatewayPalette.Resolve(Appearance, CustomAccent, Translucent,
-            Microsoft.Win32.Registry.GetValue(
-                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is int value && value != 0);
+        var palette = GatewayPalette.Resolve(Appearance, CustomAccent, Translucent, SystemLight());
         foreach (var (key, color) in palette)
             Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         var panel = ((SolidColorBrush)Resources["PanelBrush"]).Color;

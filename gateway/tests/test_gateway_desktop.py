@@ -45,6 +45,24 @@ def metadata(number='15.0.1', **kwargs):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_initial_auto_backend_uses_only_recognized_loopback_candidates(self):
+        from desktop.configuration import installer_settings, discover_local_backend
+        with patch('desktop.configuration._local_llama_available', side_effect=lambda port: port == 8081) as probe:
+            self.assertEqual('http://127.0.0.1:8081', discover_local_backend())
+            self.assertEqual([8080, 8081], [call.args[0] for call in probe.call_args_list])
+        with patch('desktop.configuration._local_llama_available', return_value=False):
+            self.assertEqual(DEFAULTS['backend'], discover_local_backend())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan = root / 'plan.json'
+            plan.write_text(json.dumps({'backend': 'auto'}), encoding='utf-8')
+            with patch('desktop.configuration.discover_local_backend', return_value='http://127.0.0.1:8081'):
+                self.assertEqual('http://127.0.0.1:8081', installer_settings(root, plan)['backend'])
+            atomic_json(root / 'settings.json', validate({'backend': 'http://127.0.0.1:8080'}))
+            with patch('desktop.configuration.discover_local_backend') as probe:
+                self.assertEqual('http://127.0.0.1:8080', installer_settings(root, plan)['backend'])
+                probe.assert_not_called()
+
     def test_defaults_are_private_and_conservative(self):
         cfg = validate({})
         self.assertEqual('notify', cfg['update_mode'])

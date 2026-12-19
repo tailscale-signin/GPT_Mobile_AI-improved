@@ -1,5 +1,6 @@
 """Validated persistent settings; network access is an explicit choice; localhost remains the default."""
 import ipaddress
+import http.client
 import json
 import os
 import re
@@ -106,7 +107,35 @@ def installer_settings(root, path):
     requested = json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else {}
     if isinstance(requested, dict) and requested.get('bind_host') == 'auto':
         requested['bind_host'] = setup_interface()
+    if isinstance(requested, dict) and requested.get('backend') == 'auto':
+        requested['backend'] = discover_local_backend()
     return validate(requested)
+
+
+def _local_llama_available(port):
+    """Read only known loopback listeners. Never follow redirects or load a model."""
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=0.5)
+    try:
+        connection.request('GET', '/props', headers={'Accept': 'application/json'})
+        response = connection.getresponse()
+        body = response.read(65537)
+        if response.status != 200 or len(body) > 65536:
+            return False
+        props = json.loads(body)
+        return isinstance(props, dict) and any(key in props for key in ('default_generation_settings', 'model_path', 'model_alias'))
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def discover_local_backend():
+    """Prefer the standard local llama.cpp port, then one alternate port."""
+    for port in (8080, 8081):
+        if _local_llama_available(port):
+            return f'http://127.0.0.1:{port}'
+    # Retain the documented default when no recognizable backend is running.
+    return DEFAULTS['backend']
 
 
 def validate(value):

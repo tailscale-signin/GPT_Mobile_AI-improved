@@ -73,7 +73,7 @@ public partial class MainWindow
         bool running = state == "running";
         string title = state switch
         {
-            "running" => "Your Gateway is online",
+            "running" => "Welcome to Gateway",
             "starting" or "restarting" => "Starting Gateway",
             "recovering" => "Gateway needs attention",
             "stopped" => "Gateway is stopped",
@@ -92,9 +92,9 @@ public partial class MainWindow
             "RUNTIME_PROTOCOL_MISMATCH" => "The runtime and supervisor versions do not match. Repair or update Gateway.",
             "RUNTIME_ADMISSION_UNCONFIRMED" => "The existing runtime has not confirmed it can accept work. Retrying checks the same process without replacing it.",
             _ => "The supervisor is retrying startup. Open Diagnostics if recovery continues."
-        } : running ? "Your computer is available for Gateway requests." : "Check the connection settings or start the Gateway supervisor.";
+        } : running ? "Your personal AI workspace is available on this PC." : "Check the connection settings or start the Gateway supervisor.";
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
-            Ui.Text(title, 26, bold: true), Ui.Text(guidance, 15, "MutedBrush"));
+            Ui.Text(title, 32, bold: true), Ui.Text(guidance, 16, "MutedBrush"));
         hero.Children.Add(Ui.Actions(Ui.Button("Connect phone", () => Navigate("Connect phone"), true),
             Ui.Button("AI center", () => Navigate("AI center")),
             Ui.Button(running ? "Pause Gateway" : "Start Gateway", () => Run(async () =>
@@ -138,7 +138,13 @@ public partial class MainWindow
         resources.Children.Add(Ui.Text("Memory · " + (memory.LastOrDefault()?.ToString("0.##") ?? "—") + " GiB", 16, "SecondaryBrush", true));
         resources.Children.Add(Trend(memory, "Memory usage history"));
         if (adapters.Length > 0)
+        {
             resources.Children.Add(Ui.Text(string.Join(" · ", adapters.Select(g => g.Text("name") + " " + g.Text("gpuPercent") + "%")), 14, "MutedBrush"));
+            string adapter = adapters[0].Text("name", "");
+            var gpu = metrics.Select(m => m.Array("adapters").OfType<JsonObject>()
+                .FirstOrDefault(a => a.Text("name", "") == adapter)?.Number("gpuPercent")).ToArray();
+            resources.Children.Add(Trend(gpu, adapter + " utilization history"));
+        }
         page.Children.Add(Ui.Card(resources));
         int recent = snapshot.Array("devices").OfType<JsonObject>()
             .Count(d => d.Text("state") is "active" or "recent");

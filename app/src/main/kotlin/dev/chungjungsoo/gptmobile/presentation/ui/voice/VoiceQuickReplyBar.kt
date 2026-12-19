@@ -32,7 +32,13 @@ internal fun voiceQuickReplies(answer: String): List<VoiceQuickReply> {
             listOf("Compare" to "Compare the options in your previous answer in more detail.", "Trade-offs" to "Explain the main trade-offs.")
         else -> listOf("Why?" to "Explain why the points in your previous answer are true.", "Examples" to "Give relevant examples of what you just described.")
     }
-    return (listOf("Expand" to "Expand your previous answer substantially. Add relevant background, concrete examples, important considerations and supporting evidence where useful. Avoid repeating the same points.") + contextual)
+    return (
+        listOf(
+            "Expand" to "Expand your previous answer substantially. Add relevant background, concrete examples, important considerations and supporting evidence where useful. Avoid repeating the same points.",
+            "Explain Further" to "Explain the reasoning in your previous answer step by step, using clear language and defining unfamiliar terms.",
+            "Summarize" to "Summarize your previous answer concisely. Preserve the main conclusion and important caveats."
+        ) + contextual
+        )
         .map { (label, prompt) -> VoiceQuickReply(label, "$prompt Continue in the language of your previous answer. Do not take external actions.") }
 }
 

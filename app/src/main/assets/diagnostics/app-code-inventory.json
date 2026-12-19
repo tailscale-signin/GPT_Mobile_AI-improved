@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "7ffe9cb3034b043cda8da37b704652dc459f0a68a48bc962c3e0cdf032d661b5",
+  "source_digest": "8fa89dede20387dd46c7cc3fbe5fb5166211b002a24814df134ae19dd1ac0785",
   "file_count": 4149,
-  "indexed_line_count": 739919,
+  "indexed_line_count": 739925,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -43,7 +43,7 @@
       "id": "chat_ui",
       "label": "Chat, rendering and interaction",
       "file_count": 768,
-      "indexed_line_count": 134398
+      "indexed_line_count": 134404
     },
     {
       "id": "accessibility_and_localization",
@@ -23708,8 +23708,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceQuickReplyBar.kt",
       "area_id": "chat_ui",
       "kind": "source",
-      "sha256": "a4d61a7e21b249517fad4f8c8a498315caaa6ca117ddae98c4828ea9fa31b415",
-      "indexed_lines": 51
+      "sha256": "63d947a71a9cf8c4ae2d5fb40089d0a3076228707b3f5407342e43fc56c25cd4",
+      "indexed_lines": 57
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/voice/VoiceRecognitionSelection.kt",

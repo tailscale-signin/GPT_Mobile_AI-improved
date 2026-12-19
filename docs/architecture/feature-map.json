@@ -1307,7 +1307,7 @@
 "gateway/desktop/native/MainWindow.Preferences.cs":"6101fb68c28327b1d9ef898322542f6f0f5ce28e",
 "gateway/desktop/native/MainWindow.Schedules.cs":"a752ca1fd5f0122820cd925e72189db6ad95d698",
 "gateway/desktop/native/MainWindow.Tools.cs":"fca3fa57d9c1dce7555ff8ee04920ab2972521a9",
-"gateway/desktop/native/tests/Program.cs":"6ea3415a3f079f65eee2981542b82f653e5ecfb1",
+"gateway/desktop/native/tests/Program.cs":"8bfbc07598caa0562c80bc84edc333856cde6e65",
 "gateway/desktop/native_bridge.py":"42f59bb9f2d1c76833cda7a28f579f5bf56c223b",
 "gateway/desktop/repository_validation.py":"0e9ee0befd2d2ed2504bb5cd51f097775b6b11b9",
 "gateway/desktop/ui.py":"7a86958a30b55c6219f3fedf3551b42394d62b63",

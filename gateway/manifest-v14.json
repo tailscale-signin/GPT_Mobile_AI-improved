@@ -237,7 +237,7 @@
     "desktop/native/MainWindow.cs": "b96380c365d89bdc51ee01195a34943e8129f2565366e6949a9027ce1bbf0728",
     "desktop/native/Ui.cs": "445308242b302a24edfe711f5cb1977e4888dbe535fe971cc2f40df0898e1fef",
     "desktop/native/tests/Gateway.Native.Contracts.csproj": "334c540ce055b5c49f523369a5c1843d8000ead1ae341f848c421b9ec9c48482",
-    "desktop/native/tests/Program.cs": "4f50bb56e2f45bf900d274923219b30bd523ca97d72fad80c359e9ac75b86b6c",
+    "desktop/native/tests/Program.cs": "fbc49a9d0fc30be3fd0d4244156f9d2c9b6079376b82ba9d250157f937e2bb6c",
     "desktop/native/tests/public-preview-v1.json": "3c0f6be7700fc7e1052eac8dcc3cff0911ea4afb40668334efe6e7f0dcd3f941",
     "desktop/native_bridge.py": "c9c660f2145fa86b6681f72e17e2292c6c5721a3e40053a2ee279e9ac5a2230c",
     "desktop/native_launch.py": "b643aea3420b214637aedd46747999650f5afe25307bfe9841acda7f49707b87",

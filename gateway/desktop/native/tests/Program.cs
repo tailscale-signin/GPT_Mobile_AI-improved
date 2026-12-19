@@ -401,7 +401,7 @@ Check(GatewayPalette.Names.Length == 10, "Nine palettes and Windows synchronizat
 foreach (string name in GatewayPalette.Names)
 {
     var palette = GatewayPalette.Resolve(name, "", false, false);
-    Check(palette.Count == 8 && palette.Values.All(color => color.StartsWith('#')), "Complete palette: " + name);
+    Check(palette.Count == 9 && palette.Values.All(color => color.StartsWith('#')), "Complete palette: " + name);
 }
 Check(GatewayPalette.Resolve("System", "", false, true)["CanvasBrush"] ==
     GatewayPalette.Resolve("Daylight", "", false, false)["CanvasBrush"], "System light follows Windows");

@@ -459,6 +459,10 @@ internal class GitHubInspection(
             (((rule["parameters"] as? JsonObject)?.get("required_status_checks")) as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("context") }?.let { required.addAll(it) }
         }
         val complete = (protectionAvailable || classicAbsent) && rulesAvailable
+        val checkDetails = (classic?.get("checks") as? JsonArray).orEmpty() +
+            (rules["data"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                .filter { it.s("type") == "required_status_checks" }
+                .flatMap { ((it["parameters"] as? JsonObject)?.get("required_status_checks") as? JsonArray).orEmpty() }
         return buildJsonObject {
             put("protection_available", protectionAvailable)
             if (classicAbsent) put("classic_absence_verified_at_branch_head", true)
@@ -474,6 +478,9 @@ internal class GitHubInspection(
                 }
             )
             put("observed_required_checks", JsonArray(required.distinct()))
+            put("required_check_details", JsonArray(checkDetails.filterIsInstance<JsonObject>().distinct()))
+            (protection["data"] as? JsonObject)?.get("required_pull_request_reviews")?.let { put("required_pull_request_reviews", it) }
+            (protection["data"] as? JsonObject)?.get("required_conversation_resolution")?.let { put("required_conversation_resolution", it) }
             put("required_checks_complete", complete)
             put("interpretation", if (complete) "Classic protection and applicable rules were verified. Observed check results are independent of this requirement policy." else "One or more policy endpoints were unavailable. Branch metadata protected=false or an empty available rules list cannot establish that no checks are required.")
         }

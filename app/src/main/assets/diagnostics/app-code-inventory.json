@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3c9d541e97fedced2473e6ffe6f16ee055ceb737afbd20e1b919fe5193f242d8",
-  "file_count": 4151,
-  "indexed_line_count": 740497,
+  "source_digest": "f0cdad5ffc1a2ed30f0b6f327c57d62b01346c33645d2f52f8fc82529d6b71c1",
+  "file_count": 4152,
+  "indexed_line_count": 740809,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -108,8 +108,8 @@
     {
       "id": "github",
       "label": "GitHub and engineering workspace",
-      "file_count": 511,
-      "indexed_line_count": 96931
+      "file_count": 512,
+      "indexed_line_count": 97243
     },
     {
       "id": "research",
@@ -10177,8 +10177,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubInspection.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "1ab80643ebc20fabbf91f9177d529da42092b69091175f10dbf75f27735280db",
-      "indexed_lines": 494
+      "sha256": "d735b90ced8b680e70954f04bf5f95e6f681545b8bfda697771d4f125ee39845",
+      "indexed_lines": 501
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubIntegrationAcceptance.kt",
@@ -10585,6 +10585,13 @@
       "kind": "source",
       "sha256": "70e4524419635ad148ff2724b5fdb6880b45070e4d4faa759830c07e6d6b5db2",
       "indexed_lines": 121
+    },
+    {
+      "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrQualification.kt",
+      "area_id": "github",
+      "kind": "source",
+      "sha256": "0e3839e73b68b231f5a168e344efb3911a17d6aaff381e6c27d7efc175b44e3b",
+      "indexed_lines": 151
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrReadStage.kt",
@@ -11675,8 +11682,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceClient.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d8dce75410d35c734307c80f2d86fffa1df0f9266904f737fdd5e4c31a379e8e",
-      "indexed_lines": 3617
+      "sha256": "63d70e5104ff41fe635370f18d322dbbec1877139516c3879275d6bc4875d400",
+      "indexed_lines": 3771
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubWorkspaceDraftStore.kt",

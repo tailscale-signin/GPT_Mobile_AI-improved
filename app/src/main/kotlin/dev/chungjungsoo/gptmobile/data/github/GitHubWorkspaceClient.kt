@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -1278,6 +1279,7 @@ class GitHubWorkspaceClient(
         } else {
             null
         }
+        val qualification = if (args["include_health"] == JsonPrimitive(true)) prQualification(root, number, head, base, health) else null
         if (includeChecks || health != null) {
             trace.observe("REVISION_RECHECK", base, head) {
                 val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
@@ -1287,6 +1289,7 @@ class GitHubWorkspaceClient(
             }
         }
         return buildJsonObject {
+            qualification?.let { put("qualification_snapshot", it) }
             put("pr_completed_stages", trace.completedStages())
             put("pull_request", project(pr, "id", "number", "title", "state", "draft", "merged", "updated_at", "mergeable", "mergeable_state", "html_url", "changed_files", "additions", "deletions", "head", "base"))
             (pr["body"] as? JsonPrimitive)?.takeIf { it.isString }?.let { put("body_sha256", GitHubRepositoryStateStore.digest(it.content)) }
@@ -1356,6 +1359,157 @@ class GitHubWorkspaceClient(
                 )
             }
         }
+    }
+
+    private suspend fun prQualification(root: String, number: Int, head: String, base: String, health: GitHubPullRequestHealth?): JsonObject {
+        suspend fun live(path: String) = requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true)
+        fun matchesHead(row: JsonObject): Boolean = (row["head_sha"] as? JsonPrimitive)?.contentOrNull == head
+        suspend fun checkpoint(feed: String, page: Int, cursor: String? = null) {
+            val key = GitHubRepositoryStateStore.digest("$root:$number:$head:$base:$feed")
+            repositoryState.write(executionScope, "pr-qualification:$key", buildJsonObject {
+                put("head_sha", head)
+                put("base_sha", base)
+                put("feed", feed)
+                put("next_page", page)
+                cursor?.let { put("cursor", it) }
+                put("observed_at_ms", System.currentTimeMillis())
+                put("resume_policy", "REVALIDATE_FROM_FIRST_PAGE")
+            })
+        }
+        suspend fun feed(field: String?, path: String, validate: (JsonObject) -> Boolean = { true }) =
+            GitHubPrQualification.collect(
+                field, restPagination::fields,
+                { page -> live("$path${if ('?' in path) "&" else "?"}per_page=100&page=$page") },
+                validate,
+                { page -> checkpoint(path, page) }
+            )
+
+        val checks = feed("check_runs", "$root/commits/$head/check-runs?filter=latest", ::matchesHead)
+        // The combined endpoint returns the latest status for each context and identifies its SHA.
+        val statuses = GitHubPrQualification.collect("statuses", restPagination::fields, { page ->
+            live("$root/commits/$head/status?per_page=100&page=$page").also {
+                check((it as? JsonObject)?.get("sha") == JsonPrimitive(head)) { "Status revision unavailable" }
+            }
+        }, checkpoint = { page -> checkpoint("statuses", page) })
+        val workflows = feed("workflow_runs", "$root/actions/runs?head_sha=$head", ::matchesHead)
+        val skippedWorkflows = workflows.rows.filter { it["conclusion"] == JsonPrimitive("skipped") }
+        val diagnosticRuns = mutableListOf<JsonObject>()
+        for (run in skippedWorkflows.take(5)) {
+            val id = (run["id"] as? JsonPrimitive)?.longOrNull ?: continue
+            val jobs = feed("jobs", "$root/actions/runs/$id/jobs?filter=latest", ::matchesHead)
+            val path = (run["path"] as? JsonPrimitive)?.contentOrNull?.substringBefore('@')
+            val config = if (path != null && path.startsWith(".github/workflows/") &&
+                path.split('/').all { it.isNotBlank() && it != "." && it != ".." } &&
+                path.matches(Regex("[A-Za-z0-9_./-]+\\.ya?ml"))
+            ) {
+                try {
+                    val encoded = (live("$root/contents/$path?ref=$head") as? JsonObject)?.get("content") as? JsonPrimitive
+                    encoded?.contentOrNull?.let { value ->
+                        val source = String(Base64.getMimeDecoder().decode(value), StandardCharsets.UTF_8)
+                        buildJsonObject {
+                            put("state", "observed")
+                            put("revision", head)
+                            put("path", path)
+                            put("has_event_configuration", Regex("(?m)^on\\s*:|^['\"]on['\"]\\s*:").containsMatchIn(source))
+                            put("has_branch_or_path_filters", Regex("(?m)^\\s+(branches|branches-ignore|paths|paths-ignore)\\s*:").containsMatchIn(source))
+                            put("has_conditions", Regex("(?m)^\\s+if\\s*:").containsMatchIn(source))
+                            put("has_matrix", Regex("(?m)^\\s+matrix\\s*:").containsMatchIn(source))
+                            put("has_concurrency", Regex("(?m)^\\s*concurrency\\s*:").containsMatchIn(source))
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            diagnosticRuns += buildJsonObject {
+                put("run_id", id)
+                put("jobs_state", jobs.state)
+                put("job_outcomes", buildJsonObject {
+                    jobs.rows.groupingBy { (it["conclusion"] as? JsonPrimitive)?.contentOrNull ?: "unknown" }
+                        .eachCount().forEach { (key, count) -> put(key, count) }
+                }
+                put("configuration", config ?: JsonNull)
+                put("cause", "unverified")
+            }
+        }
+        val skippedDiagnostics = buildJsonObject {
+            put("observed_skipped_runs", skippedWorkflows.size)
+            put("diagnosed_limit", 5)
+            put("runs", JsonArray(diagnosticRuns))
+        }
+        val reviews = feed(null, "$root/pulls/$number/reviews")
+        val files = feed(null, "$root/pulls/$number/files")
+        var cursor: String? = null
+        val seenCursors = mutableSetOf<String>()
+        var threadMore = false
+        val threadFeed = GitHubPrQualification.collect(null, { _, _, _ ->
+            buildJsonObject { put("has_more", threadMore) }
+        }, { _ ->
+            val parts = root.removePrefix("/repos/").split('/')
+            val response = graphQl(
+                """query Qualification(${'$'}owner:String!,${'$'}repo:String!,${'$'}number:Int!,${'$'}after:String) {
+                    repository(owner:${'$'}owner,name:${'$'}repo) { pullRequest(number:${'$'}number) {
+                        headRefOid baseRefOid reviewThreads(first:100,after:${'$'}after) {
+                            nodes { id isResolved isOutdated path line } pageInfo { hasNextPage endCursor }
+                        }
+                    } }
+                }""",
+                buildJsonObject {
+                    put("owner", parts[0])
+                    put("repo", parts[1])
+                    put("number", number)
+                    put("after", cursor?.let(::JsonPrimitive) ?: JsonNull)
+                }
+            )
+            check((response["errors"] as? JsonArray).isNullOrEmpty())
+            val repo = (response["data"] as? JsonObject)?.get("repository") as? JsonObject
+            val pr = repo?.get("pullRequest") as? JsonObject ?: error("PR unavailable")
+            check(pr["headRefOid"] == JsonPrimitive(head) && pr["baseRefOid"] == JsonPrimitive(base))
+            val connection = pr["reviewThreads"] as? JsonObject ?: error("Threads unavailable")
+            val info = connection["pageInfo"] as? JsonObject ?: error("Thread pagination unavailable")
+            threadMore = (info["hasNextPage"] as? JsonPrimitive)?.booleanOrNull ?: error("Invalid thread pagination")
+            if (threadMore) {
+                cursor = (info["endCursor"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && seenCursors.add(it) }
+                    ?: error("Thread cursor stalled")
+            }
+            connection["nodes"] as? JsonArray ?: error("Thread nodes unavailable")
+        }, checkpoint = { page -> checkpoint("review_threads", page, cursor) })
+        val pr = live("$root/pulls/$number").jsonObject
+        if (GitHubPrQualification.revision(pr, "head") != head || GitHubPrQualification.revision(pr, "base") != base) {
+            throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+        }
+        val branch = ((pr["base"] as? JsonObject)?.get("ref") as? JsonPrimitive)?.contentOrNull
+        val policy = if (branch != null) try {
+            val observation = GitHubInspection(restPagination::fields) { live(it) }.execute(
+                "branch_context",
+                root,
+                buildJsonObject { put("branch", branch) },
+                1,
+                ::graphQlInspection
+            )
+            val branchHead = (((observation["branch"] as? JsonObject)?.get("commit") as? JsonObject)?.get("sha"))
+            observation.takeIf { branchHead == JsonPrimitive(base) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } else null
+        val expectedFiles = (pr["changed_files"] as? JsonPrimitive)?.intOrNull
+        val verifiedFiles = if (files.state in setOf("complete", "empty") && expectedFiles != files.rows.size) {
+            files.copy(state = "partial", reason = "COUNT_MISMATCH")
+        } else files
+        val snapshot = GitHubPrQualification.report(
+            head, base,
+            mapOf("checks" to checks, "statuses" to statuses, "workflows" to workflows, "reviews" to reviews, "files" to verifiedFiles),
+            policy, threadFeed, health
+        )
+        return JsonObject(snapshot + buildJsonObject {
+            put("skipped_workflow_diagnostics", skippedDiagnostics)
+            put("requested_reviewers", pr["requested_reviewers"] ?: JsonNull)
+            put("requested_teams", pr["requested_teams"] ?: JsonNull)
+        })
     }
 
     private suspend fun pullRequestComments(root: String, number: Int, page: Int): JsonObject {

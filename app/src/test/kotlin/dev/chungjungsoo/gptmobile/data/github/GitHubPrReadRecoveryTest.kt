@@ -28,6 +28,21 @@ class GitHubPrReadRecoveryTest {
         }
     }
 
+    @Test fun collectionRaceRestartsOnlyUnpinnedFirstPage() = runBlocking {
+        val attempts = mutableListOf<Boolean>()
+        val result = GitHubPrReadStage.readContext(json("{}"), 1) { refresh ->
+            attempts += refresh
+            if (!refresh) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+            json("""{"head_sha":"fresh"}""")
+        }
+        assertEquals(listOf(false, true), attempts)
+        assertEquals(JsonPrimitive("HEAD_CHANGED_DURING_COLLECTION"), result["pr_context_refresh_reason"])
+        val failure = GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+        assertSame(failure, runCatching {
+            GitHubPrReadStage.readContext(json("""{"expected_head_sha":"old"}"""), 1) { throw failure }
+        }.exceptionOrNull())
+    }
+
     @Test fun pinnedReadsOldOffsetsAndOtherFailuresCannotMoveToANewRevision() = runBlocking {
         for ((args, page) in listOf("""{"expected_head_sha":"old"}""" to 1, """{"expected_head":"old"}""" to 1, """{"expected_base_sha":"base"}""" to 1, """{"check_page":2}""" to 1, "{}" to 2)) {
             var attempts = 0

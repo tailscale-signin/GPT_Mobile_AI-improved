@@ -951,6 +951,76 @@ class IntelligenceWorkflowSessionTest {
     }
 
     @Test
+    fun proResearchRetriesOneSettledOutputLimitAndRestoresWithoutRedispatch() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        assertTrue("FOCUSED_EVIDENCE_REVIEW" in fixture.policy.limitReasons)
+        var checks = 0
+        fixture.response = { role, instruction ->
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                answer(PLAN)
+            } else if (++checks == 1) {
+                flowOf(ProviderEvent.TextDelta("{"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+            } else {
+                assertTrue("earlier check reached its output limit" in instruction)
+                answer(verdict(instruction))
+            }
+        }
+        repeat(2) {
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(2, checks)
+            assertEquals(1, session.receipt().completedChecks)
+            assertEquals("CONSISTENT", session.receipt().reviewStatus)
+            assertEquals(ProviderEvent.Completed, events.last())
+            val stages = (fixture.saved?.get("stages") as JsonArray).map { it.jsonObject }
+            val reviews = stages.filter { it.text("role") == IntelligenceWorkflowSession.REVIEW_ROLE }
+            assertEquals(2, reviews.size)
+            assertEquals("REVIEW_OUTPUT_LIMIT", reviews.first().text("rejectionCode"))
+            assertFalse("output" in reviews.first())
+            assertTrue(reviews.last().text("key").endsWith(":compact"))
+        }
+    }
+
+    @Test
+    fun proResearchDoesNotRetryContentFilteredOrUncertainReview() = runBlocking {
+        for (filtered in listOf(true, false)) {
+            val fixture = Fixture(task = "Research the published findings and explain the sources")
+            fixture.response = { role, _ ->
+                if (role == IntelligenceWorkflowSession.PLAN_ROLE) {
+                    answer(PLAN)
+                } else {
+                    flow {
+                        emit(ProviderEvent.TextDelta("{"))
+                        emit(ProviderEvent.Usage(finishReason = if (filtered) "content_filter" else "length"))
+                        if (filtered) emit(ProviderEvent.Completed)
+                    }
+                }
+            }
+            val session = fixture.session()
+            session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(1, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+            assertEquals(0, session.receipt().completedChecks)
+        }
+    }
+
+    @Test
+    fun proResearchDoesNotRepeatCompactRetryIfItAlsoReachesOutputLimit() = runBlocking {
+        val fixture = Fixture(task = "Research the published findings and explain the sources")
+        fixture.response = { role, _ ->
+            if (role == IntelligenceWorkflowSession.PLAN_ROLE) answer(PLAN)
+            else flowOf(ProviderEvent.TextDelta("{"), ProviderEvent.Usage(finishReason = "length"), ProviderEvent.Completed)
+        }
+        repeat(2) {
+            val session = fixture.session()
+            val events = session.streamRound(emptyList(), emptyList()).toList()
+            assertEquals(2, fixture.trace.count { it == IntelligenceWorkflowSession.REVIEW_ROLE })
+            assertEquals(0, session.receipt().completedChecks)
+            assertEquals("NOT_COMPLETED", session.receipt().reviewStatus)
+            assertEquals(ProviderEvent.Completed, events.last())
+        }
+    }
+
+    @Test
     fun primaryUsageIdentityConflictCannotAuthorizeOptionalReview() = runBlocking {
         for (effort in listOf(IntelligenceEffort.BALANCED, IntelligenceEffort.DEEP, IntelligenceEffort.PRO)) {
             for (usageFirst in listOf(false, true)) {

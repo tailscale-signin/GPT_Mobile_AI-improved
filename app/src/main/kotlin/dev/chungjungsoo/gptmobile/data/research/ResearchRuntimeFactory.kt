@@ -70,8 +70,9 @@ class ResearchRuntimeFactory @Inject constructor(
         }
         val researchDefaults = features.delegationFor(active.uid)
         val researchSettings = (tools.research?.applyTo(researchDefaults) ?: researchDefaults).deepResearch
-        val automaticEffort = tools.intelligenceEffort?.takeIf {
-            selected?.enabled == true && researchSettings.customSourceTarget == null && tools.combined?.requested?.acceptedResearch == null
+        val automaticEffort = (tools.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED).takeIf {
+            selected?.enabled == true && researchSettings.customSourceTarget == null &&
+                tools.research?.researchToggle == true && tools.combined?.requested?.acceptedResearch == null
         }
         return ResearchIntelligencePolicy.freeze(
             selected, active, profiles, verified.keys, acceptedAtMillis, permissionRevision, sourceGoal,

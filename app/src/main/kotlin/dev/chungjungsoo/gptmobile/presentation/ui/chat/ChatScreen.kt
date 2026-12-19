@@ -1461,12 +1461,15 @@ private fun ChatScreenContent(
                     }
                     chatToolConfig.research?.takeIf { showResearchPanels }?.let { selection ->
                         val profileUid = activePlatformUids.firstOrNull().orEmpty()
+                        val managed = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(featureSettings, chatRoom.id, chatToolConfig)
+                            .settings?.takeIf { it.supported && it.enabled }
+                        val effort = chatToolConfig.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED
                         val target = selection.applyTo(featureSettings.delegationFor(profileUid)).deepResearch.maxPages
                         ChatStartupControlReveal(startup) { enabled ->
                             androidx.compose.material3.AssistChip(
                                 onClick = chatViewModel::openChatModelDialog,
                                 enabled = enabled,
-                                label = { Text("Research · ${selection.depth}% · target $target") },
+                                label = { Text(if (managed != null) "Research · ${effort.title}" else "Research · ${selection.depth}% · target $target") },
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
@@ -2007,6 +2010,8 @@ private fun ChatConfigurationDialogs(
             delegationProfiles = appAllPlatforms.filter { it.enabled && it.uid !in activePlatformUids && !it.excludesMemory() },
             usesDefaultDelegation = chatToolConfig.delegation == null,
             researchSelection = chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(depth = featureSettings.delegationFor(currentProfileUid).strategy),
+            researchEffort = dev.chungjungsoo.gptmobile.data.research.feature.ResearchIntelligenceResolver.resolve(featureSettings, chatRoom.id, chatToolConfig)
+                .settings?.takeIf { it.supported && it.enabled }?.let { chatToolConfig.intelligenceEffort ?: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort.BALANCED },
             researchUnlockReason = dev.chungjungsoo.gptmobile.data.model.researchReadinessReason(chatToolConfig.research ?: dev.chungjungsoo.gptmobile.data.model.MultiSearchResearchSelection(), featureSettings, currentProfileUid, appAllPlatforms.firstOrNull { it.uid == currentProfileUid }?.let { !it.disableAllTools && !it.disableRemoteTools } == true),
             academicGateways = academicGateways,
             onResearchChanged = chatViewModel::setConversationResearch,

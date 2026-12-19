@@ -620,7 +620,8 @@
     "Record the existing PRO research presentation source and regression test and the issue-triage checkpoint in the scoped path inventory. Hosted qualification remains pending.",
     "Record the existing delegation failure classification and bounded assistant transition regression paths in the scoped inventory. Hosted qualification remains pending.",
     "Scope the exact GitHub checklist repository evidence, bounded response reads and cancellation-aware network retries with their focused regressions and Engine 15 qualification ledger. Preserve all existing release gates.",
-    "Save Gateway chats before model readiness, warm selected models in application-owned background work, and reconcile local model loads for durably accepted Gateway jobs. Device and Windows qualification remain pending."
+    "Save Gateway chats before model readiness, warm selected models in application-owned background work, and reconcile local model loads for durably accepted Gateway jobs. Device and Windows qualification remain pending.",
+    "Correlate retained tool admissions and results by run-scoped hashed call identity, including bounded unknown and ambiguous coverage. Preserve privacy and existing qualification gates."
   ],
   "limitations": [
     "Gateway 20 and GitHub Intelligence Engine 10 have 400 identified implementations, with seven mandatory end-to-end scenarios still outstanding and eleven historical passes requiring candidate-specific qualification. The scoped Android and Gateway version declarations do not qualify those architecture generations for publication.",
@@ -8904,7 +8905,11 @@
     "docs/repairs/gateway-7-silent-lifecycle.md",
     "gateway/tests/test_queued_model_readiness.py",
     "gateway/v14/model_preparation_states.py",
-    "gateway/v14/queued_model_readiness.py"
+    "gateway/v14/queued_model_readiness.py",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalToolCoverage.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalToolCoverageTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverage.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/RunJournalCoverageTest.kt"
   ],
   "publicationRequest": {
     "android": "0.9.66.19",

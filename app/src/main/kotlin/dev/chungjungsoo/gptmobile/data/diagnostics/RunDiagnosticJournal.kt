@@ -84,7 +84,9 @@ data class RunDiagnosticEvent(
     /** Captured by this event's running build; absent on historical events remains unknown. */
     val appSourceCommit: String? = null,
     val taskProgress: TaskProgressObservation? = null,
-    val searchEffort: SearchEffortReceipt? = null
+    val searchEffort: SearchEffortReceipt? = null,
+    /** Run-scoped hash of the tool call ID. Historical events have no correlation. */
+    val toolCallDigest: String? = null
 )
 
 const val RUN_EVENT_SCHEMA = 10
@@ -401,7 +403,8 @@ internal class RunDiagnosticJournal(
         rejectedRequest: dev.chungjungsoo.gptmobile.data.context.RequestRejectionReceipt? = null,
         outputOrigin: OutputOrigin = OutputOrigin.UNKNOWN,
         taskProgress: TaskProgressObservation? = null,
-        searchEffort: SearchEffortReceipt? = null
+        searchEffort: SearchEffortReceipt? = null,
+        toolCallId: String? = null
     ): RunDiagnosticEvent? {
         if (!enabled && kind !in minimalKinds && searchEffort == null) {
             disabledSuppressed.incrementAndGet()
@@ -465,7 +468,12 @@ internal class RunDiagnosticJournal(
             // Activity is observed even if bounded telemetry admission drops this row.
             // Such a gap cannot make a running invocation eligible for maintenance.
             observeInvocationActivity(runId, kind, invocationId)
-            val event = RunDiagnosticEvent(eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort)
+            val event = RunDiagnosticEvent(
+                eventId = UUID.randomUUID().toString(), processSession = sessionId, runId = runId, streamId = "$sessionId:$runId", sequence = sequence, capturedAtMillis = now(), monotonicNanos = System.nanoTime(), kind = kind, role = role, invocationId = lineage.invocationId, physicalAttempt = physicalAttempt, fence = fence, inputTokens = inputTokens, outputTokens = outputTokens, safetyTokens = safetyTokens, contextTokens = contextTokens, visibleBytes = visibleBytes, reasoningBytes = reasoningBytes, elapsedMillis = elapsedMillis, successful = successful, measured = measured, phase = phase, cacheHits = cacheHits, cacheMisses = cacheMisses, staleCacheReads = staleCacheReads, physicalAttemptId = physicalAttemptId, progressStage = progressStage, progressDeadline = progressDeadline, outputBoundary = outputBoundary, outputRepresentation = outputRepresentation, outputFingerprint = outputFingerprint, outputPartId = outputPartId, outputOrigin = lineage.origin, localAdmissionReceipt = localAdmissionReceipt, providerFailure = providerFailure, rejectedRequest = rejectedRequest, appSourceCommit = sourceCommit()?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }?.lowercase(), taskProgress = taskProgress, searchEffort = searchEffort,
+                toolCallDigest = toolCallId
+                    ?.takeIf { kind in setOf(RunDiagnosticKind.TOOL_ADMITTED, RunDiagnosticKind.TOOL_RESULT) && it.isNotBlank() && it.length <= 512 }
+                    ?.let { crashIdentityHash("tool_call:$runId", it) }
+            )
             val critical = kind in criticalKinds
             if (!critical && pending.size >= 480) {
                 dropped.incrementAndGet()
@@ -740,6 +748,7 @@ internal class RunDiagnosticJournal(
         val boundaries = frozen.highWatermarks.toMutableMap()
         val checkpointStreams = boundaries.keys.toMutableSet()
         val coverage = RunJournalSequenceCoverage()
+        val tools = RunJournalToolCoverage()
         var unreadable = 0
         var records = 0L
         fun ensureCurrent() {
@@ -758,6 +767,7 @@ internal class RunDiagnosticJournal(
             if (boundary == null) boundaries[event.streamId] = event.sequence
             // Legacy batches have no durable boundary: extend their observed maximum without claiming tail coverage.
             if (event.streamId !in checkpointStreams) boundaries[event.streamId] = maxOf(boundaries[event.streamId] ?: 0L, event.sequence)
+            tools.observe(event.kind.name, event.toolCallDigest, event.successful)
             consume(event)
             records++
         }
@@ -832,7 +842,8 @@ internal class RunDiagnosticJournal(
             batchReadDecodeNanos = batchReadDecodeNanos,
             decodedBatchCount = decodedBatchCount,
             referenceIndexNanos = frozen.referenceIndexNanos,
-            referenceEnumerations = frozen.referenceEnumerations
+            referenceEnumerations = frozen.referenceEnumerations,
+            toolLifecycle = tools.snapshot()
         )
     }
 

@@ -10038,7 +10038,7 @@ class ChatRepositoryImpl(
                 AgentRunEvent.RoundOutputBoundary -> flushPublicProgress()
 
                 is AgentRunEvent.ToolStarted -> {
-                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_ADMITTED)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_ADMITTED, toolCallId = runEvent.call.callId)
                     providerToolCalls += 1
                     // Gateway inference telemetry does not own client execution.
                     // Keep native starts/results in the structured progress stream.
@@ -10058,7 +10058,7 @@ class ChatRepositoryImpl(
                         runEvent.result.errorCode == dev.chungjungsoo.gptmobile.data.agent.tool.GitHubDecisionTool.PENDING &&
                         !runEvent.result.dispatched
                     val choiceProgress = "Choice saved. Waiting for your decision."
-                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_RESULT, successful = if (waitingForChoice) null else !runEvent.result.isError)
+                    dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnostics.journal?.record(runId, dev.chungjungsoo.gptmobile.data.diagnostics.RunDiagnosticKind.TOOL_RESULT, successful = if (waitingForChoice) null else !runEvent.result.isError, toolCallId = runEvent.call.callId.takeIf { it == runEvent.result.callId })
                     trace.finish(runEvent.call, runEvent.result)?.let { emit(it) }
                     if (waitingForChoice) {
                         emit(ApiState.ProgressCheckpoint(choiceProgress))

@@ -159,15 +159,17 @@ internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolea
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         choices.forEach { decision ->
             androidx.compose.runtime.key(decision.id) {
-                val answer = decision.answer ?: return@key
-                GitHubActivityPreview(
-                    raw = if (decision.cancelled) "Task stopped" else "Choice: $answer",
-                    latest = false,
-                    motion = motion,
-                    animateEntry = false,
-                    lineIdentity = "choice:${decision.id}"
-                )
-                if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+                val answer = decision.answer
+                if (answer != null) {
+                    GitHubActivityPreview(
+                        raw = if (decision.cancelled) "Task stopped" else "Choice: $answer",
+                        latest = false,
+                        motion = motion,
+                        animateEntry = false,
+                        lineIdentity = "choice:${decision.id}"
+                    )
+                    if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+                }
             }
         }
     }

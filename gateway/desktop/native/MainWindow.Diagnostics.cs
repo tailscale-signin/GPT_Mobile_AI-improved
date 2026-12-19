@@ -126,6 +126,14 @@ public partial class MainWindow
             }), true));
         }
         page.Children.Add(Ui.Card(hero, true));
+        var home = GatewayHomePresentation.From(snapshot);
+        Pair(page,
+            Card("Connected devices", Ui.Text(home.DeviceLabel, 25, "PrimaryBrush", true),
+                Ui.Text("Devices observed recently on this Gateway.", 14, "MutedBrush"),
+                Ui.Button("Manage devices", () => Navigate("Devices"))),
+            Card("AI engine", Ui.Text(home.AiStatus, 22, "PrimaryBrush", true),
+                Ui.Text("Model preparation runs in the background.", 14, "MutedBrush"),
+                Ui.Button("Open AI", () => Navigate("AI center"))));
         var observed = snapshot.Flag("fresh");
         var metrics = snapshot.Array("measurements").OfType<JsonObject>().TakeLast(24).ToArray();
         var cpu = metrics.Select(m => m.Number("cpuPercent")).ToArray();
@@ -146,11 +154,6 @@ public partial class MainWindow
             resources.Children.Add(Trend(gpu, adapter + " utilization history"));
         }
         page.Children.Add(Ui.Card(resources));
-        int recent = snapshot.Array("devices").OfType<JsonObject>()
-            .Count(d => d.Text("state") is "active" or "recent");
-        page.Children.Add(Ui.Card(Ui.Column(Ui.Text("Devices", 20, bold: true),
-            Ui.Text(observed ? $"{recent} recently observed network connections" : "Connection observations unavailable", 15, "MutedBrush"),
-            Ui.Button("Manage devices", () => Navigate("Devices")))));
         var work = new StackPanel();
         foreach (var row in jobs.Where(j => j.Kind != "host receipt" && j.State is "running" or "queued").Take(3))
             work.Children.Add(Ui.Button(row.Title + " · " + row.State, () => OpenJobs(row.State, row.Id)));

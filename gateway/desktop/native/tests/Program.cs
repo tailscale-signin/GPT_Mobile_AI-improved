@@ -15,6 +15,22 @@ void Reject(string line)
     throw new Exception("Malformed bridge frame was accepted");
 }
 string Frame(string kind, JsonNode? value) => new JsonObject { ["protocol"] = "gptmobile.desktop.v1", ["event"] = kind, ["value"] = value }.ToJsonString();
+var homeSnapshot = new JsonObject
+{
+    ["managerFresh"] = true, ["fresh"] = true,
+    ["manager"] = new JsonObject { ["state"] = "running", ["backend"] = "unchecked" },
+    ["devices"] = new JsonArray(new JsonObject { ["state"] = "active" }, new JsonObject { ["state"] = "recent" }, new JsonObject { ["state"] = "idle" })
+};
+var home = GatewayHomePresentation.From(homeSnapshot);
+Check(home.RecentDevices == 2 && home.AiStatus == "Available on request" && !home.CanStart, "Home separates online and model readiness");
+homeSnapshot["fresh"] = false;
+Check(GatewayHomePresentation.From(homeSnapshot).RecentDevices is null, "Stale device observations are unknown");
+homeSnapshot["managerFresh"] = false;
+Check(GatewayHomePresentation.From(homeSnapshot).CanStart && GatewayHomePresentation.From(homeSnapshot).AiStatus == "Status unavailable",
+    "Stale status offers reconnect without claiming readiness");
+homeSnapshot["managerFresh"] = true;
+homeSnapshot.Object("manager")["state"] = "stopped";
+Check(GatewayHomePresentation.From(homeSnapshot).CanStart, "Stopped runtime can be started");
 const string inconclusive = "Inconclusive · no qualified winner";
 foreach (JsonNode? winner in new JsonNode?[] { null, JsonValue.Create(""), JsonValue.Create(" "), JsonValue.Create(42) })
     Check(BenchmarkComparisonPresentation.Headline(new JsonObject { ["status"] = "SUPERIOR_ON_MATCHED_SUITE", ["winner"] = winner }) == inconclusive,

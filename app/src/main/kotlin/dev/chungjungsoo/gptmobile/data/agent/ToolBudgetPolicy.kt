@@ -54,6 +54,7 @@ object ToolBudgetPolicy {
             if (combined) {
                 "Preserve completed evidence and report any concrete unresolved requirement to the Combined verifier. Required corrections are planned by the turn controller; do not request routine permission to renew an effort tranche."
             } else {
-                "If essential evidence will not fit in the remaining allowance, state what is missing and ask whether to continue in a new response."
+                "Preserve the completed evidence and the exact remaining work. Continue the authorized task from its checkpoint when the execution controller admits continuation. " +
+                    "If continuation is unavailable, report the specific blocker and retained progress without requesting routine confirmation."
             }
 }

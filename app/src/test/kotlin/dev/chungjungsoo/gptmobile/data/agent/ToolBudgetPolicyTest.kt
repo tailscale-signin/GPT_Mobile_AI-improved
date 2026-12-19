@@ -79,4 +79,12 @@ class ToolBudgetPolicyTest {
         val prompt = ToolBudgetPolicy.buildWrapUpPrompt(3)
         assertTrue(prompt.contains("3 tool call(s) remaining"))
     }
+
+    @Test
+    fun wrapUpPreservesAuthorizedWorkWithoutRequestingRoutineConfirmation() {
+        val prompt = ToolBudgetPolicy.buildWrapUpPrompt(2)
+        assertTrue(prompt.contains("checkpoint"))
+        assertTrue(prompt.contains("execution controller admits continuation"))
+        assertTrue(prompt.contains("specific blocker"))
+    }
 }

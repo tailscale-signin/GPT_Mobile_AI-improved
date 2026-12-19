@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "9b7246de3b2a567f3a105ab9b218161fa7188a55821a00620a25d21a9ab28e8d",
+  "source_digest": "c866328620cf13e1370b91a2ca16134c7561078967bc97b23015b929c0d03b50",
   "file_count": 4141,
-  "indexed_line_count": 738382,
+  "indexed_line_count": 738415,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 359,
-      "indexed_line_count": 70816
+      "indexed_line_count": 70849
     },
     {
       "id": "agent_tools",
@@ -2295,8 +2295,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "9ce59a59f6d294ee408982afc082b7303139af8d80af07c98ef7c7f3fe710377",
-      "indexed_lines": 1749
+      "sha256": "263104d93189366cdf14398898405d9781a97cb349e92d58a1dc9fa10e2f0cdf",
+      "indexed_lines": 1764
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt",
@@ -2463,8 +2463,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RepositoryToolHint.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "95ab337fb95d42cb1f96c64b653caf099ed86a6539fb50514850d64412172d10",
-      "indexed_lines": 62
+      "sha256": "5fecce9e2571caa80d9a62dfd7006622a16c418b108960f6c59aa647bb9224b5",
+      "indexed_lines": 80
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/RequestedFinalOutput.kt",

@@ -21,6 +21,23 @@ import org.junit.Test
 class ToolCatalogSelectorRecoveryTest {
     private fun reader(name: String, visible: Boolean = true) = AgentToolDefinition(name, "Read document status", JsonObject(emptyMap()), modelVisible = visible)
 
+    @Test fun repeatedDiscoveryIdentifiersAreNormalizedWithoutDroppingDistinctValues() {
+        val catalog = ProgressiveToolCatalog(listOf(reader("read_document")), "Inspect repository", githubMode = true)
+        val original = Json.parseToJsonElement(
+            """{"names":["read_document","read_document"],"catalog_only":true,"repository_hint":{"symbols":[" Foo ","Foo","Bar"],"paths":["a.kt","a.kt"]}}"""
+        ).jsonObject
+        val expected = Json.parseToJsonElement(
+            """{"names":["read_document"],"catalog_only":true,"repository_hint":{"symbols":["Foo","Bar"],"paths":["a.kt"]}}"""
+        ).jsonObject
+        assertEquals(expected, catalog.canonicalArguments(original))
+        val invalid = Json.parseToJsonElement("""{"symbols":["Foo",false]}""").jsonObject
+        assertEquals(null, RepositoryToolHint.normalize(invalid))
+        val oversized = buildJsonObject {
+            put("symbols", JsonArray((1..13).map { JsonPrimitive("Symbol$it") }))
+        }
+        assertEquals(null, RepositoryToolHint.normalize(oversized))
+    }
+
     @Test fun mixedActionSelectionOffersLocalContractLookupWithoutDroppingAnyRequestedName() = runTest {
         val definitions = listOf("github_context", "github_pr", "github_read", "github_ci", "github_issue", "github_search").map {
             GitHubOperationTool.definition(it, "${it}__selected")

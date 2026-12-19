@@ -857,6 +857,21 @@ class ProgressiveToolCatalog(
         }
         if (arguments.keys.any { it !in setOf("query", "names", "action", "repository_hint", "catalog_only") }) return arguments
         val normalized = arguments.filterNot { (key, value) -> key in setOf("query", "names") && value == JsonNull }.toMutableMap()
+        // Discovery selectors are local metadata. Remove duplicate exact names
+        // and repeated hint identifiers while retaining every distinct selector.
+        // Unknown names and oversized distinct lists still go through validation.
+        (normalized["names"] as? JsonArray)?.takeIf { it.size in 1..48 }?.let { names ->
+            val exact = names.all { item ->
+                (item as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { candidates[it]?.modelVisible } == true
+            }
+            val unique = names.distinct()
+            if (exact && unique.size in 1..12) normalized["names"] = JsonArray(unique)
+        }
+        if (githubMode) {
+            (normalized["repository_hint"] as? JsonObject)?.let { RepositoryToolHint.normalize(it) }?.let {
+                normalized["repository_hint"] = it
+            }
+        }
         // A provider may mistake the names selector for a discovery action.
         // Recover only exact local tools whose complete simple contract declares
         // no action field. Never reinterpret a backend action or acquire a connection.

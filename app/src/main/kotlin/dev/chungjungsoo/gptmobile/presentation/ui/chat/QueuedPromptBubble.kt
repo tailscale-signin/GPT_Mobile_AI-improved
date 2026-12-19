@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +38,7 @@ import dev.chungjungsoo.gptmobile.data.queue.FollowUpInbox
 import dev.chungjungsoo.gptmobile.data.queue.FollowUpPhase
 import dev.chungjungsoo.gptmobile.data.queue.FollowUpProgress
 import dev.chungjungsoo.gptmobile.data.queue.PendingPrompt
+import dev.chungjungsoo.gptmobile.data.queue.QueueManagementPolicy
 import dev.chungjungsoo.gptmobile.presentation.common.FadingAlertDialog as AlertDialog
 import dev.chungjungsoo.gptmobile.presentation.common.ThemeIcon as Icon
 import kotlinx.coroutines.delay
@@ -140,6 +145,96 @@ internal fun QueuedPromptBubble(
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+/** Manages only messages still owned by this device's pending queue. */
+@Composable
+internal fun QueueManagement(
+    prompts: List<PendingPrompt>,
+    onMove: (String, String) -> Unit,
+    onPause: (String, Boolean) -> Unit,
+    onDelete: (List<String>) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    var deleteIds by remember { mutableStateOf<List<String>?>(null) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    TextButton(onClick = { open = true }) { Text("Manage queue · ${prompts.size}") }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Message queue") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Reorder messages within this chat, pause delivery, or remove pending messages.")
+                    Text("Messages already sent to Gateway are managed in Gateway Jobs.", style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        TextButton(onClick = { selected = prompts.filter { dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.canChange(it.id) }.map { it.id }.toSet() }) { Text("Select all") }
+                        TextButton(onClick = { selected = emptySet() }) { Text("Deselect") }
+                    }
+                    prompts.forEachIndexed { index, prompt ->
+                        val canChange = dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.canChange(prompt.id)
+                        val canMove = QueueManagementPolicy.canMove(prompt)
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = prompt.id in selected,
+                                        enabled = canChange,
+                                        onCheckedChange = { checked ->
+                                            selected = if (checked) selected + prompt.id else selected - prompt.id
+                                        }
+                                    )
+                                    Text("${index + 1}. ${prompt.text.ifBlank { "Attachment" }}", Modifier.weight(1f), maxLines = 2)
+                                }
+                                Text(if (prompt.paused) "Paused" else "Pending", style = MaterialTheme.typography.labelSmall)
+                                Row {
+                                    TextButton(
+                                        enabled = canMove && index > 0 && QueueManagementPolicy.canMove(prompts[index - 1]),
+                                        onClick = { onMove(prompt.id, prompts[index - 1].id) }
+                                    ) { Text("Up") }
+                                    TextButton(
+                                        enabled = canMove && index < prompts.lastIndex && QueueManagementPolicy.canMove(prompts[index + 1]),
+                                        onClick = { onMove(prompt.id, prompts[index + 1].id) }
+                                    ) { Text("Down") }
+                                    TextButton(enabled = canChange, onClick = { onPause(prompt.id, !prompt.paused) }) {
+                                        Text(if (prompt.paused) "Resume" else "Pause")
+                                    }
+                                    TextButton(enabled = canChange, onClick = { deleteIds = listOf(prompt.id) }) { Text("Delete") }
+                                }
+                            }
+                        }
+                    }
+                    if (prompts.isEmpty()) Text("The queue is empty.")
+                }
+            },
+            confirmButton = {
+                Column {
+                    val visibleSelection = prompts.filter { it.id in selected }.map { it.id }
+                    TextButton(enabled = visibleSelection.isNotEmpty(), onClick = { deleteIds = visibleSelection }) { Text("Delete selected") }
+                    TextButton(enabled = prompts.isNotEmpty(), onClick = { deleteIds = prompts.map { it.id } }) { Text("Clear queue") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Done") } }
+        )
+    }
+    deleteIds?.let { ids ->
+        AlertDialog(
+            onDismissRequest = { deleteIds = null },
+            title = { Text(if (ids.size == 1) "Delete pending message?" else "Clear pending messages?") },
+            text = { Text("Remove the selected pending messages from this device? Messages already sent or started will be kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(ids)
+                    deleteIds = null
+                    if (ids.size > 1) open = false
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteIds = null }) { Text("Cancel") } }
         )
     }
 }

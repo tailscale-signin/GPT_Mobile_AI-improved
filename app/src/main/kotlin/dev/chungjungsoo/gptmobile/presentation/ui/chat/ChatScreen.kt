@@ -63,7 +63,6 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
@@ -1314,6 +1313,13 @@ private fun ChatScreenContent(
                 if (chatToolConfig.github != null) {
                     chatToolConfig.github?.let { github ->
                         item(key = "gateway-engineering-jobs") { GatewayEngineeringPanel(chatRoom.id, github, appAllPlatforms.firstOrNull { it.uid == github.mainProfileUid }, debugMode = debugMode) }
+                    }
+                }
+                if (pendingPrompts.isNotEmpty()) {
+                    item(key = "manage-pending-queue") {
+                        QueueManagement(pendingPrompts, chatViewModel::moveQueuedPrompt, chatViewModel::pauseQueuedPrompt) {
+                            chatViewModel.clearQueuedPrompts(chatRoom.id, it)
+                        }
                     }
                 }
                 items(pendingPrompts.size, key = { "queued-${pendingPrompts[it].id}" }) { index ->

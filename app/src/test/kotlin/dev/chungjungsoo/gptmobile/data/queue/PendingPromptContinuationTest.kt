@@ -74,6 +74,45 @@ class PendingPromptContinuationTest {
         assertEquals(null, dao.savedGitHubWorkspace(message))
     }
 
+    @Test fun queueManagementDeletesOnlyReviewedPendingRowsInTheSameChat() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("first", 7, "First", "{}", 0))
+        dao.enqueue(PendingPrompt("second", 7, "Second", "{}", 0))
+        dao.enqueue(PendingPrompt("other", 8, "Other chat", "{}", 0))
+        rows["consumed"] = PendingPrompt("consumed", 7, "Sent", "{}", 20, userMessageId = 42)
+        val removed = dao.clearSelected(7, listOf("first", "other", "consumed", "missing"))
+        assertEquals(listOf("first"), removed.map { it.id })
+        assertEquals(setOf("second", "other", "consumed"), rows.keys)
+        assertEquals(42, rows.getValue("consumed").userMessageId)
+    }
+
+    @Test fun queueReorderingRequiresAdjacentUnconsumedMessagesInTheSameChat() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        for (id in listOf("first", "second", "third")) dao.enqueue(PendingPrompt(id, 7, id, "{}", 0))
+        dao.enqueue(PendingPrompt("other", 8, "Other", "{}", 0))
+        rows["sent"] = PendingPrompt("sent", 7, "Sent", "{}", 50, userMessageId = 42)
+        dao.swap("first", "third")
+        dao.swap("first", "other")
+        dao.swap("first", "sent")
+        assertEquals("first", dao.firstPending(7)?.id)
+        dao.swap("first", "second")
+        assertEquals("second", dao.firstPending(7)?.id)
+        assertEquals(42, rows.getValue("sent").userMessageId)
+    }
+
+    @Test fun queueReorderingProtectsRecoveryAndMalformedPayloads() {
+        val prompt = PendingPrompt("a", 7, "Message", "{}", 1)
+        assertTrue(QueueManagementPolicy.canMove(prompt))
+        assertFalse(QueueManagementPolicy.canMove(prompt.copy(userMessageId = 1)))
+        assertFalse(QueueManagementPolicy.canMove(prompt.copy(payload = "invalid")))
+        val handoff = dev.chungjungsoo.gptmobile.data.agent.GatewayHandoffQueueBinding(7, "profile", "https://gateway.invalid/v1", "model", "gateway", "owner", "conversation", 2, "job", "run", 1, 2)
+        val recovery = PendingPromptPayload(gatewayHandoff = handoff, recovery = handoff.recovery())
+        assertFalse(QueueManagementPolicy.canMove(prompt.copy(payload = Json.encodeToString(recovery))))
+        assertFalse(QueueManagementPolicy.adjacent(listOf(prompt), "a", "missing"))
+    }
+
     private class MemoryDao(private val rows: MutableMap<String, PendingPrompt>) : PendingPromptDao {
         override suspend fun insert(prompt: PendingPrompt) {
             check(rows.putIfAbsent(prompt.id, prompt) == null)
@@ -82,10 +121,11 @@ class PendingPromptContinuationTest {
         override suspend fun nextPosition() = (rows.values.maxOfOrNull { it.position } ?: 0L) + 1
         override suspend fun firstPendingPosition(chatId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == null }.minOfOrNull { it.position } ?: 0L
         override suspend fun acceptedForMessage(chatId: Int, messageId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == messageId }.take(2)
-        override suspend fun forChat(chatId: Int) = rows.values.filter { it.chatId == chatId }
+        override suspend fun forChat(chatId: Int) = rows.values.filter { it.chatId == chatId && it.userMessageId == null }
+            .sortedWith(compareBy<PendingPrompt> { it.position }.thenBy { it.id })
         override fun observePending(): Flow<List<PendingPrompt>> = flowOf(rows.values.filter { it.userMessageId == null })
         override suspend fun deleteUnconsumed(id: String) {
-            error("Not used")
+            if (rows[id]?.userMessageId == null) rows.remove(id)
         }
         override suspend fun deleteRecipePrompts(prefix: String) {
             error("Not used")

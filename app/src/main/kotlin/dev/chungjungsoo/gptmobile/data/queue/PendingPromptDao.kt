@@ -164,13 +164,42 @@ interface PendingPromptDao {
         return true
     }
 
+    /** Delete only the reviewed, still-local rows. Consumed rows are durable delivery fences. */
+    @Transaction
+    suspend fun clearSelected(chatId: Int, ids: List<String>): List<PendingPrompt> {
+        val selected = ids.toSet()
+        val removed = forChat(chatId).filter {
+            it.id in selected && it.userMessageId == null && FollowUpProgressStore.canChange(it.id)
+        }
+        removed.forEach { deleteUnconsumed(it.id) }
+        return removed
+    }
+
     @Transaction
     suspend fun swap(first: String, second: String) {
         if (!FollowUpProgressStore.canChange(first) || !FollowUpProgressStore.canChange(second)) return
         val a = get(first) ?: return
         val b = get(second) ?: return
-        require(a.chatId == b.chatId)
+        if (a.chatId != b.chatId || a.userMessageId != null || b.userMessageId != null) return
+        if (!QueueManagementPolicy.canMove(a) || !QueueManagementPolicy.canMove(b)) return
+        val ordered = forChat(a.chatId).filter { it.userMessageId == null }
+        if (!QueueManagementPolicy.adjacent(ordered, first, second)) return
         reposition(first, b.position)
         reposition(second, a.position)
+    }
+}
+
+/** Recovery must stay ahead of dependent instructions and cannot be moved across. */
+internal object QueueManagementPolicy {
+    fun canMove(prompt: PendingPrompt): Boolean {
+        if (prompt.userMessageId != null || !FollowUpProgressStore.canChange(prompt.id)) return false
+        return runCatching { prompt.details().gatewayHandoff == null && prompt.details().recovery == null }.getOrDefault(false)
+    }
+
+    fun adjacent(ordered: List<PendingPrompt>, first: String, second: String): Boolean {
+        val a = ordered.indexOfFirst { it.id == first }
+        val b = ordered.indexOfFirst { it.id == second }
+        if (a < 0 || b < 0 || kotlin.math.abs(a - b) != 1) return false
+        return canMove(ordered[a]) && canMove(ordered[b])
     }
 }

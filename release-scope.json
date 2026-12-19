@@ -4,6 +4,7 @@
   "qualification": "scoped",
   "baseCommit": "6435462ac6f306d63b720205a9f2aafc33de1e4d",
   "changes": [
+    "Add chat queue management with selection, deletion, clearing, pause and safe adjacent reordering of locally pending messages.",
     "Include the integrated Windows guided setup, themes, pairing and local backend discovery, and queued model admission and health recovery paths.",
     "Include the Engine 15 qualification ledger as an exact scoped documentation path. The ledger records outstanding evidence and does not certify release acceptance.",
     "Preserve authorized work in budget wrap-up guidance and disclose the exact policy and test paths. Continuation remains subject to the execution controller.",
@@ -742,6 +743,17 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "scripts/tests/test_github_session_audit_query.py",
+    "docs/repairs/latest-pr-audit-recovery-2026-12-19.md",
+    "docs/repairs/latest-pr-audit-recovery-2026-12-19-task.json",
+    "docs/repairs/issue-triage-2026-12-19.md",
+    "docs/repairs/evidence/latest-pr-audit-2026-12-19/ci-identities.json",
+    "docs/repairs/evidence/latest-pr-audit-2026-12-19/checkpoint-storage.json",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/openrouter/OpenRouterPrivacyPreflightTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionEffortTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionAuditStagesTest.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/presentation/ui/chat/QueuedPromptBubble.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubSessionEffort.kt",
     "gateway/v14/health.py",
     "gateway/tests/test_gateway_setup_experience.py",
     "gateway/desktop/native/tests/Gateway.Native.Contracts.csproj",

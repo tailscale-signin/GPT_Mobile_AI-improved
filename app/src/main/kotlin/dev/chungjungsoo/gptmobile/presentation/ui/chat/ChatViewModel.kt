@@ -2149,6 +2149,20 @@ class ChatViewModel @Inject constructor(
     fun moveQueuedPrompt(id: String, otherId: String) {
         viewModelScope.launch { durablePromptQueue?.move(id, otherId) }
     }
+    fun clearQueuedPrompts(chatId: Int, ids: List<String>) {
+        viewModelScope.launch {
+            try {
+                val removed = durablePromptQueue?.clearSelected(chatId, ids) ?: 0
+                if (removed < ids.distinct().size) {
+                    _attachmentNotice.value = "Some messages had already started or were being added. Their saved work was kept."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _attachmentNotice.value = error.message ?: "Could not clear the selected queue."
+            }
+        }
+    }
 
     private fun hasUnpausedProfile(): Boolean = _activePlatformUids.value.any { it !in _disabledPlatformUids.value }
 

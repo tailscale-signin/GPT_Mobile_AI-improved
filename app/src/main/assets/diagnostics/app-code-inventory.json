@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "f3f4b85bd24081273ff00422b061482bbc362e1f15a73f5c382447cdb98eadc0",
+  "source_digest": "7da7081c7a7c331449fe1016a5a31d98a097746f2b002c3947a6a84527b13c4e",
   "file_count": 4178,
   "indexed_line_count": 747474,
   "line_coverage_available": false,
@@ -8714,7 +8714,7 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GatewayChatCreator.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "d5e1adbeccbb70cddf6687c1bf05532b0a7615e83ead0ab2ec8c524227516c1e",
+      "sha256": "ddbcb408bea9a894ed146714732fbe0aad35651cec1c4c55372875e072abb5cd",
       "indexed_lines": 181
     },
     {

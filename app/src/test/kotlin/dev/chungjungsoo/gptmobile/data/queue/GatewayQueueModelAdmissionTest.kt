@@ -11,9 +11,9 @@ import dev.chungjungsoo.gptmobile.data.context.ReasoningMode
 import dev.chungjungsoo.gptmobile.data.context.RequestAuthorizationGuard
 import dev.chungjungsoo.gptmobile.data.database.entity.PlatformV2
 import dev.chungjungsoo.gptmobile.data.model.ClientType
+import dev.chungjungsoo.gptmobile.data.network.gateway.GATEWAY_AVAILABILITY_FRESH_MILLIS
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailability
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayAvailabilityStatus
-import dev.chungjungsoo.gptmobile.data.network.gateway.GATEWAY_AVAILABILITY_FRESH_MILLIS
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayCapabilities
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationReceipt
 import dev.chungjungsoo.gptmobile.data.network.gateway.GatewayModelPreparationRejectedException

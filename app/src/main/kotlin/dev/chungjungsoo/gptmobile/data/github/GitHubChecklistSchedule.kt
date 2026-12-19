@@ -19,10 +19,11 @@ internal object GitHubChecklistSchedule {
     private val phases = GitHubEvidencePhase(observe = { dev.chungjungsoo.gptmobile.data.diagnostics.AppLogRecorder.record("GitHubEvidencePhase", it.toString()) })
 
     /** A first-page observation covers only the same tool connection and query. */
-    internal fun sameInitialRead(receipt: JsonObject, tool: String, arguments: JsonObject): Boolean {
+    internal fun sameInitialRead(receipt: JsonObject, tool: String, arguments: JsonObject, repository: String? = null): Boolean {
         val observed = receipt["arguments"] as? JsonObject ?: return false
         fun subject(args: JsonObject) = JsonObject(args.filterKeys { it !in setOf("page", "per_page") })
         return receipt["success"] == JsonPrimitive(true) &&
+            (repository == null || receipt.text("repository").equals(repository, ignoreCase = true)) &&
             receipt.text("tool") == tool &&
             ((observed["page"] as? JsonPrimitive)?.longOrNull ?: 1L) == 1L &&
             subject(observed) == subject(arguments)
@@ -394,6 +395,11 @@ internal object GitHubChecklistSchedule {
         // remaining allowance on nonurgent remote continuations. The exact page
         // recipes stay retained; neither the denominator nor the scope changes.
         val breadthPending = preferBreadth && acquisitionAllowed && (pendingReads.isNotEmpty() || hiddenPending.isNotEmpty())
+        val breadthObservations = if (breadthPending) {
+            GitHubSelfTestPrerequisites.selected(observations)?.receipts ?: observations
+        } else {
+            emptyList()
+        }
         fun unobservedRead(candidate: ProviderEvent.ToolCall): Boolean {
             val action = candidate.arguments.text("action")
             if (action.isBlank() ||
@@ -405,7 +411,14 @@ internal object GitHubChecklistSchedule {
             ) {
                 return false
             }
-            return observations.none { receipt -> sameInitialRead(receipt, candidate.name, candidate.arguments) }
+            val owner = candidate.arguments.text("owner")
+            val repo = candidate.arguments.text("repo")
+            val repository = if (owner.isNotBlank() && repo.isNotBlank()) {
+                "$owner/$repo"
+            } else {
+                authorized.firstOrNull { it.name == candidate.name }?.githubSelectedRepository
+            }
+            return breadthObservations.none { receipt -> sameInitialRead(receipt, candidate.name, candidate.arguments, repository) }
         }
         val breadthRead = if (breadthPending) ready.firstOrNull(::unobservedRead) else null
         val breadthDiscovery = if (breadthPending && breadthRead == null && discovery != null) {

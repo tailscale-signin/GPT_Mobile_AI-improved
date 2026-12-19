@@ -46,6 +46,8 @@ class GitHubChecklistGraphScheduleTest {
         assertTrue(GitHubChecklistSchedule.sameInitialRead(observation, release.name, json("""{"action":"list","state":"open","per_page":100}""")))
         assertFalse(GitHubChecklistSchedule.sameInitialRead(observation, release.name, json("""{"action":"list","state":"closed"}""")))
         assertFalse(GitHubChecklistSchedule.sameInitialRead(observation, "github_release__other", first))
+        assertTrue(GitHubChecklistSchedule.sameInitialRead(observation, release.name, first, "OWNER/REPO"))
+        assertFalse(GitHubChecklistSchedule.sameInitialRead(observation, release.name, first, "other/repo"))
         val later = receipt(release.name, json("""{"action":"list","state":"open","page":2}"""))
         assertFalse(GitHubChecklistSchedule.sameInitialRead(later, release.name, first))
     }

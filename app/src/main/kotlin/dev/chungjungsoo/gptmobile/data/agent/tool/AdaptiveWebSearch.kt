@@ -231,15 +231,21 @@ internal suspend fun admitSearchTransport(): Boolean {
     return true
 }
 
-/** Stop repeated research requests once both shared acquisition lanes are exhausted. */
+/** Stop requesting a depleted acquisition lane after its local precheck rejects work. */
 internal object SearchAllowanceFinalization {
     private val pageCodes = setOf("PAGE_EFFORT_EXHAUSTED", "RETRIEVAL_PAGE_BUDGET_EXHAUSTED")
     private val budgetCodes = pageCodes + "SEARCH_EFFORT_EXHAUSTED"
 
     fun shouldFinalize(previousCodes: Collection<String?>, current: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolResult>): Boolean {
         if (current.isEmpty() || current.any { !it.isError || it.dispatched || it.errorCode !in budgetCodes }) return false
-        val codes = previousCodes + current.map { it.errorCode }
-        return "SEARCH_EFFORT_EXHAUSTED" in codes && codes.any { it in pageCodes }
+        val currentCodes = current.map { it.errorCode }
+        val codes = previousCodes + currentCodes
+        // A rejected search cannot be made useful by an unused page allowance.
+        // Give the answer writer the retained evidence immediately. A page-only
+        // rejection can still be followed by an available search.
+        return "SEARCH_EFFORT_EXHAUSTED" in currentCodes ||
+            "SEARCH_EFFORT_EXHAUSTED" in codes &&
+            codes.any { it in pageCodes }
     }
 }
 

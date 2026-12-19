@@ -2897,14 +2897,16 @@ class AgentRunner(
             observedToolCalls < observedLimit &&
             rounds < limits.maxRounds &&
             round.batchRejection?.let { rejection ->
-                rejection.contains("threshold=STREAM_TOOL_SLOTS ") || rejection.contains("threshold=COMPLETE_CALL_COUNT ")
+                listOf("STREAM_TOOL_SLOTS", "COMPLETE_CALL_COUNT", "ARGUMENT_BYTES", "ARGUMENT_BYTES_LOWER_BOUND", "ARGUMENT_CHARACTERS").any { threshold ->
+                    rejection.contains("threshold=$threshold ")
+                }
             } == true
         ) {
             val batchSize = 1
             val repaired = (if (limits.githubMode) exposedDefinitions else exposedDefinitions.take(4)).map { definition ->
-                definition.copy(description = definition.description + " Batch repair: the previous response exceeded the tool-call limit and NONE of its calls ran. Make at most $batchSize total calls in this response, then wait for results before requesting more.")
+                definition.copy(description = definition.description + " Batch repair: the previous response exceeded a tool-call size or count limit and NONE of its calls ran. Make at most $batchSize total calls in this response with compact arguments within the tool schema. Split large requests into smaller independent reads when supported. Wait for results before requesting more.")
             }
-            emit(AgentRunEvent.Notice("The provider requested too many tools at once. Retrying once with a smaller batch; completed evidence is retained.", persistent = false))
+            emit(AgentRunEvent.Notice("The provider exceeded a tool-call limit. Retrying once with a smaller batch; completed evidence is retained.", persistent = false))
             return BatchRejectionRecovery(repaired, true)
         }
         emit(AgentRunEvent.Notice("An oversized or invalid tool batch was stopped before dispatch. Retry with at most ${limits.maxToolCallsPerRound} calls per batch; completed evidence remains available.", persistent = true))
@@ -3142,7 +3144,7 @@ class AgentRunner(
         // duplicating the coroutine continuation and its live locals for every reason.
         val finalizationNotice = when {
             researchAllowancesExhausted ->
-                AgentRunEvent.Notice("Search and page allowances are exhausted. Finishing with the evidence already collected.", persistent = false)
+                AgentRunEvent.Notice("The requested research allowance is exhausted. Finishing with the evidence already collected.", persistent = false)
             allResults.any { it.errorCode == "GITHUB_USER_STOP" } ->
                 AgentRunEvent.Notice("Stopped at your decision. Retained work is available for review.", persistent = true)
             combinedWorkBudgetExhausted -> {

@@ -55,6 +55,36 @@ class ToolRoundAdmissionTest {
         assertEquals(listOf("corrected"), events.filterIsInstance<AgentRunEvent.ToolFinished>().map { it.call.callId })
     }
 
+    @Test fun oversizedArgumentsReceiveOneCompactRepairBeforeAnyDispatch() = runBlocking {
+        var rounds = 0
+        val executed = mutableListOf<String>()
+        val tool = object : AgentTool {
+            override val definition = AgentToolDefinition("lookup", "Lookup", buildJsonObject {})
+            override suspend fun execute(callId: String, arguments: kotlinx.serialization.json.JsonObject): AgentToolResult {
+                executed += callId
+                return AgentToolResult(callId, ToolResultContent.Text("Found"), false)
+            }
+        }
+        val session = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow {
+                when (rounds++) {
+                    0 -> throw ToolBatchOversizeException("ARGUMENT_BYTES_LOWER_BOUND", 16385, 16384, 1)
+                    1 -> {
+                        assertTrue(executed.isEmpty())
+                        assertTrue(exchanges.isEmpty())
+                        assertTrue(tools.single().description.contains("compact arguments"))
+                        emit(ProviderEvent.ToolCall("compact", "lookup", buildJsonObject {}))
+                    }
+                    else -> emit(ProviderEvent.TextDelta("Found"))
+                }
+                emit(ProviderEvent.Completed)
+            }
+        }
+        AgentRunner().run(session, listOf(tool)).toList()
+        assertEquals(3, rounds)
+        assertEquals(listOf("compact"), executed)
+    }
+
     @Test fun completeCallOverflowChargesObservedCallsBeforeConsideringRepair() = runBlocking {
         var rounds = 0
         val tool = object : AgentTool {

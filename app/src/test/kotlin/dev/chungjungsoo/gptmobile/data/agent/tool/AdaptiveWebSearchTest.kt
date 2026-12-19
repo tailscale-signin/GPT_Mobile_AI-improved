@@ -16,11 +16,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdaptiveWebSearchTest {
-    @Test fun exhaustedResearchLanesFinalizeOnlyAfterBothAreBlocked() {
+    @Test fun exhaustedSearchFinalizesWithoutSpendingUnusedPageAllowance() {
         fun blocked(code: String) = dev.chungjungsoo.gptmobile.data.agent.ToolResultEnvelope.error("call", code, "Allowance reached")
         val search = blocked("SEARCH_EFFORT_EXHAUSTED")
         val page = blocked("PAGE_EFFORT_EXHAUSTED")
-        assertFalse(SearchAllowanceFinalization.shouldFinalize(emptyList(), listOf(search)))
+        assertTrue(SearchAllowanceFinalization.shouldFinalize(emptyList(), listOf(search)))
+        assertFalse(SearchAllowanceFinalization.shouldFinalize(emptyList(), listOf(page)))
+        assertFalse(SearchAllowanceFinalization.shouldFinalize(emptyList(), emptyList()))
         assertTrue(SearchAllowanceFinalization.shouldFinalize(listOf(search.errorCode), listOf(page)))
         assertTrue(SearchAllowanceFinalization.shouldFinalize(emptyList(), listOf(search, blocked("RETRIEVAL_PAGE_BUDGET_EXHAUSTED"))))
         assertFalse(SearchAllowanceFinalization.shouldFinalize(listOf(search.errorCode), listOf(page.copy(dispatched = true))))

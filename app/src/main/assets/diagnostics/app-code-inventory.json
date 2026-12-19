@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "00fcb89f5838ffda50da37b712e7c53a66eda4ff35b12759806e360078af2963",
+  "source_digest": "aad8978fb41f981aa7b94814256d869a315c0d38e7debf924b8b15fc59d9d62d",
   "file_count": 4152,
-  "indexed_line_count": 740878,
+  "indexed_line_count": 740886,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,13 +55,13 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 359,
-      "indexed_line_count": 70950
+      "indexed_line_count": 70952
     },
     {
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31596
+      "indexed_line_count": 31602
     },
     {
       "id": "mcp_plugins",
@@ -874,8 +874,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AgentRunner.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "b6e2c678dc5e2ca8021972ecadbc9675580a588301b9d4b56e41c7eee8585cf2",
-      "indexed_lines": 4481
+      "sha256": "68927f32672d87b5c14840e5a587c2855b9eb5d55f1c946c16793515b352b8d5",
+      "indexed_lines": 4483
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/AnswerDeliveryReceipt.kt",
@@ -3324,8 +3324,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AdaptiveWebSearch.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "136a3b0d0fea6b4e00a94f6140252ab65e3692370092af10d2648b4e6cc0acb5",
-      "indexed_lines": 510
+      "sha256": "1e967568100dcaa67df95b9fa1d15e47ad45155d0daf66f92bb218227175b454",
+      "indexed_lines": 516
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AgentToolResolver.kt",

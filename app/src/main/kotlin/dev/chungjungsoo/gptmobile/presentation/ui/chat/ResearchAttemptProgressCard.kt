@@ -115,8 +115,7 @@ internal fun ResearchAttemptProgressCard(
 /** Uses the same summary renderer as the standard chat activity feed. */
 @Composable
 internal fun ResearchFindingPreview(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
-    val overview = remember(snapshot.sources, snapshot.claims, snapshot.questionPlan) { researchEvidenceOverview(snapshot) }
-    val finding = overview.latestFinding ?: return
+    val finding = remember(snapshot.sources, snapshot.claims, snapshot.questionPlan) { latestResearchFinding(snapshot) } ?: return
     PublicActivitySummary(
         text = "Supported finding: $finding",
         animateEntry = true,

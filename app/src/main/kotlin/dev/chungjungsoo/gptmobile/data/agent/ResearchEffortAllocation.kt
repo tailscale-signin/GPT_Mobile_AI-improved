@@ -24,6 +24,9 @@ internal data class ResearchEffortAllocation(
     val gapAnalysisCalls: Int?
 ) {
     companion object {
+        fun useDeterministicPlan(effort: IntelligenceEffort?, hasPendingStage: Boolean): Boolean =
+            effort == IntelligenceEffort.INSTANT && !hasPendingStage
+
         fun forEffort(effort: IntelligenceEffort?, configuredConcurrency: Int): ResearchEffortAllocation {
             require(configuredConcurrency in 1..6)
             val guidance = effort?.let(ResearchIntelligenceGuidance::forEffort)

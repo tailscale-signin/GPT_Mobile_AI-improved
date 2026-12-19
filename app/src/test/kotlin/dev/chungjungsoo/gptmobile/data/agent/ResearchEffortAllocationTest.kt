@@ -66,6 +66,15 @@ class ResearchEffortAllocationTest {
         assertEquals(6, ResearchEffortAllocation.forEffort(IntelligenceEffort.PRO, 6).readerConcurrency)
     }
 
+    @Test fun instantSkipsOptionalPlanningWithoutReplacingPendingWork() {
+        assertTrue(ResearchEffortAllocation.useDeterministicPlan(IntelligenceEffort.INSTANT, false))
+        for (effort in IntelligenceEffort.entries) {
+            assertTrue(!ResearchEffortAllocation.useDeterministicPlan(effort, true))
+            if (effort != IntelligenceEffort.INSTANT) assertTrue(!ResearchEffortAllocation.useDeterministicPlan(effort, false))
+        }
+        assertTrue(!ResearchEffortAllocation.useDeterministicPlan(null, false))
+    }
+
     @Test fun explicitConcurrencyCeilingsAndLegacyUnsetBehaviorRemainAuthoritative() {
         for (configured in 1..6) {
             for (effort in IntelligenceEffort.entries) {

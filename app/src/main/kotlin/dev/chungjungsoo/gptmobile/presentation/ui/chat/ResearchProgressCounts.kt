@@ -84,3 +84,17 @@ internal fun researchEvidenceOverview(snapshot: ResearchSnapshot): ResearchEvide
         supported.lastOrNull()?.text?.take(400)
     )
 }
+
+/** Inspect only recent candidates for the live preview. The full overview remains available on demand. */
+internal fun latestResearchFinding(snapshot: ResearchSnapshot): String? {
+    val questions = snapshot.questionPlan.associateBy { it.id }
+    val sources = snapshot.sources.groupBy { it.id }
+    for (claim in snapshot.claims.takeLast(50).asReversed()) {
+        if (claim.verdict != "Supported" || claim.relevance != "Relevant" || !claim.exactQuoteVerified) continue
+        val question = questions[claim.questionId] ?: continue
+        for (source in sources[claim.sourceId].orEmpty()) {
+            if (assessResearchCoverage(listOf(question), listOf(claim), listOf(source)).complete) return claim.text.take(400)
+        }
+    }
+    return null
+}

@@ -220,4 +220,62 @@ class ObjectiveToolRankingTest {
             assertEquals(catalog.toSet(), ranked.toSet())
         }
     }
+
+    @Test fun scopedOrMixedLookupRevokesEarlierUnscopedPenalty() {
+        val lookup = AgentToolDefinition("check_status", "Inspect status", empty)
+        val other = lookup.copy(name = "check_status_again")
+        val planner = ObjectiveToolRanking("Inspect status")
+        val catalog = listOf(lookup, other)
+        val scoped = JsonObject(mapOf("repo" to JsonPrimitive("another")))
+        fun call(id: String, arguments: JsonObject = empty) = ProviderEvent.ToolCall(id, lookup.name, arguments)
+        fun receipt(id: String) = AgentToolResult(id, ToolResultContent.Text("ready"), false)
+        fun exchange(vararg calls: ProviderEvent.ToolCall) =
+            AgentToolExchange(calls.toList(), calls.map { receipt(it.callId) })
+        val good = exchange(call("a"))
+        val changedScope = exchange(call("b", scoped))
+        val failedScope = AgentToolExchange(listOf(call("b", scoped)), listOf(receipt("b").copy(isError = true)))
+        val unknownScope = AgentToolExchange(listOf(call("b", scoped)), emptyList())
+        val mixed = exchange(call("b"), call("c", scoped))
+        val restored = exchange(call("d"))
+        val cases = listOf(
+            listOf(good) to other,
+            listOf(good, changedScope) to lookup,
+            listOf(good, failedScope) to lookup,
+            listOf(good, unknownScope) to lookup,
+            listOf(good, mixed) to lookup,
+            listOf(mixed) to lookup,
+            listOf(good, changedScope, restored) to other
+        )
+        for ((history, expected) in cases) {
+            val ranked = planner.forSession(catalog, history)
+            assertEquals(expected, ranked.first())
+            assertEquals(catalog.toSet(), ranked.toSet())
+            assertEquals(catalog.size, ranked.size)
+        }
+    }
+
+    @Test fun paddedActionSelectorRevokesEarlierPrerequisiteHint() {
+        val context = current.copy(name = "read_context", description = "Read context")
+        val write = current.copy(
+            name = "publish_release",
+            description = "Publish release",
+            workflowLinks = listOf(AgentToolWorkflowLink("publish_release", context.name, "read", "Read context"))
+        )
+        val catalog = listOf(write, context)
+        val planner = ObjectiveToolRanking("Publish release")
+        fun exchange(id: String, action: String): AgentToolExchange {
+            val call = ProviderEvent.ToolCall(id, context.name, JsonObject(mapOf("action" to JsonPrimitive(action))))
+            return AgentToolExchange(listOf(call), listOf(AgentToolResult(id, ToolResultContent.Text("current"), false)))
+        }
+        val good = exchange("a", "read")
+        assertEquals(write, planner.forSession(catalog, listOf(good)).first())
+        for (action in listOf(" read", "read ", "read\t", "\nread")) {
+            val malformed = exchange("b", action)
+            val history = listOf(good, malformed)
+            val ranked = planner.forSession(catalog, history)
+            assertEquals(context, ranked.first())
+            assertEquals(catalog.toSet(), ranked.toSet())
+            assertEquals(write, planner.forSession(catalog, history + exchange("c", "read")).first())
+        }
+    }
 }

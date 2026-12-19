@@ -66,14 +66,20 @@ internal class ObjectiveToolRanking(objective: String) {
             }
             // The latest exchange supersedes earlier selection hints. Parallel
             // observations in that exchange must agree before a hint is retained.
-            exchange.calls.filter { it.arguments.isEmpty() }.groupBy { it.name }.forEach { (name, calls) ->
-                if (calls.all(::succeeded)) seenLookups.add(name) else seenLookups.remove(name)
-            }
             exchange.calls.groupBy { it.name }.forEach { (name, calls) ->
+                // A later scoped or mixed observation cannot renew an unscoped
+                // lookup hint. Keep it available until a fresh unscoped read settles.
+                if (calls.all { it.arguments.isEmpty() && succeeded(it) }) {
+                    seenLookups.add(name)
+                } else {
+                    seenLookups.remove(name)
+                }
                 fun selectedAction(call: ProviderEvent.ToolCall): String? = if ("action" !in call.arguments) {
                     "default"
                 } else {
-                    (call.arguments["action"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+                    (call.arguments["action"] as? JsonPrimitive)?.takeIf {
+                        it.isString && it.content.isNotBlank() && it.content == it.content.trim()
+                    }?.content
                 }
                 val selections = calls.map { selectedAction(it) to it }
                 if (selections.any { it.first == null }) {

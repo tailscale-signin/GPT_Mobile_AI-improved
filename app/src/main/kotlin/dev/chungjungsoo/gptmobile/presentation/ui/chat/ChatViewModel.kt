@@ -218,7 +218,6 @@ class ChatViewModel @Inject constructor(
                 }
                 if (result.accepted) {
                     gitHubDecisionNotifications?.dismiss(id)
-                    _attachmentNotice.value = "Choice saved. Continuing its original task."
                     if (!result.waiting) resumeGitHubDecision(id)
                 } else {
                     val retained = gitHubDecisions?.decisions?.value.orEmpty().firstOrNull { it.id == id }
@@ -245,7 +244,6 @@ class ChatViewModel @Inject constructor(
         // A very fast tap may beat the runner's durable pause publication. Each
         // saved answer owns a queue entry; another choice cannot replace it.
         pendingGitHubDecisionResumes.request(id)
-        if (isGenerationBusy()) _attachmentNotice.value = "Choice saved. It will continue when the current task reaches its saved pause."
         advancePendingGeneration()
     }
     private fun continueGitHubDecision(id: String) {
@@ -277,7 +275,6 @@ class ChatViewModel @Inject constructor(
                                     gatewayHandoff = handoff
                                 )
                             )
-                            _attachmentNotice.value = "Choice saved. Returning it to the original Gateway task."
                         } else {
                             val currentTurn = _groupedMessages.value.userMessages.indexOfFirst { it.id == decision.sourceMessageId }
                             val currentProfile = gitHubDecisionReplyIndex(decision.profileUid, _groupedMessages.value.assistantMessages.getOrNull(currentTurn).orEmpty().map { it.platformType })

@@ -254,6 +254,8 @@ fun OpponentChatBubble(
     responseIcon: (@Composable () -> Unit)? = null,
     githubTask: String? = null,
     conversationTask: String? = null,
+    githubChoicePreview: @Composable () -> Unit = {},
+    hasGitHubChoices: Boolean = false,
     awaitingGitHubDelivery: Boolean = false,
     profileColorIdentity: dev.chungjungsoo.gptmobile.data.model.ProfileColorIdentity? = null,
     debugMemorySources: Map<String, DebugMemorySource> = emptyMap(),
@@ -420,7 +422,8 @@ fun OpponentChatBubble(
         !dev.chungjungsoo.gptmobile.data.conversation.AnswerProjection.hasAnswer(displayedText) &&
         attachments.isEmpty()
     val shouldShowBubble =
-        isLoading ||
+        hasGitHubChoices ||
+            isLoading ||
             holdGitHubAnswer ||
             contentTimeline.isNotEmpty() ||
             toolEvents.isNotEmpty() ||
@@ -527,6 +530,7 @@ fun OpponentChatBubble(
                                 if (githubTask != null && (holdGitHubAnswer || timeline.any { publicCheckpointLine(it) != null })) {
                                     GitHubLiveProgressCard(timeline, githubTask, toolEvents, active = isLoading)
                                 }
+                                githubChoicePreview()
                                 if (githubPresentation?.progressOnly == true) {
                                     Text(if (isLoading) "Progress update" else "Saved progress", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }

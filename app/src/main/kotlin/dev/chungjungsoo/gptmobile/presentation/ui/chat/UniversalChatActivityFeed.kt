@@ -157,7 +157,7 @@ internal fun UniversalChatActivityFeed(
     // This is a source-backed execution visualization, not model-generated facts.
     // Show it only in expanded activity to keep everyday chats uncluttered.
     val receiptSummary = remember(toolEvents) { observedToolReceiptSummary(toolEvents) }
-    if (!expanded && !presentation.showCollapsed && checkpoints.isEmpty()) return
+    if (!expanded && !presentation.showCollapsed && !presentation.working && checkpoints.isEmpty()) return
     if (presentation.working && !showIntroduction && !hasToolActivity && checkpoints.isEmpty()) return
     val visible = lines
     val motion = rememberGitHubProgressMotion(presentation.working && animate)

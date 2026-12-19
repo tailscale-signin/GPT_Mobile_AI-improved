@@ -48,7 +48,7 @@ class TaskProgressRenderTest {
                 }
             }
         }
-        compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()
+        compose.onNodeWithText("Waiting for the provider").assertDoesNotExist()
         compose.onNodeWithText(finding.content).assertIsDisplayed()
         compose.onNodeWithText("Work in progress").assertDoesNotExist()
     }
@@ -88,7 +88,7 @@ class TaskProgressRenderTest {
                 }
             }
         }
-        compose.onNodeWithText("Waiting for the provider").assertIsDisplayed()
+        compose.onNodeWithText("Waiting for the provider").assertDoesNotExist()
         compose.onNodeWithTag("github_activity_summary").assertTextEquals(repeated.content)
         compose.onNodeWithText(original.content).assertDoesNotExist()
         // Public history is readable without expanding private diagnostics.

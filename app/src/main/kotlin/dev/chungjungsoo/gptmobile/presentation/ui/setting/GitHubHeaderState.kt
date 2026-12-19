@@ -14,6 +14,8 @@ internal class GitHubHeaderState(initialExpanded: Boolean = false, private var u
 
     fun isExpanded(collapsible: Boolean): Boolean = !collapsible || expanded
 
+    fun showsIdentity(collapsible: Boolean): Boolean = !collapsible || expanded
+
     fun toggle() {
         userSelected = true
         expanded = !expanded

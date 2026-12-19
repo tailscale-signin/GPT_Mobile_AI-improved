@@ -15,13 +15,16 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun TaskProgressHeading(presentation: TaskProgressPresentation, modifier: Modifier = Modifier) {
+    if (presentation.headline.isBlank() && presentation.detail == null) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            presentation.headline,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (presentation.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.testTag("task_progress_outcome").semantics { liveRegion = LiveRegionMode.Polite }
-        )
+        if (presentation.headline.isNotBlank()) {
+            Text(
+                presentation.headline,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (presentation.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("task_progress_outcome").semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
         presentation.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

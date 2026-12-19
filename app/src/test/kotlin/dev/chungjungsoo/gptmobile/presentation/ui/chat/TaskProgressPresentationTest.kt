@@ -183,14 +183,20 @@ class TaskProgressPresentationTest {
         }
     }
 
-    @Test fun transportWaitHasReadSpecificTextAndDoesNotClaimAProviderQuota() {
-        val transport = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = true, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT)
-        assertEquals("Waiting for the GitHub connection", transport.headline)
-        assertTrue(transport.detail.orEmpty().contains("accepted task deadline"))
-        assertFalse(transport.working)
-        val provider = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = false, waitKind = dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER)
-        assertEquals("Waiting for the provider", provider.headline)
-        assertEquals("Waiting to resume", taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = false).headline)
+    @Test fun providerAndTransportWaitsUseTheResponsePreview() {
+        for (kind in listOf(null, dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT, dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER, dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GATEWAY_CAPABILITY)) {
+            val wait = taskProgressPresentation(AgentRunStatus.WAITING_PROVIDER_LIMIT, active = true, waitKind = kind)
+            assertEquals("", wait.headline)
+            assertFalse(wait.working)
+            assertFalse(wait.showCollapsed)
+        }
+    }
+
+    @Test fun activeExecutionHasNoPersistentHeading() {
+        val progress = taskProgressPresentation(AgentRunStatus.RUNNING, active = true)
+        assertTrue(progress.working)
+        assertEquals("", progress.headline)
+        assertFalse(progress.showCollapsed)
     }
 
     @Test fun memoryWaitKeepsSavedWorkPausedEvenWithAnOldFailure() {
@@ -241,8 +247,12 @@ class TaskProgressPresentationTest {
             val presentation = taskProgressPresentation(state, active = true)
             assertFalse(presentation.working)
             assertFalse(presentation.needsAttention)
-            assertTrue(presentation.showCollapsed)
-            assertTrue(presentation.headline.startsWith("Waiting"))
+            if (state != AgentRunStatus.WAITING_PROVIDER_LIMIT) {
+                assertTrue(presentation.showCollapsed)
+                assertTrue(presentation.headline.startsWith("Waiting"))
+            } else {
+                assertEquals("", presentation.headline)
+            }
         }
     }
 

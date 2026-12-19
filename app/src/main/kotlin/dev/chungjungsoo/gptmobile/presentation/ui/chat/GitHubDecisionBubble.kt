@@ -69,16 +69,15 @@ internal fun GitHubChatDecision.bubble(): GitHubDecisionBubbleData? {
 }
 
 @Composable
-internal fun rememberGitHubTurnDecisions(choices: List<GitHubChatDecision>, commits: List<GitHubNativeDecisionReceipt>, messages: List<MessageV2>, queue: List<PendingPrompt>): Map<Int, List<GitHubDecisionBubbleData>> =
-    remember(choices, commits, messages, queue) {
+internal fun rememberGitHubTurnDecisions(commits: List<GitHubNativeDecisionReceipt>, messages: List<MessageV2>, queue: List<PendingPrompt>): Map<Int, List<GitHubDecisionBubbleData>> =
+    remember(commits, messages, queue) {
         val visibleCommits = if (commits.any { it.sha != null }) {
             (messages.asSequence().map { it.content } + queue.asSequence().map { it.text }).mapNotNull(::gitHubCommitCommandSha).toSet()
         } else {
             emptySet()
         }
-        val completedChoices = choices.filter { it.answer != null }.mapNotNull { decision -> decision.bubble()?.let { decision.sourceMessageId to it } }
         val otherReceipts = commits.filter { it.sha?.lowercase(java.util.Locale.ROOT) !in visibleCommits }.map { it.sourceMessageId to it.bubble() }
-        (completedChoices + otherReceipts).groupBy({ it.first }, { it.second })
+        otherReceipts.groupBy({ it.first }, { it.second })
     }
 
 @Composable
@@ -149,4 +148,26 @@ internal fun Modifier.gitHubDecisionOutline(shape: Shape, active: Boolean = true
 @Composable
 internal fun GitHubPendingPrompt(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp).gitHubDecisionOutline(MaterialTheme.shapes.large), contentAlignment = Alignment.Center) { content() }
+}
+
+/** Saved answers appear in the originating response preview. */
+@Composable
+internal fun GitHubChoicePreview(choices: List<GitHubChatDecision>, busy: Boolean, onContinue: (String) -> Unit, onStop: (String) -> Unit) {
+    if (choices.isEmpty()) return
+    val motion = rememberGitHubProgressMotion(active = false)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        choices.forEach { decision ->
+            androidx.compose.runtime.key(decision.id) {
+                val answer = decision.answer ?: return@key
+                GitHubActivityPreview(
+                    raw = if (decision.cancelled) "Task stopped" else "Choice: $answer",
+                    latest = false,
+                    motion = motion,
+                    animateEntry = false,
+                    lineIdentity = "choice:${decision.id}"
+                )
+                if (decision.awaitingDelivery) GitHubSavedDecisionActions(listOf(decision), busy, onContinue, onStop)
+            }
+        }
+    }
 }

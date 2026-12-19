@@ -39,6 +39,27 @@ class GitHubDecisionCardTest {
     @get:Rule val compose = createComposeRule()
     private val question = GitHubChatDecision("test", 1, 2, "profile", "repo", "Which layout?", "Choose how to present repository activity.", listOf(GitHubDecisionOption("Compact", "More results on screen"), GitHubDecisionOption("Spacious", "Larger previews")), 0)
 
+    @Test fun savedChoicesArePreviewLinesWithoutRepeatingTheQuestion() {
+        val answered = question.copy(answer = "Spacious", selectedOption = 1, delivered = true)
+        compose.setContent {
+            MaterialTheme { GitHubChoicePreview(listOf(answered), busy = false, onContinue = {}, onStop = {}) }
+        }
+        compose.onNodeWithText("Choice: Spacious").assertExists()
+        compose.onNodeWithText(question.question).assertDoesNotExist()
+        compose.onNodeWithText("Continue").assertDoesNotExist()
+    }
+
+    @Test fun undeliveredChoiceKeepsRecoveryControlsInThePreview() {
+        val answered = question.copy(answer = "Compact", selectedOption = 0)
+        var resumed = ""
+        compose.setContent {
+            MaterialTheme { GitHubChoicePreview(listOf(answered), busy = false, onContinue = { resumed = it }, onStop = {}) }
+        }
+        compose.onNodeWithText("Choice: Compact").assertExists()
+        compose.onNodeWithText("Continue").performClick()
+        compose.runOnIdle { assertEquals(answered.id, resumed) }
+    }
+
     @Test fun savedReceiptOpensItsExactQuestionAndAnswerWithoutContinuing() {
         val first = question.copy(answer = "Spacious", selectedOption = 1, answeredAtMillis = 1234, expectedHeadSha = "a".repeat(40))
         val second = first.copy(id = "second-head", answer = "Compact", selectedOption = 0, expectedHeadSha = "b".repeat(40))

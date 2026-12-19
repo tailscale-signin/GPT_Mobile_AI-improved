@@ -215,7 +215,9 @@ fun GitHubWorkspaceScreen(
         }
         headerState.restorePreference(expanded)
     }
-    val collapsibleHeader = tab == GitHubWorkspaceDestination.CHAT.id && !state.setupRequired && (state.selection != null || savedContext != null)
+    val collapsibleWorkspace = !state.setupRequired && (state.selection != null || savedContext != null)
+    val collapsibleHeader = tab == GitHubWorkspaceDestination.CHAT.id && collapsibleWorkspace
+    val showWorkspaceIdentity = headerState.showsIdentity(collapsibleWorkspace)
     val headerExpanded = headerState.isExpanded(collapsibleHeader)
     var exportChatId by rememberSaveable { mutableStateOf<Int?>(null) }
     var recoveryRequest by remember(visibleProgrammer.chatId) { mutableStateOf<dev.chungjungsoo.gptmobile.presentation.ui.workspace.GitHubRecoveryRequest?>(null) }
@@ -328,7 +330,7 @@ fun GitHubWorkspaceScreen(
                             }
                         }
                     }
-                    if (headerExpanded) {
+                    if (headerExpanded && showWorkspaceIdentity) {
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             GitHubChatProgress(
                                 visibleProgrammer,
@@ -338,7 +340,7 @@ fun GitHubWorkspaceScreen(
                             )
                         }
                     }
-                    if (headerExpanded && collapsibleHeader && commandContext != null) visibleProgrammer.chatId?.let { GitHubChatChecks(it) }
+                    if (headerExpanded && showWorkspaceIdentity && collapsibleHeader && commandContext != null) visibleProgrammer.chatId?.let { GitHubChatChecks(it) }
                 }
             }
             Scaffold(
@@ -358,8 +360,8 @@ fun GitHubWorkspaceScreen(
                             expandedHeight = if (collapsibleHeader) 48.dp else 64.dp,
                             title = {
                                 val repository = state.selection ?: savedContext?.repository
-                                if (headerExpanded) {
-                                    Column {
+                                if (showWorkspaceIdentity) {
+                                    Column(Modifier.testTag("github_workspace_identity")) {
                                         Text(repository?.fullName ?: "Set up GitHub", style = MaterialTheme.typography.titleLarge.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize * 0.7f), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             repository?.ref ?: connection.name,
@@ -373,9 +375,9 @@ fun GitHubWorkspaceScreen(
                             },
                             navigationIcon = { if (headerExpanded) IconButton(onClick = { close() }, enabled = !state.busy) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close workspace") } },
                             actions = {
-                                if (collapsibleHeader) {
+                                if (collapsibleWorkspace) {
                                     val chatId = visibleProgrammer.chatId
-                                    if (headerExpanded && chatId != null && commandContext != null) {
+                                    if (collapsibleHeader && headerExpanded && chatId != null && commandContext != null) {
                                         androidx.compose.runtime.key(chatId, commandContext.repository) {
                                             GitHubChatActions(
                                                 repositoryLoaded = state.selection != null,

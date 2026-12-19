@@ -7,9 +7,12 @@ import org.junit.Test
 class GitHubHeaderStateTest {
     @Test fun allHeaderContentUsesTheSameVisibilityAndSettingsStayAccessible() {
         val state = GitHubHeaderState()
+        assertFalse(state.showsIdentity(collapsible = true))
+        assertTrue(state.showsIdentity(collapsible = false))
         assertFalse(state.isExpanded(collapsible = true))
         assertTrue(state.isExpanded(collapsible = false))
         state.toggle()
+        assertTrue(state.showsIdentity(collapsible = true))
         assertTrue(state.isExpanded(collapsible = true))
         state.toggle()
         assertFalse(state.isExpanded(collapsible = true))

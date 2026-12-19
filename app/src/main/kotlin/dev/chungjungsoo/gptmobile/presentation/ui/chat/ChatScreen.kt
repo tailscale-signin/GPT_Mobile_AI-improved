@@ -123,12 +123,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -468,7 +466,8 @@ private fun ChatScreenContent(
     }
     val transcriptDecisions = remember(githubDecisionHistory, scopedGitHubDecisions, chatRoom.id, githubDecisionScope) { (githubDecisionHistory.filter { it.chatId == chatRoom.id && it.workspace == githubDecisionScope } + scopedGitHubDecisions).associateBy { it.id }.values.toList() }
     val nativeDecisions = LocalGitHubNativeDecisions.current
-    val turnDecisions = rememberGitHubTurnDecisions(transcriptDecisions, nativeDecisions, groupedMessages.userMessages, pendingPrompts)
+    val turnDecisions = rememberGitHubTurnDecisions(nativeDecisions, groupedMessages.userMessages, pendingPrompts)
+    val choicesByMessage = remember(transcriptDecisions) { transcriptDecisions.filter { it.answer != null }.groupBy { it.sourceMessageId } }
     val showResearchPanels = researchPanelsVisible(allowResearchPanels, chatToolConfig)
     val debugMode by observations.research.debugMode
     val debugMemorySources by observations.research.debugMemorySources
@@ -1066,6 +1065,9 @@ private fun ChatScreenContent(
                                     messageIndex = index,
                                     message = message,
                                     assistantMessages = rowMessages,
+                                    githubChoices = choicesByMessage[message.id].orEmpty(),
+                                    onContinueGitHubChoice = chatViewModel::resumeGitHubDecision,
+                                    onStopGitHubChoice = chatViewModel::stopGitHubDecision,
                                     agentRunsById = rowRuns,
                                     providerWaitDeadlines = rowWaits,
                                     activeAgentRuns = rowActiveRuns,
@@ -2355,6 +2357,9 @@ internal fun ChatMessagePair(
     messageIndex: Int,
     message: MessageV2,
     assistantMessages: List<MessageV2>,
+    githubChoices: List<dev.chungjungsoo.gptmobile.data.github.GitHubChatDecision> = emptyList(),
+    onContinueGitHubChoice: (String) -> Unit = {},
+    onStopGitHubChoice: (String) -> Unit = {},
     agentRunsById: Map<String, AgentRun>,
     providerWaitDeadlines: Map<String, dev.chungjungsoo.gptmobile.data.agent.ProviderWaitDeadline>,
     activeAgentRuns: Map<String, ActiveAgentRun>,
@@ -2849,23 +2854,14 @@ internal fun ChatMessagePair(
                 }
                 if (waitingForProvider) {
                     val formatter = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
-                    val label = if (agentRun?.status == AgentRunStatus.WAITING_MEMORY) {
-                        providerRetryAt?.let { "Work saved. Memory availability will be checked at ${formatter.format(java.util.Date(it))}." } ?: "Work saved while the app waits for available memory."
-                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT) {
-                        providerRetryAt?.let { "GitHub read saved. Transport retry is scheduled for ${formatter.format(java.util.Date(it))}." } ?: "GitHub read saved while the connection recovers."
-                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GATEWAY_CAPABILITY) {
-                        providerRetryAt?.let { "Work saved. Gateway capabilities will be checked at ${formatter.format(java.util.Date(it))}; inference has not been sent." } ?: "Work saved while fresh Gateway capabilities are verified."
-                    } else if (visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER) {
-                        providerRetryAt?.let { stringResource(R.string.provider_wait_retry_at, formatter.format(java.util.Date(it))) } ?: stringResource(R.string.provider_wait_saved)
-                    } else {
-                        "Work saved. Checking its retry schedule."
-                    }
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                    )
+                    val preview = when {
+                        agentRun?.status == AgentRunStatus.WAITING_MEMORY -> "Waiting for available memory"
+                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GITHUB_TRANSPORT -> "Waiting for the GitHub connection to recover"
+                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.GATEWAY_CAPABILITY -> "Waiting for a Gateway capability check"
+                        visibleWait?.kind == dev.chungjungsoo.gptmobile.data.agent.ProviderWaitKind.PROVIDER -> if (providerRetryAt != null) "Provider retry scheduled" else "Waiting for provider availability"
+                        else -> "Waiting to resume saved work"
+                    } + (providerRetryAt?.let { " · ${formatter.format(java.util.Date(it))}" } ?: "")
+                    GitHubActivityPreview(preview, latest = true, motion = rememberGitHubProgressMotion(active = true), animateEntry = false)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalGitHubAssistantReferences provides receiptScopedGitHubReferences, LocalTaskWaitKind provides visibleWait?.kind) {
                     selectedAssistantMessage?.let { response ->
@@ -2936,6 +2932,10 @@ internal fun ChatMessagePair(
                         timeline = assistantTimeline,
                         attachments = selectedAssistantMessage?.attachments.orEmpty().map { it.filePathForDisplay },
                         agentRun = agentRun,
+                        hasGitHubChoices = githubChoices.isNotEmpty(),
+                        githubChoicePreview = {
+                            GitHubChoicePreview(githubChoices, busy = !isIdle, onContinue = onContinueGitHubChoice, onStop = onStopGitHubChoice)
+                        },
                         conversationId = selectedAssistantMessage?.chatId,
                         showSourceBar = !isCombinedConversation,
                         combinedWording = if (hasCombinedTabs && selectedProfile == null) {
@@ -3751,23 +3751,15 @@ fun ChatInputBox(
     // Sending explicitly releases the editor. Run-state changes can also come
     // from restored or background work while the user is typing a different draft.
     val haptic = dev.chungjungsoo.gptmobile.presentation.common.rememberAppHaptic()
-    var composerNotice by remember { mutableStateOf("") }
     fun sendComposer(actor: ComposerInputDiagnostics.Release) {
         if (chatEnabled && sendButtonEnabled && !isPreparingSend && (inputState.text.isNotEmpty() || selectedAttachments.isNotEmpty())) {
             haptic(dev.chungjungsoo.gptmobile.presentation.common.AppHaptic.CONFIRMATION)
-            composerNotice = "Sending message"
             releaseComposerInput(actor)
             onSendButtonClick()
         }
     }
     val sendAction = { sendComposer(ComposerInputDiagnostics.Release.SEND) }
     var attachmentMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(composerNotice) {
-        if (composerNotice.isNotEmpty()) {
-            kotlinx.coroutines.delay(2000)
-            composerNotice = ""
-        }
-    }
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -3797,8 +3789,6 @@ fun ChatInputBox(
     ) {
         Column(Modifier.fillMaxWidth()) {
             ChatMemoryStatus()
-            val submissionNotice = if (isPreparingSend) stringResource(R.string.preparing_message) else composerNotice
-            if (submissionNotice.isNotEmpty()) Text(submissionNotice, style = MaterialTheme.typography.labelSmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (selectedAttachments.isNotEmpty()) {
                 FileThumbnailRow(selectedAttachments, onFileRemoved, onFileRetry)
             }
@@ -3860,8 +3850,7 @@ fun ChatInputBox(
                             modifier = Modifier.size(48.dp).testTag("chat_send")
                         ) {
                             if (isPreparingSend) {
-                                val preparingDescription = stringResource(R.string.preparing_message)
-                                CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = preparingDescription }, strokeWidth = 2.dp)
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                             } else {
                                 Icon(Icons.Rounded.ArrowUpward, stringResource(if (isRunning) R.string.send_follow_up else R.string.send))
                             }

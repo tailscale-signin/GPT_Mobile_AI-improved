@@ -27,6 +27,11 @@ REPOSITORY = "tailscale-signin/GPT_Mobile_AI-improved"
 REPORT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 FEATURES = {"app": "App", "chat": "Chat", "voice": "Voice Chat", "gateway": "Gateway", "local": "Local models", "tools": "Tools"}
 ERROR_CODES = {
+    "ANSWER_VALIDATION_CAPACITY",
+    "ANSWER_REVISION_OWNER_CHANGED",
+    "INTELLIGENCE_REVIEW_CAPACITY",
+    "STRUCTURED_PROVIDER_LIMITED",
+    "STRUCTURED_VERIFICATION_RECEIPT_UNAVAILABLE",
     "APP_ERROR",
     "CHAT_FAILED",
     "ANSWER_REQUEST_UNSATISFIED",

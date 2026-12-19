@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "3c8c1898357aabca40b7869c557e487f3c3d639008181410877ec5a9d1e0944c",
+  "source_digest": "c9dc25bf961b5405a053344ed8b008ca3e1de053728526b1cc931790164ba3d5",
   "file_count": 4136,
-  "indexed_line_count": 737328,
+  "indexed_line_count": 737333,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -175,7 +175,7 @@
       "id": "authentication_service",
       "label": "Authentication broker software",
       "file_count": 10,
-      "indexed_line_count": 3357
+      "indexed_line_count": 3362
     },
     {
       "id": "external_integrations",
@@ -25682,8 +25682,8 @@
       "path": "authentication/issue_reports.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "3272d4596fa04f5644bc18b1cc0f74d8a542090605cab648a20b44429633d26c",
-      "indexed_lines": 1010
+      "sha256": "d7f51c91bb3b9d97a08fec3e80e6f7977914ae45ba2e45cbb1db83032d439fb6",
+      "indexed_lines": 1015
     },
     {
       "path": "authentication/repository_operation_report_contract.py",

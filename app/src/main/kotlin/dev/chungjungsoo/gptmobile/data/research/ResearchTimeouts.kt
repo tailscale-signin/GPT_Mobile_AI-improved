@@ -57,8 +57,17 @@ internal class PageReadHealth(private val now: () -> Long = { System.nanoTime() 
     @Synchronized fun timeout(host: String) {
         val key = host.lowercase()
         val old = hosts[key] ?: Observation()
-        val count = (old.timeouts + 1).coerceAtMost(3)
-        save(key, old.copy(timeouts = count, blockedUntil = if (count >= 2) now() + 20_000 else 0))
+        val time = now()
+        // Concurrent failures from the same open circuit must not extend it.
+        if (old.blockedUntil > time) return
+        val count = (old.timeouts + 1).coerceAtMost(4)
+        val cooldown = when (count) {
+            1 -> 0L
+            2 -> 20_000L
+            3 -> 40_000L
+            else -> 80_000L
+        }
+        save(key, old.copy(timeouts = count, blockedUntil = if (cooldown > 0) time + cooldown else 0))
     }
 
     private fun save(key: String, value: Observation) {

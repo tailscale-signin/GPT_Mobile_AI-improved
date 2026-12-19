@@ -61,6 +61,25 @@ class AnswerValidationSessionTest {
         assertEquals(0, rewrites)
     }
 
+    @Test fun wrappedStorageFailureKeepsItsLocalOperationAtTheStreamBoundary() = runBlocking {
+        val provider = object : AgentProviderSession {
+            override fun streamRound(tools: List<AgentToolDefinition>, exchanges: List<AgentToolExchange>) = flow<ProviderEvent> {
+                throw IllegalStateException(
+                    "private wrapper",
+                    dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure(
+                        java.io.IOException("private database path"),
+                        "read_recovery_run"
+                    )
+                )
+            }
+        }
+        val validation = AnswerValidationSession(provider, "Explain") { _, _, _ -> error("No rewrite") }
+        val failure = validation.streamRound(emptyList(), emptyList()).toList().filterIsInstance<ProviderEvent.Failed>().single()
+        assertEquals("LOCAL_STORAGE_FAILURE", failure.errorCode)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("read_recovery_run"), failure.failureDetails?.get("storage_operation"))
+        assertFalse(failure.failureDetails.toString().contains("private"))
+    }
+
     @Test fun rejectedOwnerDuringPartialDeliveryPreservesThePublishedDraft() = runBlocking {
         var round = 0
         val provider = object : AgentProviderSession {

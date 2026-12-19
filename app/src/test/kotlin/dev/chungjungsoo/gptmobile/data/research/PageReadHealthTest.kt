@@ -21,6 +21,25 @@ class PageReadHealthTest {
         assertTrue(health.available("slow.example"))
     }
 
+    @Test fun repeatedTimeoutsBackOffWithoutExtendingAnOpenCircuit() {
+        var time = 0L
+        val health = PageReadHealth { time }
+        health.timeout("example")
+        health.timeout("example")
+        time = 10_000
+        health.timeout("example")
+        time = 20_000
+        assertTrue(health.available("example"))
+        health.timeout("example")
+        time = 59_999
+        assertFalse(health.available("example"))
+        time = 60_000
+        assertTrue(health.available("example"))
+        health.success("example", 50)
+        health.timeout("example")
+        assertTrue(health.available("example"))
+    }
+
     @Test fun deadlinesStayWithinTheSelectedEffortAndAdaptAfterObservations() {
         val health = PageReadHealth()
         val ceiling = PageReadHealth.ceiling(IntelligenceEffort.PRO)

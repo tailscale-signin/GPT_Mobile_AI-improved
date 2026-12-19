@@ -10,11 +10,26 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** The command ID is frozen together with the metadata that will be sent on this attempt. */
-internal class GatewayReservationFailure(cause: Throwable? = null) :
+internal class GatewayReservationFailure(cause: Throwable? = null, val operation: String = "reserve_command") :
     IllegalStateException(
         "Local reservation failed and no model request was sent. Reopen the chat and retry.",
         cause
     )
+
+/** Attach the local operation only to observed storage failures. Policy rejection stays distinct. */
+internal suspend fun <T> gatewayStorageOperation(operation: String, block: suspend () -> T): T {
+    require(operation in setOf("read_recovery_run", "reserve_command"))
+    return try {
+        block()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        val storage = generateSequence<Throwable>(failure) { it.cause?.takeUnless { next -> next === it } }
+            .take(16).any { it is java.io.IOException || it is android.database.sqlite.SQLiteException }
+        if (storage) throw GatewayReservationFailure(failure, operation)
+        throw failure
+    }
+}
 
 internal data class GatewayConversationRequest(val payload: String, val commandId: String? = null) {
     suspend fun armDispatch(config: ProviderRequestConfig) {
@@ -38,7 +53,7 @@ internal data class GatewayConversationRequest(val payload: String, val commandI
                 runCatching { config.onGatewayCommandNotDispatched?.invoke(commandId) }
             }
             if (failure is kotlinx.coroutines.CancellationException || failure !is Exception) throw failure
-            throw GatewayReservationFailure(failure)
+            throw (failure as? GatewayReservationFailure ?: GatewayReservationFailure(failure))
         }
     }
 }

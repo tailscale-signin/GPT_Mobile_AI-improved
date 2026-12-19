@@ -99,7 +99,15 @@ internal class AnswerValidationSession(
             try {
                 flow { emitAll(active.streamRound(if (attempt == 0) tools else emptyList(), if (attempt == 0) exchanges else emptyList())) }.catch { error ->
                     if (error is CancellationException) throw error
-                    emit(failure ?: validationFailure("PROVIDER_INVOCATION_FAILED", "The answer provider could not finish its response. The draft is retained.", "response_stream", candidateLineage?.takeUnless { mixedLineage }?.invocationId))
+                    emit(
+                        failure ?: AgentFailureEvidence.exception(error, text.isNotEmpty()) ?: validationFailure(
+                            "PROVIDER_INVOCATION_FAILED",
+                            "The answer provider could not finish its response. The draft is retained.",
+                            "response_stream",
+                            candidateLineage?.takeUnless { mixedLineage }?.invocationId,
+                            error
+                        )
+                    )
                 }.collect { event ->
                     when (event) {
                         is ProviderEvent.TextDelta -> {
@@ -243,7 +251,14 @@ internal class AnswerValidationSession(
                 throw cancelled
             } catch (error: Exception) {
                 if (!streamInitialDraft && !publishOrReport(candidate, lineage)) return@flow
-                emit(validationFailure("ANSWER_REWRITE_UNAVAILABLE", "The answer rewrite could not be prepared. The original draft is retained.", invocationId = lineage.invocationId))
+                emit(
+                    AgentFailureEvidence.exception(error, partialOutput = true) ?: validationFailure(
+                        "ANSWER_REWRITE_UNAVAILABLE",
+                        "The answer rewrite could not be prepared. The original draft is retained.",
+                        invocationId = lineage.invocationId,
+                        cause = error
+                    )
+                )
                 return@flow
             }
         }
@@ -253,13 +268,14 @@ internal class AnswerValidationSession(
 
     private class AnswerRevisionOwnerChanged : IllegalStateException("ANSWER_REVISION_OWNER_CHANGED: The existing draft was preserved.")
 
-    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null) = ProviderEvent.Failed(
+    private fun validationFailure(code: String, message: String, stage: String = "answer_review", invocationId: String? = null, cause: Throwable? = null) = ProviderEvent.Failed(
         message,
         errorCode = code,
         taskOutcome = "PARTIAL",
         invocationId = invocationId,
         failureDetails = buildJsonObject {
             put("failed_stage", stage)
+            cause?.let { ToolExceptionEvidence.fields(it).forEach { (key, value) -> put(key, value) } }
             // A thrown session boundary exception does not prove an upstream
             // provider response or a dispatched request.
             put("failure_origin", if (stage == "answer_review") "APPLICATION" else "UNKNOWN")

@@ -7283,17 +7283,21 @@ class ChatRepositoryImpl(
                 null
             } else {
                 { commandId ->
-                    val original = requireNotNull(agentPersistenceDao.recoveryRun(runId)) { "The original gateway turn must be saved before dispatch." }
-                    gatewayConversations.reserveOrdinaryTurn(
-                        original.chatId,
-                        platform.uid,
-                        platform.apiUrl,
-                        commandId,
-                        original.userMessageId,
-                        original.assistantMessageId,
-                        runId,
-                        platform.model
-                    )
+                    val original = dev.chungjungsoo.gptmobile.data.network.gateway.gatewayStorageOperation("read_recovery_run") {
+                        requireNotNull(agentPersistenceDao.recoveryRun(runId)) { "The original gateway turn must be saved before dispatch." }
+                    }
+                    dev.chungjungsoo.gptmobile.data.network.gateway.gatewayStorageOperation("reserve_command") {
+                        gatewayConversations.reserveOrdinaryTurn(
+                            original.chatId,
+                            platform.uid,
+                            platform.apiUrl,
+                            commandId,
+                            original.userMessageId,
+                            original.assistantMessageId,
+                            runId,
+                            platform.model
+                        )
+                    }
                 }
             },
             maxOutputTokens = resolvedOutputCap,

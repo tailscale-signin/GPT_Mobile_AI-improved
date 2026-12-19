@@ -30,6 +30,18 @@ class AgentFailureEvidenceTest {
         assertEquals(JsonPrimitive("NO"), event.failureDetails?.get("remote_acceptance"))
     }
 
+    @Test fun storageFailureRetainsTypedCauseAndOperationWithoutMessages() {
+        val failure = dev.chungjungsoo.gptmobile.data.network.gateway.GatewayReservationFailure(
+            java.io.IOException("private database path"),
+            "read_recovery_run"
+        )
+        val details = requireNotNull(AgentFailureEvidence.exception(failure)?.failureDetails)
+        assertEquals(JsonPrimitive("read_recovery_run"), details["storage_operation"])
+        assertEquals(JsonPrimitive(false), details["dispatched"])
+        assertFalse(details.toString().contains("private database path"))
+        org.junit.Assert.assertTrue(details.toString().contains("java.io.IOException"))
+    }
+
     @Test fun wrappedRecoveryFailureKeepsItsOriginalInterruptionAndRefusesReplay() {
         val original = buildJsonObject {
             put("invocation_id", "original-invocation")

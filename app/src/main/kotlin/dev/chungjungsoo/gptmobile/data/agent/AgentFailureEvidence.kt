@@ -77,6 +77,10 @@ internal object AgentFailureEvidence {
                 taskOutcome = if (partialOutput) "PARTIAL" else "BLOCKED",
                 failureDetails = buildJsonObject {
                     put("failed_stage", "local_reservation")
+                    put("storage_operation", error.operation)
+                    error.cause?.let { cause ->
+                        ToolExceptionEvidence.fields(cause).forEach { (key, value) -> put(key, value) }
+                    }
                     put("failure_origin", "APPLICATION")
                     put("dispatched", false)
                     put("remote_acceptance", "NO")

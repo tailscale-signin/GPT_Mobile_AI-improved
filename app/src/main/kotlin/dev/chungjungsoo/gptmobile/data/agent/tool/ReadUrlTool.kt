@@ -144,7 +144,7 @@ class ReadUrlTool(
         suspend fun cached(): AgentToolResult {
             val missing = missingUntil[url]
             if (missing != null && missing.until > System.currentTimeMillis()) {
-                return sourceUnavailable(callId, "This exact source recently returned 404/405/410. Choose another source.", "NEGATIVE_CACHE", missing.status)
+                return sourceUnavailable(callId, "This exact source recently refused or failed access. Choose another source or retry after the cooldown.", "NEGATIVE_CACHE", missing.status)
             } else {
                 missingUntil.remove(url)
                 return executeOnce(callId, arguments)
@@ -218,11 +218,20 @@ class ReadUrlTool(
             ) {
                 unavailableUrls += start.toASCIIString()
             }
-            if (exception.httpStatus in setOf(404, 405, 410)) {
+            val status = exception.httpStatus
+            if (status in setOf(401, 403, 407, 404, 405, 410) || status in setOf(429, 503) && exception.retryAfterAtMillis != null) {
                 val now = System.currentTimeMillis()
-                unavailableStatuses[start.toASCIIString()] = requireNotNull(exception.httpStatus)
-                if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value.until <= now }
-                if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = MissingSource(now + 300_000, requireNotNull(exception.httpStatus))
+                val duration = when (status) {
+                    401, 403, 407 -> 60_000L
+                    429, 503 -> ((exception.retryAfterAtMillis ?: now) - now).coerceIn(0, 300_000L)
+                    else -> 300_000L
+                }
+                if (duration > 0) {
+                    val observedStatus = requireNotNull(status)
+                    if (observedStatus in setOf(404, 405, 410)) unavailableStatuses[start.toASCIIString()] = observedStatus
+                    if (missingUntil.size >= 256) missingUntil.entries.removeAll { it.value.until <= now }
+                    if (missingUntil.size < 256) missingUntil[start.toASCIIString()] = MissingSource(now + duration, observedStatus)
+                }
             }
             recordFailure(start, "protocol", exception.javaClass.simpleName, exception.message)
             val message = "Read URL failed: ${exception.message}."

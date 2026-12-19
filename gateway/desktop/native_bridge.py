@@ -595,7 +595,7 @@ def dispatch(root, action, args, output):
         return {'changed': True, 'removed': args['remove'], 'profile': 'Private', 'remote': 'LocalSubnet'}
     if action == 'runtime-control':
         selected = args.get('action')
-        if selected not in {'stop', 'restart', 'check', 'install'}:
+        if selected not in {'stop', 'restart', 'check', 'install', 'retry-startup'}:
             raise ValueError('Unsupported runtime action.')
         target = args.get('target')
         if selected == 'install' and target:

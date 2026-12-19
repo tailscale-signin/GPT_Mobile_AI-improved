@@ -310,6 +310,7 @@ public partial class MainWindow : Window
     private static JsonArray OverviewData(JsonObject data) => new(
         data.Object("manager")["state"]?.DeepClone(), data.Object("manager")["backend"]?.DeepClone(),
         data["fresh"]?.DeepClone(), data["managerFresh"]?.DeepClone(), data.Object("manager")["recoveryCause"]?.DeepClone(),
+        data.Object("manager")["recoveryAttempt"]?.DeepClone(), data.Object("manager")["recoveryRetryAt"]?.DeepClone(),
         data["openJobs"]?.DeepClone(), data["usage"]?.DeepClone(),
         data.Object("service")["activeWorkers"]?.DeepClone(), data.Object("service")["maxWorkers"]?.DeepClone(),
         data["activities"]?.DeepClone(), data.Object("manager")["version"]?.DeepClone());

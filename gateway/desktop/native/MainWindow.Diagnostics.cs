@@ -90,7 +90,7 @@ public partial class MainWindow
             "RUNTIME_CONTROL_UNREACHABLE" => "The local runtime did not answer. Check Diagnostics and the Gateway log.",
             "RUNTIME_JOURNAL_UNAVAILABLE" => "The job journal is busy or unavailable. Recovery will retry without changing stored jobs.",
             "RUNTIME_PROTOCOL_MISMATCH" => "The runtime and supervisor versions do not match. Repair or update Gateway.",
-            "RUNTIME_ADMISSION_UNCONFIRMED" => "The runtime is checking whether it can accept work.",
+            "RUNTIME_ADMISSION_UNCONFIRMED" => "The existing runtime has not confirmed it can accept work. Retrying checks the same process without replacing it.",
             _ => "The supervisor is retrying startup. Open Diagnostics if recovery continues."
         } : running ? "Connect a phone or open a chat to get started." : "Check the connection settings or start the Gateway supervisor.";
         var hero = Ui.Column(Ui.Text("This PC · " + Environment.MachineName, 14, "PrimaryBrush", true),
@@ -101,6 +101,18 @@ public partial class MainWindow
             hero.Children.Add(Ui.Actions(Ui.Button("Refresh status", () => Run(RefreshSnapshot)),
                 Ui.Button("Connection settings", () => Navigate("Settings/Connection")),
                 Ui.Button("Diagnostics", () => Navigate("Diagnostics"))));
+        if (state == "recovering")
+        {
+            if (manager.Number("recoveryAttempt") is double attempt)
+                hero.Children.Add(Ui.Text($"Recovery attempt {attempt:0}", 13, "MutedBrush"));
+            if (manager.Number("recoveryRetryAt") is double retryAt && retryAt >= 0 && retryAt <= 253402300799)
+                hero.Children.Add(Ui.Text("Next automatic retry: " + DateTimeOffset.FromUnixTimeSeconds((long)retryAt).ToLocalTime().ToString("T"), 13, "MutedBrush"));
+            hero.Children.Add(Ui.Button("Retry now", () => Run(async () =>
+            {
+                await Call("runtime-control", new JsonObject { ["action"] = "retry-startup" });
+                await RefreshSnapshot();
+            }), true));
+        }
         if (state is "stopped" or "unknown")
             hero.Children.Add(Ui.Button("Start Gateway", () => Run(async () => { await Call("runtime-start"); await RefreshSnapshot(); })));
         page.Children.Add(Ui.Card(hero, true));

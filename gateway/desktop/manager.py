@@ -952,6 +952,19 @@ class Supervisor:
                     action, ident = None, None
                 if action == 'phone-update':
                     action = self.owner_controls.phone_update_action(self._request_payload)
+                if action == 'retry-startup':
+                    # A manual retry expedites observation or a dead engine's
+                    # next boot. It must never replace a live, possibly admitted
+                    # engine or replay a command with an unknown outcome.
+                    if self.child is None or self.child.poll() is not None:
+                        retry_at = time.monotonic()
+                        self.respond({'id': ident, 'accepted': True, 'result': 'boot_scheduled'})
+                    elif getattr(self, '_pending_resume', None):
+                        self._resume_retry_at = 0
+                        self.respond({'id': ident, 'accepted': True, 'result': 'admission_check_scheduled'})
+                    else:
+                        self.respond({'id': ident, 'accepted': True, 'result': 'already_running'})
+                    action, ident = None, None
                 current_cfg = load(self.root)
                 if action in {'stop', 'restart'}:
                     accepted = self.stop()

@@ -20,6 +20,11 @@ internal suspend fun collectGitHubHealth(fetch: suspend (String?) -> JsonObject)
     if ((initial["pageInfo"] as? JsonObject)?.get("hasNextPage") != JsonPrimitive(true)) return first
     val total = (initial["totalCount"] as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull ?: return first
     if (total !in 1..2000) return first
+    // Missing identities cannot establish that pages belong to one revision.
+    fun oid(value: kotlinx.serialization.json.JsonElement?): String? =
+        (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
+    val head = oid(pr(first)?.get("headRefOid")) ?: return first
+    if (oid(pr(first)?.get("baseRefOid")) == null || oid(commit(first)?.get("oid")) != head) return first
     fun sameInventory(root: JsonObject): Boolean =
         pr(root)?.get("headRefOid") == pr(first)?.get("headRefOid") &&
             pr(root)?.get("baseRefOid") == pr(first)?.get("baseRefOid") &&
@@ -54,7 +59,7 @@ internal suspend fun collectGitHubHealth(fetch: suspend (String?) -> JsonObject)
     if (!complete) return first
     val after = fetch(null)
     if ((after["errors"] as? JsonArray)?.isNotEmpty() == true) return after
-    if (!sameInventory(after)) return after
+    if (!sameInventory(after)) return first
     // Compare the exact first-page boundary, not merely membership in the accumulated
     // rows. Reordered, shortened or overlapping pages are not one verified inventory.
     val refreshed = contexts(after) ?: return first

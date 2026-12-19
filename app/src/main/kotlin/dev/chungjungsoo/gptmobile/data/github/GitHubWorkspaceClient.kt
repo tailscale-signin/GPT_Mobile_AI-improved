@@ -444,7 +444,9 @@ class GitHubWorkspaceClient(
         }
         if (action in GitHubInspection.actions) {
             val inspectionQuery: (suspend (String, JsonObject) -> JsonObject)? = if (action in setOf("list_issues", "branch_context") && requestCredential().token.isNotBlank()) ::graphQlInspection else null
-            val result = GitHubInspection(pageMetadata = restPagination::fields) { request(it) }.execute(action, root, args, page, inspectionQuery)
+            val result = GitHubInspection(pageMetadata = restPagination::fields) { path ->
+                if (action == "branch_context") requestUntracked(path, HttpMethod.Get, null, false, forceLiveRead = true) else request(path)
+            }.execute(action, root, args, page, inspectionQuery)
             val inventory = try {
                 when (action) {
                     "list_issues" -> issueInventory.observe("$owner/$repo", args, result)
@@ -539,7 +541,10 @@ class GitHubWorkspaceClient(
                 GitHubCommitDetail.present(result, page, perPage, args["include_patches"]?.jsonPrimitive?.booleanOrNull == true)
             }
             "get_commit_status_summary" -> {
-                val target = request("$root/commits/${segment(ref.ifBlank { required("ref") })}").jsonObject["sha"]!!.jsonPrimitive.content
+                val target = requestUntracked("$root/commits/${segment(ref.ifBlank { required("ref") })}", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject["sha"]!!.jsonPrimitive.content
+                if (!target.matches(Regex("[a-fA-F0-9]{40}")) ||
+                    ref.matches(Regex("[a-fA-F0-9]{40}")) && !target.equals(ref, ignoreCase = true)
+                ) GitHubApiContract.invalidField("commit.sha:matching_full_commit")
                 // The two independent feeds share the caller's validated page size.
                 // Retain that size with the immutable revision in every continuation.
                 val (checks, status) = collectGitHubCommitFeeds(
@@ -631,8 +636,8 @@ class GitHubWorkspaceClient(
             "pull_request_reviews" -> pullRequestReviews(root, required("pull_number").toInt().also { require(it > 0) }, page)
             "pr_context" -> {
                 val number = required("pull_number").toInt().also { require(it > 0) }
-                GitHubPrReadStage.readContext(args, page) { refresh ->
-                    prContext(root, number, args, page, perPage, refreshRevision = refresh)
+                GitHubPrReadStage.readContext(args, page) { _ ->
+                    prContext(root, number, args, page, perPage)
                 }
             }
             "agent_merge_status", "agent_merge_enable", "agent_merge_update", "agent_merge_disable" ->
@@ -1178,11 +1183,11 @@ class GitHubWorkspaceClient(
         }
     }
 
-    private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false, refreshRevision: Boolean = false): JsonObject {
+    private suspend fun prContext(root: String, number: Int, args: JsonObject, page: Int, filePageSize: Int, fullPatches: Boolean = false): JsonObject {
         val credential = requestCredential().token
         val trace = GitHubPrReadStage.Trace()
         val (pr, head, base) = trace.observe("METADATA") {
-            val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
+            val raw = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true)
             trace.decode {
                 val document = raw.jsonObject
                 val head = GitHubPrReadStage.revisionOf(document, "head")
@@ -1190,6 +1195,8 @@ class GitHubWorkspaceClient(
                 Triple(document, head, base)
             }
         }
+        if (!head.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("head.sha:full_commit")
+        if (!base.matches(Regex("[a-fA-F0-9]{40}"))) GitHubApiContract.invalidField("base.sha:full_commit")
         val expected = args["expected_head"]?.jsonPrimitive?.content.orEmpty().ifBlank { args["expected_head_sha"]?.jsonPrimitive?.content.orEmpty() }
         if (expected.isNotBlank() && expected != head) throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.HEAD_CHANGED)
         val expectedBase = args["expected_base_sha"]?.jsonPrimitive?.content.orEmpty()
@@ -1202,7 +1209,7 @@ class GitHubWorkspaceClient(
         val patches = args["include_patches"]?.jsonPrimitive?.booleanOrNull == true
         val files = if (includeFiles && withinRestLimit) {
             trace.observe("FILES", base, head) {
-                val raw = requestUntracked("$root/pulls/$number/files?per_page=$filePageSize&page=$page", HttpMethod.Get, null, false, forceLiveRead = refreshRevision)
+                val raw = requestUntracked("$root/pulls/$number/files?per_page=$filePageSize&page=$page", HttpMethod.Get, null, false, forceLiveRead = true)
                 trace.decode { GitHubPrReadStage.filePage(raw, patches) }
             }
         } else {
@@ -1235,8 +1242,19 @@ class GitHubWorkspaceClient(
         val more = coverage?.get("has_more") == JsonPrimitive(true)
         val checks = if (includeChecks) {
             trace.observe("CHECKS", base, head) {
-                val raw = request("$root/commits/${segment(head)}/check-runs?per_page=30&page=$checkPage")
-                trace.decode { compactChecks(raw.jsonObject, checkPage) }
+                val inventory = GitHubPinnedCheckInventory.collect(head, checkPage) { index ->
+                    requestUntracked(
+                        "$root/commits/${segment(head)}/check-runs?per_page=${GitHubPinnedCheckInventory.PAGE_SIZE}&page=$index",
+                        HttpMethod.Get, null, false, forceLiveRead = true
+                    ).jsonObject
+                }
+                val pageResult = inventory.requestedPage?.let { compactChecks(it, checkPage, GitHubPinnedCheckInventory.PAGE_SIZE) }
+                buildJsonObject {
+                    pageResult?.forEach { (key, value) -> put(key, value) }
+                    put("inventory", inventory.evidence)
+                    // Only a validated traversal can advertise a continuation.
+                    put("has_more", inventory.evidence["complete"] == JsonPrimitive(true) && pageResult?.get("has_more") == JsonPrimitive(true))
+                }
             }
         } else {
             null
@@ -1259,6 +1277,14 @@ class GitHubWorkspaceClient(
             }
         } else {
             null
+        }
+        if (includeChecks || health != null) {
+            trace.observe("REVISION_RECHECK", base, head) {
+                val after = requestUntracked("$root/pulls/$number", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject
+                if (GitHubPrReadStage.revisionOf(after, "head") != head || GitHubPrReadStage.revisionOf(after, "base") != base) {
+                    throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
+                }
+            }
         }
         return buildJsonObject {
             put("pr_completed_stages", trace.completedStages())

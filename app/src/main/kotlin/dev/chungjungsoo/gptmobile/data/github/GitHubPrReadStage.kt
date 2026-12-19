@@ -55,8 +55,8 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
             val pinned = listOf("expected_head", "expected_head_sha", "expected_base_sha").any { key -> key in args }
             // Both offsets must start at one to discard the entire superseded inventory.
             val firstPages = page == 1 && (args["check_page"] == null || (args["check_page"] as? JsonPrimitive)?.intOrNull == 1)
-            if (pinned || !firstPages || changed.reason != GitHubPrReadFailure.Reason.FILES_CHANGED) throw changed
-            JsonObject(read(true) + ("pr_context_refresh_reason" to JsonPrimitive("HEAD_CHANGED_DURING_FILES")))
+            if (pinned || !firstPages || changed.reason !in setOf(GitHubPrReadFailure.Reason.FILES_CHANGED, GitHubPrReadFailure.Reason.CONTEXT_CHANGED)) throw changed
+            JsonObject(read(true) + ("pr_context_refresh_reason" to JsonPrimitive(if (changed.reason == GitHubPrReadFailure.Reason.FILES_CHANGED) "HEAD_CHANGED_DURING_FILES" else "HEAD_CHANGED_DURING_COLLECTION")))
         }
 
         fun revisionOf(document: JsonObject, field: String): String {
@@ -90,6 +90,7 @@ internal class GitHubPrReadStage private constructor(val observation: JsonObject
 internal class GitHubPrReadFailure(val reason: Reason) : IllegalArgumentException(reason.explanation) {
     enum class Reason(val code: String, val explanation: String) {
         FILES_CHANGED("GITHUB_PR_HEAD_CHANGED", "Pull request head changed or its base changed while files were loading; restart the review at its new revision."),
+        CONTEXT_CHANGED("GITHUB_PR_HEAD_CHANGED", "Pull request revisions changed while collecting checks or health; refresh the review."),
         HEAD_CHANGED("GITHUB_PR_HEAD_CHANGED", "Pull request head changed. Refresh the first page before continuing."),
         BASE_CHANGED("EVIDENCE_REVISION_MISMATCH", "Pull request base changed. Refresh the revision pair before continuing."),
         RESOURCE_UNAVAILABLE("GITHUB_NOT_FOUND_OR_INACCESSIBLE", "The selected repository or pull request is unavailable or inaccessible."),

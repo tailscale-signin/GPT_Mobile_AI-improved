@@ -276,7 +276,7 @@ class GitHubAuditEvidenceTest {
             when {
                 path.endsWith("/protection") -> error("Access denied")
                 path.contains("/rules/branches/") -> JsonArray(emptyList())
-                else -> json("""{"name":"main","protected":false}""")
+                else -> json("""{"name":"main","protected":false,"commit":{"sha":"${"a".repeat(40)}"}}""")
             }
         }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
         val policy = observed["policy"] as JsonObject
@@ -290,7 +290,7 @@ class GitHubAuditEvidenceTest {
             when {
                 path.endsWith("/protection") -> throw GitHubRequestRejected(404, "Not found")
                 path.contains("/rules/branches/") -> JsonArray(listOf(json("""{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Required verification"}]}}""")))
-                else -> json("""{"name":"main","protected":false}""")
+                else -> json("""{"name":"main","protected":false,"commit":{"sha":"${"a".repeat(40)}"}}""")
             }
         }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
         val policy = observed["policy"] as JsonObject
@@ -309,9 +309,9 @@ class GitHubAuditEvidenceTest {
         )) {
             val observed = GitHubInspection { path ->
                 when {
-                    path.endsWith("/protection") -> json("{}")
+                    path.endsWith("/protection") -> json("""{"required_status_checks":null}""")
                     path.contains("/rules/branches/") -> rules
-                    else -> json("""{"name":"main"}""")
+                    else -> json("""{"name":"main","commit":{"sha":"${"a".repeat(40)}"}}""")
                 }
             }.execute("branch_context", "/repos/owner/repo", json("""{"branch":"main"}"""), 1)
             assertEquals(JsonPrimitive(expected), (observed["policy"] as JsonObject)["required_checks_state"])

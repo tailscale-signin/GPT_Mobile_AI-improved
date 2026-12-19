@@ -93,7 +93,7 @@ class GitHubPolicyResponseObservationTest {
         suspend fun inspect(second: JsonArray): JsonObject {
             val source = GitHubInspection { path ->
                 when {
-                    path.endsWith("/protection") -> json("{}")
+                    path.endsWith("/protection") -> json("""{"required_status_checks":null}""")
                     path.endsWith("?per_page=30&page=2") -> second
                     path.contains("/rules/branches/") -> page
                     else -> branch("main")
@@ -227,7 +227,7 @@ class GitHubPolicyResponseObservationTest {
         assertNull(observed["status_policy_protection_404_kind"])
         assertEquals(JsonPrimitive("CHECK_RULES_READ_PERMISSION"), observed["status_policy_recovery_hint"])
         assertEquals(JsonPrimitive(false), observed["status_policy_complete"])
-        val complete = GitHubStatusPolicyEvidence.snapshot(fetchPolicy("{}", protectionStatus = HttpStatusCode.OK))
+        val complete = GitHubStatusPolicyEvidence.snapshot(fetchPolicy("""{"required_status_checks":null}""", protectionStatus = HttpStatusCode.OK))
         assertEquals(JsonPrimitive(true), complete["status_policy_complete"])
         assertTrue(complete.keys.intersect(GitHubPolicyResponseObservation.fields).isEmpty())
         assertNull(complete["status_policy_recovery_hint"])
@@ -256,7 +256,7 @@ class GitHubPolicyResponseObservationTest {
                 .execute("branch_context", json("""{"owner":"owner","repo":"repo","branch":"main"}""")) as JsonObject
             val classic404 = result.getValue("protection").jsonObject["policy_response_observation"]?.jsonObject?.get("kind") == JsonPrimitive("EXPLICIT_BRANCH_NOT_PROTECTED")
             val rulesComplete = GitHubStatusPolicyEvidence.completeRuleRows(result.getValue("rules").jsonObject)
-            assertEquals(if (classic404 && rulesComplete) 4 else 3, requests)
+            assertEquals(if (classic404 && rulesComplete) 5 else 4, requests)
             return result
         } finally {
             http.close()

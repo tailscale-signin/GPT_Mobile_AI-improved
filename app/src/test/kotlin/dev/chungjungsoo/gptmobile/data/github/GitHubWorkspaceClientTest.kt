@@ -1681,7 +1681,7 @@ class GitHubWorkspaceClientTest {
                     "/repos/o/r/pulls/7" -> {
                         prReads++
                         val observed = if (prReads == 1) first else second
-                        respond("""{"number":7,"state":"open","changed_files":1,"head":{"sha":"$observed"},"base":{"sha":"cccc"}}""")
+                        respond("""{"number":7,"state":"open","changed_files":1,"head":{"sha":"$observed"},"base":{"sha":"${"c".repeat(40)}"}}""")
                     }
                     "/repos/o/r/pulls/7/files" -> respond("""[{"filename":"src/file.kt","status":"modified"}]""")
                     else -> error("Unexpected read path")
@@ -1709,4 +1709,45 @@ class GitHubWorkspaceClientTest {
             http.close()
         }
     }
+
+    @Test fun checksCollectedForAnOldPrHeadAreDiscardedOnRefresh() = runTest {
+        val old = "a".repeat(40)
+        val fresh = "b".repeat(40)
+        val base = "c".repeat(40)
+        var metadataReads = 0
+        val checked = mutableListOf<String>()
+        val http = HttpClient(MockEngine { request ->
+            when (val path = request.url.encodedPath) {
+                "/repos/o/r/pulls/7" -> {
+                    metadataReads++
+                    val head = if (metadataReads == 1) old else fresh
+                    respond("""{"number":7,"state":"open","head":{"sha":"$head"},"base":{"sha":"$base"}}""")
+                }
+                "/repos/o/r/commits/$old/check-runs", "/repos/o/r/commits/$fresh/check-runs" -> {
+                    checked += path
+                    respond("""{"total_count":0,"check_runs":[]}""")
+                }
+                else -> error("Unexpected endpoint")
+            }
+        })
+        try {
+            val result = GitHubWorkspaceClient("token", http, conditionalReads = false).execute(
+                "pr_context",
+                buildJsonObject {
+                    put("owner", "o")
+                    put("repo", "r")
+                    put("pull_number", 7)
+                    put("include_files", false)
+                    put("include_checks", true)
+                }
+            ).jsonObject
+            assertEquals(JsonPrimitive(fresh), result["head_sha"])
+            assertEquals(JsonPrimitive("HEAD_CHANGED_DURING_COLLECTION"), result["pr_context_refresh_reason"])
+            assertEquals(JsonPrimitive(fresh), result.getValue("checks").jsonObject.getValue("inventory").jsonObject["head_sha"])
+            assertEquals(2, checked.size)
+        } finally {
+            http.close()
+        }
+    }
+
 }

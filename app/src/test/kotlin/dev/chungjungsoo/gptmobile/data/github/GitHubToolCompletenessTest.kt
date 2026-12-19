@@ -42,7 +42,7 @@ class GitHubToolCompletenessTest {
 
     @Test fun missingBranchPolicyRemainsUnknown() = runTest {
         val client = GitHubInspection { path ->
-            if (path == "/repos/o/r/branches/topic") Json.parseToJsonElement("""{"name":"topic","commit":{"sha":"abc"}}""") else error("403")
+            if (path == "/repos/o/r/branches/topic") Json.parseToJsonElement("""{"name":"topic","commit":{"sha":"${"a".repeat(40)}"}}""") else error("403")
         }
         val result = client.execute("branch_context", "/repos/o/r", args("branch" to "topic"), 1)
         assertEquals("false", result["protection"]!!.jsonObject["available"].toString())

@@ -132,27 +132,7 @@ internal class GitHubInspection(
                 put("observed_at", System.currentTimeMillis())
                 put("languages_unit", "bytes")
             }
-            "branch_context" -> {
-                val branch = segment(required("branch"))
-                val details = get("$root/branches/$branch")
-                val protection = observed("$root/branches/$branch/protection")
-                val rules = observedRules("$root/rules/branches/$branch")
-                val classicAbsent = if (graphQl != null &&
-                    GitHubStatusPolicyEvidence.completeRuleRows(rules) &&
-                    (protection["policy_response_observation"] as? JsonObject)?.s("kind") == "EXPLICIT_BRANCH_NOT_PROTECTED"
-                ) {
-                    confirmClassicAbsence(root.removePrefix("/repos/"), required("branch"), details as? JsonObject, graphQl)
-                } else {
-                    false
-                }
-                buildJsonObject {
-                    put("branch", details)
-                    put("protection", protection)
-                    put("rules", rules)
-                    put("policy", branchPolicy(protection, rules, classicAbsent))
-                    put("observed_at", System.currentTimeMillis())
-                }
-            }
+            "branch_context" -> branchContext(root, required("branch"), graphQl)
             "branch_dependencies" -> {
                 val branch = required("branch")
                 // Resolve first: a missing branch must not fan out into unrelated PR/CI reads.
@@ -370,22 +350,68 @@ internal class GitHubInspection(
         }
     }
 
+    private suspend fun branchContext(root: String, branch: String, graphQl: (suspend (String, JsonObject) -> JsonObject)?): JsonObject {
+        val encoded = segment(branch)
+        val path = "$root/branches/$encoded"
+        fun revision(details: JsonObject?): String? = (details?.get("commit") as? JsonObject)?.s("sha")
+            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) && details?.s("name") == branch }
+        var details = get(path) as? JsonObject
+        repeat(2) {
+            val head = revision(details)
+            if (head == null) return buildJsonObject {
+                details?.let { put("branch", it) }
+                put("policy", buildJsonObject {
+                    put("required_checks_state", "UNKNOWN")
+                    put("required_checks_complete", false)
+                })
+                put("revision_state", "UNVERIFIED")
+            }
+            val protection = observed("$path/protection")
+            val rules = observedRules("$root/rules/branches/$encoded")
+            val classicAbsent = if (graphQl != null &&
+                GitHubStatusPolicyEvidence.completeRuleRows(rules) &&
+                (protection["policy_response_observation"] as? JsonObject)?.s("kind") == "EXPLICIT_BRANCH_NOT_PROTECTED"
+            ) confirmClassicAbsence(root.removePrefix("/repos/"), branch, details, graphQl) else false
+            val after = get(path) as? JsonObject
+            if (revision(after) == head) return buildJsonObject {
+                put("branch", requireNotNull(after))
+                put("observed_head_sha", head)
+                put("revision_state", "MATCHED")
+                put("protection", protection)
+                put("rules", rules)
+                put("policy", branchPolicy(protection, rules, classicAbsent))
+                put("observed_at", System.currentTimeMillis())
+            }
+            details = after
+        }
+        return buildJsonObject {
+            details?.let { put("branch", it) }
+            put("revision_state", "CHANGED_DURING_COLLECTION")
+            put("policy", buildJsonObject {
+                put("required_checks_state", "UNKNOWN")
+                put("required_checks_complete", false)
+            })
+        }
+    }
+
     private suspend fun observedRules(path: String): JsonObject {
         val first = observed(path)
-        var page = first["data"] as? JsonArray ?: return first
-        if (page.size < 30) return first
-        val rows = page.toMutableList()
-        for (number in 2..10) {
+        val initial = first["data"] as? JsonArray ?: return first
+        if (initial.size > 30 || initial.distinct().size != initial.size) return JsonObject(first + ("complete" to JsonPrimitive(false)))
+        val rows = initial.toMutableList()
+        var page = initial
+        for (number in 2..50) {
+            if (page.size < 30) return JsonObject(first + ("data" to JsonArray(rows)))
             val next = observed("$path?per_page=30&page=$number")
             val nextRows = next["data"] as? JsonArray
-            if (nextRows == null || nextRows == page || nextRows.size > 30) {
-                return JsonObject(next + ("data" to JsonArray(rows)) + ("complete" to JsonPrimitive(false)))
+            if (nextRows == null || nextRows.size > 30 || nextRows.distinct().size != nextRows.size || nextRows.any { it in rows }) {
+                return JsonObject(first + mapOf("data" to JsonArray(rows), "complete" to JsonPrimitive(false)))
             }
             rows.addAll(nextRows)
             if (nextRows.size < 30) return JsonObject(first + ("data" to JsonArray(rows)))
             page = nextRows
         }
-        return JsonObject(first + ("data" to JsonArray(rows)) + ("complete" to JsonPrimitive(false)))
+        return JsonObject(first + mapOf("data" to JsonArray(rows), "complete" to JsonPrimitive(false)))
     }
 
     private suspend fun confirmClassicAbsence(
@@ -423,7 +449,7 @@ internal class GitHubInspection(
     }
 
     private fun branchPolicy(protection: JsonObject, rules: JsonObject, classicAbsent: Boolean): JsonObject {
-        val protectionAvailable = protection["available"] == JsonPrimitive(true) && protection["data"] is JsonObject
+        val protectionAvailable = GitHubStatusPolicyEvidence.completeClassicProtection(protection)
         val rulesAvailable = GitHubStatusPolicyEvidence.completeRuleRows(rules)
         val required = mutableListOf<JsonElement>()
         val classic = ((protection["data"] as? JsonObject)?.get("required_status_checks") as? JsonObject)

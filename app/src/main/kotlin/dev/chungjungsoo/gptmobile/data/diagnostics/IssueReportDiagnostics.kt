@@ -270,6 +270,7 @@ internal data class IssueReportDiagnostics(
         if ((values.keys + omittedFields).any { it in IssueReportIncidentCapsule.failedEventOutputFields }) add(IssueReportIncidentCapsule.FAILED_EVENT_OUTPUT_FEATURE)
         if (values["voice_playback_focus_attempts"] == JsonPrimitive(3)) add(VOICE_FOCUS_RETRIES_FEATURE)
         if (values["voice_playback_focus_attempts"] == JsonPrimitive(4)) add(VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE)
+        if (values["voice_playback_focus_attempts"] == JsonPrimitive(5)) add(VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE)
         if ((values.keys + omittedFields).any { it in voiceCapturePlaybackFields || it in voicePackStateFields }) add("VOICE_CAPTURE_PLAYBACK_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in composerEvidenceFields }) add("COMPOSER_IME_EVIDENCE_V1")
         if ((values.keys + omittedFields).any { it in completionEvidenceFields } || values["provider_failure_code"] == JsonPrimitive("TOOL_PROTOCOL_INVALID_FRAME")) add("COMPLETION_EVIDENCE_V1")
@@ -358,6 +359,7 @@ internal data class IssueReportDiagnostics(
         const val VOICE_ALIGNMENT_INSTALL_FEATURE = "VOICE_ALIGNMENT_INSTALL_V1"
         const val VOICE_FOCUS_RETRIES_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V1"
         const val VOICE_FOCUS_FOUR_ATTEMPTS_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V2"
+        const val VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE = "VOICE_FOCUS_RETRY_COUNT_V3"
         private const val LEGACY_POLICY_FIELD_LIMIT = 81
         private const val PRE_DEVICE_PRIVACY_POLICY_FIELD_LIMIT = 84
         private const val PRE_CRAWLER_POLICY_FIELD_LIMIT = 85
@@ -957,7 +959,7 @@ internal data class IssueReportDiagnostics(
                 "composer_events_dropped" -> 0L..16_000_000L
                 in composerAgeFields -> 0L..600_000L
                 "composer_focus_transitions", "composer_ime_transitions" -> 0L..255L
-                "voice_playback_focus_attempts" -> 1L..4L
+                "voice_playback_focus_attempts" -> 1L..5L
                 "voice_generation" -> 0..Long.MAX_VALUE
                 "voice_install_progress_percent" -> 0L..100L
                 "voice_install_downloaded_bytes", "voice_install_total_bytes" -> 0L..17_179_869_184L

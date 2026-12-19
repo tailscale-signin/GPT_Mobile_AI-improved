@@ -593,6 +593,16 @@ class IssueReportHttpTest(unittest.TestCase):
                 self.assertNotIn(value, rejected.text)
         self.assertEqual(1, len(self.issued))
 
+    def test_fifth_focus_attempt_is_negotiated_without_expanding_existing_views(self):
+        response = self.client.get("/health/ready?capabilities=voice-focus")
+        self.assertEqual(200, response.status_code)
+        self.assertLessEqual(len(response.content), 1024)
+        self.assertEqual(["VOICE_FOCUS_RETRY_COUNT_V3"], response.json()["reportDiagnosticFeatures"])
+        for query in ("", "?capabilities=extended", "?capabilities=incident-batch"):
+            existing = self.client.get("/health/ready" + query).json()
+            self.assertNotIn("VOICE_FOCUS_RETRY_COUNT_V3", existing["reportDiagnosticFeatures"])
+            self.assertEqual(existing["reportContextVersions"], response.json()["reportContextVersions"])
+
     def test_extended_readiness_negotiates_publication_evidence_without_expanding_legacy_body(self):
         legacy = self.client.get("/health/ready")
         extended = self.client.get("/health/ready?capabilities=extended")

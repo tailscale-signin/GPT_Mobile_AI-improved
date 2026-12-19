@@ -73,6 +73,12 @@ internal class IssueReportSubmission(
                 minimumReporterVersion = maxOf(2, minimumReporterVersion)
             }
         }
+        // Keep the existing extended response within its 4 KiB wire limit.
+        // Older receivers return legacy readiness for unknown queries, which
+        // cannot establish support for the fifth attempt.
+        if (requiredFeatures.remove(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE)) {
+            contextSupport(requiredVersions, setOf(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE), maxOf(2, minimumReporterVersion))?.let { return it }
+        }
         if (requiredVersions.isNotEmpty() || requiredFeatures.isNotEmpty()) {
             contextSupport(requiredVersions, requiredFeatures, minimumReporterVersion)?.let { return it }
         }
@@ -115,6 +121,8 @@ internal class IssueReportSubmission(
         val readinessLimit = if (extended) MAX_READINESS_BYTES else MAX_LEGACY_READINESS_BYTES
         val readinessQuery = if (requiredFeatures == setOf(IssueReportBatch.FEATURE)) {
             "?capabilities=incident-batch"
+        } else if (requiredFeatures == setOf(IssueReportDiagnostics.VOICE_FOCUS_FIVE_ATTEMPTS_FEATURE)) {
+            "?capabilities=voice-focus"
         } else if (extended) {
             "?capabilities=extended"
         } else {

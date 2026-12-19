@@ -42,6 +42,19 @@ class ProgressiveToolCatalogTest {
         }
         val checkpoint = Json.parseToJsonElement("""{"execution_plan":{"schema":"github.checklist-schedule.v1","candidates":[{"tool":"github_context","arguments":{"action":"branches","page":2,"per_page":10},"admission":"SCHEMA_AND_OPERATION_BUDGET_REQUIRED","discovery_selected":true}]}}""").jsonObject
         assertTrue(catalog.reuseChecklistAction(checkpoint))
+        val unavailable = Json.parseToJsonElement(
+            """{"execution_plan":{"schema":"github.checklist-schedule.v1","candidates":[
+                {"tool":"github_context","arguments":{"action":"branches","page":-5,"bad":true},"admission":"DISCOVERY_TOOL_NOT_ADVERTISED"},
+                {"tool":"github_context","arguments":{"action":"checks"},"admission":"DISCOVERY_TOOL_NOT_ADVERTISED"}
+            ]}}"""
+        ).jsonObject
+        val stopped = JsonObject(unavailable + ("stage_budget" to buildJsonObject { put("stop_reason", "ACCEPTED_TASK_DEADLINE_REACHED") }))
+        catalog.focusRequirement(stopped)
+        assertEquals(GitHubActionSchema.project(context, "branches"), catalog.selected(allowed).single { it.name == context.name })
+        assertTrue(catalog.reuseChecklistAction(unavailable))
+        assertEquals(GitHubActionSchema.project(context, "checks"), catalog.selected(allowed).single { it.name == context.name })
+        assertFalse(catalog.reuseChecklistAction(Json.parseToJsonElement(unavailable.toString().replace("DISCOVERY_TOOL_NOT_ADVERTISED", "TRANSPORT_COOLDOWN")).jsonObject))
+        assertTrue(catalog.reuseChecklistAction(checkpoint))
         val reused = catalog.selected(allowed).single { it.name == context.name }
         assertTrue(ToolArgumentValidator.errors(Json.parseToJsonElement("""{"action":"branches","page":2,"per_page":10}""").jsonObject, reused.inputSchema).isEmpty())
         catalog.selected(listOf(catalog.definition))

@@ -155,7 +155,13 @@ data class ProfileFailureRecord(
             val code = providerStatusCode?.takeIf { retainedCode == null || retainedCode in setOf("PROVIDER_INVOCATION_FAILED", "PROVIDER_GENERATION_FAILED") }
                 ?: retainedCode ?: "REQUEST_REJECTED".takeIf { rejectedStatus }
                 ?: "429".takeIf { errorCode == "429" || details?.get("http_status") == JsonPrimitive(429) }
-            val observed = classify(listOfNotNull(if (code == "EXECUTION_OPERATION_UNKNOWN_OUTCOME") GatewayOutcomeRecovery.ERROR_CODE else code, message).joinToString(": "))
+            // Check the original prefix before adding the current provider code.
+            // A later refusal cannot settle an earlier remote command.
+            val observed = if (code == "EXECUTION_OPERATION_UNKNOWN_OUTCOME" || GatewayOutcomeRecovery.requiresReconciliation(message, code)) {
+                classify(GatewayOutcomeRecovery.ERROR_CODE)
+            } else {
+                classify(listOfNotNull(code, message).joinToString(": "))
+            }
             val serverRequestId = dev.chungjungsoo.gptmobile.data.network.safeProviderRequestIdentity((details?.get("server_request_id") as? JsonPrimitive)?.contentOrNull)
             val generationCompleted = (details?.get("generation_completed") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
             val causeTypes = (details?.get("cause_types") as? JsonArray).orEmpty().take(16).mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { value -> value.length <= 160 && value.matches(Regex("[A-Za-z0-9_.$]+")) } }

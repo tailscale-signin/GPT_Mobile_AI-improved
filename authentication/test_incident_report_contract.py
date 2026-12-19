@@ -2612,11 +2612,11 @@ class IncidentReportContractTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("VOICE", {key: "raw recorder or speech text"}))
 
-    def test_voice_focus_attempts_accept_exact_four_and_reject_out_of_range_or_wrong_types(self):
-        for attempts in (1, 2, 3, 4):
+    def test_voice_focus_attempts_accept_through_five_and_reject_out_of_range_or_wrong_types(self):
+        for attempts in (1, 2, 3, 4, 5):
             capture = self.capture("VOICE", {"voice_playback_focus_attempts": attempts})
             self.assertEqual(capture, validate_diagnostics(copy.deepcopy(capture)))
-        for invalid in (0, 5, "4", 4.0, True, None):
+        for invalid in (0, 6, "4", "5", 4.0, 5.0, True, None):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_diagnostics(self.capture("VOICE", {"voice_playback_focus_attempts": invalid}))
         with self.assertRaises(ValueError):

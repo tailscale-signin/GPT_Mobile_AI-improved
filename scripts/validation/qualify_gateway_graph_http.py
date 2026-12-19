@@ -38,6 +38,17 @@ def provider_wait_seconds(retry_at, wall_now, consecutive_waits):
     return max(floor, retry_at - wall_now)
 
 
+def status_delay(job, poll, unchanged, wall_now):
+    """Avoid polling a blocked worker before its persisted provider reset."""
+    if poll <= 0:
+        raise ValueError('Polling interval must be positive')
+    delay = max(poll, min(120, poll * 2 ** min(unchanged, 4)))
+    retry_at = job.get('retry_at')
+    if retry_at is not None:
+        delay = max(delay, provider_wait_seconds(retry_at, wall_now, 0))
+    return delay
+
+
 def post(session, base, headers, target, **action):
     response = session.post(base + GRAPH, headers=headers, json={**target, **action}, timeout=(5, 150))
     if response.status_code in (429, 502, 503, 504):
@@ -147,8 +158,17 @@ def qualify(args, work):
                             'Restart changed the Gateway or principal identity')
                     restart = {'accepted_state': accepted['state'], 'before_pid': old_pid, 'after_pid': proc.pid,
                                'termination': 'forced', 'additional_job_submissions': 0}
+                job = accepted
+                unchanged = 0
                 while time.monotonic() < deadline:
-                    time.sleep(args.poll)
+                    delay = status_delay(job, args.poll, unchanged, time.time())
+                    if time.monotonic() + delay >= deadline:
+                        if job.get('retry_at') and job['retry_at'] > time.time():
+                            waits.append({'code': job.get('error_code'), 'retry_at': job['retry_at'],
+                                          'delay_seconds': round(delay), 'will_retry': False})
+                            raise ProviderWaitDeadline('Worker reset exceeds qualification deadline')
+                        raise TimeoutError('No status poll fits the qualification deadline')
+                    time.sleep(delay)
                     try:
                         current = post(reconnected, base, headers, target, action='status', budget_bytes=64000)
                         consecutive_waits = 0
@@ -167,8 +187,11 @@ def qualify(args, work):
                             'Reconnect did not recover the accepted job and request identity')
                     sample = {key: job.get(key) for key in ('state', 'completed_files', 'total_files', 'batches', 'failed_files', 'unsupported_files', 'partial_files', 'processing_complete', 'error_code')}
                     if not samples or samples[-1] != sample:
+                        unchanged = 0
                         samples.append(sample)
                         print(sample, flush=True)
+                    else:
+                        unchanged += 1
                     if job['state'] == 'COMPLETED':
                         break
                     require(job['state'] not in {'FAILED', 'CANCELLED', 'PAUSED'}, 'Index job stopped: ' + str(sample))

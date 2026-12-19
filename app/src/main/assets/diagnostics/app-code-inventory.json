@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "5c818a07c1b81941617deb25e1b8ba880ebbf1640ad17bb78324b7ff65608043",
+  "source_digest": "c8e944f2eca3ae9836970485982ca139e8b52c049fad7bf93347f8d26ef5f4f6",
   "file_count": 4141,
-  "indexed_line_count": 738579,
+  "indexed_line_count": 738647,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -55,7 +55,7 @@
       "id": "agent_execution",
       "label": "Agent execution and recovery",
       "file_count": 359,
-      "indexed_line_count": 70872
+      "indexed_line_count": 70925
     },
     {
       "id": "agent_tools",
@@ -109,7 +109,7 @@
       "id": "github",
       "label": "GitHub and engineering workspace",
       "file_count": 509,
-      "indexed_line_count": 96411
+      "indexed_line_count": 96412
     },
     {
       "id": "research",
@@ -133,7 +133,7 @@
       "id": "diagnostics_and_export",
       "label": "Diagnostics, statistics and sharing",
       "file_count": 144,
-      "indexed_line_count": 23118
+      "indexed_line_count": 23128
     },
     {
       "id": "benchmark",
@@ -175,7 +175,7 @@
       "id": "authentication_service",
       "label": "Authentication broker software",
       "file_count": 10,
-      "indexed_line_count": 3362
+      "indexed_line_count": 3366
     },
     {
       "id": "external_integrations",
@@ -2281,8 +2281,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProfileFailureRecord.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "994d4d3a1a5966971688f8f69f70e06a11775f56d38f7123f71b5fcea20c74cc",
-      "indexed_lines": 503
+      "sha256": "cff11d224b98b9d4cc6825e24d06554a3215d5219752a0c3cfcf36bb68344574",
+      "indexed_lines": 509
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressWatchdogSession.kt",
@@ -2295,8 +2295,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProgressiveToolCatalog.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "263104d93189366cdf14398898405d9781a97cb349e92d58a1dc9fa10e2f0cdf",
-      "indexed_lines": 1764
+      "sha256": "c82eefeaeea3e3b2a5a362f62f8bb1af96f8eb052d7d06e6f70f8d76c15e1dd1",
+      "indexed_lines": 1805
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ProviderFailureFallback.kt",
@@ -2743,8 +2743,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairBudget.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "1b07f1f2ea640ce528af90f0e82011b853ea1c889241246d54b9549baf311354",
-      "indexed_lines": 201
+      "sha256": "9666d654c5bc798e1021923d82d563439ce9abc3afe995bcb608c2005a482744",
+      "indexed_lines": 202
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentRepairState.kt",
@@ -2757,8 +2757,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolArgumentValidator.kt",
       "area_id": "agent_execution",
       "kind": "source",
-      "sha256": "bb1a680b8ccf535c22161ace58768146f6775b37ae8e17e2299249479d5dc842",
-      "indexed_lines": 886
+      "sha256": "818f056bb156417b3e763dfc1b9abe947ed99e02f14e1b8b7ca24b1ce21eee9b",
+      "indexed_lines": 891
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/ToolBatchCheckpoint.kt",
@@ -7790,8 +7790,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportDiagnostics.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "b2fdb80f7e20d37a993a9cf4016bd68569956e11d2333429197f59b168109003",
-      "indexed_lines": 999
+      "sha256": "b830ca3b269feb866b3a0291ccea4b1e8986ef6d3e5c507b2b95511a779ad651",
+      "indexed_lines": 1001
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportGitHubSubmission.kt",
@@ -7853,8 +7853,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportSubmission.kt",
       "area_id": "diagnostics_and_export",
       "kind": "source",
-      "sha256": "2bb702108428c8b1311221d97db6ecd358c08bf9f097ecf40d7aa7f37b72e3a5",
-      "indexed_lines": 356
+      "sha256": "3b1a5948231bb9383246cb3a8447703704bb54a90a02a675c030926609eac3b7",
+      "indexed_lines": 364
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/diagnostics/IssueReportWorker.kt",
@@ -9414,8 +9414,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistSchedule.kt",
       "area_id": "github",
       "kind": "source",
-      "sha256": "cc1598874010251450b31564f961c8fdcb8f08b3f41228dec94754fa951a0ce6",
-      "indexed_lines": 541
+      "sha256": "64f1714a903311e56441c150954fa6a0c304af77e7b159cc662b4331db28471d",
+      "indexed_lines": 542
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubChecklistScope.kt",
@@ -25703,14 +25703,14 @@
       "path": "authentication/issue_report_app.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "7e521f893d5b0aa9d71eb1fc1e215455bd4af3096d752f52690dfbe8fd5f5dc6",
-      "indexed_lines": 159
+      "sha256": "9a80850653febf4a720970a676254b0907a957c4580c6de3022c4d3236605f97",
+      "indexed_lines": 163
     },
     {
       "path": "authentication/issue_report_diagnostics.py",
       "area_id": "authentication_service",
       "kind": "source",
-      "sha256": "bf29673d6b30f5f46dee3bb7850ec08e140f299d64aebeefb429b371a159714d",
+      "sha256": "be10338c7c671fc0c6cb9e41ba1693e9948c7bf5f22e7db87edae0f8b52a8324",
       "indexed_lines": 590
     },
     {

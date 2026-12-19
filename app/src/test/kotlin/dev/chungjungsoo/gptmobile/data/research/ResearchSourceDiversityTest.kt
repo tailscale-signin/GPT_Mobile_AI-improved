@@ -82,6 +82,27 @@ class ResearchSourceDiversityTest {
         assertEquals(duplicate, ranked.last())
     }
 
+    @Test fun fiveLevelsUseMetadataBeforeDeeperCaptureAnalysis() {
+        val unrelated = source("S1", "https://one.example/a", "The report documents market prices and financial transactions.")
+        val relevant = source("S2", "https://two.example/b", "Rainfall soil growth was measured across independent experimental plots.")
+        val questions = listOf(ResearchQuestion("Q1", "Rainfall soil growth"))
+        for (effort in IntelligenceEffort.entries) {
+            val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+                listOf(unrelated, relevant),
+                emptyList(),
+                questions,
+                setOf("Q1"),
+                false,
+                "Investigate rainfall",
+                effort,
+                2026
+            )
+            val expected = if (effort == IntelligenceEffort.INSTANT || effort == IntelligenceEffort.FAST) unrelated else relevant
+            assertEquals(effort.name, expected, ranked.first())
+            assertEquals(2, ranked.size)
+        }
+    }
+
     @Test fun lightlyEditedSyndicationRanksBelowDistinctCapturedEvidence() {
         val original = source("S1", "https://one.example/original")
         val mirror = source("S2", "https://mirror.example/copy", article.replaceFirst("experimental", "experimental revised"))

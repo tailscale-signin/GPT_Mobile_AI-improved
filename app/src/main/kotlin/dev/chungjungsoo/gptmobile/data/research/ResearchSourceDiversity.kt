@@ -87,8 +87,22 @@ internal object ResearchSourceDiversity {
         if (effort == null) return prioritize(candidates, observed, preferPrimary)
         val readable = observed.filter { it.readable }
         val knownWorks = readable.flatMap(::workAliases).toHashSet()
-        val knownTerms = readable.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
-        val knownPhrases = readable.flatMap { phraseKeys(it.passage) }.toHashSet()
+        // Cheap levels rank discovery metadata. Deeper levels inspect bounded
+        // captures and reserve phrase comparison for likely repetitive material.
+        val captureLimit = when (effort) {
+            IntelligenceEffort.INSTANT, IntelligenceEffort.FAST -> 0
+            IntelligenceEffort.BALANCED -> 20
+            IntelligenceEffort.DEEP -> 45
+            IntelligenceEffort.PRO -> 100
+        }
+        val analyzed = readable.takeLast(captureLimit)
+        val knownTerms = if (captureLimit == 0) {
+            readable.takeLast(100).flatMap { researchTerms(it.title) }.toHashSet()
+        } else {
+            analyzed.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
+        }
+        val comparePhrases = effort == IntelligenceEffort.DEEP || effort == IntelligenceEffort.PRO
+        val knownPhrases = if (comparePhrases) analyzed.flatMap { phraseKeys(it.passage) }.toHashSet() else emptySet()
         val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
         val gapTerms = questions.filter { it.id in missingQuestionIds }.flatMap { researchTerms(it.text) }.toSet()
         val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
@@ -96,12 +110,13 @@ internal object ResearchSourceDiversity {
         fun overlap(terms: Set<String>, target: Set<String>): Double =
             if (target.isEmpty()) 0.0 else terms.count { it in target }.toDouble() / target.size
         fun score(source: ResearchSource): Double {
-            val terms = researchTerms((source.title + " " + source.url + " " + source.passage.take(6000)).take(8000))
+            val capture = if (captureLimit > 0) source.passage.take(6000) else ""
+            val terms = researchTerms((source.title + " " + source.url + " " + capture).take(8000))
             val relevant = overlap(terms, questionTerms)
             val duplicate = workAliases(source).any(knownWorks::contains)
             // Shared word order catches lightly edited syndicated copies while
             // retaining each capture for verification and citation.
-            val phrases = if (source.readable) phraseKeys(source.passage) else emptySet()
+            val phrases = if (comparePhrases && source.readable) phraseKeys(source.passage) else emptySet()
             val phraseOverlap = if (phrases.size >= 24 && knownPhrases.isNotEmpty()) {
                 phrases.count { it in knownPhrases }.toDouble() / phrases.size
             } else {

@@ -37,7 +37,7 @@ class ResearchEffortAllocationTest {
     }
 
     @Test fun everyEffortDrainsRequiredReadersWithoutExceedingItsAdmittedParallelism() = runBlocking {
-        val expectedReaders = listOf(1, 1, 2, 4, 6)
+        val expectedReaders = listOf(1, 2, 4, 6, 6)
         for ((index, effort) in IntelligenceEffort.entries.withIndex()) {
             val allocation = ResearchEffortAllocation.forEffort(effort, 6)
             val active = AtomicInteger()
@@ -56,6 +56,14 @@ class ResearchEffortAllocationTest {
             assertEquals(expectedReaders[index], peak.get())
             assertEquals(0, active.get())
         }
+    }
+
+    @Test fun guidanceScalesWithoutPromisingHardwareOrSourceQuotas() {
+        val guidance = IntelligenceEffort.entries.map(ResearchIntelligenceGuidance::forEffort)
+        assertEquals(listOf(1, 2, 4, 6, 8), guidance.map { it.readers })
+        assertEquals(listOf(3, 6, 10, 15, 20), guidance.map { it.firstOutputTargetSeconds })
+        assertEquals(40..100, guidance.last().suggestedSources)
+        assertEquals(6, ResearchEffortAllocation.forEffort(IntelligenceEffort.PRO, 6).readerConcurrency)
     }
 
     @Test fun explicitConcurrencyCeilingsAndLegacyUnsetBehaviorRemainAuthoritative() {

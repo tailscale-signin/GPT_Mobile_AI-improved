@@ -1,5 +1,6 @@
 package dev.chungjungsoo.gptmobile.data.research
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,6 +60,40 @@ class ResearchSourceDiversityTest {
         val ranked = ResearchSourceDiversity.prioritize(listOf(duplicate, samePublisher, novel), listOf(observed))
         assertEquals(listOf(novel, samePublisher, duplicate), ranked)
         assertEquals(3, ranked.toSet().size)
+    }
+
+    @Test fun questionRankingPrefersMissingRelevantEvidenceAndRetainsAllLeads() {
+        val known = source("S1", "https://one.example/a", doi = "10.1234/original")
+        val duplicate = source("S2", "https://mirror.example/a", doi = "10.1234/original").copy(title = "Rainfall soil growth")
+        val unrelated = source("S3", "https://other.example/a").copy(title = "Financial market prices", passage = "", status = "Discovered", retrievalQuality = "LEAD")
+        val gap = source("S4", "https://new.example/a").copy(title = "Rainfall soil growth", passage = "", status = "Discovered", retrievalQuality = "LEAD", publicationType = "original research")
+        val ranked = ResearchSourceDiversity.prioritizeForQuestions(
+            listOf(duplicate, unrelated, gap), listOf(known),
+            listOf(ResearchQuestion("Q1", "Rainfall soil growth")), setOf("Q1"),
+            true, "Research rainfall", IntelligenceEffort.PRO, 2026
+        )
+        assertEquals(gap, ranked.first())
+        assertEquals(setOf(duplicate, unrelated, gap), ranked.toSet())
+        assertEquals(duplicate, ranked.last())
+    }
+
+    @Test fun historicalRankingUsesRequestedYearAndLegacyOrderingIsPreserved() {
+        val older = source("S1", "https://one.example/a").copy(publicationYear = 1890)
+        val recent = source("S2", "https://two.example/b").copy(publicationYear = 2025)
+        val questions = listOf(ResearchQuestion("Q1", "Field observations"))
+        val candidates = listOf(recent, older)
+        assertEquals(older, ResearchSourceDiversity.prioritizeForQuestions(candidates, emptyList(), questions, emptySet(), false, "History in 1890", IntelligenceEffort.DEEP, 2026).first())
+        assertEquals(candidates, ResearchSourceDiversity.prioritizeForQuestions(candidates, emptyList(), questions, emptySet(), false, "History", null, 2026))
+    }
+
+    @Test fun gapRecoveryPrioritizesMissingQuestionsAndDoesNotRepeatQueries() {
+        val questions = listOf(ResearchQuestion("Q1", "Rainfall effects"), ResearchQuestion("Q2", "Soil composition"))
+        val conflict = ResearchClaim("Claim", "S1", "Quote", verdict = "Contradicted", questionId = "Q2", exactQuoteVerified = true)
+        val previous = listOf("soil composition contradictory evidence")
+        val queries = researchGapQueries(questions, setOf("Q2"), listOf(conflict), previous)
+        assertEquals("Soil composition primary sources", queries.first())
+        assertEquals(2, queries.size)
+        assertTrue(researchGapQueries(emptyList(), emptySet(), emptyList(), emptyList()).isEmpty())
     }
 
     @Test fun changingAnImmutableCaptureRecomputesSyndicationWithoutChangingTheOriginal() {

@@ -1,5 +1,23 @@
 package dev.chungjungsoo.gptmobile.data.agent
 
+/** Adaptive guidance for a fresh research run. Explicit limits and grants remain authoritative. */
+internal data class ResearchIntelligenceGuidance(
+    val suggestedSources: IntRange,
+    val readers: Int,
+    val gapPasses: Int,
+    val firstOutputTargetSeconds: Int
+) {
+    companion object {
+        fun forEffort(effort: IntelligenceEffort): ResearchIntelligenceGuidance = when (effort) {
+            IntelligenceEffort.INSTANT -> ResearchIntelligenceGuidance(1..3, 1, 0, 3)
+            IntelligenceEffort.FAST -> ResearchIntelligenceGuidance(3..8, 2, 1, 6)
+            IntelligenceEffort.BALANCED -> ResearchIntelligenceGuidance(8..20, 4, 2, 10)
+            IntelligenceEffort.DEEP -> ResearchIntelligenceGuidance(20..45, 6, 4, 15)
+            IntelligenceEffort.PRO -> ResearchIntelligenceGuidance(40..100, 8, 8, 20)
+        }
+    }
+}
+
 /** Optional assistance only. Source goals, required analysis and hard limits belong to the accepted plan. */
 internal data class ResearchEffortAllocation(
     val readerConcurrency: Int,
@@ -8,17 +26,10 @@ internal data class ResearchEffortAllocation(
     companion object {
         fun forEffort(effort: IntelligenceEffort?, configuredConcurrency: Int): ResearchEffortAllocation {
             require(configuredConcurrency in 1..6)
-            val gapCalls = when (effort) {
-                IntelligenceEffort.INSTANT -> 0
-                IntelligenceEffort.FAST -> 1
-                IntelligenceEffort.BALANCED -> 2
-                IntelligenceEffort.DEEP -> 4
-                IntelligenceEffort.PRO -> 8
-                null -> null
-            }
-            // One reader always remains available for required work. Extra lanes
-            // are optional and cannot exceed the original acquisition settings.
-            val readers = effort?.let { minOf(configuredConcurrency, 1 + it.optionalSpecialists) } ?: configuredConcurrency
+            val guidance = effort?.let(ResearchIntelligenceGuidance::forEffort)
+            val gapCalls = guidance?.gapPasses
+            // Accepted acquisition ceilings remain authoritative.
+            val readers = guidance?.let { minOf(configuredConcurrency, it.readers) } ?: configuredConcurrency
             return ResearchEffortAllocation(readers, gapCalls)
         }
     }

@@ -1,6 +1,8 @@
 package dev.chungjungsoo.gptmobile.presentation.ui.chat
 
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity
+import dev.chungjungsoo.gptmobile.data.research.assessResearchCoverage
 import dev.chungjungsoo.gptmobile.data.research.ResearchVerificationState
 import dev.chungjungsoo.gptmobile.data.research.capturedResearchVersion
 import dev.chungjungsoo.gptmobile.data.research.researchClaimMatchesCapture
@@ -49,4 +51,36 @@ internal fun researchFailureAction(reason: String?): String? {
         code.contains("PRESENTATION") -> "The report is saved and is waiting to appear in this conversation."
         else -> "Research needs attention. Review the retained activity and available recovery action."
     }
+}
+
+/** Coverage is based on accepted question and capture receipts, never model estimates. */
+internal data class ResearchEvidenceOverview(
+    val distinctWorks: Int,
+    val duplicateCaptures: Int,
+    val unread: Int,
+    val supportedFindings: Int,
+    val contradictedFindings: Int,
+    val coveredQuestions: Int,
+    val totalQuestions: Int,
+    val latestFinding: String?
+)
+
+internal fun researchEvidenceOverview(snapshot: ResearchSnapshot): ResearchEvidenceOverview {
+    val diversity = ResearchSourceDiversity.observe(snapshot.sources)
+    val coverage = assessResearchCoverage(snapshot.questionPlan, snapshot.claims, snapshot.sources)
+    val supported = coverage.relevantClaims.distinctBy { it.text.trim().lowercase() }
+    val contradicted = snapshot.claims.filter { claim ->
+        claim.verdict == "Contradicted" && claim.exactQuoteVerified && claim.reviewInvocationId.isNotBlank() &&
+            snapshot.sources.any { it.readable && researchClaimMatchesCapture(claim, it) && claim.quote.isNotBlank() && claim.quote in it.passage && claim.reviewedSourceVersion == capturedResearchVersion(it) }
+    }.distinctBy { it.text.trim().lowercase() }
+    return ResearchEvidenceOverview(
+        diversity.distinctEvidenceCount,
+        (diversity.captureCount - diversity.distinctEvidenceCount).coerceAtLeast(0),
+        snapshot.sources.count { !it.readable },
+        supported.size,
+        contradicted.size,
+        coverage.coveredQuestionIds.size,
+        snapshot.questionPlan.size,
+        supported.lastOrNull()?.text?.take(400)
+    )
 }

@@ -71,6 +71,7 @@ internal class AndroidResearchWorkflow(
     private val plan = dev.chungjungsoo.gptmobile.data.model.effectiveResearchPlan(config.deepResearch)
     private var options = plan.settings.copy(maxPages = plan.sourceGoal)
     private var effortAllocation = plan.allocation(null)
+    private var acceptedResearchEffort: dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort? = null
     private var readerClaimLimit = Int.MAX_VALUE
     private var rootRuntime: dev.chungjungsoo.gptmobile.data.research.ResearchRootRuntime? = null
 
@@ -276,11 +277,12 @@ internal class AndroidResearchWorkflow(
         // The ledger is owned by the accepted research root. Restoring a task
         // cannot replace this bound policy with the current composer selection.
         check(acceptedEffort == null || budget.ledger != null) { "Accepted research effort requires its owned execution ledger" }
+        acceptedResearchEffort = acceptedEffort
         budget.ledger?.bindIntelligenceEffort(acceptedEffort)
         effortAllocation = plan.allocation(acceptedEffort)
         rootRuntime?.policy?.let { accepted ->
             effortAllocation = effortAllocation.copy(
-                readerConcurrency = accepted.acquisitionWorkers,
+                readerConcurrency = minOf(accepted.acquisitionWorkers, effortAllocation.readerConcurrency),
                 gapAnalysisCalls = when (accepted.strategy) {
                     dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.FAST -> 0
                     dev.chungjungsoo.gptmobile.data.model.RetrievalStrategy.DEEP -> maxOf(effortAllocation.gapAnalysisCalls ?: 0, 8)
@@ -513,10 +515,14 @@ internal class AndroidResearchWorkflow(
                         continue
                     }
                     if (nextQueries.isEmpty()) {
-                        if (assessment != null && (coverage().complete || read > 0)) break
-                        val remaining = coverage().missingQuestionIds.toSet()
-                        val objective = questions().filter { it.id in remaining }.ifEmpty { questions() }.joinToString(" ") { it.text }.ifBlank { task }
-                        nextQueries = listOf((objective.take(400) + " " + listOf("overview", "research", "evidence", "analysis", "results", "limitations", "review")[round % 7] + " " + (round / 7 + 1)).take(500))
+                        if (assessment != null && coverage().complete && read >= sourceTarget) break
+                        nextQueries = dev.chungjungsoo.gptmobile.data.research.researchGapQueries(
+                            questions(), coverage().missingQuestionIds, state.claims, queries
+                        )
+                        if (nextQueries.isEmpty()) {
+                            state = state.copy(notes = (state.notes + "No unused targeted recovery queries remain. Retained evidence is available for reporting.").distinct().take(20))
+                            break
+                        }
                     }
                     round = Math.incrementExact(round)
                     state = state.copy(round = round)
@@ -1073,7 +1079,9 @@ internal class AndroidResearchWorkflow(
             val preferPrimary = requirements.isNotEmpty() && requirements.none { requirement -> requirement.designs.any { it.uppercase() in setOf("SYSTEMATIC_REVIEW", "META_ANALYSIS") } }
             // Claim only readers that can start in this admitted wave. Queued
             // required sources stay discoverable instead of aging an unused lease.
-            val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritize(relevant, sources.values, preferPrimary)
+            val batch = dev.chungjungsoo.gptmobile.data.research.ResearchSourceDiversity.prioritizeForQuestions(
+                relevant, sources.values, questions(), coverage().missingQuestionIds, preferPrimary, state.task, acceptedResearchEffort
+            )
                 .distinctBy { runCatching { URI(it.url).host }.getOrNull() }.take(remaining)
             val claimed = batch.asSequence()
                 .filter { journal?.claimWork(it.equivalenceGroup.ifBlank { it.url }, (options.pageTimeoutSeconds * 2L + 5) * 1000) != false }

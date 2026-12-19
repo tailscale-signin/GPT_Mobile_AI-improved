@@ -1,5 +1,7 @@
 package dev.chungjungsoo.gptmobile.data.research
 
+import dev.chungjungsoo.gptmobile.data.agent.IntelligenceEffort
+import java.time.Year
 import java.util.Locale
 
 /** Distinct hosts are not proof of independent reporting. Keep captures; group only observed dependence. */
@@ -65,6 +67,57 @@ internal object ResearchSourceDiversity {
                 }
                 .thenBy { it.host.lowercase(Locale.ROOT).removePrefix("www.") in knownHosts }
         )
+    }
+
+    /**
+     * Rank leads using observable metadata and bounded lexical evidence. This is a
+     * retrieval heuristic, not a verification of novelty, quality or independence.
+     * Original captures and stable input order are retained.
+     */
+    fun prioritizeForQuestions(
+        candidates: List<ResearchSource>,
+        observed: Collection<ResearchSource>,
+        questions: List<ResearchQuestion>,
+        missingQuestionIds: Set<String>,
+        preferPrimary: Boolean,
+        task: String,
+        effort: IntelligenceEffort?,
+        currentYear: Int = Year.now().value
+    ): List<ResearchSource> {
+        if (effort == null) return prioritize(candidates, observed, preferPrimary)
+        val readable = observed.filter { it.readable }
+        val knownWorks = readable.flatMap(::workAliases).toHashSet()
+        val knownTerms = readable.flatMap { researchTerms(it.passage.take(6000)) }.toHashSet()
+        val questionTerms = questions.flatMap { researchTerms(it.text) }.toSet()
+        val gapTerms = questions.filter { it.id in missingQuestionIds }.flatMap { researchTerms(it.text) }.toSet()
+        val fresh = Regex("(?i)\\b(latest|current|today|recent|up[ -]to[ -]date|now)\\b").containsMatchIn(task)
+        val requestedYear = Regex("\\b(?:18|19|20)[0-9]{2}\\b").find(task)?.value?.toIntOrNull()
+        fun overlap(terms: Set<String>, target: Set<String>): Double =
+            if (target.isEmpty()) 0.0 else terms.count { it in target }.toDouble() / target.size
+        fun score(source: ResearchSource): Double {
+            val terms = researchTerms((source.title + " " + source.url + " " + source.passage.take(6000)).take(8000))
+            val relevant = overlap(terms, questionTerms)
+            val duplicate = workAliases(source).any(knownWorks::contains)
+            val novelty = if (duplicate || terms.isEmpty()) 0.0 else
+                if (knownTerms.isEmpty()) 1.0 else terms.count { it !in knownTerms }.toDouble() / terms.size
+            val quality = when {
+                source.isRetracted == true -> 0.0
+                source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY -> 1.0
+                source.reviewStatus.equals("peer_reviewed", true) -> 0.85
+                source.sourceRole() == ResearchSourceRole.DECLARED_SECONDARY -> 0.65
+                else -> 0.4
+            }
+            val gap = overlap(terms, gapTerms)
+            val freshness = when {
+                requestedYear != null -> source.publicationYear?.let { if (it == requestedYear) 1.0 else 0.0 } ?: 0.5
+                fresh -> source.publicationYear?.let { (1.0 - (currentYear - it).coerceAtLeast(0) / 10.0).coerceIn(0.0, 1.0) } ?: 0.5
+                else -> 0.5
+            }
+            val primaryBonus = if (preferPrimary && source.sourceRole() == ResearchSourceRole.DECLARED_PRIMARY) 0.05 else 0.0
+            return 0.30 * relevant + 0.25 * novelty + 0.20 * quality + 0.15 * gap + 0.10 * freshness +
+                primaryBonus - (if (duplicate) 1.0 else 0.0) - (if (source.isRetracted == true) 1.0 else 0.0)
+        }
+        return candidates.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }
     }
 
     internal fun workAliases(source: ResearchSource): Set<String> = buildSet {

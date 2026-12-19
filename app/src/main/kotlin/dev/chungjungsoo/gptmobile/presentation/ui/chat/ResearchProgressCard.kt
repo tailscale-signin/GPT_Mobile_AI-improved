@@ -53,6 +53,7 @@ internal fun ResearchProgressCard(
     paused: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var showWorkflow by remember { mutableStateOf(false) }
     val activeSessions = sessions.filter { it.runId in activeRunIds && !it.snapshot.complete }
     val latest = (activeSessions.ifEmpty { sessions }).maxByOrNull { it.snapshot.updatedAt } ?: return
     val snapshot = latest.snapshot
@@ -88,6 +89,7 @@ internal fun ResearchProgressCard(
                 if (active && !paused) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
             Text(counts.summary, style = MaterialTheme.typography.bodySmall)
+            if (collecting) ResearchFindingPreview(snapshot)
             if (active && !paused) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (debugMode) ResearchProfileStatisticsPanel(profileStatistics, profileNames)
             dev.chungjungsoo.gptmobile.presentation.common.DetailsSection {
@@ -137,6 +139,7 @@ internal fun ResearchProgressCard(
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Description, contentDescription = null)
                     Text(androidx.compose.ui.res.stringResource(dev.chungjungsoo.gptmobile.R.string.audit_sources), modifier = Modifier.padding(start = 6.dp))
                 }
+                androidx.compose.material3.TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
                 if (collecting && !paused) {
                     OutlinedButton(onClick = { activeSessions.forEach { stop(it.runId) } }) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Stop, contentDescription = null)
@@ -155,12 +158,13 @@ internal fun ResearchProgressCard(
         }
     }
     if (expanded) ResearchEvidenceDetails(sessions, debugMode) { expanded = false }
+    if (showWorkflow) ResearchEvidenceDetails(sessions, debugMode, initialTab = 3) { showWorkflow = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode: Boolean, onDismiss: () -> Unit) {
-    var detailTab by remember { mutableIntStateOf(1) }
+internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode: Boolean, initialTab: Int = 1, onDismiss: () -> Unit) {
+    var detailTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
     var filter by remember { mutableStateOf("") }
     val uri = LocalUriHandler.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -168,7 +172,7 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
             item { Text("Research", style = MaterialTheme.typography.titleLarge) }
             item {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Plan", "Sources", "Evidence", "Activity").forEachIndexed { index, label ->
+                    listOf("Plan", "Sources", "Insights", "Status").forEachIndexed { index, label ->
                         androidx.compose.material3.FilterChip(selected = detailTab == index, onClick = { detailTab = index }, label = { Text(label) })
                     }
                 }
@@ -183,6 +187,19 @@ internal fun ResearchEvidenceDetails(sessions: List<ResearchSession>, debugMode:
                         session.snapshot.questionPlan.forEach { question ->
                             Text(question.text, style = MaterialTheme.typography.bodyMedium)
                             if (question.evidenceNeeded.isNotBlank()) Text(question.evidenceNeeded, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (detailTab == 2) {
+                        val overview = remember(session.snapshot) { researchEvidenceOverview(session.snapshot) }
+                        Text("Evidence overview", style = MaterialTheme.typography.titleSmall)
+                        Text("${overview.distinctWorks} distinct evidence groups · ${overview.duplicateCaptures} duplicate captures · ${overview.unread} unread", style = MaterialTheme.typography.bodySmall)
+                        Text("${overview.supportedFindings} supported findings · ${overview.contradictedFindings} contradicted findings", style = MaterialTheme.typography.bodySmall)
+                        if (overview.totalQuestions > 0) {
+                            Text("${overview.coveredQuestions} of ${overview.totalQuestions} questions covered", style = MaterialTheme.typography.labelMedium)
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { overview.coveredQuestions.toFloat() / overview.totalQuestions },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                     if (detailTab == 3) {

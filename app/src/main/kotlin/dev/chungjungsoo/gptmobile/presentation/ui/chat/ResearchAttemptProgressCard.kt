@@ -45,6 +45,7 @@ internal fun ResearchAttemptProgressCard(
     val presentation = remember(execution) { researchProgressPresentation(execution) }
     val history = remember(execution) { researchActivityHistory(execution) }
     var showSources by rememberSaveable(execution.accepted.taskId) { mutableStateOf(false) }
+    var showWorkflow by rememberSaveable(execution.accepted.taskId) { mutableStateOf(false) }
     val canRetry = (attempt.state.terminal && attempt.state != ResearchAttemptState.COMPLETED) || attempt.state == ResearchAttemptState.BLOCKED_CONFIGURATION
     val needsReconciliation = attempt.nextAction == ResearchNextAction.RECONCILE_REQUESTS
     Card(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -55,6 +56,7 @@ internal fun ResearchAttemptProgressCard(
             latestSnapshot?.let { latest ->
                 val collected = latest.copy(sources = sourceSessions.flatMap { it.snapshot.sources }, claims = sourceSessions.flatMap { it.snapshot.claims })
                 Text(researchProgressCounts(collected).summary, style = MaterialTheme.typography.bodySmall)
+                if (!attempt.state.terminal) ResearchFindingPreview(collected)
                 TextButton(onClick = { showSources = true }) { Text("View sources and evidence") }
             }
             val acceptedPolicy = remember(execution.accepted.researchIntelligencePolicyJson) {
@@ -77,7 +79,7 @@ internal fun ResearchAttemptProgressCard(
             if (needsReconciliation) {
                 OutlinedButton(onClick = onReviewInterruptedRequests) { Text("Review interrupted requests") }
             }
-            if (history.isNotEmpty()) {
+            if (debugMode && history.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("research_activity_receipts")) {
                     history.forEach { receipt ->
                         Text(
@@ -93,6 +95,7 @@ internal fun ResearchAttemptProgressCard(
                 TextButton(onClick = onReviewScope, modifier = Modifier.testTag("research_review_scope")) { Text("Narrow research questions") }
             }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { showWorkflow = true }) { Text("Workflow") }
                 if (!attempt.state.terminal && !paused && onPause != null) OutlinedButton(onClick = onPause) { Text("Pause") }
                 if (paused && onResume != null) OutlinedButton(onClick = onResume) { Text("Resume") }
                 if (!attempt.state.terminal && !paused && onFinishNow != null) OutlinedButton(onClick = onFinishNow) { Text("Finish now") }
@@ -106,4 +109,18 @@ internal fun ResearchAttemptProgressCard(
         }
     }
     if (showSources) ResearchEvidenceDetails(sourceSessions, debugMode) { showSources = false }
+    if (showWorkflow) ResearchEvidenceDetails(sourceSessions, debugMode, initialTab = 3) { showWorkflow = false }
+}
+
+/** Uses the same summary renderer as the standard chat activity feed. */
+@Composable
+internal fun ResearchFindingPreview(snapshot: dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot) {
+    val overview = remember(snapshot.sources, snapshot.claims, snapshot.questionPlan) { researchEvidenceOverview(snapshot) }
+    val finding = overview.latestFinding ?: return
+    PublicActivitySummary(
+        text = "Supported finding: $finding",
+        animateEntry = true,
+        lineIdentity = "research-finding:" + dev.chungjungsoo.gptmobile.data.research.researchHash(finding),
+        sourceOwned = false
+    )
 }

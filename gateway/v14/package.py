@@ -35,7 +35,7 @@ REQUIRED.update({'benchmarks/campaign.py', 'benchmarks/campaign_gateway.py', 'be
                  'benchmarks/campaign_assets/scenarios/github-intelligence-catalog.json', 'benchmarks/NATIVE_CAMPAIGNS.md',
                  'desktop/benchmark_campaigns.py', 'desktop/native/MainWindow.NativeProducts.cs',
                  'desktop/native/Core/NativeProductCampaignPresentation.cs'})
-REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/inference_capabilities.py'})
+REQUIRED.update({'v14/model_preparation.py', 'v14/model_preparation_routes.py', 'v14/model_preparation_states.py', 'v14/inference_capabilities.py'})
 REQUIRED.update({'v14/voice.py', 'v14/voice_process.py', 'voice_worker.py', 'prepare_voice_pack.py', 'setup_voice_cuda.py', 'requirements-voice.txt'})
 
 REQUIRED.update({'desktop/repository_validation.py', 'desktop/repository_validation_panel.py', 'desktop/engineering_setup.py', 'desktop/engineering_setup_panel.py', 'v14/validation_host.py'})

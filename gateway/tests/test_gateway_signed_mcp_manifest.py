@@ -40,7 +40,8 @@ class SignedManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'mcp.json'
             path.write_text(json.dumps({'mcpServers': {self.name: self.config}}), encoding='utf-8')
-            with patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
+            with patch.object(runtime, 'gateway_draining', False), \
+                    patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
                     patch.object(runtime, 'ALLOWED_MCP_SERVERS', {self.name}), patch.object(runtime, 'mcp_sessions', {}), \
                     patch.dict(runtime.mcp_tool_metadata), patch.object(runtime.gateway_catalogue, 'cache', {}):
                 try:
@@ -218,7 +219,8 @@ class SignedManifestTests(unittest.TestCase):
             def write():
                 path.write_text(json.dumps({'mcpServers': {self.name: self.config}}), encoding='utf-8')
             write()
-            with patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
+            with patch.object(runtime, 'gateway_draining', False), \
+                    patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
                     patch.object(runtime, 'ALLOWED_MCP_SERVERS', {self.name}), patch.dict(runtime.mcp_tool_metadata):
                 def close_fixture():
                     with runtime.mcp_sessions_lock:
@@ -260,7 +262,8 @@ class SignedManifestTests(unittest.TestCase):
                 '--config', str(path), '--tools', str(root / 'tools'), '--key', str(root / 'key')]))
             self.assertEqual(self.public_key, result['public_key'])
             self.assertEqual(self.config[FIELD], result[FIELD])
-            with patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
+            with patch.object(runtime, 'gateway_draining', False), \
+                    patch.dict(os.environ, {KEY_ENV: self.public_key}), patch.object(runtime, 'MCP_CONFIG_PATH', path), \
                     patch.object(runtime, 'ALLOWED_MCP_SERVERS', {self.name}), patch.object(runtime, 'mcp_sessions', {}), \
                     patch.dict(runtime.mcp_tool_metadata), patch.object(runtime.gateway_catalogue, 'cache', {}):
                 session = runtime.get_mcp_session(self.name)

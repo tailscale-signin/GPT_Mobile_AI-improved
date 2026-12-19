@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "08ddb02c851043e658e463abaccfcc550baff04127390f10a4f358746faef394",
+  "source_digest": "f3ed38393d7abd872448a559e8744663e04240aff802801e93441b8d85ead2d5",
   "file_count": 4141,
-  "indexed_line_count": 738713,
+  "indexed_line_count": 738722,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -103,7 +103,7 @@
       "id": "network",
       "label": "Networking and readiness",
       "file_count": 128,
-      "indexed_line_count": 13580
+      "indexed_line_count": 13589
     },
     {
       "id": "github",
@@ -13572,8 +13572,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/BoundedResponseText.kt",
       "area_id": "network",
       "kind": "source",
-      "sha256": "d0267b991bc480d2b79f51b9bfcbb2fb3fc1f8fb5363ce5d214e7a57503c939f",
-      "indexed_lines": 20
+      "sha256": "4e87ca4464ada606e177ac40c5f88131156c65db10fff2d1fb8317af35795582",
+      "indexed_lines": 29
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/network/CapacityAdmissionEvidence.kt",

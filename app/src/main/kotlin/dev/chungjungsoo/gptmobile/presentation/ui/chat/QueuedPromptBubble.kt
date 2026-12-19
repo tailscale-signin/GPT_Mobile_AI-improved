@@ -155,7 +155,9 @@ internal fun QueueManagement(
     prompts: List<PendingPrompt>,
     onMove: (String, String) -> Unit,
     onPause: (String, Boolean) -> Unit,
-    onDelete: (List<String>) -> Unit
+    onDelete: (List<String>) -> Unit,
+    onMoveToEdge: (String, Boolean) -> Unit,
+    onSetPaused: (List<String>, Boolean) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
     var deleteIds by remember { mutableStateOf<List<String>?>(null) }
@@ -175,6 +177,11 @@ internal fun QueueManagement(
                     Row {
                         TextButton(onClick = { selected = prompts.filter { dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.canChange(it.id) }.map { it.id }.toSet() }) { Text("Select all") }
                         TextButton(onClick = { selected = emptySet() }) { Text("Deselect") }
+                    }
+                    val selectedRows = prompts.filter { it.id in selected && dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.canChange(it.id) }
+                    Row {
+                        TextButton(enabled = selectedRows.any { !it.paused }, onClick = { onSetPaused(selectedRows.map { it.id }, true) }) { Text("Pause selected") }
+                        TextButton(enabled = selectedRows.any { it.paused }, onClick = { onSetPaused(selectedRows.map { it.id }, false) }) { Text("Resume selected") }
                     }
                     prompts.forEachIndexed { index, prompt ->
                         val canChange = dev.chungjungsoo.gptmobile.data.queue.FollowUpProgressStore.canChange(prompt.id)
@@ -205,6 +212,16 @@ internal fun QueueManagement(
                                         Text(if (prompt.paused) "Resume" else "Pause")
                                     }
                                     TextButton(enabled = canChange, onClick = { deleteIds = listOf(prompt.id) }) { Text("Delete") }
+                                }
+                                Row {
+                                    TextButton(
+                                        enabled = canMove && index > 0 && QueueManagementPolicy.canMove(prompts[index - 1]),
+                                        onClick = { onMoveToEdge(prompt.id, true) }
+                                    ) { Text("Move to first") }
+                                    TextButton(
+                                        enabled = canMove && index < prompts.lastIndex && QueueManagementPolicy.canMove(prompts[index + 1]),
+                                        onClick = { onMoveToEdge(prompt.id, false) }
+                                    ) { Text("Move to last") }
                                 }
                             }
                         }

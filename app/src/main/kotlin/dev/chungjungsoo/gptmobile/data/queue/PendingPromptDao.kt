@@ -175,6 +175,30 @@ interface PendingPromptDao {
         return removed
     }
 
+    /** Pause or resume only the reviewed, locally owned rows in this chat. */
+    @Transaction
+    suspend fun setSelectedPaused(chatId: Int, ids: List<String>, paused: Boolean): List<PendingPrompt> {
+        val selected = ids.toSet()
+        val changed = forChat(chatId).filter {
+            it.id in selected && it.userMessageId == null && it.paused != paused && FollowUpProgressStore.canChange(it.id)
+        }
+        changed.forEach { pauseUnconsumed(it.id, paused) }
+        return changed
+    }
+
+    /** Move within the contiguous movable segment, preserving every other queue position. */
+    @Transaction
+    suspend fun moveToEdge(id: String, first: Boolean) {
+        val prompt = get(id) ?: return
+        val ordered = forChat(prompt.chatId).filter { it.userMessageId == null }
+        val reordered = QueueManagementPolicy.moveToEdge(ordered, id, first) ?: return
+        val positions = ordered.map { it.position }
+        if (positions.distinct().size != positions.size) return
+        reordered.forEachIndexed { index, row ->
+            if (row.position != positions[index]) reposition(row.id, positions[index])
+        }
+    }
+
     @Transaction
     suspend fun swap(first: String, second: String) {
         if (!FollowUpProgressStore.canChange(first) || !FollowUpProgressStore.canChange(second)) return
@@ -194,6 +218,19 @@ internal object QueueManagementPolicy {
     fun canMove(prompt: PendingPrompt): Boolean {
         if (prompt.userMessageId != null || !FollowUpProgressStore.canChange(prompt.id)) return false
         return runCatching { prompt.details().gatewayHandoff == null && prompt.details().recovery == null }.getOrDefault(false)
+    }
+
+    fun moveToEdge(ordered: List<PendingPrompt>, id: String, first: Boolean): List<PendingPrompt>? {
+        val index = ordered.indexOfFirst { it.id == id }
+        if (index < 0 || !canMove(ordered[index])) return null
+        var edge = index
+        val step = if (first) -1 else 1
+        while (edge + step in ordered.indices && canMove(ordered[edge + step])) edge += step
+        if (edge == index) return null
+        return ordered.toMutableList().apply {
+            val row = removeAt(index)
+            add(edge, row)
+        }
     }
 
     fun adjacent(ordered: List<PendingPrompt>, first: String, second: String): Boolean {

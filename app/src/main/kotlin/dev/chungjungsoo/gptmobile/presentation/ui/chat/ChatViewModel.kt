@@ -2146,6 +2146,25 @@ class ChatViewModel @Inject constructor(
     fun moveQueuedPrompt(id: String, otherId: String) {
         viewModelScope.launch { durablePromptQueue?.move(id, otherId) }
     }
+    fun moveQueuedPromptToEdge(id: String, first: Boolean) {
+        viewModelScope.launch { durablePromptQueue?.moveToEdge(id, first) }
+    }
+
+    fun setQueuedPromptsPaused(chatId: Int, ids: List<String>, paused: Boolean) {
+        viewModelScope.launch {
+            try {
+                val changed = durablePromptQueue?.setSelectedPaused(chatId, ids, paused) ?: 0
+                if (changed == 0 && ids.isNotEmpty()) {
+                    _attachmentNotice.value = "The selected messages could not be changed or already have that status."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _attachmentNotice.value = error.message ?: "Could not update the selected queue."
+            }
+        }
+    }
+
     fun clearQueuedPrompts(chatId: Int, ids: List<String>) {
         viewModelScope.launch {
             try {

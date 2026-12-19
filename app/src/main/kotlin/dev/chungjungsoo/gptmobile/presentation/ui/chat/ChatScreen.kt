@@ -1319,9 +1319,14 @@ private fun ChatScreenContent(
                 }
                 if (pendingPrompts.isNotEmpty()) {
                     item(key = "manage-pending-queue") {
-                        QueueManagement(pendingPrompts, chatViewModel::moveQueuedPrompt, chatViewModel::pauseQueuedPrompt) {
-                            chatViewModel.clearQueuedPrompts(chatRoom.id, it)
-                        }
+                        QueueManagement(
+                            prompts = pendingPrompts,
+                            onMove = chatViewModel::moveQueuedPrompt,
+                            onPause = chatViewModel::pauseQueuedPrompt,
+                            onDelete = { chatViewModel.clearQueuedPrompts(chatRoom.id, it) },
+                            onMoveToEdge = chatViewModel::moveQueuedPromptToEdge,
+                            onSetPaused = { ids, paused -> chatViewModel.setQueuedPromptsPaused(chatRoom.id, ids, paused) }
+                        )
                     }
                 }
                 items(pendingPrompts.size, key = { "queued-${pendingPrompts[it].id}" }) { index ->

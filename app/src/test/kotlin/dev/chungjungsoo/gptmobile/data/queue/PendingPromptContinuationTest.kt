@@ -102,6 +102,38 @@ class PendingPromptContinuationTest {
         assertEquals(42, rows.getValue("sent").userMessageId)
     }
 
+    @Test fun bulkPauseOnlyChangesSelectedPendingRowsInTheSameChat() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("first", 7, "First", "{}", 0))
+        dao.enqueue(PendingPrompt("second", 7, "Second", "{}", 0))
+        dao.enqueue(PendingPrompt("other", 8, "Other", "{}", 0))
+        rows["sent"] = PendingPrompt("sent", 7, "Sent", "{}", 20, userMessageId = 42)
+        assertEquals(listOf("first"), dao.setSelectedPaused(7, listOf("first", "first", "other", "sent"), true).map { it.id })
+        assertTrue(rows.getValue("first").paused)
+        assertFalse(rows.getValue("second").paused)
+        assertFalse(rows.getValue("other").paused)
+        assertEquals(listOf("first"), dao.setSelectedPaused(7, listOf("first"), false).map { it.id })
+        assertFalse(rows.getValue("first").paused)
+    }
+
+    @Test fun movingToEdgePreservesOtherChatsAndStopsAtRecoveryBarriers() = runBlocking {
+        val rows = linkedMapOf<String, PendingPrompt>()
+        val dao = MemoryDao(rows)
+        dao.enqueue(PendingPrompt("first", 7, "First", "{}", 0))
+        dao.enqueue(PendingPrompt("other", 8, "Other", "{}", 0))
+        dao.enqueue(PendingPrompt("barrier", 7, "Recovery", "invalid", 0))
+        dao.enqueue(PendingPrompt("second", 7, "Second", "{}", 0))
+        dao.enqueue(PendingPrompt("third", 7, "Third", "{}", 0))
+        dao.moveToEdge("third", true)
+        assertEquals(listOf("first", "barrier", "third", "second"), dao.forChat(7).map { it.id })
+        assertEquals(2L, rows.getValue("other").position)
+        dao.moveToEdge("third", false)
+        assertEquals(listOf("first", "barrier", "second", "third"), dao.forChat(7).map { it.id })
+        dao.moveToEdge("barrier", true)
+        assertEquals(listOf("first", "barrier", "second", "third"), dao.forChat(7).map { it.id })
+    }
+
     @Test fun queueReorderingProtectsRecoveryAndMalformedPayloads() {
         val prompt = PendingPrompt("a", 7, "Message", "{}", 1)
         assertTrue(QueueManagementPolicy.canMove(prompt))

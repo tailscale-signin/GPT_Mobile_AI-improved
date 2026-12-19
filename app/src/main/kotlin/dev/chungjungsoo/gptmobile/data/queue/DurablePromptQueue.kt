@@ -844,6 +844,18 @@ class DurablePromptQueue @Inject constructor(
         return removed.size
     }
 
+    suspend fun setSelectedPaused(chatId: Int, ids: List<String>, paused: Boolean): Int {
+        val changed = dao.setSelectedPaused(chatId, ids, paused)
+        if (paused) changed.forEach { cancelPreparation(it) }
+        if (changed.isNotEmpty()) wake()
+        return changed.size
+    }
+
+    suspend fun moveToEdge(id: String, first: Boolean) {
+        dao.moveToEdge(id, first)
+        wake()
+    }
+
     suspend fun move(id: String, otherId: String) = dao.swap(id, otherId)
     fun pausedProfiles(chatId: Int): Set<String> = preferences.getStringSet("paused_$chatId", emptySet()).orEmpty().toSet()
     fun setPausedProfiles(chatId: Int, uids: Set<String>) {

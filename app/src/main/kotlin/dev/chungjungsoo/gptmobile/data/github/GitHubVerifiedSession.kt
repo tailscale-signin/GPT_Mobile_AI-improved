@@ -3163,8 +3163,10 @@ internal class GitHubVerifiedSession(
             // An unchanged plan establishes identity, but elapsed time can still
             // expire mutable observations while the process was stopped.
             val stillValid = withContext(computationDispatcher) {
-                GitHubEvidencePolicy.canReuseExtractionBatch(validated, receipts, now(), epoch, task)
+                GitHubEvidencePolicy.canReuseExtractionForRefresh(validated, receipts, now(), epoch, task)
             }
+            // Publication rechecks every claim and schedules authorized stale reads.
+            // Reusing extraction never marks an expired observation as verified.
             if (stillValid) completed[index] = validated
         }
         fun completedCount() = completed.count { it != null }

@@ -216,6 +216,26 @@ internal object GitHubEvidencePolicy {
         return assertions.isNotEmpty() && assertions.all { it.string("status") in allowed }
     }
 
+    /**
+     * Saved extraction is a claim proposal, not proof of current state. A matching
+     * receipt that merely expired can be reverified and refreshed by the normal
+     * publication path without asking the model to extract the same claims again.
+     */
+    fun canReuseExtractionForRefresh(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String): Boolean {
+        val claims = answer["claims"] as? JsonArray ?: return false
+        if (claims.isEmpty()) return false
+        val checked = runCatching { render(answer, receipts, now, epoch, task).second["claims"] as? JsonArray }.getOrNull() ?: return false
+        if (checked.size != claims.size) return false
+        val allowed = if (informationalReview(task)) setOf("VERIFIED", "INFERRED", "HISTORICAL") else setOf("VERIFIED", "INFERRED")
+        val assertions = checked.filterIsInstance<JsonObject>().filterNot(::explicitlyUnmeasured)
+        fun acceptable(claim: JsonObject): Boolean =
+            claim.string("status") in allowed ||
+                claim.string("kind") in setOf("fact", "excerpt") &&
+                claim.string("status") == "STALE" &&
+                claim.string("reason") == "MUTABLE_EVIDENCE_EXPIRED_OR_REVISION_CHANGED"
+        return assertions.isNotEmpty() && assertions.all(::acceptable)
+    }
+
     fun render(answer: JsonObject, receipts: Map<String, JsonObject>, now: Long, epoch: Long, task: String = "", tools: List<dev.chungjungsoo.gptmobile.data.agent.AgentToolDefinition> = emptyList(), remainingToolCalls: Int? = null, stageBudget: JsonObject? = null, acceptedContract: JsonObject? = null, fixturePreflight: JsonObject? = null, issueWork: GitHubIssueRemediation.Context? = null, executionPlan: JsonObject? = null, includeRemainingWork: Boolean = true): Pair<String, JsonObject> {
         val claims = answer["claims"] as? JsonArray ?: error("Missing claim-level evidence response")
         // A large accepted task can contain more than 128 supported claims. Bound the

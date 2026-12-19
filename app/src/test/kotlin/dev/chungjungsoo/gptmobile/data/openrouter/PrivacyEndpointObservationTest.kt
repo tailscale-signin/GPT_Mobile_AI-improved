@@ -34,6 +34,16 @@ class PrivacyEndpointObservationTest {
         assertNull(PrivacyEndpointObservation.evaluate(rows, "openrouter/auto", OpenRouterProviderRouting(zdr = true)))
     }
 
+    @Test fun missingModelDefersToProviderWhileObservedPolicyExclusionsStillBlock() {
+        val missing = PrivacyEndpointObservation.evaluate(rows, "missing/model", OpenRouterProviderRouting(zdr = true))
+        val excluded = PrivacyEndpointObservation.evaluate(rows, "private/model", OpenRouterProviderRouting(zdr = true, only = listOf("other")))
+        val eligible = PrivacyEndpointObservation.evaluate(rows, "private/model", OpenRouterProviderRouting(zdr = true))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(missing))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(null))
+        assertTrue(OpenRouterPrivacyPreflight.blocksAdmission(excluded))
+        assertFalse(OpenRouterPrivacyPreflight.blocksAdmission(eligible))
+    }
+
     @Test fun emptyCatalogIsUnknownAndStaleNegativeIsRefreshedAtMostOncePerInterval() {
         assertNull(PrivacyEndpointObservation.evaluate(JsonArray(emptyList()), "private/model", OpenRouterProviderRouting(zdr = true)))
         assertFalse(OpenRouterPrivacyPreflight.shouldRefreshNegative(false, 29_999))

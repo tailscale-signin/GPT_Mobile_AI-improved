@@ -64,7 +64,10 @@ class OpenRouterPrivacyPreflight @Inject constructor(private val client: OpenRou
         val observation = catalog.rows?.let { PrivacyEndpointObservation.evaluate(it, selectedModel, policy) }
         val compatible = observation?.compatible
         AppLogRecorder.record("OpenRouter", "PRIVACY_PREFLIGHT · profileModel=$model · zdr=true · result=${compatible?.let { if (it) "AVAILABLE" else "INCOMPATIBLE" } ?: "UNKNOWN"} · policyUnchanged=true")
-        if (compatible == false) {
+        // A model absent from this metadata snapshot is inconclusive. The
+        // generation request still carries the unchanged ZDR and routing policy,
+        // so the provider makes the authoritative admission decision.
+        if (blocksAdmission(observation)) {
             throw PrivacyAdmissionException(
                 "POLICY_RESTRICTED: No endpoint for $model satisfies the selected zero-data-retention and provider restrictions. Choose a compatible model or provider in Settings; privacy protections were preserved.",
                 model,
@@ -76,6 +79,9 @@ class OpenRouterPrivacyPreflight @Inject constructor(private val client: OpenRou
     }
 
     companion object {
+        internal fun blocksAdmission(observation: PrivacyEndpointObservation?): Boolean =
+            observation != null && observation.modelEndpoints > 0 && !observation.compatible
+
         internal fun shouldRefreshNegative(compatible: Boolean?, ageMillis: Long): Boolean =
             compatible == false && ageMillis >= 30_000
 

@@ -557,6 +557,22 @@ class GitHubEvidencePolicyTest {
         }
     }
 
+    @Test fun expiredSavedClaimsCanBeReusedForRefreshWithoutCertifyingCurrentState() {
+        val task = "Report the current pull request title."
+        val claims = json("""{"claims":[{"kind":"fact","receipt_id":"pr","pointer":"/data/title","value":"Old title"}],"requirement_claims":{},"acceptance":{},"questions":[]}""")
+        val receipt = json("""{"tool":"github_pr","trusted":true,"success":true,"verification_eligible":true,"observed_at_ms":1000,"epoch":0,"result":{"data":{"number":42,"title":"Old title"}}}""")
+        val receipts = mapOf("pr" to receipt)
+        assertFalse(GitHubEvidencePolicy.canReuseExtractionBatch(claims, receipts, 200_000, 1, task))
+        assertTrue(GitHubEvidencePolicy.canReuseExtractionForRefresh(claims, receipts, 200_000, 1, task))
+        val report = GitHubEvidencePolicy.render(claims, receipts, 200_000, 1, task).second
+        assertEquals(JsonPrimitive(false), report["completion_verified"])
+        assertEquals(JsonPrimitive("STALE"), report.getValue("claims").jsonArray.first().jsonObject["status"])
+        val changed = mapOf("pr" to JsonObject(receipt + ("verification_eligible" to JsonPrimitive(false))))
+        assertFalse(GitHubEvidencePolicy.canReuseExtractionForRefresh(claims, changed, 200_000, 1, task))
+        val unknownTime = mapOf("pr" to JsonObject(receipt + ("observed_at_ms" to JsonPrimitive(0))))
+        assertFalse(GitHubEvidencePolicy.canReuseExtractionForRefresh(claims, unknownTime, 200_000, 1, task))
+    }
+
     @Test fun savedReviewLabelsOldPrAndCiFactsButOnlyRefreshesThemWhenCurrentStatusWasRequested() {
         val task = "Review the saved session capture and summarize its PR and CI observations."
         val currentTask = "Review the saved session capture and report current PR and CI status."

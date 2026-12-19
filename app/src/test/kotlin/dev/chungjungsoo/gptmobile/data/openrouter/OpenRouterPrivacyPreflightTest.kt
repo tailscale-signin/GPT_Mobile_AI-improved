@@ -35,7 +35,7 @@ class OpenRouterPrivacyPreflightTest {
 
     @Test fun incompatiblePrivacyMetadataKeepsItsTypedFailureAndCachesOnlyTheObservation() = runTest {
         val client = mockk<OpenRouterAccountClient>()
-        coEvery { client.objectResource(any(), any(), "endpoints/zdr") } returns Json.parseToJsonElement("""{"data":[{"model_id":"vendor/other","tag":"provider/secure"}]}""").jsonObject
+        coEvery { client.objectResource(any(), any(), "endpoints/zdr") } returns Json.parseToJsonElement("""{"data":[{"model_id":"vendor/model","tag":"other/secure"}]}""").jsonObject
         val preflight = OpenRouterPrivacyPreflight(client)
         val policy = OpenRouterProviderRouting(zdr = true, only = listOf("provider"))
         repeat(2) {
@@ -56,6 +56,16 @@ class OpenRouterPrivacyPreflightTest {
         coVerify(exactly = 1) { client.objectResource(any(), "fixture-credential", "endpoints/zdr") }
         assertEquals(true, policy.zdr)
         assertEquals(listOf("provider"), policy.only)
+    }
+
+    @Test fun missingModelDefersToProviderWithPrivacyPolicyUnchanged() = runTest {
+        val client = mockk<OpenRouterAccountClient>()
+        coEvery { client.objectResource(any(), any(), "endpoints/zdr") } returns Json.parseToJsonElement("""{"data":[{"model_id":"vendor/other","tag":"provider/secure"}]}""").jsonObject
+        val policy = OpenRouterProviderRouting(zdr = true, only = listOf("provider"))
+        OpenRouterPrivacyPreflight(client).check("https://openrouter.ai/api/v1", "fixture-credential", "vendor/model", policy)
+        assertEquals(true, policy.zdr)
+        assertEquals(listOf("provider"), policy.only)
+        coVerify(exactly = 1) { client.objectResource(any(), "fixture-credential", "endpoints/zdr") }
     }
 
     private val rows = Json.parseToJsonElement("""[{"model_id":"vendor/model","tag":"provider/secure"},{"model_id":"vendor/other","tag":"other"}]""") as JsonArray

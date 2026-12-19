@@ -38,9 +38,12 @@ class GitHubPrReadRecoveryTest {
         assertEquals(listOf(false, true), attempts)
         assertEquals(JsonPrimitive("HEAD_CHANGED_DURING_COLLECTION"), result["pr_context_refresh_reason"])
         val failure = GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
-        assertSame(failure, runCatching {
-            GitHubPrReadStage.readContext(json("""{"expected_head_sha":"old"}"""), 1) { throw failure }
-        }.exceptionOrNull())
+        assertSame(
+            failure,
+            runCatching {
+                GitHubPrReadStage.readContext(json("""{"expected_head_sha":"old"}"""), 1) { throw failure }
+            }.exceptionOrNull()
+        )
     }
 
     @Test fun pinnedReadsOldOffsetsAndOtherFailuresCannotMoveToANewRevision() = runBlocking {

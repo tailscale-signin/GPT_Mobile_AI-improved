@@ -1716,20 +1716,22 @@ class GitHubWorkspaceClientTest {
         val base = "c".repeat(40)
         var metadataReads = 0
         val checked = mutableListOf<String>()
-        val http = HttpClient(MockEngine { request ->
-            when (val path = request.url.encodedPath) {
-                "/repos/o/r/pulls/7" -> {
-                    metadataReads++
-                    val head = if (metadataReads == 1) old else fresh
-                    respond("""{"number":7,"state":"open","head":{"sha":"$head"},"base":{"sha":"$base"}}""")
+        val http = HttpClient(
+            MockEngine { request ->
+                when (val path = request.url.encodedPath) {
+                    "/repos/o/r/pulls/7" -> {
+                        metadataReads++
+                        val head = if (metadataReads == 1) old else fresh
+                        respond("""{"number":7,"state":"open","head":{"sha":"$head"},"base":{"sha":"$base"}}""")
+                    }
+                    "/repos/o/r/commits/$old/check-runs", "/repos/o/r/commits/$fresh/check-runs" -> {
+                        checked += path
+                        respond("""{"total_count":0,"check_runs":[]}""")
+                    }
+                    else -> error("Unexpected endpoint")
                 }
-                "/repos/o/r/commits/$old/check-runs", "/repos/o/r/commits/$fresh/check-runs" -> {
-                    checked += path
-                    respond("""{"total_count":0,"check_runs":[]}""")
-                }
-                else -> error("Unexpected endpoint")
             }
-        })
+        )
         try {
             val result = GitHubWorkspaceClient("token", http, conditionalReads = false).execute(
                 "pr_context",
@@ -1749,5 +1751,4 @@ class GitHubWorkspaceClientTest {
             http.close()
         }
     }
-
 }

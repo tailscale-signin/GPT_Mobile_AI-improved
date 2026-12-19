@@ -27,10 +27,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -544,8 +544,11 @@ class GitHubWorkspaceClient(
             "get_commit_status_summary" -> {
                 val target = requestUntracked("$root/commits/${segment(ref.ifBlank { required("ref") })}", HttpMethod.Get, null, false, forceLiveRead = true).jsonObject["sha"]!!.jsonPrimitive.content
                 if (!target.matches(Regex("[a-fA-F0-9]{40}")) ||
-                    ref.matches(Regex("[a-fA-F0-9]{40}")) && !target.equals(ref, ignoreCase = true)
-                ) GitHubApiContract.invalidField("commit.sha:matching_full_commit")
+                    ref.matches(Regex("[a-fA-F0-9]{40}")) &&
+                    !target.equals(ref, ignoreCase = true)
+                ) {
+                    GitHubApiContract.invalidField("commit.sha:matching_full_commit")
+                }
                 // The two independent feeds share the caller's validated page size.
                 // Retain that size with the immutable revision in every continuation.
                 val (checks, status) = collectGitHubCommitFeeds(
@@ -1246,7 +1249,10 @@ class GitHubWorkspaceClient(
                 val inventory = GitHubPinnedCheckInventory.collect(head, checkPage) { index ->
                     requestUntracked(
                         "$root/commits/${segment(head)}/check-runs?per_page=${GitHubPinnedCheckInventory.PAGE_SIZE}&page=$index",
-                        HttpMethod.Get, null, false, forceLiveRead = true
+                        HttpMethod.Get,
+                        null,
+                        false,
+                        forceLiveRead = true
                     ).jsonObject
                 }
                 val pageResult = inventory.requestedPage?.let { compactChecks(it, checkPage, GitHubPinnedCheckInventory.PAGE_SIZE) }
@@ -1366,19 +1372,24 @@ class GitHubWorkspaceClient(
         fun matchesHead(row: JsonObject): Boolean = (row["head_sha"] as? JsonPrimitive)?.contentOrNull == head
         suspend fun checkpoint(feed: String, page: Int, cursor: String? = null) {
             val key = GitHubRepositoryStateStore.digest("$root:$number:$head:$base:$feed")
-            repositoryState.write(executionScope, "pr-qualification:$key", buildJsonObject {
-                put("head_sha", head)
-                put("base_sha", base)
-                put("feed", feed)
-                put("next_page", page)
-                cursor?.let { put("cursor", it) }
-                put("observed_at_ms", System.currentTimeMillis())
-                put("resume_policy", "REVALIDATE_FROM_FIRST_PAGE")
-            })
+            repositoryState.write(
+                executionScope,
+                "pr-qualification:$key",
+                buildJsonObject {
+                    put("head_sha", head)
+                    put("base_sha", base)
+                    put("feed", feed)
+                    put("next_page", page)
+                    cursor?.let { put("cursor", it) }
+                    put("observed_at_ms", System.currentTimeMillis())
+                    put("resume_policy", "REVALIDATE_FROM_FIRST_PAGE")
+                }
+            )
         }
         suspend fun feed(field: String?, path: String, validate: (JsonObject) -> Boolean = { true }) =
             GitHubPrQualification.collect(
-                field, restPagination::fields,
+                field,
+                restPagination::fields,
                 { page -> live("$path${if ('?' in path) "&" else "?"}per_page=100&page=$page") },
                 validate,
                 { page -> checkpoint(path, page) }
@@ -1398,7 +1409,8 @@ class GitHubWorkspaceClient(
             val id = (run["id"] as? JsonPrimitive)?.longOrNull ?: continue
             val jobs = feed("jobs", "$root/actions/runs/$id/jobs?filter=latest", ::matchesHead)
             val path = (run["path"] as? JsonPrimitive)?.contentOrNull?.substringBefore('@')
-            val config = if (path != null && path.startsWith(".github/workflows/") &&
+            val config = if (path != null &&
+                path.startsWith(".github/workflows/") &&
                 path.split('/').all { it.isNotBlank() && it != "." && it != ".." } &&
                 path.matches(Regex("[A-Za-z0-9_./-]+\\.ya?ml"))
             ) {
@@ -1422,14 +1434,19 @@ class GitHubWorkspaceClient(
                 } catch (_: Exception) {
                     null
                 }
-            } else null
+            } else {
+                null
+            }
             diagnosticRuns += buildJsonObject {
                 put("run_id", id)
                 put("jobs_state", jobs.state)
-                put("job_outcomes", buildJsonObject {
-                    jobs.rows.groupingBy { (it["conclusion"] as? JsonPrimitive)?.contentOrNull ?: "unknown" }
-                        .eachCount().forEach { (key, count) -> put(key, count) }
-                }
+                put(
+                    "job_outcomes",
+                    buildJsonObject {
+                        jobs.rows.groupingBy { (it["conclusion"] as? JsonPrimitive)?.contentOrNull ?: "unknown" }
+                            .eachCount().forEach { (key, count) -> put(key, count) }
+                    }
+                )
                 put("configuration", config ?: JsonNull)
                 put("cause", "unverified")
             }
@@ -1481,35 +1498,46 @@ class GitHubWorkspaceClient(
             throw GitHubPrReadFailure(GitHubPrReadFailure.Reason.CONTEXT_CHANGED)
         }
         val branch = ((pr["base"] as? JsonObject)?.get("ref") as? JsonPrimitive)?.contentOrNull
-        val policy = if (branch != null) try {
-            val observation = GitHubInspection(restPagination::fields) { live(it) }.execute(
-                "branch_context",
-                root,
-                buildJsonObject { put("branch", branch) },
-                1,
-                ::graphQlInspection
-            )
-            val branchHead = (((observation["branch"] as? JsonObject)?.get("commit") as? JsonObject)?.get("sha"))
-            observation.takeIf { branchHead == JsonPrimitive(base) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
+        val policy = if (branch != null) {
+            try {
+                val observation = GitHubInspection(restPagination::fields) { live(it) }.execute(
+                    "branch_context",
+                    root,
+                    buildJsonObject { put("branch", branch) },
+                    1,
+                    ::graphQlInspection
+                )
+                val branchHead = (((observation["branch"] as? JsonObject)?.get("commit") as? JsonObject)?.get("sha"))
+                observation.takeIf { branchHead == JsonPrimitive(base) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        } else {
             null
-        } else null
+        }
         val expectedFiles = (pr["changed_files"] as? JsonPrimitive)?.intOrNull
         val verifiedFiles = if (files.state in setOf("complete", "empty") && expectedFiles != files.rows.size) {
             files.copy(state = "partial", reason = "COUNT_MISMATCH")
-        } else files
+        } else {
+            files
+        }
         val snapshot = GitHubPrQualification.report(
-            head, base,
+            head,
+            base,
             mapOf("checks" to checks, "statuses" to statuses, "workflows" to workflows, "reviews" to reviews, "files" to verifiedFiles),
-            policy, threadFeed, health
+            policy,
+            threadFeed,
+            health
         )
-        return JsonObject(snapshot + buildJsonObject {
-            put("skipped_workflow_diagnostics", skippedDiagnostics)
-            put("requested_reviewers", pr["requested_reviewers"] ?: JsonNull)
-            put("requested_teams", pr["requested_teams"] ?: JsonNull)
-        })
+        return JsonObject(
+            snapshot + buildJsonObject {
+                put("skipped_workflow_diagnostics", skippedDiagnostics)
+                put("requested_reviewers", pr["requested_reviewers"] ?: JsonNull)
+                put("requested_teams", pr["requested_teams"] ?: JsonNull)
+            }
+        )
     }
 
     private suspend fun pullRequestComments(root: String, number: Int, page: Int): JsonObject {

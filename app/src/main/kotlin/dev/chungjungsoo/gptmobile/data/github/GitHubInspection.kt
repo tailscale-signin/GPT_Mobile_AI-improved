@@ -358,39 +358,53 @@ internal class GitHubInspection(
         var details = get(path) as? JsonObject
         repeat(2) {
             val head = revision(details)
-            if (head == null) return buildJsonObject {
-                details?.let { put("branch", it) }
-                put("policy", buildJsonObject {
-                    put("required_checks_state", "UNKNOWN")
-                    put("required_checks_complete", false)
-                })
-                put("revision_state", "UNVERIFIED")
+            if (head == null) {
+                return buildJsonObject {
+                    details?.let { put("branch", it) }
+                    put(
+                        "policy",
+                        buildJsonObject {
+                            put("required_checks_state", "UNKNOWN")
+                            put("required_checks_complete", false)
+                        }
+                    )
+                    put("revision_state", "UNVERIFIED")
+                }
             }
             val protection = observed("$path/protection")
             val rules = observedRules("$root/rules/branches/$encoded")
             val classicAbsent = if (graphQl != null &&
                 GitHubStatusPolicyEvidence.completeRuleRows(rules) &&
                 (protection["policy_response_observation"] as? JsonObject)?.s("kind") == "EXPLICIT_BRANCH_NOT_PROTECTED"
-            ) confirmClassicAbsence(root.removePrefix("/repos/"), branch, details, graphQl) else false
+            ) {
+                confirmClassicAbsence(root.removePrefix("/repos/"), branch, details, graphQl)
+            } else {
+                false
+            }
             val after = get(path) as? JsonObject
-            if (revision(after) == head) return buildJsonObject {
-                put("branch", requireNotNull(after))
-                put("observed_head_sha", head)
-                put("revision_state", "MATCHED")
-                put("protection", protection)
-                put("rules", rules)
-                put("policy", branchPolicy(protection, rules, classicAbsent))
-                put("observed_at", System.currentTimeMillis())
+            if (revision(after) == head) {
+                return buildJsonObject {
+                    put("branch", requireNotNull(after))
+                    put("observed_head_sha", head)
+                    put("revision_state", "MATCHED")
+                    put("protection", protection)
+                    put("rules", rules)
+                    put("policy", branchPolicy(protection, rules, classicAbsent))
+                    put("observed_at", System.currentTimeMillis())
+                }
             }
             details = after
         }
         return buildJsonObject {
             details?.let { put("branch", it) }
             put("revision_state", "CHANGED_DURING_COLLECTION")
-            put("policy", buildJsonObject {
-                put("required_checks_state", "UNKNOWN")
-                put("required_checks_complete", false)
-            })
+            put(
+                "policy",
+                buildJsonObject {
+                    put("required_checks_state", "UNKNOWN")
+                    put("required_checks_complete", false)
+                }
+            )
         }
     }
 

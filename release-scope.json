@@ -743,6 +743,11 @@
     "Minified native memory smoke"
   ],
   "allowedPaths": [
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedCheckInventory.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrQualification.kt",
+    "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubStatusPolicyEvidence.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPinnedCheckInventoryTest.kt",
+    "app/src/test/kotlin/dev/chungjungsoo/gptmobile/data/github/GitHubPrQualificationTest.kt",
     "scripts/tests/test_github_session_audit_query.py",
     "docs/repairs/latest-pr-audit-recovery-2026-12-19.md",
     "docs/repairs/latest-pr-audit-recovery-2026-12-19-task.json",

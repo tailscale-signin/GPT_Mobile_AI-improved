@@ -18,14 +18,19 @@ class GitHubPinnedCheckInventoryTest {
 
     private fun page(number: Int, total: Int, sha: String = head, duplicate: Boolean = false): JsonObject = buildJsonObject {
         put("total_count", total)
-        put("check_runs", JsonArray(((number - 1) * 100 until minOf(number * 100, total)).map { index ->
-            buildJsonObject {
-                put("id", if (duplicate && number > 1) 1 else index + 1)
-                put("head_sha", sha)
-                put("status", "completed")
-                put("conclusion", "skipped")
-            }
-        }))
+        put(
+            "check_runs",
+            JsonArray(
+                ((number - 1) * 100 until minOf(number * 100, total)).map { index ->
+                    buildJsonObject {
+                        put("id", if (duplicate && number > 1) 1 else index + 1)
+                        put("head_sha", sha)
+                        put("status", "completed")
+                        put("conclusion", "skipped")
+                    }
+                }
+            )
+        )
     }
 
     @Test fun traversesAllPagesWithoutPromotingSkippedRuns() = runBlocking {
@@ -86,5 +91,4 @@ class GitHubPinnedCheckInventoryTest {
         assertFalse("protection" in result)
         assertFalse("rules" in result)
     }
-
 }

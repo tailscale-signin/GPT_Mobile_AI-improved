@@ -78,57 +78,84 @@ internal object GitHubPrQualification {
     fun report(head: String, base: String, feeds: Map<String, Feed>, policy: JsonObject?, threads: Feed, health: GitHubPullRequestHealth? = null): JsonObject = buildJsonObject {
         put("head_sha", head)
         put("base_sha", base)
-        put("feeds", buildJsonObject {
-            for ((name, feed) in feeds + ("review_threads" to threads)) {
-                put(name, buildJsonObject {
-                    put("state", feed.state)
-                    put("observed", feed.rows.size)
-                    feed.total?.let { put("total", it) }
-                    feed.nextPage?.let { put("next_page", it) }
-                    feed.reason?.let { put("reason", it) }
-                    // Keep the full collection count while bounding model-facing detail.
-                    val limit = 100
-                    put("details_omitted", maxOf(0, feed.rows.size - limit))
-                    put("rows", JsonArray(feed.rows.take(limit).map { row ->
-                        JsonObject(row.filterKeys { it in setOf(
-                            "id", "name", "context", "status", "conclusion", "state", "head_sha", "head_branch",
-                            "event", "workflow_id", "path", "app", "creator", "html_url", "details_url", "target_url",
-                            "created_at", "updated_at", "started_at", "completed_at", "submitted_at", "commit_id",
-                            "user", "filename", "sha", "isResolved", "isOutdated", "path"
-                        ) })
-                    }))
-                    if (name == "checks" || name == "statuses" || name == "workflows") {
-                        put("outcomes", buildJsonObject {
-                            feed.rows.groupingBy { row ->
-                                val field = when {
-                                    row["conclusion"] != null && row["conclusion"] != JsonNull -> "conclusion"
-                                    row["state"] != null -> "state"
-                                    else -> "status"
-                                }
-                                (row[field] as? JsonPrimitive)?.contentOrNull ?: "unknown"
-                            }.eachCount().forEach { (key, count) -> put(key, count) }
-                        })
-                    }
-                })
+        put(
+            "feeds",
+            buildJsonObject {
+                for ((name, feed) in feeds + ("review_threads" to threads)) {
+                    put(
+                        name,
+                        buildJsonObject {
+                            put("state", feed.state)
+                            put("observed", feed.rows.size)
+                            feed.total?.let { put("total", it) }
+                            feed.nextPage?.let { put("next_page", it) }
+                            feed.reason?.let { put("reason", it) }
+                            // Keep the full collection count while bounding model-facing detail.
+                            val limit = 100
+                            put("details_omitted", maxOf(0, feed.rows.size - limit))
+                            put(
+                                "rows",
+                                JsonArray(
+                                    feed.rows.take(limit).map { row ->
+                                        JsonObject(
+                                            row.filterKeys {
+                                                it in setOf(
+                                                    "id", "name", "context", "status", "conclusion", "state", "head_sha", "head_branch",
+                                                    "event", "workflow_id", "path", "app", "creator", "html_url", "details_url", "target_url",
+                                                    "created_at", "updated_at", "started_at", "completed_at", "submitted_at", "commit_id",
+                                                    "user", "filename", "sha", "isResolved", "isOutdated", "path"
+                                                )
+                                            }
+                                        )
+                                    }
+                                )
+                            )
+                            if (name == "checks" || name == "statuses" || name == "workflows") {
+                                put(
+                                    "outcomes",
+                                    buildJsonObject {
+                                        feed.rows.groupingBy { row ->
+                                            val field = when {
+                                                row["conclusion"] != null && row["conclusion"] != JsonNull -> "conclusion"
+                                                row["state"] != null -> "state"
+                                                else -> "status"
+                                            }
+                                            (row[field] as? JsonPrimitive)?.contentOrNull ?: "unknown"
+                                        }.eachCount().forEach { (key, count) -> put(key, count) }
+                                    }
+                                )
+                            }
+                        }
+                    )
+                }
             }
-        })
+        )
         policy?.let { put("branch_policy", it) }
         val policyKnown = ((policy?.get("policy") as? JsonObject)?.get("required_checks_complete")) == JsonPrimitive(true)
         val complete = (feeds.values + threads).all { it.state in setOf("complete", "empty") }
         put("inventory_complete", complete)
         val reviews = feeds["reviews"]
         val latest = linkedMapOf<String, JsonObject>()
-        reviews?.rows?.sortedWith(compareBy<JsonObject> {
-            (it["submitted_at"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        }.thenBy { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L })?.forEach { review ->
+        reviews?.rows?.sortedWith(
+            compareBy<JsonObject> {
+                (it["submitted_at"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            }.thenBy { (it["id"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L }
+        )?.forEach { review ->
             val user = ((review["user"] as? JsonObject)?.get("login") as? JsonPrimitive)?.contentOrNull
             val state = (review["state"] as? JsonPrimitive)?.contentOrNull
             if (user != null && state in setOf("APPROVED", "CHANGES_REQUESTED", "DISMISSED")) latest[user.lowercase()] = review
         }
-        put("latest_decisive_reviews", JsonArray(latest.values.map { review ->
-            JsonObject(review.filterKeys { it in setOf("id", "user", "state", "commit_id", "submitted_at") } +
-                ("on_selected_head" to JsonPrimitive(review["commit_id"] == JsonPrimitive(head))))
-        }))
+        put(
+            "latest_decisive_reviews",
+            JsonArray(
+                latest.values.map { review ->
+                    JsonObject(
+                        review.filterKeys { it in setOf("id", "user", "state", "commit_id", "submitted_at") } +
+                            ("on_selected_head" to JsonPrimitive(review["commit_id"] == JsonPrimitive(head)))
+                    )
+                }
+            )
+        )
         val unresolved = threads.rows.count { it["isResolved"] == JsonPrimitive(false) }
         val validThreadStates = threads.rows.all { it["isResolved"] in setOf(JsonPrimitive(true), JsonPrimitive(false)) }
         val exactHealth = health?.takeIf { it.headSha == head && it.baseSha == base }

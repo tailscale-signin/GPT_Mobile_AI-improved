@@ -52,15 +52,16 @@ class InstalledWindowsSmokeTest(unittest.TestCase):
                 self.fail(f'Unexpected process request: {command}')
             return subprocess.CompletedProcess(command, 0)
 
-        def close(found, message, first, second):
+        def close(root, *, timeout):
             nonlocal visible
-            self.assertEqual(handle, found)
-            self.assertEqual((0x0010, 0, 0), (message, first, second))
-            events['closed'].append(found)
+            self.assertEqual(self.root, root)
+            self.assertEqual(40, timeout)
+            if visible:
+                events['closed'].append(handle)
             visible = False
 
-        user.PostMessageW.side_effect = close
         with patch.object(setup_smoke.ctypes, 'WinDLL', return_value=user, create=True), \
+                patch('desktop.window_lifecycle.close_windows', side_effect=close), \
                 patch.object(setup_smoke.subprocess, 'run', side_effect=launch), \
                 patch.object(smoke_windows.time, 'monotonic', side_effect=lambda: self.clock), \
                 patch.object(smoke_windows.time, 'sleep', side_effect=self._sleep):
@@ -127,6 +128,14 @@ class InstalledWindowsSmokeTest(unittest.TestCase):
                 self.launch_installed()
         request.assert_called_once()
         self.assertEqual([502], events['closed'])
+
+    def test_installed_relaunch_stops_runtime_even_if_window_close_fails(self):
+        request = Mock(return_value={'id': 'accepted-stop', 'accepted': True})
+        with self.windows_adapter(), patch.object(smoke_windows, 'request', request), \
+                patch('desktop.window_lifecycle.close_windows', side_effect=RuntimeError('UI lock retained')):
+            with self.assertRaisesRegex(RuntimeError, 'UI lock retained'):
+                self.launch_installed()
+        request.assert_called_once()
 
 
 if __name__ == '__main__':

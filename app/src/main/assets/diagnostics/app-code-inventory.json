@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "aad8978fb41f981aa7b94814256d869a315c0d38e7debf924b8b15fc59d9d62d",
+  "source_digest": "38dae4a019fc4929aa1785df54ee405bd4aa600c1aa40bb2bb41c66eb0344318",
   "file_count": 4152,
   "indexed_line_count": 740886,
   "line_coverage_available": false,
@@ -26886,7 +26886,7 @@
       "path": "gateway/desktop/windows/setup_smoke.py",
       "area_id": "gateway_software",
       "kind": "source",
-      "sha256": "ae01aa775129a0e0da570ac3c6213a00c5fc9001b978dd34714c45ece2c168b9",
+      "sha256": "328d4331a7f7b35f094e6299ca6747a25633d9710e3854625479f2131f4f1156",
       "indexed_lines": 165
     },
     {

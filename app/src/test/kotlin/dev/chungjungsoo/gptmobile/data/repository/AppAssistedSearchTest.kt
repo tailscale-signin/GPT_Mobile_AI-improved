@@ -475,6 +475,22 @@ class AppAssistedSearchTest {
         assertTrue(AppAssistedSearch.compactEvidence(task, listOf(source), 1999).isNotEmpty())
     }
 
+    @Test fun compactLayoutFallbackRetainsTheOriginalAdmittedBudget() {
+        val url = "https://example.org/" + "x".repeat(1970)
+        val source = buildJsonObject {
+            put("title", "Orion launch")
+            put("url", url)
+            put("snippet", "Orion launch confirmed.")
+        }
+        val budget = 2200
+        assertEquals(0, AppAssistedSearch.compactEvidencePacket("Orion", listOf(source), budget).sourceCount)
+        assertEquals(0, AppAssistedSearch.compactEvidencePacket("Orion", listOf(source), 1999).sourceCount)
+        val packet = AppAssistedSearch.compactEvidence("Orion", listOf(source), budget)
+        assertTrue(packet.length <= budget)
+        assertTrue(packet.contains(url))
+        assertTrue(packet.contains("Orion launch confirmed."))
+    }
+
     @Test fun blankFetchedBodyRetainsPreviewAheadOfTitleOnlyDiscovery() {
         val discovery = buildJsonObject { put("url", "https://example.org/") }
         for (page in listOf(null, "", " \t\n")) {

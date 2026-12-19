@@ -25,6 +25,7 @@ import dev.chungjungsoo.gptmobile.data.research.researchTerms
 import dev.chungjungsoo.gptmobile.data.research.rows
 import dev.chungjungsoo.gptmobile.data.research.strings
 import dev.chungjungsoo.gptmobile.data.research.text
+import dev.chungjungsoo.gptmobile.data.research.unusedResearchQueries
 import dev.chungjungsoo.gptmobile.data.research.validatedResearchClaims
 import dev.chungjungsoo.gptmobile.data.research.withFreshEvidence
 import java.net.URI
@@ -119,14 +120,16 @@ internal class AndroidResearchWorkflow(
         }
 
     private fun acquisitionSatisfied(): Boolean {
-        val scope = automaticScope() ?: return collectionGoalReached() && coverage().complete
-        return collectionWorkCount() >= sourceTarget ||
-            scope.desiredCoverageMet(
-                questions(),
-                state.claims,
-                sources.values.toList(),
-                rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT
-            )
+        // Page admission already stops at the source target. More searches cannot
+        // yield readable evidence at that point; unfinished review stays separate.
+        if (collectionWorkCount() >= sourceTarget) return true
+        val scope = automaticScope() ?: return false
+        return scope.desiredCoverageMet(
+            questions(),
+            state.claims,
+            sources.values.toList(),
+            rootRuntime?.policy?.reviewRequirement == dev.chungjungsoo.gptmobile.data.model.ResearchReviewRequirement.REQUIRED_INDEPENDENT
+        )
     }
     private fun boundedExtractionPending(captured: List<ResearchSource> = sources.values.toList(), extracted: Set<String> = state.extractedSourceVersions): Boolean =
         options.reviewEvidence &&
@@ -491,7 +494,7 @@ internal class AndroidResearchWorkflow(
                     if (exhausted || stopped() || !acquiring()) break
                     state = state.copy(round = round)
                     val resumingGaps = state.deferredStage?.checkpoint?.stage == "FIND_GAPS"
-                    if (!resumingGaps && acquisitionSatisfied() && !boundedAnalysisPending()) break
+                    if (!resumingGaps && acquisitionSatisfied()) break
                     if (!resumingGaps && automaticGoal && sources.values.any { it.status in setOf("Discovered", "Metadata only") }) {
                         val before = sources.values.map { it.id to it.status }.toSet()
                         readPages(callId)
@@ -512,7 +515,7 @@ internal class AndroidResearchWorkflow(
                             if (newlyDispatched && options.contentScope != dev.chungjungsoo.gptmobile.data.model.ResearchContentScope.PAPERS_ONLY) search(query, "$callId:r$round:q${queries.size}")
                             if (options.academicSources && !stopped()) searchPapers(query, "$callId:r$round:papers${queries.size}")
                             readPages(callId)
-                            if (automaticGoal && acquisitionSatisfied()) break
+                            if (acquisitionSatisfied()) break
                         }
                         if (options.academicSources) {
                             val deepEffort = automaticScope()?.effort in setOf(
@@ -531,7 +534,7 @@ internal class AndroidResearchWorkflow(
                         }
                     }
                     val stagnant = evidenceGain.shouldStop(sources.filterValues { it.readable }.keys.toSet(), supportedClaimIdentities())
-                    if (stopped() || !acquiring() || !resumingGaps && acquisitionSatisfied() && !boundedAnalysisPending()) break
+                    if (stopped() || !acquiring() || (!resumingGaps && acquisitionSatisfied())) break
                     if (!resumingGaps && stagnant) {
                         state = state.copy(notes = state.notes + "Stopped after two rounds added no new readable evidence or supported claims.")
                         break
@@ -562,7 +565,11 @@ internal class AndroidResearchWorkflow(
                         null
                     }
                     check(state.deferredStage == null) { "Saved Research gap analysis remains pending" }
-                    nextQueries = assessment?.strings("queries").orEmpty().take(minOf(queryBatchSize, 6))
+                    nextQueries = unusedResearchQueries(
+                        assessment?.strings("queries").orEmpty(),
+                        queries,
+                        minOf(queryBatchSize, 6)
+                    )
                     state = state.copy(notes = (state.notes + assessment?.strings("missing").orEmpty().map { "Unresolved: ${it.take(240)}" }).distinct().take(20))
                     if (resumingGaps && !preservesAcceptedStableCapture && refreshCaptureValidity()) {
                         round = Math.incrementExact(round)
@@ -1463,6 +1470,7 @@ internal class AndroidResearchWorkflow(
                 }
                 val claimKey = "$sourceVersion:claim:" + dev.chungjungsoo.gptmobile.data.research.ResearchBatchReview.id(claim)
                 if (state.deferredStage?.let { it.checkpoint.stage != "REVIEW" || it.checkpoint.workItemId != claimKey } == true) continue
+                if (!attemptedReviewPackets.add(claimKey)) continue
                 val result = model(
                     "Review the claim against the exact quote AND the task question. Return JSON {\"verdict\":\"Supported|Contradicted|Insufficient\",\"relevance\":\"Relevant|Background|Irrelevant\",\"questionId\":\"Q1\",\"rationale\":\"reason\",\"counterEvidence\":\"exact contrary source quote, required for Contradicted\"}. Passage entailment and task relevance are independent. Pricing, prevalence, protocols, and keyword overlap cannot prove a different benefit or outcome. Preserve scope, uncertainty, and contrary evidence. Do not infer independent review or publication status.",
                     "Questions: " + JsonArray(questions().map { it.json() }) + "\nSource metadata: " + source.json() + "\nClaim: " + claim.json(),
@@ -1472,6 +1480,7 @@ internal class AndroidResearchWorkflow(
                     source = source,
                     preparedBudget = reviewAllowance
                 )
+                if (lastRouteRecompile) attemptedReviewPackets.remove(claimKey)
                 val verdict = result?.text("verdict")?.takeIf { it in setOf("Supported", "Contradicted", "Insufficient") } ?: claim.verdict
                 val counterQuote = result?.text("counterEvidence").orEmpty()
                 if (verdict == "Contradicted" && (result?.text("rationale").isNullOrBlank() || counterQuote.isBlank() || counterQuote !in source.passage)) {

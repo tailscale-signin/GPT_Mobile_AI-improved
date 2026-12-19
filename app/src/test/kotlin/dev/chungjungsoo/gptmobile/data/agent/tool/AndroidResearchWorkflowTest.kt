@@ -10,6 +10,7 @@ import dev.chungjungsoo.gptmobile.data.model.DeepResearchSettings
 import dev.chungjungsoo.gptmobile.data.model.ModelDelegationSettings
 import dev.chungjungsoo.gptmobile.data.research.ResearchJournal
 import dev.chungjungsoo.gptmobile.data.research.ResearchSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -724,6 +725,37 @@ class AndroidResearchWorkflowTest {
         assertTrue(result.pagesRead > 0)
     }
 
+    @Test fun repeatedGapQueriesFallBackToNewSearches() = runBlocking {
+        val dispatched = mutableListOf<String>()
+        val delegate = search()
+        val counted = delegate.copy(
+            tool = object : AgentTool {
+                override val definition = delegate.tool.definition
+                override suspend fun execute(callId: String, arguments: JsonObject): AgentToolResult {
+                    dispatched += arguments.getValue("query").jsonPrimitive.content
+                    return if (dispatched.size == 1) {
+                        AgentToolResult(callId, ToolResultContent.Json(JsonObject(emptyMap())), false)
+                    } else {
+                        delegate.tool.execute(callId, arguments)
+                    }
+                }
+            }
+        )
+        val result = AndroidResearchWorkflow(config(1), listOf(counted, reader()), { prompt, tokens ->
+            if (prompt.startsWith("Compare") && dispatched.isNotEmpty()) {
+                buildJsonObject {
+                    put("queries", JsonArray(listOf(JsonPrimitive(dispatched.first().uppercase(java.util.Locale.ROOT).replace(" ", "  ")))))
+                }.toString()
+            } else {
+                model(prompt, tokens)
+            }
+        }).run("Research device request limits", "repeated-gap")
+        assertTrue(dispatched.size >= 2)
+        val normalized = dispatched.map { it.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ") }
+        assertEquals(normalized.toSet().size, normalized.size)
+        assertTrue(result.pagesRead > 0)
+    }
+
     @Test fun resumedPlanWithoutACursorDispatchesAnUndispatchedFallbackQuery() = runBlocking {
         val journal = Journal().apply {
             snapshot = ResearchSnapshot("Research device request limits", questions = listOf("What are the request limits?"))
@@ -976,14 +1008,31 @@ class AndroidResearchWorkflowTest {
     @Test fun interruptedJobKeepsCompletedReadsAndDoesNotRepeatQueries() = runBlocking {
         val journal = Journal()
         var searches = 0
+        var reads = 0
         val search = tool("web_search") { id, args ->
             searches++
             search().tool.execute(id, args)
         }
-        AndroidResearchWorkflow(config(), listOf(search, reader()), ::model, journal).run("Research", "run")
-        AndroidResearchWorkflow(config(), listOf(search, reader()), ::model, journal).run("Research", "run")
+        val read = reader { id, args ->
+            reads++
+            reader().tool.execute(id, args)
+        }
+        val interrupted = runCatching {
+            AndroidResearchWorkflow(config(1), listOf(search, read), { prompt, tokens ->
+                if (prompt.startsWith("Extract")) throw CancellationException("Interrupted after capture")
+                model(prompt, tokens)
+            }, journal).run("Research", "run")
+        }
+        assertTrue(interrupted.exceptionOrNull() is CancellationException)
+        val saved = requireNotNull(journal.snapshot)
+        assertEquals("Interrupted", saved.phase)
+        assertTrue(saved.sources.single().readable)
+
+        AndroidResearchWorkflow(config(1), listOf(search, read), ::model, journal).run("Research", "run")
         assertEquals(1, searches)
-        assertEquals(1, journal.snapshot!!.sources.count { it.readable })
+        assertEquals(1, reads)
+        assertEquals(saved.sources.single().versionId, journal.snapshot!!.sources.single().versionId)
+        assertEquals("Supported", journal.snapshot!!.claims.single().verdict)
     }
 
     @Test fun stopCancelsReadingButReturnsCompletedEvidence() = runBlocking {
@@ -1024,7 +1073,7 @@ class AndroidResearchWorkflowTest {
         assertEquals(0, journal.snapshot!!.sources.count { it.readable })
     }
 
-    @Test fun gapSearchOnlyRunsWithinRoundBudget() = runBlocking {
+    @Test fun gapSearchStopsAfterAcceptedSourceTarget() = runBlocking {
         val journal = Journal()
         var searches = 0
         val search = tool("web_search") { id, _ ->
@@ -1049,12 +1098,22 @@ class AndroidResearchWorkflowTest {
                 false
             )
         }
-        val settings = config(4).copy(deepResearch = config(4).deepResearch.copy(maxRounds = 2, reviewEvidence = false))
-        AndroidResearchWorkflow(settings, listOf(search, reader()), { p, t ->
+        val read = reader { id, args ->
+            val content = if (args.getValue("url").jsonPrimitive.content.endsWith("/1")) {
+                passage
+            } else {
+                "The documentation records a limitation for large responses: each retrieval is segmented and callers must request subsequent segments separately."
+            }
+            AgentToolResult(id, ToolResultContent.Json(buildJsonObject { put("content", content) }), false)
+        }
+        val settings = config(2).copy(deepResearch = config(2).deepResearch.copy(reviewEvidence = false))
+        val result = AndroidResearchWorkflow(settings, listOf(search, read), { p, t ->
             if (p.startsWith("Compare")) """{"missing":["Find independent limitations"],"queries":["research device limitations"]}""" else model(p, t)
         }, journal).run("Research", "gap")
         assertEquals(2, searches)
         assertEquals(2, journal.snapshot!!.queries.size)
+        assertEquals(2, result.pagesRead)
+        assertFalse(journal.snapshot!!.complete)
     }
 
     @Test fun snippetOnlyModeNeverReadsOrReviewsClaims() = runBlocking {

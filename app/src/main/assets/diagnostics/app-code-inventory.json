@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "generated_by": "python3 scripts/generate_app_audit_inventory.py",
-  "source_digest": "897ff55e1ac11173b2f5ac307a58e4da67b9106457c2f0a1d351063bec5d2726",
+  "source_digest": "048eeebb3d6c7ec98b7cfe67f2c9eb6a1063539f238eee0005334aeee5094eaa",
   "file_count": 4141,
-  "indexed_line_count": 738518,
+  "indexed_line_count": 738541,
   "line_coverage_available": false,
   "coverage_meaning": "Source association only. No file, line, branch or UI interaction is marked executed by this inventory.",
   "scope": {
@@ -61,7 +61,7 @@
       "id": "agent_tools",
       "label": "Built-in tool routing and execution",
       "file_count": 129,
-      "indexed_line_count": 31563
+      "indexed_line_count": 31572
     },
     {
       "id": "mcp_plugins",
@@ -115,7 +115,7 @@
       "id": "research",
       "label": "Research and source acquisition",
       "file_count": 170,
-      "indexed_line_count": 23230
+      "indexed_line_count": 23244
     },
     {
       "id": "memory_and_rag",
@@ -3401,8 +3401,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/AndroidResearchWorkflow.kt",
       "area_id": "agent_tools",
       "kind": "source",
-      "sha256": "1a10df5e81e6eae3cf5fd7680b3292740e655c4badd807a8af695c36c041a72c",
-      "indexed_lines": 1498
+      "sha256": "0a8b0f71a9b73a1c091d98c31b10fc09e8c108b1da96497506d653ab7126ff48",
+      "indexed_lines": 1507
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/agent/tool/BraveSearchParameters.kt",
@@ -15840,8 +15840,8 @@
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAcquisitionPlanning.kt",
       "area_id": "research",
       "kind": "source",
-      "sha256": "64ca86fbc8dd166742ccf2c2a53141ad85e4614e74cab9e8c5ab31d8c6c40059",
-      "indexed_lines": 39
+      "sha256": "a89f4efe8716077f2292f78c9e334459ced93c4efbe3e728c32c5b428c3779c7",
+      "indexed_lines": 53
     },
     {
       "path": "app/src/main/kotlin/dev/chungjungsoo/gptmobile/data/research/ResearchAssistanceHandoff.kt",

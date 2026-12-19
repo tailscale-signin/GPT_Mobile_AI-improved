@@ -9,6 +9,21 @@ internal fun remainingResearchQueries(plan: ResearchPlanContract, claims: List<R
     return plan.queries.filter { query -> query.questionIds.any { it in coverage.missingQuestionIds } }
 }
 
+private val queryWhitespace = Regex("\\s+")
+
+private fun researchQueryKey(value: String): String =
+    value.trim().replace(queryWhitespace, " ").lowercase(java.util.Locale.ROOT)
+
+/** Filter proposals before applying the batch limit so duplicates do not displace new work. */
+internal fun unusedResearchQueries(proposals: List<String>, previousQueries: Collection<String>, limit: Int): List<String> {
+    val seen = previousQueries.map(::researchQueryKey).toMutableSet()
+    return proposals.asSequence()
+        .map(String::trim)
+        .filter { it.length in 3..500 && seen.add(researchQueryKey(it)) }
+        .take(limit)
+        .toList()
+}
+
 /** Deterministic recovery when optional planning is unavailable or returns no queries. */
 internal fun researchGapQueries(
     questions: List<ResearchQuestion>,
@@ -16,8 +31,7 @@ internal fun researchGapQueries(
     claims: List<ResearchClaim>,
     previousQueries: Collection<String>
 ): List<String> {
-    fun normalize(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(java.util.Locale.ROOT)
-    val used = previousQueries.map(::normalize).toMutableSet()
+    val used = previousQueries.map(::researchQueryKey).toMutableSet()
     val conflicts = claims.filter { it.verdict == "Contradicted" && it.exactQuoteVerified }.map { it.questionId }.toSet()
     val ordered = questions.sortedWith(
         compareByDescending<ResearchQuestion> { it.id in missingIds }.thenByDescending { it.id in conflicts }
@@ -31,7 +45,7 @@ internal fun researchGapQueries(
         }
         val base = question.text.trim().take(440)
         if (base.length < 3) continue
-        val query = suffixes.asSequence().map { "$base $it".take(500) }.firstOrNull { used.add(normalize(it)) } ?: continue
+        val query = suffixes.asSequence().map { "$base $it".take(500) }.firstOrNull { used.add(researchQueryKey(it)) } ?: continue
         queries += query
         if (queries.size == 2) break
     }
